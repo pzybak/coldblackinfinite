@@ -1,0 +1,11 @@
+Scanned materials from ambientCG (https://ambientcg.com), released under CC0 1.0.
+paint: PaintedMetal004
+chipped: PaintedMetal012
+steel: Metal009
+iron: Metal046B
+dplate: DiamondPlate008C
+rubber: Rubber004
+leather: Leather026
+fabric: Fabric030
+plastic: Plastic018A
+grime: Metal049A

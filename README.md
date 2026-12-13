@@ -39,5 +39,6 @@ The ship's terminal is a 16-bit machine running a small operating system written
 | `client/` | Godot project: drawing, sound, input, menus. Never changes game state directly. |
 | `tests/` | `dotnet run -c Release --project tests [filter]`, including a scripted first hour. |
 | `tools/shots.sh` | `tools/shots.sh OUTDIR [scene]` renders test scenes off-screen. Scene `play` drives the client with real key and mouse events. Needs `xvfb-run`. Scene `art` prints contact sheets of signs, logos and item icons. Set `XDG_DATA_HOME` to a scratch folder to keep test saves and settings away from your own. |
+| `art/` | Blender scripts that build the models, and the script that fetches the scanned materials. `art/build.sh [model]` rebuilds `client/models/`; playing the game does not need Blender. |
 
-Models, textures, signs, item icons and sounds are all generated in code. The only binary assets are the typefaces in `client/fonts/`, under the SIL Open Font License; their licence texts are beside them.
+Signs, item icons and sounds are generated in code. Models come from the scripts in `art/`. Materials in `client/textures/` are scans from ambientCG under CC0 (list in `CREDITS.txt` there). The typefaces in `client/fonts/` are under the SIL Open Font License, with their licence texts beside them. See [docs/style.md](docs/style.md) for the visual style.

@@ -102,7 +102,7 @@ public partial class StructureDef
 
         // cockpit
         d.Prop("seat", Fx.PilotSeat, Box.Of(-0.35, 0.35, 0, 1.1, -7.7, -7.0), PZ, "Pilot seat", 0);
-        d.Solids.Add(new(Box.Of(-1.6, 1.6, 0, 0.84, -9, -8.0), "prop"));
+        d.Solids.Add(new(Box.Of(-1.6, 1.6, 0, 0.84, -9, -8.0), "prop")); foreach (var s in new[] { -1, 1 }) d.Solids.Add(new(Box.Of(Math.Min(s * 0.62, s * 1.6), Math.Max(s * 0.62, s * 1.6), 0, 0.6, -8.0, -7.6), "prop"));
         // cabin
         d.Prop("bunk", Fx.Bunk, Box.Of(-2.4, -1.5, 0, 0.6, -5.9, -3.9), PX, "Bunk", 1);
         d.Prop("galley", Fx.Galley, Box.Of(1.75, 2.4, 0, 1.3, -5.9, -4.5), NX, "Galley", 1);

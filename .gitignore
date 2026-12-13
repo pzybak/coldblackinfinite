@@ -3,4 +3,7 @@ bin/
 obj/
 .godot/
 *.import
+!client/textures/*.import
+art/.cache/
+art/__pycache__/
 saves/

@@ -14,39 +14,35 @@ public partial class ShipView
     void Cockpit()
     {
         var inside = new Vector3(0, 1.1f, -7.5f); var k = new Kit(); var g = new Kit(); var glass = Mats.Get("glass");
-        void Pane(Kit q, Material m, params Vector3[] p) { q.Poly(p, m, inside, false); if (m != glass) q.Poly(p, m, inside, true); } var frame = new StandardMaterial3D { AlbedoColor = new("1d2124"), Roughness = 0.55f, Metallic = 0.3f }; void Strut(Vector3 a, Vector3 b, float r) { k.Cyl(a, b, r, frame, 10); }
+        void Pane(Kit q, Material m, params Vector3[] p) { q.Poly(p, m, inside, false); if (m != glass) q.Poly(p, m, inside, true); }
         foreach (bool right in new[] { true, false })
         {
-            Vector3 S(Vector3 v) => right ? v : Mir(v); var (b0, b1, b2) = (S(Low_[0]), S(Low_[1]), S(Low_[2])); var (t0, t1, t2) = (S(High_[0]), S(High_[1]), S(High_[2])); Pane(g, glass, b0, b1, t1, t0); Pane(g, glass, b1, b2, t2, t1); Strut(b0, t0, 0.05f); Strut(b1, t1, 0.024f); Strut(b2, t2, 0.024f); Strut(b0, b1, 0.03f); Strut(b1, b2, 0.03f); Strut(t0, t1, 0.03f); Strut(t1, t2, 0.024f);
+            Vector3 S(Vector3 v) => right ? v : Mir(v); var (b0, b1, b2) = (S(Low_[0]), S(Low_[1]), S(Low_[2])); var (t0, t1, t2) = (S(High_[0]), S(High_[1]), S(High_[2])); Pane(g, glass, b0, b1, t1, t0); Pane(g, glass, b1, b2, t2, t1);
             // chin: hull plates tapering under the nose
             Vector3 c0 = S(new(1.85f, 0.62f, -8.5f)), c1 = S(new(1.0f, 0.62f, -9.9f)), d0 = S(new(1.85f, -0.5f, -8.5f)), d1 = S(new(0.8f, -0.25f, -9.6f)); Pane(k, Mats.Get("hull"), c0, c1, d1, d0); Pane(k, Mats.Get("hull"), d0, d1, new(0, -0.25f, -9.6f), new(0, -0.5f, -8.5f)); Pane(k, Mats.Get("hull"), c1, new(0, 0.62f, -9.9f), new(0, -0.25f, -9.6f), d1); Pane(k, Mats.Get("dark"), b1, c0, c1, b2);
             float s = right ? 1 : -1; k.B(Math.Min(s * 1.6f, s * 1.85f), Math.Max(s * 1.6f, s * 1.85f), 0.6f, 0.63f, -8.5f, -6.5f, "dark"); k.B(Math.Min(s * 1.36f, s * 1.85f), Math.Max(s * 1.36f, s * 1.85f), 0.62f, 2.5f, -6.5f, -6.2f, "dark");
         }
-        Pane(g, glass, Low_[2], Mir(Low_[2]), Mir(High_[2]), High_[2]); Pane(g, glass, High_[1], High_[2], Mir(High_[2]), Mir(High_[1])); Strut(Low_[2], Mir(Low_[2]), 0.03f); Strut(High_[2], Mir(High_[2]), 0.024f); Strut(High_[1], Mir(High_[1]), 0.04f);
-        k.B(-1.4f, 1.4f, 2.32f, 2.5f, -7.75f, -6.2f, "hull"); k.B(-1.3f, 1.3f, 2.3f, 2.325f, -7.7f, -6.2f, "ceiling"); k.B(-0.42f, 0.42f, 2.24f, 2.3f, -7.45f, -6.75f, "case"); for (int i = 0; i < 24; i++) { k.Box(new(-0.33f + (i % 8) * 0.094f, 2.232f, -7.35f + (i / 8) * 0.17f), new(0.035f, 0.03f, 0.06f), i % 7 == 2 ? Mats.Glow("f2a33a", 1.2f) : Mats.Get("steel")); }
-        // deck between the dash and the nose, and the dash itself
-        Pane(k, Mats.Get("rubber"), new(1.6f, 0.612f, -8.0f), new(1.72f, 0.612f, -8.5f), new(0.95f, 0.612f, -9.85f), new(-0.95f, 0.612f, -9.85f), new(-1.72f, 0.612f, -8.5f), new(-1.6f, 0.612f, -8.0f)); k.B(-1.6f, 1.6f, 0, 0.42f, -8.6f, -8.02f, "case"); k.B(-0.52f, 0.52f, 0.42f, 0.8f, -8.52f, -8.36f, "dark");
+        Pane(g, glass, Low_[2], Mir(Low_[2]), Mir(High_[2]), High_[2]); Pane(g, glass, High_[1], High_[2], Mir(High_[2]), Mir(High_[1]));
+        k.B(-1.4f, 1.4f, 2.32f, 2.5f, -7.75f, -6.2f, "hull");
+        var set = Models.Make("cockpit", this); _stickN = Models.Part(set, "stick"); _leverN = Models.Part(set, "lever");
         string[] soft = { "C clearance   L launch   B tow", "F leave seat   H controls", "Z assist   X stop   J cruise", "T map   1 go   2 dock   3 hold", "ship computer" }; Action<Pen>[] draw = { DrawComms, DrawSystems, DrawFlight, DrawNav, _ => { } };
         for (int i = 0; i < 5; i++)
         {
-            int o = Math.Abs(i - 2); float a = Math.Sign(i - 2) * (o == 1 ? 0.53f : 1.06f), R = 0.9f; float w = 0.44f, h = 0.258f; var c = new Vector3(Mathf.Sin(a) * R, 0.715f + (o == 1 ? 0.025f : o == 2 ? 0.1f : 0), PilotEye.Z - Mathf.Cos(a) * R); var to = (PilotEye - c).Normalized(); var b = Basis.LookingAt(-to, Vector3.Up); k.At = new Transform3D(b, c); k.Box(new(0, 0, -0.03f), new(w + 0.035f, h + 0.035f, 0.05f), "dark"); k.Cyl(new(0, -0.02f, -0.05f), new(0, -0.14f, -0.24f), 0.03f, "steel", 10); for (int q = 0; q < 6; q++) k.Box(new(-w / 2 + (q + 0.5f) * w / 6, -h / 2 - 0.028f, -0.012f), new(0.032f, 0.016f, 0.02f), "steel"); k.At = Transform3D.Identity; var at = new Transform3D(b, c + b.Z * 0.002f);
+            int o = Math.Abs(i - 2); float a = Math.Sign(i - 2) * (o == 1 ? 0.53f : 1.06f), R = 0.9f; float w = 0.44f, h = 0.258f; var c = new Vector3(Mathf.Sin(a) * R, 0.715f + (o == 1 ? 0.025f : o == 2 ? 0.1f : 0), PilotEye.Z - Mathf.Cos(a) * R); var to = (PilotEye - c).Normalized(); var b = Basis.LookingAt(-to, Vector3.Up); var at = new Transform3D(b, c + b.Z * 0.002f);
             if (i == 4) { TermDraw.Make(this, Vector3.Zero, Vector3.Back, 0.1f, 0.1f, 0, null, false).mesh.Visible = false; var (m, d, mat) = TermDraw.Make(this, Vector3.Zero, Vector3.Back, w, h, 0, S.Mfd, true, new Rect2(0, 0, 30, 9)); m.Transform = at; Mfd = d; _mfdMat = mat; } else { int n = i; var d = draw[i]; _screens.Add(Live.Make(this, at, w, h, 600, 352, p => { p.R(0, 0, p.W, p.H, new("04080b")); d(p); p.R(0, p.H - 30, p.W, 30, new Color(CInk, 0.06f)); p.T(Type.Text, soft[n], p.W / 2, p.H - 8, 22, CDim, 0, 1); })); }
         }
         // annunciators along the top of the dash
-        _lampsRow = Live.Make(this, new Transform3D(Basis.LookingAt(-(PilotEye - new Vector3(0, 0.865f, -8.3f)).Normalized(), Vector3.Up), new(0, 0.872f, -8.3f)), 0.6f, 0.07f, 720, 84, DrawLamps); k.B(-0.31f, 0.31f, 0.8f, 0.915f, -8.36f, -8.325f, "dark");
+        _lampsRow = Live.Make(this, new Transform3D(Basis.LookingAt(-(PilotEye - new Vector3(0, 0.865f, -8.3f)).Normalized(), Vector3.Up), new(0, 0.872f, -8.3f)), 0.6f, 0.07f, 720, 84, DrawLamps);
         // the sight: a pane of coated glass that carries the aiming marks
-        foreach (var s in new[] { -1, 1 }) k.Cyl(new(s * GlassW / 2, 0.8f, GlassZ), new(s * GlassW / 2, GlassY + GlassH / 2, GlassZ), 0.007f, "steel", 8); k.Cyl(new(-GlassW / 2, GlassY - GlassH / 2, GlassZ), new(GlassW / 2, GlassY - GlassH / 2, GlassZ), 0.006f, "steel", 8); _glass = Live.Make(this, new Transform3D(Basis.Identity, new(0, GlassY, GlassZ)), GlassW, GlassH, 1200, 624, DrawGlass, "glasshud");
-        // seat, stick, throttle
-        k.B(-0.28f, 0.28f, 0.32f, 0.46f, -7.62f, -7.06f, "cushion"); k.B(-0.27f, 0.27f, 0.46f, 1.12f, -7.1f, -6.96f, "cushion"); k.B(-0.15f, 0.15f, 1.14f, 1.36f, -7.08f, -6.98f, "cushion"); foreach (var s in new[] { -1, 1 }) { k.B(s * 0.22f - 0.04f, s * 0.22f + 0.04f, 0.5f, 1.08f, -7.13f, -7.09f, "hazard"); k.B(s * 0.36f - 0.05f, s * 0.36f + 0.05f, 0.46f, 0.54f, -7.66f, -7.12f, "case"); } k.Cyl(new(0, 0, -7.35f), new(0, 0.32f, -7.35f), 0.11f, "steel");
-        _stickN = new Node3D { Position = new(0.36f, 0.54f, -7.6f) }; AddChild(_stickN); var sk = new Kit(); sk.Cyl(Vector3.Zero, new(0, 0.1f, 0), 0.014f, "steel"); sk.Cyl(new(0, 0.07f, 0), new(0, 0.2f, 0.01f), 0.024f, "rubber", 12, 0.03f); sk.Box(new(0, 0.2f, -0.02f), new(0.02f, 0.015f, 0.02f), Mats.Glow("ff4a2c", 1.5f)); sk.Build(_stickN); _leverN = new Node3D { Position = new(-0.36f, 0.5f, -7.5f) }; AddChild(_leverN); var lk = new Kit(); lk.Cyl(Vector3.Zero, new(0, 0.15f, 0), 0.012f, "steel"); lk.Box(new(0, 0.17f, 0), new(0.075f, 0.04f, 0.045f), "hazard"); lk.Build(_leverN); k.B(-0.42f, -0.3f, 0.54f, 0.55f, -7.66f, -7.32f, "dark");
-        k.Build(this); g.Build(this, false); Art.Put(this, Art.Plate("Canopy release", "c8391b", "fff4e6", "warn"), new(1.475f, 0.88f, -6.504f), Mathf.Pi, 0.19f, 0.0356f); AddChild(new OmniLight3D { Position = new(0, 0.95f, -8.0f), LightColor = new("8fc8d8"), LightEnergy = 0.12f, OmniRange = 1.6f });
+        _glass = Live.Make(this, new Transform3D(Basis.Identity, new(0, GlassY, GlassZ)), GlassW, GlassH, 1200, 624, DrawGlass, "glasshud");
+        k.Build(this); g.Build(this, false); Art.Put(this, Art.Plate("Canopy release", "c8391b", "fff4e6", "warn"), new(1.03f, 2.205f, -6.223f), Mathf.Pi, 0.32f, 0.06f); foreach (var (p, col, e, r) in new[] { (new Vector3(0, 0.95f, -8.0f), "8fc8d8", 0.2f, 1.8f), (new Vector3(0, 0.42f, -7.75f), "ff9a4a", 0.16f, 1.3f), (new Vector3(1.28f, 0.8f, -7.8f), "ffb070", 0.1f, 0.9f), (new Vector3(-1.28f, 0.8f, -7.8f), "ffb070", 0.1f, 0.9f) }) AddChild(new OmniLight3D { Position = p, LightColor = new(col), LightEnergy = e, OmniRange = r, LightSize = 0.1f });
     }
 
     void SyncCockpit(World w, float dt)
     {
         _w = w; bool on = S.D("flight").Powered, sens = S.D("sensors").Powered; _screens[0].Power(sens ? 1 : 0); _screens[1].Power(S.BusUp ? 1 : 0); _screens[2].Power(on ? 1 : 0); _screens[3].Power(sens ? 1 : 0); _glass.Power(on && S.Dock == DockState.Free ? 1 : 0); _lampsRow.Power(S.BusUp ? 1 : 0.15f);
         bool near = Manned || GetViewport().GetCamera3D() is { } c && (GlobalTransform * PilotEye - c.GlobalPosition).Length() < 9; if (!near) return; _frame++; _glass.Refresh(); int q = _frame % 5; if (q < 4) _screens[q].Refresh(); else if (q == 4) _lampsRow.Refresh();
-        double th = S.Autopilot > 0 ? Math.Min(1, (S.Vel - S.RefVel).Length / World.Cap) : S.Throttle; _leverN.Rotation = new(Mathf.LerpAngle(_leverN.Rotation.X, (float)(0.5 - th * 1.1), dt * 10), 0, 0); _stickN.Rotation = new(Stick.Y * 0.3f, 0, -Stick.X * 0.3f);
+        double th = S.Autopilot > 0 ? Math.Min(1, (S.Vel - S.RefVel).Length / World.Cap) : S.Throttle; Turn(_leverN, new(Mathf.LerpAngle(_leverN.Rotation.X, (float)(0.5 - th * 1.1), Mathf.Min(1, dt * 10)), 0, 0)); Turn(_stickN, new(Stick.Y * 0.3f, 0, -Stick.X * 0.3f));
     }
 
     static string Dist(double d) => d < 10000 ? $"{d:0} m" : d < 1e7 ? $"{d / 1000:0.0} km" : d < 2e9 ? $"{d / 1e6:0.0} Mm" : $"{d / StarSystem.AU:0.000} AU";

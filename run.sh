@@ -10,5 +10,6 @@ if [ ! -x "$G" ]; then
   unzip -q "$D/dl/${N}_x86_64.zip" -d $D/dl; mv $D/dl/${N}_x86_64/* $D/; rm -r $D/dl
 fi
 dotnet build client -v q
-[ -d client/.godot/imported ] || "$G" --headless --path client --import
+# models and textures are converted once, and again after they change
+if [ ! -e client/.godot/assets-ready ] || [ -n "$(find client/models client/textures -newer client/.godot/assets-ready)" ]; then "$G" --headless --path client --import; touch client/.godot/assets-ready; fi
 exec "$G" --path client "$@"
