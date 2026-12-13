@@ -8,7 +8,7 @@ public class SaveData
     /// <summary>Which floor plans the save was made with. Older ones have their people and ships moved to the same place in the new plan.</summary>
     public const int Plan = 1; public int Layout;
     public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new(); public Loan Debt = new();
-    public Dictionary<string, int> Mined = new(); public List<Drop> Drops = new(); public List<Contract> Active = new(); public int NextDrop = 1, NextShip = 2; public double TutorialDone; public Dictionary<string, Bulletin> Prices = new(); public HashSet<string> Charted = new();
+    public Dictionary<string, int> Mined = new(), Turns = new(); public List<Drop> Drops = new(); public List<Rig> Rigs = new(); public Rules Rules = new(); public List<Contract> Active = new(); public int NextDrop = 1, NextShip = 2, NextRig = 1; public double TutorialDone; public Dictionary<string, Bulletin> Prices = new(); public HashSet<string> Charted = new();
 }
 
 /// <summary>The authoritative game state. Clients submit commands and read; nothing here knows about graphics.</summary>
@@ -51,7 +51,7 @@ public partial class World
         var r = new Rng(Rng.Hash(s.Seed, "loot")); var k = new WreckState { Id = s.Id }; var c = k.Computer; c.Name = "Vault control"; c.Device = "wreck"; c.Cpu = new(Tier.Basic); c.Wiring = new[] { "terminal", "", "", "vault" }; Ship.FlashStock(c, "latticeos.asm");
         Dictionary<string, int> L(params (string, int, int)[] e) { var d = new Dictionary<string, int>(); foreach (var (id, lo, hi) in e) { var n = (int)r.Int(lo, hi); if (n > 0) d[id] = n; } return d; }
         k.Loot["box0"] = L(("scrap", 2, 6), ("steel", 1, 4)); k.Loot["box1"] = L(("wire", 1, 4), ("polymer", 0, 4)); k.Loot["box2"] = L(("machine", 0, 2), ("parts", 1, 2)); k.Loot["box5"] = L(("ration", 1, 4), ("bandage", 1, 3), ("medkit", 0, 1), ("o2can", 1, 2));
-        k.Loot["box3"] = L(("electronics", 4, 7), ("rareearth", 1, 3)); k.Loot["box4"] = new() { [StarSystem.Local(s.Id) == "wk0" ? "bp_fab" : StarSystem.Local(s.Id) == "wk1" ? "bp_elec" : "bp_med"] = 1, ["arms"] = (int)r.Int(2, 4) }; return k;
+        k.Loot["box3"] = L(("electronics", 4, 7), ("rareearth", 1, 3)); k.Loot["box4"] = new() { [StructureDef.WreckKind(s.Id) switch { 0 => "bp_fab", 1 => "bp_elec", _ => "bp_med" }] = 1, ["arms"] = (int)r.Int(2, 4) }; return k;
     }
 
     // ================================================================== the server tick: fixed 60 Hz
@@ -69,12 +69,12 @@ public partial class World
         BodyNow = BodyNext; SiteNow = SiteNext;
         foreach (var k in Wrecks) if (Players.Any(p => p.Frame == k.Id)) RunCpu(k.Computer, true, new WreckBus(k, k.Computer));
         foreach (var p in Players) { Interact(p, Dt); Move(p, Dt); ClearPlate(p); Live(p, Dt); if (!p.Pos.Finite) { p.Pos = new(0, 1, 2); p.Vel = D3.Zero; } }
-        Now += Dt; Slow(); Scan(); Traffic(); if (_scan % 60 == 0) Harbour(); if (_scan % 6 == 0) Tidy(); if (Players.Count > 0 && Players.All(p => p.Asleep)) SkipNight();
+        Now += Dt; Slow(); Scan(); Traffic(); if (_scan % 60 == 0) Harbour(); if (_scan % 6 == 0) Tidy(); Rounds(); Renew(); if (Players.Any(p => p.Online) && Players.All(p => p.Asleep || !p.Online)) SkipNight();
     }
     void RunCpu(Computer_ c, bool power, IBus bus) { if (!power) { c.Running = false; return; } if (!c.Running) { c.Running = true; c.Cpu.Reset(); } c.Cpu.Bus = bus; c.Cpu.Clock = Now; c.Cpu.Run(Dt); }
     void Slow()
     {
-        while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); Drops.RemoveAll(d => d.Expires < Now); Contracts(); }
+        while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); }
         if (Debt.Debt <= 0) Debt.NextDue = Math.Max(Debt.NextDue, Now + Loan.Period);  // a debt taken on later starts with a full day to pay
         while (Debt.Debt > 0 && Now >= Debt.NextDue)
         {
@@ -91,7 +91,7 @@ public partial class World
             for (int i = 0; i < (int)(skip / h) && !dead; i++) { s.Pos += s.Vel * h + g * (0.5 * h * h); t += h; var bp = Sys.Positions(t); var g1 = Sys.Gravity(s.Pos, bp); s.Vel += (g + g1) * (0.5 * h); g = g1; for (int b = 0; b < bp.Length; b++) if ((bp[b] - s.Pos).Length < Sys.Bodies[b].R) { Destroy(s, $"fell into {Sys.Bodies[b].Name} while the crew slept"); dead = true; } }
             s.RefVel = s.Vel; _grav.Remove(s.Id);
         }
-        Now += skip; Clockwork(); Slow(); foreach (var p in Players) { p.Asleep = false; p.Stamina = p.MaxStamina; Event("wake", p.Id, hours); }
+        Now += skip; Clockwork(); Slow(); foreach (var p in Players) { if (!p.Asleep) continue; p.Asleep = false; p.Stamina = p.MaxStamina; Event("wake", p.Id, hours); }
         foreach (var s in Ships) if (s.Dock != DockState.Free) Seat(s); Traffic(true);
     }
     string? CantSleep(Player p)
@@ -130,7 +130,7 @@ public partial class World
         {
             case "buy":
                 if (!Items.Has(t.Id) || !st.Stock.ContainsKey(t.Id)) return; n = Math.Min(n, (int)st.Stock[t.Id]); if (n < 1) { Tell(p, "Sold out"); return; }
-                { var bulk = Items.Get(t.Id).Bulk; double room = t.Hold ? ship == null ? 0 : Ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk(); n = Math.Min(n, (int)(room / bulk + 1e-6)); if (n < 1) { Tell(p, t.Hold ? "No room in the hold" : "No room in your pack"); return; } }
+                { if (!t.Hold && Items.Get(t.Id).Heavy) { Tell(p, "Too big for a pack. Buy it into your hold"); return; } var bulk = Items.Get(t.Id).Bulk; double room = t.Hold ? ship == null ? 0 : Ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk(); n = Math.Min(n, (int)(room / bulk + 1e-6)); if (n < 1) { Tell(p, t.Hold ? "No room in the hold" : "No room in your pack"); return; } }
                 { int each = st.Ask(t.Id); n = Math.Min(n, p.Credits / each); if (n < 1) { Tell(p, "Not enough credits"); return; } Pay(each * n); st.Stock[t.Id] -= n; if (t.Hold) AddCargo(ship!, t.Id, n); else p.Give(t.Id, n); }
                 break;
             case "sell":
@@ -225,12 +225,13 @@ public partial class World
             case "track": if (!Items.Has(c.Id)) break; if (!p.Tracked.Remove(c.Id)) { p.Tracked.Add(c.Id); if (p.Tracked.Count > 6) p.Tracked.RemoveAt(0); } break;
             case "use": UseItem(p, c.Id); break; case "suit": ToggleSuit(p); break;
             case "boots": if (p.SuitOn) { p.Boots = !p.Boots; Event("boots", p.Id, p.Boots ? 1 : 0); } else Tell(p, "Magnetic boots are part of the suit"); break;
+            case "putdown": PutDown(p); break;
             case "stow": case "take":
                 {
-                    if (ship == null || RoomOf(p).room != 7 || !Items.Has(c.Id)) return; bool stow = c.What == "stow"; int n = Math.Min(Math.Max(1, c.N), stow ? p.Bag.GetValueOrDefault(c.Id) : ship.Cargo.GetValueOrDefault(c.Id)); var b = Items.Get(c.Id).Bulk; n = Math.Min(n, (int)((stow ? Ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk()) / b + 1e-6)); if (n < 1) { Tell(p, "No room"); return; }
+                    if (ship == null || RoomOf(p).room != 7 || !Items.Has(c.Id)) return; bool stow = c.What == "stow"; if (!stow && Items.Get(c.Id).Heavy) { Unstow(p, ship.Cargo, c.Id); return; } int n = Math.Min(Math.Max(1, c.N), stow ? p.Bag.GetValueOrDefault(c.Id) : ship.Cargo.GetValueOrDefault(c.Id)); var b = Items.Get(c.Id).Bulk; n = Math.Min(n, (int)((stow ? Ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk()) / b + 1e-6)); if (n < 1) { Tell(p, "No room"); return; }
                     p.Give(c.Id, stow ? -n : n); AddCargo(ship, c.Id, stow ? n : -n); break;
                 }
-            case "drop": { int n = Math.Min(Math.Max(1, c.N), p.Bag.GetValueOrDefault(c.Id)); if (n < 1) return; p.Give(c.Id, -n); Drops.Add(new() { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 + p.Rot * D3.Forward * 0.5 : p.Pos, Items = new() { [c.Id] = n }, Expires = Now + 86400 }); break; }
+            case "drop": { int n = Math.Min(Math.Max(1, c.N), p.Bag.GetValueOrDefault(c.Id)); if (n < 1) return; p.Give(c.Id, -n); Lay(new() { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 + p.Rot * D3.Forward * 0.5 : p.Pos, Items = new() { [c.Id] = n }, Expires = Now + 86400 }); break; }
             case "craft": { var r = Items.Recipes.FirstOrDefault(x => x.Id == c.Id && x.Machine == "hand"); if (r == null || r.In.Any(i => !p.Has(i.id, i.n))) return; foreach (var (id, n) in r.In) p.Give(id, -n); p.Give(r.Out, r.Count); Event("craft", p.Id, 1); break; }
             case "machine":
                 {   // Id = slot:recipe
@@ -243,14 +244,14 @@ public partial class World
 
     // ================================================================== saving: the seed, the clock, and what changed
     public static readonly JsonSerializerOptions Json = new() { IncludeFields = true, IgnoreReadOnlyProperties = true, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
-    public string Save() => JsonSerializer.Serialize(new SaveData { Layout = SaveData.Plan, Seed = Seed, Now = Now, Permadeath = Permadeath, Debug = Debug, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Econ, Debt = Debt, Mined = Mined, Drops = Drops, Active = Active, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip }, Json);
+    public string Save() => JsonSerializer.Serialize(new SaveData { Layout = SaveData.Plan, Seed = Seed, Now = Now, Permadeath = Permadeath, Debug = Debug, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Econ, Debt = Debt, Mined = Mined, Turns = Turns, Rigs = Rigs, Rules = Rules, Drops = Drops, Active = Active, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip, NextRig = _nextRig }, Json);
     public static World Load(string json)
     {
         var d = SaveUpgrade.Read(json);
-        var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Debt = d.Debt, Mined = d.Mined, Drops = d.Drops, Active = d.Active, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand }; w.Clockwork(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; }
+        var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Debt = d.Debt, Mined = d.Mined, Turns = d.Turns ?? new(), Rigs = d.Rigs ?? new(), Rules = d.Rules ?? new(), _nextRig = d.NextRig, Drops = d.Drops, Active = d.Active, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand }; w.Replace(); w.Clockwork(); foreach (var k in w.Wrecks) k.Cut ??= new(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; }
         foreach (var s in w.Ships) foreach (var f in s.Faults) f.Pos = s.Def.Repairable(f.Room, f.Pos, f.Kind == "breach");  // saves from before damage was kept in reach
         if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.SiteNow[s.DockedAt].pos + w.BayOf(s).Ship; foreach (var p in w.Players) w.Unstick(p);
-        foreach (var s in w.Sys.Sites) if (s.Def == "station" && w.Econ.Stations.All(x => x.Id != s.Id)) w.Econ.Open(s); w.Tidy(); if (w.Prices.Count == 0) w.News(); return w;
+        foreach (var s in w.Sys.Sites) if (s.Def == "station" && w.Econ.Stations.All(x => x.Id != s.Id)) w.Econ.Open(s); else if (s.Def == "station") w.Econ.Shelve(w.Econ.St(s.Id), s.Type); w.Tidy(); if (w.Prices.Count == 0) w.News(); return w;
     }
 
     /// <summary>The current step of the opening, read from state, so nothing can be done in the wrong order.</summary>

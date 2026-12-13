@@ -14,21 +14,30 @@ public partial class World
         {
             var def = FrameDef(f); var oo = via?.In(o) ?? o; var dd = via?.InDir(d) ?? d;
             void Try(string key, Box b, double bias = 0) { var t = b.Ray(oo, dd); if (t - bias < best && t <= wall + 0.06) { best = t - bias; hit = (key, f); } }
-            foreach (var x in def.Fixtures) { if (x.Kind == Fx.Ore && Mined.GetValueOrDefault(f + x.Id) >= OreMax(x)) continue; if ((x.Box.Closest(oo) - oo).LengthSq < 16) Try(x.Id, x.Kind == Fx.Breaker || x.Kind == Fx.Plug || x.Kind == Fx.Socket || x.Kind == Fx.Valve ? x.Box : x.Box.Grow(0.03)); }
+            foreach (var x in def.Fixtures) { if ((x.Box.Closest(oo) - oo).LengthSq < 16 && !Spent(f, x)) Try(x.Id, x.Kind == Fx.Breaker || x.Kind == Fx.Plug || x.Kind == Fx.Socket || x.Kind == Fx.Valve ? x.Box : x.Box.Grow(0.03)); }
             for (int i = 0; i < def.Doors.Count; i++) if (!def.Doors[i].Hole && !DoorIsOpen(f, i)) Try("leaf" + i, def.Doors[i].Box);
             if (Ship_(f) is { } s) { for (int i = 0; i < s.Crates.Count; i++) if ((s.Crates[i].Box.Closest(oo) - oo).LengthSq < 16) Try("crate" + i, s.Crates[i].Box); foreach (var ft in s.Faults) Try("fault" + ft.Id, Box.At(ft.Pos, 0.45, 0.45, 0.45), 0.35); int room = RoomOf(p).room; if (room >= 0 && s.Rooms[room].Fire > 0) Try("fire" + room, FireBox(s, room), 0.1); }
-            foreach (var dr in Drops) if (dr.Frame == f) Try("drop" + dr.Id, Box.At(dr.Pos, 0.6, 0.6, 0.6), 0.2);
+            foreach (var dr in Lying(f)) Try("drop" + dr.Id, dr.Big == "" ? Box.At(dr.Pos, 0.6, 0.6, 0.6) : BoxOf(dr), dr.Big == "" ? 0.2 : 0.02);
+            foreach (var r in RigsAt(f)) { var fx = SeamOf(r); if ((fx.Box.Center - oo).LengthSq < 30) foreach (var (part, x, y, z, w) in RigParts) Try($"rig{r.Id}.{part}", Bit(fx, x, y, z, w), part == "body" ? 0 : 0.1); }
         }
         Frame(p.Frame, null); if (Beside(p) is { } docked) Frame(docked.Id, BayOf(docked)); return hit;
     }
+    /// <summary>Nothing left here to use.</summary>
+    bool Spent(string f, Fixture x) => x.Kind switch { Fx.Ore => TopLeft(f, x) == 0 && DeepLeft(f, x) == 0 || RigOn(f, x.Id) != null, Fx.Strip => StripLeft(f, x) == 0, Fx.Clamp => ClampCut(f, x.Idx / 4, x.Idx % 4), Fx.Part => PartGone(f, x.Idx), _ => false };
     public static Box FireBox(Ship s, int room) { var b = s.Def.Rooms[room].Box; var c = b.Center; return Box.At(new(c.X, 0.5, c.Z), Math.Min(1.4, b.Size.X), 1, Math.Min(1.6, b.Size.Z)); }
     public static int OreMax(Fixture f) => 6 + (int)(Rng.Hash((ulong)f.Idx, f.Id) % 7);
 
     Aim Describe(Player p, string key, string frame)
     {
+        if (p.Load != null && Ship_(frame) is { } hs && (key.StartsWith("crate") || key.StartsWith("hold"))) return new(key, $"Hold  {hs.CargoBulk():0}/{Ship.HoldMax:0}", "stow " + (p.Load.Big == Canister ? "the ore" : "the " + NameOf(p.Load).ToLower()), 0.4);
+        var a = About(p, key, frame); if (p.Load == null || a.Use == "" || key.StartsWith("leaf") || !key.StartsWith("drop") && !key.StartsWith("fire") && !key.StartsWith("fault") && !key.StartsWith("rig") && !HandsFull(FrameDef(frame).Fix(key).Kind) || key.EndsWith(".body") || key.EndsWith(".cell")) return a; return a with { Use = "", Hold = 0, Alt = "your hands are full" };
+    }
+    Aim About(Player p, string key, string frame)
+    {
+        if (key.StartsWith("rig")) return DescribeRig(p, key);
         if (key.StartsWith("leaf")) return Door(p, key, frame, int.Parse(key[4..]));
         if (key.StartsWith("crate")) { var l = Ship_(frame)!.Crates; int i = int.Parse(key[5..]); if (i >= l.Count) return new(key, "", ""); var k = l[i]; return new(key, k.Good == "" ? "Ship's stores" : $"{k.N}x {Items.Get(k.Good).Name}{(k.To == "" ? "" : $" for {Site(k.To)!.Name}")}", "open the hold", 0, k.To == "" ? "" : $"sealed, property of {k.Client}"); }
-        if (key.StartsWith("drop")) return new(key, "Dropped gear", "take");
+        if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); return new(key, NameOf(d), d.Big == "" ? "take" : "pick up"); }
         if (key.StartsWith("fire")) return new(key, "Fire", "fight with extinguisher", 2.5);
         var ship = Ship_(frame);
         if (key.StartsWith("fault")) { var f = ship!.Faults.First(x => x.Id.ToString() == key[5..]); bool has = p.Has(f.Need); return new(key, f.Label, has ? "repair" : "", has ? 3 / p.Arms : 0, has ? "" : $"needs {Items.Get(f.Need).Name.ToLower()}{(f.Need == "patch" && !ship.PatchTaken ? "; there is one in the airlock locker" : "")}"); }
@@ -56,7 +65,12 @@ public partial class World
             case Fx.Container: { var l = Wrecks.First(w => w.Id == frame).Loot.GetValueOrDefault($"box{x.Idx}"); bool any = l is { Count: > 0 }; return new(key, name, any ? "search" : "", any ? 1.2 : 0, any ? "" : "empty"); }
             case Fx.Recorder: { bool t = Wrecks.First(w => w.Id == frame).RecorderTaken; return new(key, name, t ? "" : "cut loose", t ? 0 : 3, t ? "already removed" : ""); }
             case Fx.Log: return new(key, name, "read");
-            case Fx.Ore: { var o = Items.Get(OreIds[x.Idx]); bool dr = p.Has("drill"); return new(key, $"{o.Name} seam  {OreMax(x) - Mined.GetValueOrDefault(frame + x.Id)} left", dr ? "drill" : "", dr ? 2.2 / p.Arms : 0, dr ? "" : "needs a hand drill", true); }
+            case Fx.Ore: 
+                {
+                    var o = Items.Get(OreIds[x.Idx]); bool dr = p.Has("drill"); int top = TopLeft(frame, x), deep = DeepLeft(frame, x); var name2 = $"{o.Name} seam  {(top > 0 ? $"{top} at the surface, " : "")}{deep} below"; if (p.Load?.Big == "extractor") return new(key, name2, deep > 0 ? "anchor extractor" : "", 2.5, deep > 0 ? "" : "nothing left below");
+                    bool can = dr && top > 0 && p.Load == null; return new(key, name2, can ? "drill" : "", can ? 2.2 / p.Arms : 0, can ? "" : top == 0 ? "only an extractor can reach the rest" : p.Load != null ? "your hands are full" : "needs a hand drill", can);
+                }
+            case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: return DescribeSalvage(p, key, frame, x)!;
             case Fx.Npc: return new(key, name, "talk"); case Fx.Clinic: return new(key, name, "open"); default: return new(key, name, "open");
         }
     }
@@ -72,10 +86,9 @@ public partial class World
     bool Cycles(Player p, Ship s, int i, double dp) => i == 4 && !s.DoorOpen[4] && dp > 0.1 && s.ExtP < 0.5 && RoomOf(p).room < 0;
     static bool Taken(Ship s) => s.LockerEmpty;
 
-    bool _altWas;
     void Interact(Player p, double dt)
     {
-        bool alt = p.In.Alt && !_altWas; _altWas = p.In.Alt; if (!p.In.Use && !alt) { p.Hold = 0; p.HoldId = ""; p.HoldDone = false; return; }
+        bool alt = p.In.Alt && !p.AltWas; p.AltWas = p.In.Alt; if (alt && p.Load != null && !p.Dead && !p.Seated) { PutDown(p); return; } if (!p.In.Use && !alt) { p.Hold = 0; p.HoldId = ""; p.HoldDone = false; return; }
         var hit = Cast(p); if (hit is not { } h) { p.Hold = 0; return; } if (alt) { AltUse(p, h.key, h.frame); return; } if (p.HoldDone) return; if (p.HoldId != h.key) { p.HoldId = h.key; p.Hold = 0; }
         var a = Describe(p, h.key, h.frame); if (a.Use == "" || a.Use == "empty") return;
         if (h.key.StartsWith("valve")) { var r = Ship_(h.frame)!.Rooms[int.Parse(h.key[5..])]; if (p.Hold == 0) _valveDir[p.Id] = r.Valve > 0.5 ? -1 : 1; r.Valve = Math.Clamp(r.Valve + _valveDir[p.Id] * dt * 0.8, 0, 1); p.Hold += dt; if (r.Valve is 0 or 1) { p.HoldDone = true; Event("clunk", p.Id, 0.5); } return; }
@@ -94,8 +107,8 @@ public partial class World
 
     void Do(Player p, string key, string frame)
     {
-        var s = Ship_(frame);
-        if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); foreach (var (id, n) in d.Items.ToList()) { int k = n; while (k > 0 && !p.Fits(id, k)) k--; if (k == 0) continue; p.Give(id, k); if ((d.Items[id] -= k) <= 0) d.Items.Remove(id); } if (d.Items.Count == 0) Drops.Remove(d); else Tell(p, "Your pack is full"); Event("pick", p.Id, 1); return; }
+        var s = Ship_(frame); if (p.Load != null && s != null && (key.StartsWith("crate") || key.StartsWith("hold"))) { Stow(p, s); return; } if (key.StartsWith("rig")) { DoRig(p, key); return; }
+        if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); if (d.Big != "") { if (p.Load == null) { Lift(d); p.Load = d; Event("pick", p.Id, 1); } return; } foreach (var (id, n) in d.Items.ToList()) { int k = n; while (k > 0 && !p.Fits(id, k)) k--; if (k == 0) continue; p.Give(id, k); if ((d.Items[id] -= k) <= 0) d.Items.Remove(id); } if (d.Items.Count == 0) Lift(d); else Tell(p, "Your pack is full"); Event("pick", p.Id, 1); return; }
         if (key.StartsWith("crate")) { Event("ui", p.Id, 0, "hold"); return; }
         if (key.StartsWith("fire")) { var r = s!.Rooms[int.Parse(key[4..])]; r.Fire = Math.Max(0, r.Fire - 0.5); if (r.Fire == 0) s.Note(Now, "Fire out"); Event("extinguish", p.Id, 1); return; }
         if (key.StartsWith("fault")) { var f = s!.Faults.First(x => "fault" + x.Id == key); if (!p.Has(f.Need)) return; p.Give(f.Need, -1); s.Repair(f); s.Note(Now, $"Repaired: {f.Label}"); Event("repair", p.Id, 1); return; }
@@ -119,7 +132,8 @@ public partial class World
             case Fx.Container: Event("ui", p.Id, i, "loot"); break;
             case Fx.Recorder: { var w = Wrecks.First(x => x.Id == frame); if (!p.Fits("recorder")) { Tell(p, "Your pack is full"); break; } w.RecorderTaken = true; p.Give("recorder"); Tell(p, "Flight recorder recovered"); Event("pick", p.Id, 1); break; }
             case Fx.Log: Event("log", p.Id, i, LogText(frame, i)); break;
-            case Fx.Ore: { var id = OreIds[i]; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow the ore in your hold"); p.HoldDone = true; break; } var k = frame + fx.Id; Mined[k] = Mined.GetValueOrDefault(k) + 1; p.Give(id); Event("pick", p.Id, 0.6); break; }
+            case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: DoSalvage(p, frame, fx); break;
+            case Fx.Ore: { if (p.Load?.Big == "extractor") { Anchor(p, frame, fx); break; } if (TopLeft(frame, fx) < 1) break; var id = OreIds[i]; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow the ore in your hold"); p.HoldDone = true; break; } var k = frame + fx.Id; Mined[k] = Mined.GetValueOrDefault(k) + 1; p.Give(id); Event("pick", p.Id, 0.6); break; }
             case Fx.Npc: Event("talk", p.Id, i, Rumour(frame, i)); break;
             case Fx.Berths: case Fx.Market: case Fx.Board: case Fx.Finance: case Fx.Shipyard: case Fx.Clinic: Event("ui", p.Id, 0, fx.Kind.ToString().ToLower()); break;
         }

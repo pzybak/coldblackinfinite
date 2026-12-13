@@ -7,7 +7,7 @@ public class Stack { public string Id = ""; public int N; }
 public class Layout
 {
     public List<Stack?> S = new();
-    public static int Limit(string id) { var i = Items.Get(id); return id is "suit" or "drill" or "recorder" ? 1 : Math.Clamp((int)(32 / i.Bulk), 1, 64); }
+    public static int Limit(string id) { var i = Items.Get(id); return i.Heavy || id is "suit" or "drill" or "torch" or "recorder" ? 1 : Math.Clamp((int)(32 / i.Bulk), 1, 64); }
     /// <summary>Make the squares agree with the counts after anything was added or removed elsewhere.</summary>
     public void Fix(Dictionary<string, int> d, int slots)
     {
@@ -45,7 +45,8 @@ public partial class World
     {
         Tidy(); if (Store(p, c.From) is not { } a) return; if (c.To == "sort") { a.Grid.Sort(a.Items, a.Slots); return; }
         if (c.I < 0 || c.I >= a.Grid.S.Count || a.Grid.S[c.I] is not { } s) return; int n = Math.Clamp(c.N, 1, s.N); var id = s.Id;
-        if (c.To == "ground") { Take(a.Grid, c.I, n); Add(a.Items, id, -n); Drops.Add(new() { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 + p.Rot * D3.Forward * 0.5 : p.Pos, Items = new() { [id] = n }, Expires = Now + 86400 }); Event("use", p.Id, 1); return; }
+        if (Items.Get(id).Heavy && c.To != "hold") { if (Unstow(p, a.Items, id)) { Take(a.Grid, c.I, 1); if (c.To == "ground") PutDown(p); } return; }
+        if (c.To == "ground") { Take(a.Grid, c.I, n); Add(a.Items, id, -n); Lay(new() { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 + p.Rot * D3.Forward * 0.5 : p.Pos, Items = new() { [id] = n }, Expires = Now + 86400 }); Event("use", p.Id, 1); return; }
         if (Store(p, c.To) is not { } b) return; bool same = ReferenceEquals(a.Items, b.Items); var t = c.J >= 0 && c.J < b.Grid.S.Count ? b.Grid.S[c.J] : null; if (c.J >= b.Grid.S.Count || same && c.J == c.I) return;
         if (t != null && t.Id != id)
         {   // trade places, but only whole stacks
@@ -67,7 +68,9 @@ public partial class World
     }
     void Scan() { if (++_scan % 60 != 0) return; foreach (var x in Sys.Sites) if (!Charted.Contains(x.Id) && Ships.Any(s => !s.Destroyed && (s.Pos - SiteNow[x.Id].pos).Length < 80000)) { Charted.Add(x.Id); if (x.Def == "field") { var o = Ores(x.Id); foreach (var s in Ships.Where(s => (s.Pos - SiteNow[x.Id].pos).Length < 80000)) Say(s, $"Surveyed {x.Name}: " + string.Join(", ", o.Where(k => k.Value > 0).Select(k => $"{k.Value} {Items.Get(k.Key).Name.ToLower()}"))); } } }
     /// <summary>Ore still in a rock cluster.</summary>
-    public Dictionary<string, int> Ores(string field) { var d = new Dictionary<string, int>(); foreach (var f in DefOf(Site(field)!).Fixtures.Where(f => f.Kind == Fx.Ore)) d[OreIds[f.Idx]] = d.GetValueOrDefault(OreIds[f.Idx]) + Math.Max(0, OreMax(f) - Mined.GetValueOrDefault(field + f.Id)); return d; }
+    public Dictionary<string, int> Ores(string field) => Ores(field, false);
+    /// <summary>The same, or what lies deeper than a hand drill reaches.</summary>
+    public Dictionary<string, int> Ores(string field, bool deep) { var d = new Dictionary<string, int>(); foreach (var f in DefOf(Site(field)!).Fixtures.Where(f => f.Kind == Fx.Ore)) d[OreIds[f.Idx]] = d.GetValueOrDefault(OreIds[f.Idx]) + (deep ? DeepLeft(field, f) : TopLeft(field, f)); return d; }
     public (string id, int price)? BestBuyer(string g) => Prices.Where(p => p.Value.Bid(g) > 0).OrderByDescending(p => p.Value.Bid(g)).Select(p => ((string, int)?)(p.Key, p.Value.Bid(g))).FirstOrDefault();
     public (string id, int price)? BestSeller(string g) => Prices.Where(p => p.Value.Stock(g) > 0).OrderBy(p => p.Value.Ask(g)).Select(p => ((string, int)?)(p.Key, p.Value.Ask(g))).FirstOrDefault();
     /// <summary>How many of a good the player's contracts still call for, and how many are on board.</summary>

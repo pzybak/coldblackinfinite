@@ -75,6 +75,14 @@ public class StarSystem
         { var q = new Rng(Rng.Hash(seed, "warren")); var b = order[^1]; var st = Site(ref q, s.Ref("st4"), $"{Word(ref q)} Warren", "Habitat", "station", b, q.Int(14, 22) / 10.0); double gap = Math.Abs((st.Sma - s.Sites.Where(x => x.Body == b.Id).Select(x => x.Sma).DefaultIfEmpty(0).MinBy(x => Math.Abs(x - st.Sma))) / b.R); if (gap < 0.02) st.Sma += b.R * 0.05; st.Faction = factions[2]; st.Companies = new[] { comp[3], comp[6], comp[9] }; s.Sites.Insert(4, st); }
         return s;
     }
+    static readonly string[] Lost = { "Patient Margin", "Ninth Invoice", "Low Tithe", "Saint of Ballast", "Quiet Collateral", "Iron Remittance", "Second Mortgage", "Fair Copy", "Widow's Portion", "Net Thirty", "Honest Weight", "Cold Comfort", "Late Amendment", "Paid in Kind", "Long Division", "Small Print", "Good Faith", "Final Draft", "Kindly Remit", "Tare Weight", "Plain Tobacco", "Without Prejudice", "Salt and Iron", "Further Notice" };
+    /// <summary>A wreck ("wk") or rock cluster ("fd") that was not there at the start: the same one every time for the same system, slot and turn.</summary>
+    public SiteDef Wander(string kind, int slot, int turn, string local)
+    {
+        if (turn == 0 && slot < 3) return Sites.First(s => Local(s.Id) == local); var r = new Rng(Rng.Hash(Seed, $"{kind}{slot}-{turn}")); var planets = Bodies.Where(b => b.Parent == 0).ToList(); var b = r.Pick(planets); bool wreck = kind == "wk";
+        var s = Site(ref r, Ref(local), wreck ? $"Derelict: {Lost[(slot * 7 + turn * 5 + (int)r.Int(0, 2)) % Lost.Length]}" : $"Rock cluster {Word(ref r)}-{r.Int(10, 99)}", wreck ? "Derelict" : "Asteroids", wreck ? "wreck" : "field", b, (wreck ? r.Int(24, 33) : r.Int(36, 45)) / 10.0);
+        for (int k = 0; k < 40 && Sites.Any(o => o.Body == b.Id && o.Id != s.Id && Math.Abs(o.Sma - s.Sma) < b.R * 0.02); k++) s.Sma += b.R * 0.023; return s;
+    }
     static SiteDef Site(ref Rng r, string id, string name, string type, string def, Body b, double radii) => new() { Id = id, Name = name, Type = type, Def = def, Body = b.Id, Sma = b.R * radii, Incl = r.Int(-250, 250) / 1000.0, Lan = r.Int(0, 6283) / 1000.0, M0 = r.Int(0, 6283) / 1000.0, Seed = r.Next() };
     static Body Planet(ref Rng r, StarSystem s, BodyKind k, double me, double re, int parent, double sma, string name) => new()
     {

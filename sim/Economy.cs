@@ -1,7 +1,7 @@
 namespace ColdBlack.Sim;
 
 /// <summary>One registry for everything that can be carried, sold or used. Bulk = space it takes.</summary>
-public record Item(string Id, string Name, double Bulk, int Price, string Use = "", string Info = "");
+public record Item(string Id, string Name, double Bulk, int Price, string Use = "", string Info = "") { /* too big for a pack: carried in both hands, or in a hold */ public bool Heavy => Bulk >= 12; }
 public record Recipe(string Id, string Machine, (string id, int n)[] In, string Out, int Count, double Seconds, bool Known = false);
 
 public static class Items
@@ -15,7 +15,8 @@ public static class Items
         new("bandage", "Bandage", 0.5, 14, "heal", "Minor injury, any body part."), new("splint", "Splint", 1, 22, "splint", "Leg or arm injury."), new("medkit", "Medkit", 1.5, 110, "medkit", "Moderate injury, any body part."), new("trauma", "Trauma kit", 2, 340, "trauma", "Severe head or torso injury."), new("stim", "Stims", 0.5, 60, "stim", "Masks injuries for two minutes. Heals nothing."),
         new("patch", "Hull patch", 2, 55, "", "Seals a breach."), new("cable", "Cable kit", 1, 40, "", "Replaces a cut power cable."), new("sealant", "Duct sealant", 1, 25, "", "Seals a cut air duct."), new("parts", "Spare parts", 2, 85, "", "Repairs a damaged system."),
         new("o2can", "Suit oxygen canister", 1, 30, "o2", "Refills suit oxygen."), new("cell", "Suit power cell", 1, 45, "cell", "Restores half the suit battery."),
-        new("suit", "Work suit", 8, 600, "suit", "Pressure suit. Press G to put it on or take it off."), new("drill", "Hand drill", 4, 420, "", "Cuts ore seams and wreckage."),
+        new("suit", "Work suit", 8, 600, "suit", "Pressure suit. Press G to put it on or take it off."), new("drill", "Hand drill", 4, 420, "", "Cuts the ore you can see at the surface of a seam."), new("torch", "Cutting torch", 4, 380, "", "Strips wrecks and cuts machinery loose."), new("icell", "Industrial cell", 6, 95, "", "Runs an extractor for four hours."),
+        new("extractor", "Extractor", 30, 3400, "", "Carry it to a seam and anchor it there. It digs while you are elsewhere."), new("pump", "Coolant pump", 20, 620, "", "Salvage. Sell it whole or break it down for spare parts."), new("avionics", "Avionics rack", 14, 1150, "", "Salvage. Sell it whole or break it down for electronics."), new("thruster", "Thruster assembly", 30, 1400, "", "Salvage. Sell it whole or break it down for machine parts."), new("capacitor", "Capacitor bank", 24, 850, "", "Salvage. Sell it whole or break it down for copper wire."),
         new("recorder", "Flight recorder", 3, 0, "", "Somebody is paying for this."), new("bp_fab", "Blueprint: ship consumables", 0.2, 900, "learn:patch,cable,sealant,parts"), new("bp_elec", "Blueprint: electronics", 0.2, 2600, "learn:electronics,machine"), new("bp_med", "Blueprint: field medicine", 0.2, 1500, "learn:medkit,trauma,stim"),
     };
     static readonly Dictionary<string, Item> Map = List.ToDictionary(i => i.Id);
@@ -25,6 +26,7 @@ public static class Items
     {
         new("bandage", "hand", new[] { ("textile", 1) }, "bandage", 3, 0, true), new("splint", "hand", new[] { ("textile", 1), ("scrap", 1) }, "splint", 2, 0, true),
         new("steel", "refinery", new[] { ("ferrite", 2) }, "steel", 1, 12, true), new("wire", "refinery", new[] { ("cuprite", 2) }, "wire", 1, 12, true), new("rescrap", "refinery", new[] { ("scrap", 3) }, "steel", 1, 15, true), new("sealant", "fabricator", new[] { ("polymer", 1) }, "sealant", 3, 10),
+        new("un_pump", "fabricator", new[] { ("pump", 1) }, "parts", 6, 30, true), new("un_avionics", "fabricator", new[] { ("avionics", 1) }, "electronics", 5, 40, true), new("un_thruster", "fabricator", new[] { ("thruster", 1) }, "machine", 7, 45, true), new("un_capacitor", "fabricator", new[] { ("capacitor", 1) }, "wire", 12, 30, true),
         new("patch", "fabricator", new[] { ("steel", 1), ("polymer", 1) }, "patch", 3, 18), new("cable", "fabricator", new[] { ("wire", 1), ("polymer", 1) }, "cable", 4, 14), new("parts", "fabricator", new[] { ("steel", 1), ("wire", 1) }, "parts", 2, 20),
         new("electronics", "fabricator", new[] { ("wire", 1), ("rareearth", 1), ("polymer", 1) }, "electronics", 1, 40), new("machine", "fabricator", new[] { ("steel", 2), ("wire", 1) }, "machine", 1, 35),
         new("medkit", "medfab", new[] { ("textile", 1), ("chem", 1) }, "medkit", 2, 30), new("trauma", "medfab", new[] { ("textile", 1), ("chem", 2), ("organics", 1) }, "trauma", 1, 45), new("stim", "medfab", new[] { ("chem", 1), ("organics", 1) }, "stim", 4, 25),
@@ -72,7 +74,7 @@ public class Economy
         ["Trade hub"] = new[] { ("polymer", 9.0), ("spirits", 2.2), ("o2can", 4), ("cell", 3), ("scrap", 6), ("ferrite", 12), ("cuprite", 8), ("rareearth", 2) },
         ["Refinery"] = new[] { ("steel", 20.0), ("wire", 13), ("chem", 14), ("rareearth", 3), ("ferrite", 18), ("cuprite", 12) },
         ["Agri-ring"] = new[] { ("organics", 16.0), ("textile", 11), ("ration", 38), ("water", 50), ("feast", 2), ("medkit", 3), ("bandage", 8), ("stim", 2), ("splint", 3), ("trauma", 0.5) },
-        ["Foundry"] = new[] { ("machine", 6.5), ("electronics", 5), ("arms", 1.6), ("parts", 9), ("patch", 6), ("cable", 7), ("sealant", 6), ("drill", 0.4), ("suit", 0.3) },
+        ["Foundry"] = new[] { ("machine", 6.5), ("electronics", 5), ("arms", 1.6), ("parts", 9), ("patch", 6), ("cable", 7), ("sealant", 6), ("drill", 0.4), ("suit", 0.3), ("torch", 0.4), ("icell", 3), ("extractor", 0.2) },
         ["Habitat"] = new[] { ("scrap", 9.0), ("textile", 7), ("parts", 5), ("feast", 4), ("spirits", 2), ("stim", 4), ("splint", 2), ("cell", 3) },
     };
     static readonly Dictionary<string, (string g, double perHour)[]> Use = new()
@@ -83,7 +85,10 @@ public class Economy
         ["Foundry"] = new[] { ("steel", 11.0), ("wire", 8), ("rareearth", 3.4), ("polymer", 3), ("ration", 8), ("water", 10), ("medkit", 0.5), ("electronics", 1.2), ("textile", 3), ("chem", 1.5), ("bandage", 2) },
         ["Habitat"] = new[] { ("ration", 22.0), ("water", 30), ("organics", 8), ("polymer", 3), ("chem", 2), ("electronics", 1.1), ("medkit", 1.2), ("bandage", 4), ("patch", 2), ("sealant", 3), ("wire", 2), ("steel", 2) },
     };
-    static readonly string[] Stocked = { "ration", "water", "feast", "bandage", "splint", "medkit", "patch", "cable", "sealant", "parts", "o2can", "cell", "suit", "drill", "ferrite", "cuprite", "rareearth", "scrap", "steel", "wire", "polymer", "chem", "organics", "textile", "electronics", "machine", "spirits" };
+    static readonly string[] Stocked = { "ration", "water", "feast", "bandage", "splint", "medkit", "patch", "cable", "sealant", "parts", "o2can", "cell", "icell", "suit", "drill", "torch", "ferrite", "cuprite", "rareearth", "scrap", "steel", "wire", "polymer", "chem", "organics", "textile", "electronics", "machine", "spirits" };
+
+    /// <summary>What each kind of station deals in besides: extractors, and machinery out of wrecks.</summary>
+    static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" } };
 
     public static Economy Create(StarSystem sys)
     {
@@ -96,13 +101,18 @@ public class Economy
     /// <summary>Starts the books of a station, for a new game or for one that was not there when the game was saved.</summary>
     public void Open(SiteDef s)
     {
-            var st = new StationState { Id = s.Id }; foreach (var (g, n) in Make[s.Type]) st.Made[g] = n; foreach (var (g, n) in Use[s.Type]) st.Used[g] = n;
-            foreach (var g in Stocked.Concat(st.Made.Keys).Concat(st.Used.Keys).Distinct())
+        var st = new StationState { Id = s.Id }; Shelve(st, s.Type); Stations.Add(st);
+    }
+    /// <summary>Opens a shelf for everything the station deals in that it has none for, so goods added since a save was made are on sale in it.</summary>
+    public void Shelve(StationState st, string type)
+    {
+            foreach (var (g, n) in Make[type]) st.Made.TryAdd(g, n); foreach (var (g, n) in Use[type]) st.Used.TryAdd(g, n);
+            foreach (var g in Stocked.Concat(st.Made.Keys).Concat(st.Used.Keys).Concat(Deals[type]).Distinct())
             {
+                if (st.Target.ContainsKey(g)) continue;
                 double flow = Math.Max(st.Made.GetValueOrDefault(g), st.Used.GetValueOrDefault(g)); st.Target[g] = Math.Max(8, Math.Round(flow * 12));
                 st.Stock[g] = Math.Round(st.Target[g] * (st.Made.ContainsKey(g) ? R.Int(120, 240) : R.Int(35, 90)) / 100.0);
             }
-            Stations.Add(st);
     }
     public StationState St(string id) => Stations.First(s => s.Id == id);
 
@@ -148,6 +158,10 @@ public class Economy
         if (roll < 28 && shorts.Count > 0)
         {
             c.Kind = "supply"; c.Good = R.Pick(shorts); c.To = s.Id; c.Qty = (int)R.Int(4, 14); c.Pay = (int)(s.Mid(c.Good) * c.Qty * 1.35 + 250); c.Title = $"Supply {c.Qty}x {Items.Get(c.Good).Name} to {site.Name}";
+        }
+        else if (roll >= 41 && roll < 46 && Deals[site.Type].Where(g => g != "extractor").ToList() is var big)
+        {
+            c.Kind = "supply"; c.Good = R.Pick(big); c.To = s.Id; c.Qty = 1; c.Pay = (int)(Items.Get(c.Good).Price * 1.45 + R.Int(2, 6) * 100); c.Title = $"Salvage a {Items.Get(c.Good).Name.ToLower()} for {site.Name}";
         }
         else if (roll < 46)
         {

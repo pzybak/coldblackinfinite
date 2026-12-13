@@ -8,13 +8,15 @@ public class Player
     [JsonIgnore] public bool Online = true; public bool God; /* debug mode: takes no damage and has no needs */ public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; public D3 Up = D3.Up;
     public double Oxygen = 100, Food = 82, Water = 74, Warmth = 100, Stamina = 100; public double Head = 100, Torso = 100, ArmL = 100, ArmR = 100, LegL = 100, LegR = 100, StimT, Blackout;
     public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; public int Credits = 900; public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
+    /// <summary>The one big thing in their hands.</summary>
+    public Drop? Load;
     public string Cause = ""; public double DeadAt; public int Deaths;
-    [JsonIgnore] public D3 Wind; /* how hard escaping air pulls, m/s² */ [JsonIgnore] public double Swept; /* seconds until the feet find the deck again */ [JsonIgnore] public MoveInput In = new(); [JsonIgnore] public double Hold; [JsonIgnore] public string HoldId = ""; [JsonIgnore] public bool HoldDone, Thrusting, Charging, Near; [JsonIgnore] public double Env; [JsonIgnore] public int Grounded;
+    [JsonIgnore] public D3 Wind; /* how hard escaping air pulls, m/s² */ [JsonIgnore] public double Swept; /* seconds until the feet find the deck again */ [JsonIgnore] public MoveInput In = new(); [JsonIgnore] public double Hold; [JsonIgnore] public string HoldId = ""; [JsonIgnore] public bool AltWas, HoldDone, Thrusting, Charging, Near; [JsonIgnore] public double Env; [JsonIgnore] public int Grounded;
     public const double BagMax = 60, Reach = 2.1;
     public double Bulk() => Bag.Sum(b => Items.Get(b.Key).Bulk * b.Value);
     public bool Has(string id, int n = 1) => Bag.GetValueOrDefault(id) >= n;
     public void Give(string id, int n = 1) { var v = Bag.GetValueOrDefault(id) + n; if (v <= 0) Bag.Remove(id); else Bag[id] = v; }
-    public bool Fits(string id, int n = 1) => Bulk() + Items.Get(id).Bulk * n <= BagMax + 1e-6;
+    public bool Fits(string id, int n = 1) => !Items.Get(id).Heavy && Bulk() + Items.Get(id).Bulk * n <= BagMax + 1e-6;
     [JsonIgnore] public double Legs => Math.Min(1, (LegL + LegR) / 200 + (StimT > 0 ? 0.4 : 0)); [JsonIgnore] public double Arms => Math.Clamp((ArmL + ArmR) / 200 + (StimT > 0 ? 0.4 : 0), 0.25, 1);
     [JsonIgnore] public double MaxStamina => StimT > 0 ? 100 : 35 + 0.65 * Torso; [JsonIgnore] public bool Crawling => LegL <= 0 && LegR <= 0 && StimT <= 0;
     [JsonIgnore] public double Height => Crawling ? 0.7 : Crouched ? 1.15 : 1.75;
@@ -47,7 +49,12 @@ public partial class World
         if (Ship_(frame) is { Crates.Count: > 0 } cs) { var me = Players.Where(x => x.Frame == frame || via != null && x.Frame == cs.DockedAt).Select(x => (x.Walking ? Body(x.Pos, x.Up, 1.75) : Box.At(x.Pos, 0.7, 0.7, 0.7)) is var b && x.Frame == frame ? b : via!.In(b)).ToList(); foreach (var k in cs.Crates) if (!me.Any(m => m.Grow(-1e-4).Hits(k.Box))) Add(k.Box); }  // cargo loaded onto somebody lets them walk out of it
         foreach (var b in def.Glass) Add(b.Box);
         for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i)) Add(def.Doors[i].Box);
+        if (def.Parts.Count > 0) foreach (var f in def.Fixtures) if (f.Kind == Fx.Part && !PartGone(frame, f.Idx)) Add(f.Box);
+        foreach (var r0 in RigsAt(frame)) foreach (var b in Solid(r0)) Add(b);
+        foreach (var d in Lying(frame)) if (d.Big != "" && BoxOf(d) is var b && b.Hits(q) && !Underfoot(frame, b, via)) Add(b);
     }
+    /// <summary>Whether somebody is already inside a box, so it can be put down on them without holding them fast.</summary>
+    bool Underfoot(string frame, Box b, BerthDef? via) { foreach (var p in Players) { if (p.Frame != frame && (via == null || Beside(p)?.Id != frame)) continue; var m = p.Walking ? Body(p.Pos, p.Up, 1.75) : Box.At(p.Pos, 0.7, 0.7, 0.7); if ((p.Frame == frame ? m : via!.In(m)).Grow(-1e-4).Hits(b)) return true; } return false; }
     void GatherAt(string frame, D3 at, double r) { Gather(frame, at, r, null, true); if (Beside(frame, at) is { } s) Gather(s.Id, at, r, BayOf(s), false); else if (Site(frame) is { Def: "station" } st) Guests(st, at, r); }
     /// <summary>Traders' ships are shut to visitors: just their outlines, on their landing legs.</summary>
     void Guests(SiteDef st, D3 at, double r) { var q = Box.At(at, r * 2, r * 2, r * 2); foreach (var t in Econ.Traders) if (t.Port == st.Id && t.Call == Visit.Berthed && DefOf(st).Berths[t.Bay] is var b && (b.Ship - at).Length < 20) foreach (var x in StructureDef.Outline[t.Hull]) if (b.Out(x) is var o && o.Hits(q)) _near.Add(o); }
@@ -143,7 +150,7 @@ public partial class World
     {
         p.Rot = (Quat.Axis(p.Up, i.LookX) * p.Rot).Norm(); p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.5, 1.5);
         bool crouch = i.Crouch || p.Crawling; if (crouch != p.Crouched) { if (crouch) p.Crouched = true; else if (!Blocked(Body(p.Pos, p.Up, 1.75))) p.Crouched = false; }
-        bool run = i.Sprint && !p.Crouched && p.Stamina > 2 && p.Legs > 0.5 && i.Z < 0; double sp = (p.Crawling ? 0.6 : p.Crouched ? 1.5 : run ? 5 : 3) * (0.45 + 0.55 * p.Legs) * (grav ? 1 : 0.6);
+        bool run = i.Sprint && p.Load == null && !p.Crouched && p.Stamina > 2 && p.Legs > 0.5 && i.Z < 0; double sp = (p.Crawling ? 0.6 : p.Crouched ? 1.5 : run ? 5 : 3) * (0.45 + 0.55 * p.Legs) * (grav ? 1 : 0.6) * (p.Load != null && grav ? 0.7 : 1);
         var want = p.Rot * new D3(i.X, 0, i.Z).ClampLen(1) * sp + (p.Wind - p.Up * p.Wind.Dot(p.Up)) * (p.Boots && p.SuitOn ? 0.03 : 0.3); double vu = p.Vel.Dot(p.Up); var lat = p.Vel - p.Up * vu; lat += (want - lat) * Math.Min(1, (p.Grounded > 0 ? 12 : 3) * dt); if (run && lat.Length > 2) p.Stamina = Math.Max(0, p.Stamina - 7 * dt);
         vu -= (grav ? 9.81 : 6) * dt; if (i.Jump && p.Grounded > 0 && p.Stamina > 5 && !p.Crouched && p.Legs > 0.3) { if (!grav) { p.Boots = false; p.Vel = lat + p.Up * 1.6; return; } vu = 4.1; p.Stamina -= 5; p.Grounded = 0; }
         p.Vel = lat + p.Up * vu; var mv = p.Vel * dt; if (p.Grounded > 0 && grav) foreach (var b in FrameDef(p.Frame).Belts) if (b.Box.Has(p.Pos)) { mv += b.Vel * dt; break; } if (p.Grounded > 0) p.Grounded--;
@@ -171,7 +178,7 @@ public partial class World
         p.Thrusting = false;
         if (wish.Length > 0.05)
         {
-            if (SuitWorks(p) && p.SuitBattery > 0) { p.Vel += p.Rot * wish * (3.2 * dt); p.Thrusting = true; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 900); }
+            if (SuitWorks(p) && p.SuitBattery > 0) { p.Vel += p.Rot * wish * ((p.Load != null ? 2.2 : 3.2) * dt); p.Thrusting = true; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 900); }
             else if (p.Near) { p.Vel += p.Rot * wish * (3.4 * dt); if (p.Swept <= 0) p.Vel = p.Vel.ClampLen(2.6); }
         }
         else if (p.Near && p.Swept <= 0) p.Vel -= p.Vel * Math.Min(1, 2.2 * dt);             // hands find something to hold
@@ -225,8 +232,8 @@ public partial class World
     }
     public void Kill(Player p, string cause)
     {
-        if (p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1);
-        if (p.Bag.Count > 0 || p.SuitOn) { var loot = new Dictionary<string, int>(p.Bag); if (p.SuitOn) loot["suit"] = loot.GetValueOrDefault("suit") + 1; Drops.Add(new Drop { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 : p.Pos, Items = loot, Expires = Now + 86400 }); }
+        if (p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1); PutDown(p);
+        if (p.Bag.Count > 0 || p.SuitOn) { var loot = new Dictionary<string, int>(p.Bag); if (p.SuitOn) loot["suit"] = loot.GetValueOrDefault("suit") + 1; Lay(new Drop { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 : p.Pos, Items = loot, Expires = Now + 86400 }); }
         p.Bag.Clear(); p.SuitOn = p.Boots = false; p.CarriedPlug = "";
     }
     public bool UseItem(Player p, string id)
