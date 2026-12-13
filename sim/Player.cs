@@ -5,7 +5,7 @@ public class Player
 {
     public string Id = "", Name = ""; public string Frame = "";          // structure this position is measured in
     public D3 Pos, Vel; public Quat Rot = Quat.Identity; public double Pitch; // walking: Pos is the feet. Floating: Pos is the body's centre.
-    public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; public D3 Up = D3.Up;
+    public bool God; /* debug mode: takes no damage and has no needs */ public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; public D3 Up = D3.Up;
     public double Oxygen = 100, Food = 82, Water = 74, Warmth = 100, Stamina = 100; public double Head = 100, Torso = 100, ArmL = 100, ArmR = 100, LegL = 100, LegR = 100, StimT, Blackout;
     public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; public int Credits = 900; public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
     public string Cause = ""; public double DeadAt; public int Deaths;
@@ -158,7 +158,7 @@ public partial class World
     // ------------------------------------------------------------------ the body
     void Live(Player p, double dt)
     {
-        if (p.Dead) return; bool air = Breathable(p, out var pr, out var temp); var (ship, room) = RoomOf(p); p.Env = pr; double work = p.Vel.Length > 3.5 && p.Walking ? 1.8 : 1; work *= 1 + (100 - p.Torso) / 120;
+        if (p.Dead) return; bool air = Breathable(p, out var pr, out var temp); var (ship, room) = RoomOf(p); p.Env = pr; if (p.God) { Restore(p); p.Charging = false; p.StimT = Math.Max(0, p.StimT - dt); return; } double work = p.Vel.Length > 3.5 && p.Walking ? 1.8 : 1; work *= 1 + (100 - p.Torso) / 120;
         bool suit = SuitWorks(p), breathing = air;
         if (!air && suit && p.SuitO2 > 0) { p.SuitO2 = Math.Max(0, p.SuitO2 - 100 * work * dt / 1800 * (1 + (100 - p.SuitHull) / 40)); breathing = true; }
         else if (air && ship != null && room >= 0) ship.Rooms[room].Gas = Math.Max(0, ship.Rooms[room].Gas - 0.016 * work * dt);
@@ -174,13 +174,13 @@ public partial class World
     }
     public void Hurt(Player p, string part, double n, string cause)
     {
-        if (p.Dead || n <= 0) return; if (p.SuitOn) n *= 0.9;
+        if (p.Dead || p.God || n <= 0) return; if (p.SuitOn) n *= 0.9;
         switch (part) { case "head": p.Head = Math.Max(0, p.Head - n); break; case "torso": p.Torso = Math.Max(0, p.Torso - n); break; case "arml": p.ArmL = Math.Max(0, p.ArmL - n); break; case "armr": p.ArmR = Math.Max(0, p.ArmR - n); break; case "legl": p.LegL = Math.Max(0, p.LegL - n); break; case "legr": p.LegR = Math.Max(0, p.LegR - n); break; }
         if (n > 1) Event("hurt", p.Id, Math.Min(1, n / 30)); if (p.Head <= 0 || p.Torso <= 0) Kill(p, "killed by " + cause);
     }
     public void Kill(Player p, string cause)
     {
-        if (p.Dead) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1);
+        if (p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1);
         if (p.Bag.Count > 0 || p.SuitOn) { var loot = new Dictionary<string, int>(p.Bag); if (p.SuitOn) loot["suit"] = loot.GetValueOrDefault("suit") + 1; Drops.Add(new Drop { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 : p.Pos, Items = loot, Expires = Now + 86400 }); }
         p.Bag.Clear(); p.SuitOn = p.Boots = false; p.CarriedPlug = "";
     }

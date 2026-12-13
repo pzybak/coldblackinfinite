@@ -10,6 +10,9 @@
 - **Map and prices:** one system. Stations broadcast prices hourly, rock clusters are surveyed by flying within 80 km, and goods can be tracked.
 - **Main menu:** a live scene (`MenuScene` in `client/src/Menu.cs`) using the game's own sky, planet and ship, with the logotype drawn in code (`Wordmark`). Works with mouse, arrow keys or gamepad. The pause, settings, controls and death pages share the style. Render every page with `tools/shots.sh OUTDIR menu`.
 - **Airlock:** pumping it out also holds its supply valve shut until it is filled again or the inner door opens. From outside, the outer door cycles the airlock. A door cranked open by hand resists the interlock for 4 seconds (`Ship.ForcedHold`).
+- **Collision warning:** `Ahead` in `sim/Flight.cs` steps along the ship's path and warns when braking should start. Silent under autopilot. The glass and the navigation display also show closing speed, and the flight display shows how far is left before supercruise works.
+- **Emergency patch:** one hull patch in the airlock locker, replaced at every dock.
+- **Debug mode:** a tick box on the New game page. No debt, and `` ` `` or F1 opens a console. Commands are in `sim/Cheats.cs` and are refused in normal games.
 - **Docking lift:** a plate that goes down the shaft with the ship; the station stays visible throughout (`tools/shots.sh OUTDIR lift`).
 - **Star system:** generated from a seed; four stations with interiors, derelicts, asteroid mining, 24 NPC traders, supply chains, contracts, the loan.
 

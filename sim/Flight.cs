@@ -17,17 +17,39 @@ public partial class World
 
     public SiteDef? Nearest(D3 p, double within) { SiteDef? best = null; foreach (var s in Sys.Sites) { var d = (SiteNow[s.Id].pos - p).Length; if (d < within) { within = d; best = s; } } return best; }
 
-    public string? MassLock(Ship s)
+    public string? MassLock(Ship s) => Lock(s)?.name;
+    /// <summary>What is too close for supercruise, how much room the drive needs round it, and how much further away the ship has to get.</summary>
+    public (string name, double need, double left)? Lock(Ship s)
     {
-        for (int i = 0; i < Sys.Bodies.Count; i++) if ((BodyNow[i] - s.Pos).Length < Sys.Bodies[i].R * 1.12) return Sys.Bodies[i].Name;
-        var n = Nearest(s.Pos, 5000); return n?.Name;
+        for (int i = 0; i < Sys.Bodies.Count; i++) { var b = Sys.Bodies[i]; double l = (BodyNow[i] - s.Pos).Length; if (l < b.R * 1.12) return (b.Name, b.R * 0.12, b.R * 1.12 - l); }
+        return Nearest(s.Pos, 5000) is { } n ? (n.Name, 5000, 5000 - (SiteNow[n.Id].pos - s.Pos).Length) : null;
+    }
+    /// <summary>What the ship will hit if nobody does anything, once it is close enough that braking should start. Runs after the ship has moved, so it needs where things are at the end of the tick.</summary>
+    Threat? Ahead(Ship s, SiteDef? near)
+    {
+        if (s.Autopilot > 0) return null; Threat? best = null;
+        for (int i = 0; i < Sys.Bodies.Count; i++)
+        {
+            var r = s.Pos - BodyNext[i]; double R = Sys.Bodies[i].R, l = r.Length; var v = s.Vel - Sys.BodyVel(i, Now); double sp = v.Length; if (sp < 1 || l - R > sp * 60) continue; double b = r.Dot(v) / sp, q = b * b - (l * l - R * R); if (b >= 0 || q < 0) continue;
+            double dist = Math.Max(0, -b - Math.Sqrt(q)); if (dist < sp * 60 && (best == null || dist / sp < best.Time)) best = new(Sys.Bodies[i].Name, dist, sp, dist / sp);
+        }
+        if (near == null || Now < _launchGrace) return best; var (pos, vel) = SiteNext[near.Id]; var rel = s.Vel - vel; double c = rel.Length; if (c < (s.Cleared ? 6 : 3)) return best;
+        double see = c * c / (2 * AccBack) * 1.5 + c * 3; var def = DefOf(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400 + see) return best;
+        // step along the path by the gap to the nearest surface, which can never jump past one
+        var inv = SiteRot(near).Inv(); var p = inv * rp; var dir = inv * rel / c; var lq = inv * s.Rot; var boxes = def.Exterior.Count > 0 ? def.Exterior : def.Solids; var hull = HullSpheres.Select(h => (p: lq * h.p, h.r)).ToArray();
+        for (double t = 0; t < see;)
+        {
+            double gap = see; foreach (var (hp, hr) in hull) { var o = p + dir * t + hp; foreach (var b in boxes) gap = Math.Min(gap, (b.Box.Closest(o) - o).Length - hr); foreach (var k in def.Rocks) gap = Math.Min(gap, (k.Pos - o).Length - k.R - hr); }
+            if (gap < 0.3) { if (t > 0 && (best == null || t / c < best.Time)) best = new(near.Name, t, c, t / c); break; } t += Math.Max(gap, 0.5);
+        }
+        return best;
     }
     public void ToggleSuper(Ship s)
     {
         if (s.Super == Sc.On) { Drop(s, s.ScSpeed > 3e6); return; }
         if (s.Super == Sc.Charging) { s.Super = Sc.Off; s.ScCharge = 0; return; }
         if (s.Dock != DockState.Free) return; if (!s.ScReady) { Say(s, "Supercruise drive has no power or fuel"); return; }
-        if (MassLock(s) is { } m) { Say(s, $"Mass locked by {m}"); return; }
+        if (Lock(s) is { } m) { foreach (var p in Aboard(s)) Event("msg", p.Id, 1, $"Too close for supercruise. Get {(m.need < 10000 ? $"{m.need / 1000:0} km" : $"{m.need / 1000:#,0} km")} clear of {m.name}"); return; }
         s.Super = Sc.Charging; s.ScCharge = 0;
     }
     public void SetAutopilot(Ship s, int mode)
@@ -63,7 +85,7 @@ public partial class World
     readonly Dictionary<string, D3> _grav = new();
     void Fly(Ship s, double dt)
     {
-        if (s.Destroyed) return;
+        if (s.Destroyed) return; s.Safe = Players.Any(p => p.God && p.Id == s.Owner); if (s.Dock != DockState.Free || s.Super == Sc.On) s.Warn = null;
         if (s.Dock != DockState.Free) { Docking(s, dt); return; }
         bool power = s.D("flight").Powered; if (!power) { s.Autopilot = 0; s.CpuControl = false; }
         var near = Nearest(s.Pos, 40000); s.Ref = near?.Name ?? "free-fall frame";
@@ -92,7 +114,7 @@ public partial class World
         if (!_grav.TryGetValue(s.Id, out var g0)) g0 = Sys.Gravity(s.Pos, BodyNow); var th = s.Rot * acc;
         s.Pos += s.Vel * dt + (g0 + th) * (0.5 * dt * dt); var g1 = Sys.Gravity(s.Pos, BodyNext); _grav[s.Id] = g1; s.Vel += (g0 + g1) * (0.5 * dt) + th * dt;
         s.RefVel = near != null ? SiteNext[near.Id].vel : s.RefVel + (g0 + g1) * (0.5 * dt);
-        Collide(s, near, dt);
+        Collide(s, near, dt); if (_scan % 6 == 0) s.Warn = s.Dock == DockState.Free && !s.Destroyed ? Ahead(s, near) : null;
     }
 
     void Cruise(Ship s, double thr, double dt)
@@ -166,7 +188,7 @@ public partial class World
 
     void Collide(Ship s, SiteDef? near, double dt)
     {
-        for (int i = 0; i < Sys.Bodies.Count; i++) if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R) { Destroy(s, $"flew into {Sys.Bodies[i].Name}"); return; }
+        for (int i = 0; i < Sys.Bodies.Count; i++) if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R) { if (s.Safe) { var up = (s.Pos - BodyNext[i]).Norm(); s.Pos = BodyNext[i] + up * (Sys.Bodies[i].R * 1.001); s.Vel = Sys.BodyVel(i, Now) + up * 50; _grav.Remove(s.Id); return; } Destroy(s, $"flew into {Sys.Bodies[i].Name}"); return; }
         if (near == null) return; var def = DefOf(near); var (pos, vel) = SiteNext[near.Id]; var rot = SiteRot(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400) return;
         var lp = rot.Inv() * rp; var lq = rot.Inv() * s.Rot; var lv = rot.Inv() * (s.Vel - vel);
         // landing on the pad
@@ -198,6 +220,6 @@ public partial class World
     }
     void Destroy(Ship s, string cause)
     {
-        if (s.Destroyed) return; s.Destroyed = true; s.Note(Now, "Ship lost: " + cause); Event("boom", s.Id, 1); foreach (var p in Players.Where(p => p.Frame == s.Id && InShipEnvelope(p)).ToList()) Kill(p, "your ship " + cause);
+        if (s.Destroyed || s.Safe) return; s.Destroyed = true; s.Note(Now, "Ship lost: " + cause); Event("boom", s.Id, 1); foreach (var p in Players.Where(p => p.Frame == s.Id && InShipEnvelope(p)).ToList()) Kill(p, "your ship " + cause);
     }
 }

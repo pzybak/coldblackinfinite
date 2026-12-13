@@ -30,7 +30,7 @@ public partial class World
         if (key.StartsWith("drop")) return new(key, "Dropped gear", "take");
         if (key.StartsWith("fire")) return new(key, "Fire", "fight with extinguisher", 2.5);
         var ship = Ship_(frame);
-        if (key.StartsWith("fault")) { var f = ship!.Faults.First(x => x.Id.ToString() == key[5..]); bool has = p.Has(f.Need); return new(key, f.Label, has ? "repair" : "", has ? 3 / p.Arms : 0, has ? "" : $"needs {Items.Get(f.Need).Name.ToLower()}"); }
+        if (key.StartsWith("fault")) { var f = ship!.Faults.First(x => x.Id.ToString() == key[5..]); bool has = p.Has(f.Need); return new(key, f.Label, has ? "repair" : "", has ? 3 / p.Arms : 0, has ? "" : $"needs {Items.Get(f.Need).Name.ToLower()}{(f.Need == "patch" && !ship.PatchTaken ? "; there is one in the airlock locker" : "")}"); }
         var x = FrameDef(frame).Fix(key); var name = x.Name;
         switch (x.Kind)
         {
@@ -45,7 +45,7 @@ public partial class World
             case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5);
             case Fx.PilotSeat: return new(key, name, "sit");
             case Fx.Galley: return new(key, $"{name}  water {ship!.Water:0}%", "drink", 0, "F heat a ration from the hold");
-            case Fx.Locker: return new(key, name, p.SuitOn ? "hang up suit" : ship != null && !Taken(ship) ? "take suit and drill" : "empty", 0.8);
+            case Fx.Locker: return new(key, name, p.SuitOn ? "hang up suit" : ship != null && !Taken(ship) ? "take suit and drill" : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "F take the emergency hull patch");
             case Fx.Charger: return new(key, $"{name}  battery {p.SuitBattery:0}%  oxygen {p.SuitO2:0}%", "", 0, p.SuitOn ? ship!.D("charger").Powered ? "charging while you stand here" : "no power" : "wear the suit to charge it");
             case Fx.Reactor: return new(key, $"{name}  {ship!.Breakers.Sum(b => b.Load):0.0}/{Ship.ReactorMax * ship.Reactor / 100:0} kW  fuel {ship.Fuel:0}%", "");
             case Fx.Battery: return new(key, $"{name}  {ship!.Battery / Ship.BatteryMax * 100:0}%", "");
@@ -86,6 +86,7 @@ public partial class World
     {
         if (Ship_(frame) is not { } s) return; if (key.StartsWith("brk")) { var b = s.Breakers[int.Parse(key[3..])]; b.Bypass = !b.Bypass; Event("clunk", p.Id, 1); s.Note(Now, $"{p.Name} {(b.Bypass ? "bypassed" : "restored")} breaker {key[3..] switch { var n => int.Parse(n) + 1 }}"); }
         else if (key.StartsWith("plug")) { var d = s.Devs[int.Parse(key[4..])]; d.On = !d.On; Event("switch", p.Id, 1); }
+        else if (key == "locker") { if (s.PatchTaken) return; if (!p.Fits("patch")) { Tell(p, "Your pack is full"); return; } s.PatchTaken = true; p.Give("patch"); Event("pick", p.Id, 1); }
         else if (key == "galley") { if (s.Cargo.GetValueOrDefault("ration") < 1) { Tell(p, "No rations in the hold"); return; } if (p.Food > 96) { Tell(p, "Not hungry"); return; } AddCargo(s, "ration", -1); p.Food = Math.Min(100, p.Food + 55); Event("use", p.Id, 1); }
     }
     static readonly string[] Talk0 = { "Pad one's yours. Try not to scorch it.", "That hull's older than I am. Keep the breakers honest and she'll fly.", "Last crew bypassed a breaker to save ten minutes. We scraped them out of Engineering." };

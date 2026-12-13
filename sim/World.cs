@@ -4,7 +4,7 @@ namespace ColdBlack.Sim;
 
 public class SaveData
 {
-    public const int Current = 2; public int Version = Current; public ulong Seed; public double Now; public bool Permadeath; public Rng Rand; public List<Player> Players = new(); public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new(); public Loan Debt = new();
+    public const int Current = 2; public int Version = Current; public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new(); public Loan Debt = new();
     public Dictionary<string, int> Mined = new(); public List<Drop> Drops = new(); public List<Contract> Active = new(); public int NextDrop = 1, NextShip = 2; public double TutorialDone; public Dictionary<string, Bulletin> Prices = new(); public HashSet<string> Charted = new();
 }
 
@@ -12,7 +12,7 @@ public class SaveData
 public partial class World
 {
     public const double Dt = 1 / 60.0;
-    public ulong Seed; public double Now; public bool Permadeath; public StarSystem Sys; public Economy Econ = new(); public Loan Debt = new();
+    public ulong Seed; public double Now; public bool Permadeath, Debug; public StarSystem Sys; public Economy Econ = new(); public Loan Debt = new();
     public List<Player> Players = new(); public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public List<Drop> Drops = new(); public List<Contract> Active = new(); public Dictionary<string, int> Mined = new();
     public Dictionary<string, StructureDef> Fields = new(); public D3[] BodyNow = null!, BodyNext = null!; public Dictionary<string, (D3 pos, D3 vel)> SiteNow = new(), SiteNext = new();
     public List<GameEvent> Events = new(); Rng _r; int _nextDrop = 1, _nextShip = 2; readonly System.Collections.Concurrent.ConcurrentQueue<(string, Cmd)> _in = new();
@@ -29,10 +29,10 @@ public partial class World
     public void Tell(Player p, string t) => Event("msg", p.Id, 0, t);
     void Say(Ship s, string t) { s.Note(Now, t); foreach (var p in Players) if (p.Frame == s.Id || p.Frame == s.DockedAt || p.Id == s.Owner) Event("msg", p.Id, 1, t); }
 
-    public static World Create(ulong seed, string playerName, bool permadeath)
+    public static World Create(ulong seed, string playerName, bool permadeath, bool debug = false)
     {
-        var w = new World(seed) { Permadeath = permadeath }; w.Econ = Economy.Create(w.Sys); for (int i = 0; i < 600; i++) w.Econ.Tick(w.Sys, i * 60 - 36000); w.Econ.NextTick = 0; foreach (var t in w.Econ.Traders) t.Eta = Math.Max(0, t.Eta);
-        var home = w.Site(w.Sys.Ref("st0"))!; w.Debt.Lender = home.Companies[0]; w.Debt.Station = home.Id;
+        var w = new World(seed) { Permadeath = permadeath, Debug = debug }; w.Econ = Economy.Create(w.Sys); for (int i = 0; i < 600; i++) w.Econ.Tick(w.Sys, i * 60 - 36000); w.Econ.NextTick = 0; foreach (var t in w.Econ.Traders) t.Eta = Math.Max(0, t.Eta);
+        var home = w.Site(w.Sys.Ref("st0"))!; w.Debt.Lender = home.Companies[0]; w.Debt.Station = home.Id; if (debug) w.Debt.Debt = 0;
         foreach (var s in w.Sys.Sites.Where(s => s.Def == "wreck")) w.Wrecks.Add(w.NewWreck(s));
         var ship = Ship.New("ship1", "Kestrel"); ship.Owner = "p1"; w.Ships.Add(ship); var (pos, vel) = w.SiteNow[home.Id]; ship.Pos = pos + new D3(900, 1700, 3600); ship.Vel = ship.RefVel = vel; ship.Rot = Quat.Look(pos - ship.Pos, D3.Up) * Quat.Axis(D3.Up, 0.5); ship.Target = home.Id;
         // the state the last owner left it in: every fault here has a reason
@@ -72,22 +72,23 @@ public partial class World
     void Slow()
     {
         while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); Drops.RemoveAll(d => d.Expires < Now); Contracts(); }
+        if (Debt.Debt <= 0) Debt.NextDue = Math.Max(Debt.NextDue, Now + Loan.Period);  // a debt taken on later starts with a full day to pay
         while (Debt.Debt > 0 && Now >= Debt.NextDue)
         {
             Debt.Missed++; Debt.Arrears += Debt.Payment; var fee = Debt.Payment * 0.1; Debt.Debt += fee; Debt.NextDue += Loan.Period;
             foreach (var p in Players) Tell(p, $"{Debt.Lender}: payment missed. {fee:0} cr penalty added. Status: {Debt.Standing}");
         }
     }
-    void SkipNight()
+    void SkipNight(double hours = 8)
     {
-        const double skip = 8 * 3600; foreach (var s in Ships)
+        double skip = hours * 3600; foreach (var s in Ships)
         {
             if (s.Destroyed || s.Dock != DockState.Free) continue; var n = Nearest(s.Pos, 40000); if (n != null) { var rel = s.Pos - SiteNow[n.Id].pos; s.Pos = Sys.SitePos(n, Now + skip) + rel; s.Vel = s.RefVel = Sys.SiteVel(n, Now + skip); _grav.Remove(s.Id); continue; }
             double t = Now; const double h = 4; var g = Sys.Gravity(s.Pos, Sys.Positions(t)); bool dead = false;
             for (int i = 0; i < (int)(skip / h) && !dead; i++) { s.Pos += s.Vel * h + g * (0.5 * h * h); t += h; var bp = Sys.Positions(t); var g1 = Sys.Gravity(s.Pos, bp); s.Vel += (g + g1) * (0.5 * h); g = g1; for (int b = 0; b < bp.Length; b++) if ((bp[b] - s.Pos).Length < Sys.Bodies[b].R) { Destroy(s, $"fell into {Sys.Bodies[b].Name} while the crew slept"); dead = true; } }
             s.RefVel = s.Vel; _grav.Remove(s.Id);
         }
-        Now += skip; Clockwork(); Slow(); foreach (var p in Players) { p.Asleep = false; p.Stamina = p.MaxStamina; Event("wake", p.Id, 1); }
+        Now += skip; Clockwork(); Slow(); foreach (var p in Players) { p.Asleep = false; p.Stamina = p.MaxStamina; Event("wake", p.Id, hours); }
         foreach (var s in Ships) if (s.Dock == DockState.Docked) { s.Pos = SiteNow[s.DockedAt].pos + StructureDef.Berth; }
     }
     string? CantSleep(Player p)
@@ -107,7 +108,7 @@ public partial class World
     public bool Refused => Debt.Missed >= 2;
     void Arrive(Ship s, SiteDef st)
     {
-        Say(s, $"Docked at {st.Name}. Air and shore power connected."); Event("docked", s.Id, 1); foreach (var r in s.Rooms) if (r.Gas < 0.5) r.Gas += 0.5;
+        Say(s, $"Docked at {st.Name}. Air and shore power connected."); Event("docked", s.Id, 1); foreach (var r in s.Rooms) if (r.Gas < 0.5) r.Gas += 0.5; if (s.PatchTaken) { s.PatchTaken = false; Say(s, "Emergency hull patch replaced in the airlock locker"); }
         if (Debt.Missed >= 3) Say(s, $"{Debt.Lender} has locked the docking clamps. Settle the arrears at a finance office to leave.");
     }
     public Ship? ShipAt(Player p) { var st = StationOf(p); return st == null ? null : Berthed(st); }
@@ -176,7 +177,7 @@ public partial class World
     public Computer_? TermOf(Player p) => !p.AtTerminal ? null : Wrecks.FirstOrDefault(w => w.Id == p.TermAt)?.Computer ?? Ship_(p.TermAt)?.Computers[p.TermIdx];
     void Handle(Player p, Cmd cmd)
     {
-        if (cmd is CRespawn) { Respawn(p); return; }
+        if (cmd is CRespawn) { Respawn(p); return; } if (cmd is CCheat ch) { Cheat(p, ch.Line); return; }
         if (cmd is CInput ci) { var m = ci.In; static double F(double v, double l) => double.IsFinite(v) ? Math.Clamp(v, -l, l) : 0; p.In = m with { X = F(m.X, 1), Y = F(m.Y, 1), Z = F(m.Z, 1), Roll = F(m.Roll, 1), LookX = F(m.LookX, 1.5), LookY = F(m.LookY, 1.5) }; return; }
         if (p.Dead || p.Asleep) return; var ship = RoomOf(p).ship;
         switch (cmd)
@@ -238,11 +239,11 @@ public partial class World
 
     // ================================================================== saving: the seed, the clock, and what changed
     public static readonly JsonSerializerOptions Json = new() { IncludeFields = true, IgnoreReadOnlyProperties = true, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
-    public string Save() => JsonSerializer.Serialize(new SaveData { Seed = Seed, Now = Now, Permadeath = Permadeath, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Econ, Debt = Debt, Mined = Mined, Drops = Drops, Active = Active, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip }, Json);
+    public string Save() => JsonSerializer.Serialize(new SaveData { Seed = Seed, Now = Now, Permadeath = Permadeath, Debug = Debug, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Econ, Debt = Debt, Mined = Mined, Drops = Drops, Active = Active, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip }, Json);
     public static World Load(string json)
     {
         var d = SaveUpgrade.Read(json);
-        var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Debt = d.Debt, Mined = d.Mined, Drops = d.Drops, Active = d.Active, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand }; w.Clockwork(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; }
+        var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Debt = d.Debt, Mined = d.Mined, Drops = d.Drops, Active = d.Active, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand }; w.Clockwork(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; }
         foreach (var s in w.Ships) foreach (var f in s.Faults) f.Pos = s.Def.Repairable(f.Room, f.Pos, f.Kind == "breach");  // saves from before damage was kept in reach
         w.Tidy(); if (w.Prices.Count == 0) w.News(); return w;
     }
@@ -254,7 +255,7 @@ public partial class World
         if (!s.D("grav").Powered && s.Dock != DockState.Docked && s.Faults.Count < 4) return s.Breakers[2].Load > 10 || s.D("heater").Circuit == 2 ? "Gravity is out. In Engineering, the HAB breaker is carrying the heater as well. Unplug HEATER, plug it into LIFE or SPARE, then reset breaker 3." : "Reset breaker 3 HAB in Engineering.";
         if (s.Faults.FirstOrDefault(f => f.Kind == "breach") is { } b) return $"{s.Def.Rooms[b.Room].Name} is leaking. Find the hiss and hold E to patch it. Open its air valve in Life support afterwards.";
         if (s.Dock != DockState.Docked && Now < 4 * 3600 && Debt.NextDue <= Loan.Period) return $"Sit in the pilot seat and dock at {Site(Debt.Station)!.Name}. T opens the map; 2 engages the docking autopilot.";
-        if (Debt.NextDue <= Loan.Period) return $"Pay {Debt.Lender} {Debt.Payment} cr at a finance office within {Math.Max(0, (Debt.NextDue - Now) / 3600):0} h. The contract board pays; so do ore, salvage and cargo.";
+        if (Debt.Debt > 0 && Debt.NextDue <= Loan.Period) return $"Pay {Debt.Lender} {Debt.Payment} cr at a finance office within {Math.Max(0, (Debt.NextDue - Now) / 3600):0} h. The contract board pays; so do ore, salvage and cargo.";
         return "";
     }
 }

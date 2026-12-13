@@ -14,8 +14,11 @@ public record CLeaveTerminal : Cmd;
 public record CFlash(int Computer, string Source, string Lang) : Cmd;                 // asm, lc, stock
 public record CDebug(int Computer, string What, int V = 0) : Cmd;                     // pause, step, run, reset, break, wire
 public record CRespawn : Cmd;
+public record CCheat(string Line) : Cmd;                                                // debug mode only
 
 public record GameEvent(string Kind, string Who, double V, string Text = "");
 public class Drop { public int Id; public string Frame = ""; public D3 Pos; public Dictionary<string, int> Items = new(); public double Expires; }
 /// <summary>What the player is looking at and what the use keys would do to it.</summary>
 public record Aim(string Key, string Name, string Use, double Hold = 0, string Alt = "", bool Repeat = false);
+/// <summary>Something the ship is about to hit: metres to go, closing speed, seconds left.</summary>
+public record Threat(string Name, double Dist, double Speed, double Time);

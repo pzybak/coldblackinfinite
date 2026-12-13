@@ -58,7 +58,7 @@ public class Ship
     /// <summary>A door someone has just cranked open by hand. Its motor cannot shut it until they let go.</summary>
     [JsonIgnore] public int ForcedDoor = -1; [JsonIgnore] public double ForcedT; public const double ForcedHold = 4; public const double AirMax = 500, BatteryMax = 3000, ReactorMax = 36;
     public Computer_[] Computers = Array.Empty<Computer_>(); public SlotState[] Slots = { new(), new() }; public Dictionary<string, int> Cargo = new(); public Layout Grid = new(); public const double HoldMax = 160;
-    public Terminal Mfd = new(); public int LightLevel = 100; public bool LockerEmpty, Buzzer, Destroyed, BusUp = true;
+    public Terminal Mfd = new(); public int LightLevel = 100; /* the spare hull patch in the airlock locker, replaced at every dock */ public bool PatchTaken; [JsonIgnore] public bool Safe; /* debug mode: nothing harms it */ [JsonIgnore] public Threat? Warn; public bool LockerEmpty, Buzzer, Destroyed, BusUp = true;
     // flight
     public double Throttle; public D3 Strafe, Rates; public bool Assist = true, CpuControl; public int Autopilot; public string ApNote = "", Target = ""; public Sc Super; public double ScCharge, ScSpeed;
     public DockState Dock; public string DockedAt = ""; public double DockT; public bool Cleared; public D3 DockFrom; public Quat DockRot;
@@ -184,6 +184,7 @@ public class Ship
     /// <summary>Something hit the hull at a point. Damage lands on whatever is behind that spot.</summary>
     public void Impact(D3 at, double energy, string cause, double now, ref Rng r)
     {
+        if (Safe) return;
         Hull = Math.Max(0, Hull - energy * 22); if (Hull <= 0) return; if (energy < 0.08) return;
         int room = Enumerable.Range(0, Def.Rooms.Count).MinBy(i => (Def.Rooms[i].Box.Closest(at) - at).LengthSq); var b = Def.Rooms[room].Box; var p = b.Closest(at); var c = b.Center;
         // put the hole on the nearest wall, reachable at chest height

@@ -87,6 +87,38 @@ T("suit thrusters stop when gravity or death ends the flight", () =>
         w.Submit("p1", new CInput(new() { Z = -1 })); Run(w, 0.2); Is(p.Thrusting, "thrusting outside"); if (how == "death") w.Kill(p, "a test"); else { for (int i = 0; i < 600 && !p.Walking; i++) w.Tick(); Is(p.Walking, "on the airlock floor"); } w.Submit("p1", new CInput(default)); Run(w, 1); Is(!p.Thrusting, "still thrusting after " + how);
     }
 });
+T("collision warning: in time to brake, quiet otherwise", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; s.Assist = false; s.AngVel = D3.Zero; var wk = w.Sys.Sites.First(x => x.Def == "wreck"); var (c, v) = w.SiteNow[wk.Id]; var dir = new D3(0, 0, 1);
+    void Put(double dist, double speed, D3 off = default) { (c, v) = w.SiteNow[wk.Id]; s.Pos = c + dir * dist + off; s.Vel = v - dir * speed; s.RefVel = v; Run(w, 0.2); }
+    Put(4000, 30); Is(s.Warn == null, "4 km out is too early: " + s.Warn); Put(80, 30); Is(s.Warn?.Name == wk.Name && s.Warn.Time is > 0.5 and < 4, "80 m at 30 m/s: " + s.Warn); Put(80, 30, new(0, 300, 0)); Is(s.Warn == null, "passing 300 m clear: " + s.Warn); Put(80, -30); Is(s.Warn == null, "leaving: " + s.Warn); Put(80, 1); Is(s.Warn == null, "creeping in: " + s.Warn);
+    Put(1500, 200); Is(s.Warn != null, "1.5 km at 200 m/s cannot stop much later"); s.Assist = true; s.Throttle = 0; double hull = s.Hull; Run(w, 25); Is(s.Hull == hull, "braking on the warning still hit it");
+});
+T("the docking autopilot and a normal launch raise no collision warning", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; w.SetAutopilot(s, 2); for (int i = 0; i < 60 * 300 && s.Dock != DockState.Docked; i++) { w.Tick(); Is(s.Warn == null, "docking: " + s.Warn); } Is(s.Dock == DockState.Docked, "docked"); w.Launch(s); for (int i = 0; i < 60 * 25; i++) { w.Tick(); Is(s.Warn == null, "launch: " + s.Warn); } Is(s.Dock == DockState.Free, "free");
+});
+T("mass lock says how far is left and stays out of the log", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; var k = w.Lock(s); Is(k is { left: > 0 and < 5000 }, "lock " + k); int n = s.Log.Count; w.Events.Clear(); for (int i = 0; i < 5; i++) w.ToggleSuper(s); Is(s.Log.Count == n && s.Super == Sc.Off, "log"); Is(w.Events.Any(e => e.Text.StartsWith("Too close for supercruise. Get 5 km clear")), string.Join("|", w.Events.Select(e => e.Text)));
+});
+T("the airlock locker holds one hull patch, replaced at a dock", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.Bag.Clear(); p.Walking = true; p.Up = D3.Up; p.Pos = new(1.4, 0.05, 0.5); var f = s.Def.Fix("locker"); FaceTo(w, p, f.Box.Center); Is(w.Look(p)?.Key == "locker", "aim " + w.Look(p));
+    for (int i = 0; i < 2; i++) { w.Submit("p1", new CInput(new() { Alt = true })); Run(w, 0.1); w.Submit("p1", new CInput(default)); Run(w, 0.1); } Is(p.Bag.GetValueOrDefault("patch") == 1 && s.PatchTaken, "one patch, got " + p.Bag.GetValueOrDefault("patch")); w.SetAutopilot(s, 2); for (int i = 0; i < 60 * 300 && s.Dock != DockState.Docked; i++) w.Tick(); Is(!s.PatchTaken, "replaced");
+});
+T("cheat commands do nothing outside debug mode", () => { var w = New(); var p = w.Players[0]; int c = p.Credits; foreach (var l in new[] { "money 5000", "god", "debt 0", "dock" }) w.Submit("p1", new CCheat(l)); w.Tick(); Is(p.Credits == c && !p.God && w.Debt.Debt == 48000 && w.Ships[0].Dock == DockState.Free, "changed"); });
+T("debug mode: no debt, and every command works", () =>
+{
+    var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; Ship S() => w.Ships.First(x => x.Owner == "p1"); string Do(string l) { w.Events.Clear(); w.Submit("p1", new CCheat(l)); w.Tick(); return w.Events.LastOrDefault(e => e.Kind == "cheat")?.Text ?? ""; }
+    Is(w.Debt.Debt == 0, "debt"); w = World.Load(w.Save()); p = w.Players[0]; Is(w.Debug && w.Debt.Debt == 0, "survives a save"); Is(!w.Objective(p).Contains("Pay "), w.Objective(p)); foreach (var (use, _) in World.CheatHelp) Is(Do("help").Contains(use), use);
+    int c = p.Credits; Do("money 5000"); Is(p.Credits == c + 5000, "money"); Do("money -999999999"); Is(p.Credits == 0, "money floor"); Do("fix"); Run(w, 5); Is(S().Faults.Count == 0 && S().Breakers.All(b => b.Closed) && Enumerable.Range(0, 8).All(i => S().P(i) > 0.95) && p.Walking, "fix"); S().Fuel = 3; Do("fill"); Is(S().Fuel > 99, "fill");
+    Is(Do("give medkit 2").Contains("2 in your pack") && p.Has("medkit", 2), "give"); Is(Do("give hull patch 1").StartsWith("Hull patch"), "by name"); Is(Do("give steel 30").Contains("in the hold"), "overflow to hold"); Is(Do("give unicorn").StartsWith("No item"), "unknown item"); Is(Do("places").Contains("st0"), "places"); Is(Do("items").Contains("medkit"), "items");
+    foreach (var t in w.Targets().Where(t => t.type != "Star").ToList()) { Do("goto " + StarSystem.Local(t.id)); Is(!S().Destroyed && S().Target == t.id, t.id); Run(w, 5); Is(!p.Dead && !S().Destroyed && S().Hull == 100 && S().Warn == null && w.RoomOf(p).ship == S(), $"{t.name}: hull {S().Hull} warn {S().Warn}"); }
+    Do("dock st1"); Run(w, 2); Is(S().DockedAt == "home/st1" && w.StationOf(p) == "home/st1" && w.RoomOf(p).ship == S(), "dock"); p.Pos = new(49, 0.05, -4); Do("goto wk0"); Run(w, 1); Is(p.Frame == S().Id && S().Dock == DockState.Free && w.RoomOf(p).room >= 0, "goto brings you along"); Do("dock"); Run(w, 1); Is(S().Dock == DockState.Docked, "dock nearest"); Do("goto st0");
+    double now = w.Now; Is(Do("time 24") == "24 hours later" && w.Now - now > 86399, "time"); Is(w.Debt.Missed == 0, "no debt, no missed payments"); Do("leak cargo"); Is(S().Faults.Any(f => f.Kind == "breach" && f.Room == 7), "leak"); Do("fire galley"); Do("fire 99"); Do("fix"); Do("god"); p.Food = 1; w.Hurt(p, "head", 500, "x"); w.Kill(p, "x"); Run(w, 1); Is(!p.Dead && p.Head == 100 && p.Food == 100, "god");
+    var b = w.Sys.Bodies[1]; S().Pos = w.BodyNow[1]; Run(w, 1); Is(!S().Destroyed && (S().Pos - w.BodyNow[1]).Length >= b.R, "god ship leaves a planet"); Do("god off"); p.Torso = 20; Do("heal"); Is(p.Torso == 100, "heal"); p.Frame = "home/st0"; p.Pos = new(49, 0.05, -4); Do("board"); Is(w.RoomOf(p).ship == S(), "board"); var old = S().Id; Do("newship"); Run(w, 1); Is(S().Id != old && w.RoomOf(p).ship == S() && w.Debt.Debt == 0, "newship"); Do("debt 100"); Is(w.Debt.Debt == 100, "debt N"); Is(Do("frob").StartsWith("Unknown"), "unknown"); foreach (var g in new[] { "", "give", "goto", "goto nowhere", "time", "time 1e99", "money x", "dock wk0", "leak nowhere", "give steel -5" }) Do(g);
+});
 T("vacuum without a suit kills in about a minute", () => { var w = New(); var p = w.Players[0]; foreach (var r in w.Ships[0].Rooms) { r.Gas = 0; r.Valve = 0; } int s = 0; while (!p.Dead && s < 200) { Run(w, 1); s++; } Is(s is > 50 and < 100, "seconds " + s); Is(p.Cause.Contains("oxygen"), p.Cause); });
 T("suit battery matches the design numbers", () => { var w = New(); var p = w.Players[0]; w.Submit("p1", new CInput(default)); p.SuitOn = true; foreach (var r in w.Ships[0].Rooms) { r.Gas = 0; r.Valve = 0; r.Temp = -80; } Run(w, 60); Is(Math.Abs(100 - p.SuitBattery - 100 * 60 / 14400.0) < 0.05, "heat " + p.SuitBattery); });
 T("limbs never kill, torso does", () => { var w = New(); var p = w.Players[0]; foreach (var l in new[] { "legl", "legr", "arml", "armr" }) w.Hurt(p, l, 500, "x"); Is(!p.Dead && p.Crawling, "limbs"); w.Hurt(p, "torso", 500, "x"); Is(p.Dead, "torso"); });

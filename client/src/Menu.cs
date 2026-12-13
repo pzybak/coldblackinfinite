@@ -116,7 +116,7 @@ public partial class Ui
     (string who, string where) About(string f)
     {
         var at = System.IO.File.GetLastWriteTime(f); if (_known.TryGetValue(f, out var k) && k.at == at) return (k.who, k.where); (string, string) r;
-        try { var w = World.Load(System.IO.File.ReadAllText(f)); var p = w.Players[0]; var s = w.Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); var at_ = s == null ? "No ship" : s.Dock == DockState.Docked && w.Site(s.DockedAt) is { } d ? $"Docked at {d.Name}" : $"Aboard the {s.Name}"; r = (p.Name, $"{at_}, day {(int)(w.Now / 86400) + 1}. {(w.Debt.Debt > 0 ? $"Debt {Cr(w.Debt.Debt)}" : "No debt")}{(w.Permadeath ? ". Permadeath" : "")}"); }
+        try { var w = World.Load(System.IO.File.ReadAllText(f)); var p = w.Players[0]; var s = w.Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); var at_ = s == null ? "No ship" : s.Dock == DockState.Docked && w.Site(s.DockedAt) is { } d ? $"Docked at {d.Name}" : $"Aboard the {s.Name}"; r = (p.Name, $"{at_}, day {(int)(w.Now / 86400) + 1}. {(w.Debt.Debt > 0 ? $"Debt {Cr(w.Debt.Debt)}" : "No debt")}{(w.Permadeath ? ". Permadeath" : "")}{(w.Debug ? ". Debug mode" : "")}"); }
         catch (Exception) { r = (System.IO.Path.GetFileNameWithoutExtension(f), "This save could not be read"); }
         _known[f] = (at, r.Item1, r.Item2); return r;
     }
@@ -138,14 +138,14 @@ public partial class Ui
     });
     void NewGame()
     {
-        var name = "Hauler"; var seed = Roll(); bool perm = false; static string Roll() => (Random.Shared.Next(1000000)).ToString(); static ulong Num(string t) => ulong.TryParse(t, out var v) ? v : Rng.Hash(0, t);
+        var name = "Hauler"; var seed = Roll(); bool perm = false, debug = false; static string Roll() => (Random.Shared.Next(1000000)).ToString(); static ulong Num(string t) => ulong.TryParse(t, out var v) ? v : Rng.Hash(0, t);
         Show("new", "New game", 720, 0, () =>
         {
             Label sys = null!; void Tell() { var s = StarSystem.Generate(Num(seed)); int n = s.Bodies.Count(b => b.Parent == 0), m = s.Bodies.Count(b => b.Parent > 0); sys.Text = $"{s.Name}: {n} planets, {(m == 1 ? "1 moon" : m + " moons")}, {s.Sites.Count(x => x.Def == "station")} stations"; }
             LineEdit In(Container r, string label, string v, Action<string> a) { L(r, label, new("a9a596"), 16, false, 130); var l = new LineEdit { Text = v, CustomMinimumSize = new(270, 0), MaxLength = 24 }; l.AddThemeFontOverride("font", Type.Menu); l.AddThemeFontSizeOverride("font_size", 20); l.TextChanged += t => a(t); r.AddChild(l); return l; }
             In(Row(), "Name", name, t => name = t); _body.AddChild(new Control { CustomMinimumSize = new(0, 6) }); var r2 = Row(); var se = In(r2, "Seed", seed, t => { seed = t; Tell(); }); _body.AddChild(new Control()); B(r2, "Randomize", () => { seed = Roll(); se.Text = seed; Tell(); });
-            var r3 = Row(); L(r3, "", null, 16, false, 130); sys = L(r3, "", Ink, 15); Tell(); _body.AddChild(new Control { CustomMinimumSize = new(0, 10) }); Tick(_body, "Permadeath (the save is deleted when you die)", perm, v => perm = v); _body.AddChild(new Control { CustomMinimumSize = new(0, 22) });
-            Big("Start game", () => { var nm = name.Trim() == "" ? "Hauler" : name.Trim(); var file = string.Concat(nm.Where(char.IsLetterOrDigit)); int i = 1; string path; do path = System.IO.Path.Combine(Main.SaveDir, $"{(file == "" ? "save" : file)}-{i++}.json"); while (System.IO.File.Exists(path)); M.Start(World.Create(Num(seed), nm, perm), path); M.SaveNow(); });
+            var r3 = Row(); L(r3, "", null, 16, false, 130); sys = L(r3, "", Ink, 15); Tell(); _body.AddChild(new Control { CustomMinimumSize = new(0, 10) }); Tick(_body, "Permadeath (the save is deleted when you die)", perm, v => perm = v); Tick(_body, "Debug mode (no debt, and ` or F1 opens a console for cheat commands)", debug, v => debug = v); _body.AddChild(new Control { CustomMinimumSize = new(0, 22) });
+            Big("Start game", () => { var nm = name.Trim() == "" ? "Hauler" : name.Trim(); var file = string.Concat(nm.Where(char.IsLetterOrDigit)); int i = 1; string path; do path = System.IO.Path.Combine(Main.SaveDir, $"{(file == "" ? "save" : file)}-{i++}.json"); while (System.IO.File.Exists(path)); M.Start(World.Create(Num(seed), nm, perm, debug), path); M.SaveNow(); });
             B((Container)_foot, "Back", MainMenu);
         });
     }
