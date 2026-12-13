@@ -1,0 +1,197 @@
+using System.Text.Json.Serialization;
+using ColdBlack.Sim.Computer;
+namespace ColdBlack.Sim;
+
+public class RoomState { public double Gas, Temp = 20, Valve = 1, Fire; }
+public class Breaker { public double Rating, Heat, Load; public bool Closed = true, Bypass; }
+public class Dev { public int Circuit; public bool On = true, Cable = true, Powered; public double Health = 100, Load, Work; }
+/// <summary>A concrete thing that is broken, where it is, and what caused it. Nothing lands here at random.</summary>
+public class Fault
+{
+    public int Id; public string Kind = "", Target = "", Cause = ""; public int Room; public D3 Pos; public double Sev;
+    [JsonIgnore] public string Need => Kind switch { "breach" => "patch", "cable" => "cable", "duct" => "sealant", _ => "parts" };
+    [JsonIgnore] public string Label => Kind switch { "breach" => "Hull breach", "cable" => $"Cut cable: {Target}", "duct" => "Cut air duct", _ => $"Damaged: {Target}" };
+}
+public class Terminal
+{
+    public const int W = 64, H = 24; public ushort[] Cells = new ushort[W * H]; public int X, Y, Attr; public Queue<ushort> Keys = new(); public int Version, Poke; public ushort[] Front = new ushort[W * H]; // last finished frame, for displays that redraw in a loop
+    public void Put(ushort c)
+    {
+        Version++;
+        switch (c)
+        {
+            case 10: X = 0; Y++; break; case 13: X = 0; break;
+            case 8: if (X > 0) X--; else if (Y > 0) { Y--; X = W - 1; } Cells[Y * W + X] = 0; break;
+            case 12: Array.Copy(Cells, Front, Cells.Length); Array.Clear(Cells); X = Y = 0; break;
+            default: Cells[Y * W + X] = (ushort)(c & 255 | Attr << 8); if (++X >= W) { X = 0; Y++; } break;
+        }
+        if (Y >= H) { Array.Copy(Cells, W, Cells, 0, W * (H - 1)); Array.Clear(Cells, W * (H - 1), W); Y = H - 1; }
+    }
+    public ushort In(int reg) => reg switch { 0 => Keys.Count > 0 ? Keys.Dequeue() : (ushort)0, 1 => (ushort)X, 2 => (ushort)Y, 3 => (ushort)Attr, 5 => (ushort)Keys.Count, _ => 0 };
+    public void Out(int reg, ushort v)
+    {
+        switch (reg)
+        {
+            case 0: Put(v); break; case 1: X = Math.Min((int)v, W - 1); break; case 2: Y = Math.Min((int)v, H - 1); break; case 3: Attr = v & 7; break; case 4: Put(12); break;
+            case 6: Poke = v % Cells.Length; break; case 7: Cells[Poke] = (ushort)(v & 0x7FF); Poke = (Poke + 1) % Cells.Length; Version++; break;
+        }
+    }
+    public string Text(bool front = false) { var Cells = front ? Front : this.Cells; return string.Join("\n", Enumerable.Range(0, H).Select(y => new string(Enumerable.Range(0, W).Select(x => (char)(Cells[y * W + x] & 255) is var c && c >= 32 ? c : ' ').ToArray()).TrimEnd())); }
+}
+/// <summary>A computer: a CPU, its screen, and the data cables plugged into its ports.</summary>
+public class Computer_
+{
+    public string Name = "", Device = ""; public Cpu Cpu = new(); public string[] Wiring = Array.Empty<string>(); public Terminal Term = new(); public string Source = "", Lang = "asm"; public bool Running;
+}
+public class SlotState { public string Module = "", Recipe = ""; public double Progress; public int Repeat; }
+
+public enum DockState { Free, Settling, Lowering, Docked, Raising }
+public enum Sc { Off, Charging, On }
+
+public class Ship
+{
+    public string Id = "", Name = "", Owner = ""; public D3 Pos, Vel, RefVel, AngVel; public Quat Rot = Quat.Identity;
+    public RoomState[] Rooms = Array.Empty<RoomState>(); public bool[] DoorOpen = Array.Empty<bool>(); public Breaker[] Breakers = Array.Empty<Breaker>(); public Dev[] Devs = Array.Empty<Dev>(); public List<Fault> Faults = new(); public int NextFault = 1;
+    public double Hull = 100, Fuel = 70, Air = 380, Water = 85, Battery = 2400, Reactor = 100, AirlockPump; /* set while the airlock is meant to be empty: its supply valve is held shut */ public bool LockVented; public const double AirMax = 500, BatteryMax = 3000, ReactorMax = 36;
+    public Computer_[] Computers = Array.Empty<Computer_>(); public SlotState[] Slots = { new(), new() }; public Dictionary<string, int> Cargo = new(); public Layout Grid = new(); public const double HoldMax = 160;
+    public Terminal Mfd = new(); public int LightLevel = 100; public bool LockerEmpty, Buzzer, Destroyed, BusUp = true;
+    // flight
+    public double Throttle; public D3 Strafe, Rates; public bool Assist = true, CpuControl; public int Autopilot; public string ApNote = "", Target = ""; public Sc Super; public double ScCharge, ScSpeed;
+    public DockState Dock; public string DockedAt = ""; public double DockT; public bool Cleared; public D3 DockFrom; public Quat DockRot;
+    public List<string> Log = new(); public double SysAcc; public int AlarmBits;
+    [JsonIgnore] public D3 Felt;                        // thrust acceleration in the ship's own axes: what loose objects feel
+    [JsonIgnore] public StructureDef Def => StructureDef.Kestrel;
+    [JsonIgnore] public string Ref = "";                // what speed is measured against
+
+    public static readonly double[] Ratings = { 10, 12, 10, 18, 9, 9 };
+    public Dev D(string id) => Devs[Array.FindIndex(StructureDef.ShipDevices, d => d.Id == id)];
+    public double P(int room) => room < 0 ? ExtP : Rooms[room].Gas / Def.Rooms[room].Box.Volume;
+    [JsonIgnore] public double ExtP => Dock == DockState.Docked ? 1 : 0;
+    [JsonIgnore] public bool GravityOn => D("grav").Powered || Dock == DockState.Docked;
+    [JsonIgnore] public bool ScReady => D("drive").Powered && Fuel > 0.5;
+    public double CargoBulk() => Cargo.Sum(c => Items.Get(c.Key).Bulk * c.Value);
+    public void Note(double now, string s) { Log.Add($"{(long)now / 3600:00}:{(long)now / 60 % 60:00}:{(long)now % 60:00}  {s}"); if (Log.Count > 60) Log.RemoveAt(0); }
+
+    public static Ship New(string id, string name)
+    {
+        var s = new Ship { Id = id, Name = name }; var d = s.Def;
+        s.Rooms = d.Rooms.Select(r => new RoomState { Gas = r.Box.Volume }).ToArray(); s.DoorOpen = new bool[d.Doors.Count]; s.Breakers = Ratings.Select(r => new Breaker { Rating = r }).ToArray(); s.Devs = StructureDef.ShipDevices.Select(x => new Dev { Circuit = x.Circuit }).ToArray();
+        s.Computers = new[] { new Computer_ { Name = "Ship computer", Device = "computer", Cpu = new(Tier.Basic), Wiring = new[] { "terminal", "power", "life", "doors", "nav", "flight", "alarms", "mfd" } }, new Computer_ { Name = "Door interlock", Device = "plc", Cpu = new(Tier.Plc), Wiring = new[] { "doors", "life", "", "" } } };
+        FlashStock(s.Computers[0], "latticeos.asm"); FlashStock(s.Computers[1], "interlock.lc"); return s;
+    }
+    public static string Asset(string n) { using var st = typeof(Ship).Assembly.GetManifestResourceStream(n)!; return new StreamReader(st).ReadToEnd(); }
+    static readonly Dictionary<string, Image> StockCache = new();
+    public static void FlashStock(Computer_ c, string asset)
+    {
+        Image img; lock (StockCache) if (!StockCache.TryGetValue(asset, out img!)) { var src = Asset(asset); StockCache[asset] = img = Assembler.Build(asset.EndsWith(".lc") ? Compiler.ToAsm(src, true) : src); }
+        Array.Clear(c.Cpu.Mem); c.Cpu.Load(img.Words, img.Origin); c.Cpu.RomTop = asset == "latticeos.asm" ? 0x1000 : 0; c.Cpu.Reset();
+    }
+
+    // ================================================================== systems, ten times a second
+    public void Systems(double dt, double now, bool charging)
+    {
+        var defs = StructureDef.ShipDevices; double V(int i) => Def.Rooms[i].Box.Volume;
+        // --- what each device is trying to do
+        double avg = Enumerable.Range(0, Rooms.Length).Where(i => P(i) > 0.3).Select(i => Rooms[i].Temp).DefaultIfEmpty(21).Min();
+        D("o2gen").Work = Air < AirMax * 0.985 && Water > 0.2 ? 1 : 0; D("recycler").Work = Water < 97 ? 1 : 0; D("heater").Work = avg < 20.5 ? 1 : avg < 21.5 ? D("heater").Work : 0; D("charger").Work = charging ? 1 : 0; D("drive").Work = Super != Sc.Off ? 1 : 0;
+        for (int i = 0; i < 2; i++) D("slot" + i).Work = Slots[i].Recipe != "" || Slots[i].Module == "medbay" && Slots[i].Progress > 0 ? 1 : 0;
+        // --- circuits
+        foreach (var b in Breakers) b.Load = 0;
+        for (int i = 0; i < Devs.Length; i++)
+        {
+            var v = Devs[i]; var b = Breakers[v.Circuit]; bool hot = (b.Closed || b.Bypass) && BusUp; bool empty = defs[i].Id.StartsWith("slot") && Slots[defs[i].Id[4] - '0'].Module == "";
+            v.Powered = hot && v.Cable && v.Health > 20 && v.On && !empty; v.Load = v.Powered ? defs[i].Idle + (defs[i].Work - defs[i].Idle) * v.Work : 0; b.Load += v.Load;
+        }
+        for (int i = 0; i < Breakers.Length; i++)
+        {
+            var b = Breakers[i]; double over = b.Load / b.Rating - 1; b.Heat = Math.Clamp(b.Heat + (over > 0 ? over * 0.7 + 0.04 : -0.15) * dt, 0, 1.2); if (b.Heat < 1) continue;
+            if (!b.Bypass) { b.Closed = false; b.Heat = 0.5; Note(now, $"Breaker {i + 1} {StructureDef.Circuits[i]} tripped: {b.Load:0.0} kW on a {b.Rating:0} kW breaker"); }
+            else
+            {   // nothing to trip, so the biggest load on the wire burns
+                int worst = Enumerable.Range(0, Devs.Length).Where(k => Devs[k].Circuit == i).MaxBy(k => Devs[k].Load); b.Heat = 0.3; var dd = defs[worst]; Devs[worst].Health = Math.Max(0, Devs[worst].Health - 55); Rooms[dd.Room].Fire = Math.Max(Rooms[dd.Room].Fire, 0.35);
+                AddFault("device", dd.Name, dd.Room, FixPos(worst), 1, $"overload: {b.Load:0.0} kW through bypassed breaker {i + 1}", now);
+            }
+        }
+        // --- supply
+        double total = Breakers.Sum(b => b.Load), cap = Fuel > 0 ? ReactorMax * Reactor / 100 : 0; if (Dock == DockState.Docked) cap = 60;
+        else Fuel = Math.Max(0, Fuel - dt * (Math.Min(total, cap) / ReactorMax) / 480);
+        Battery = Math.Clamp(Battery + Math.Min(cap - total, 6) * dt, 0, BatteryMax);
+        if (Battery <= 0 && total > cap && BusUp) { foreach (var b in Breakers) b.Closed = false; Note(now, $"Main bus undervoltage: {total:0.0} kW wanted, {cap:0.0} kW available. All breakers opened"); }
+        BusUp = cap > 0.5 || Battery > 0;
+        // --- life support
+        if (D("o2gen").Powered && D("o2gen").Work > 0) { Air = Math.Min(AirMax, Air + 0.5 * dt); Water = Math.Max(0, Water - 0.006 * dt); }
+        if (D("recycler").Powered) Water = Math.Min(100, Water + 0.0045 * dt);
+        if (AirlockPump < 0) LockVented = true; else if (AirlockPump > 0 || DoorOpen[3]) LockVented = false; bool lockShut = LockVented || DoorOpen[4] && ExtP < 0.5;
+        for (int i = 0; i < Rooms.Length; i++)
+        {
+            var r = Rooms[i]; double p = P(i); bool duct = !(i == 4 && lockShut) && !Faults.Any(f => f.Kind == "duct" && f.Room == i);
+            if (duct && r.Valve > 0.02 && p < 0.998 && Air > 0) { var f = Math.Min(Math.Min(Air, 4 * r.Valve * dt), (1 - p) * V(i)); r.Gas += f; Air -= f; }
+            foreach (var f in Faults) if (f.Kind == "breach" && f.Room == i) r.Gas += (ExtP - p) * Math.Min(1.2 * f.Sev * dt, V(i) * 0.5);
+            if (D("heater").Powered && D("heater").Work > 0 && r.Valve > 0.02 && p > 0.2 && r.Temp < 22) r.Temp += 0.12 * dt;
+            if (i == 6 && Fuel > 0 && r.Temp < 24) r.Temp += 0.02 * dt;
+            double amb = Dock == DockState.Docked ? 19 : -90; r.Temp += (amb - r.Temp) * dt / (p < 0.1 ? 500 : 3600);
+            if (r.Fire > 0)
+            {
+                if (p < 0.25) { r.Fire = Math.Max(0, r.Fire - 0.6 * dt); } else { r.Fire = Math.Min(1, r.Fire + 0.012 * dt); r.Gas = Math.Max(0, r.Gas - r.Fire * 0.10 * dt); r.Temp = Math.Min(160, r.Temp + r.Fire * 1.2 * dt); }
+                for (int k = 0; k < Devs.Length; k++) if (defs[k].Room == i && Devs[k].Health > 0) { var h0 = Devs[k].Health; Devs[k].Health = Math.Max(0, h0 - r.Fire * 0.5 * dt); if (h0 > 20 && Devs[k].Health <= 20) AddFault("device", defs[k].Name, i, FixPos(k), 1, "fire", now); }
+            }
+        }
+        // --- air and heat move through open doors
+        for (int i = 0; i < DoorOpen.Length; i++)
+        {
+            if (!DoorOpen[i]) continue; var d = Def.Doors[i]; var a = Rooms[d.A]; double va = V(d.A);
+            if (d.B < 0) { a.Gas += (ExtP * va - a.Gas) * (1 - Math.Exp(-1.8 * dt)); continue; }
+            var b = Rooms[d.B]; double vb = V(d.B), eq = (a.Gas + b.Gas) / (va + vb), k = 1 - Math.Exp(-2.5 * dt); a.Gas += (eq * va - a.Gas) * k; b.Gas += (eq * vb - b.Gas) * k;
+            double t = (a.Temp * va + b.Temp * vb) / (va + vb), kt = 1 - Math.Exp(-0.25 * dt); a.Temp += (t - a.Temp) * kt; b.Temp += (t - b.Temp) * kt;
+            if (a.Fire > 0.6 && b.Fire == 0 && P(d.B) > 0.4) b.Fire = 0.1; if (b.Fire > 0.6 && a.Fire == 0 && P(d.A) > 0.4) a.Fire = 0.1;
+        }
+        if (AirlockPump != 0)
+        {
+            var r = Rooms[4]; double f = 3.2 * dt;
+            if (AirlockPump < 0) { f = Math.Min(f, r.Gas); r.Gas -= f; Air = Math.Min(AirMax, Air + f); if (r.Gas < 0.05) { r.Gas = 0; AirlockPump = 0; } }
+            else { f = Math.Min(Math.Min(f, Air), Math.Max(0, V(4) - r.Gas)); r.Gas += f; Air -= f; if (P(4) > 0.99 || Air <= 0) AirlockPump = 0; }
+        }
+        // --- modules
+        for (int i = 0; i < 2; i++)
+        {
+            var s = Slots[i]; if (s.Recipe == "" || !D("slot" + i).Powered) continue; var rc = Items.Recipes.First(x => x.Id == s.Recipe); s.Progress += dt; if (s.Progress < rc.Seconds) continue;
+            Cargo[rc.Out] = Cargo.GetValueOrDefault(rc.Out) + rc.Count; s.Progress = 0; s.Recipe = --s.Repeat > 0 && TakeInputs(rc) ? s.Recipe : "";
+        }
+        int bits = 0; if (Faults.Any(f => f.Kind == "breach") || Enumerable.Range(0, 8).Any(i => i != 4 && P(i) < 0.6)) bits |= 1; if (Rooms.Any(r => r.Fire > 0)) bits |= 2; if (Breakers.Any(b => !b.Closed)) bits |= 4; if (Air < AirMax * 0.15) bits |= 8; if (avg < 8) bits |= 16; if (Battery < BatteryMax * 0.15) bits |= 32; if (!GravityOn) bits |= 64;
+        if (bits != AlarmBits) { AlarmBits = bits; foreach (var c in Computers) if (c.Wiring.Contains("alarms")) c.Cpu.Raise(3); }
+    }
+    public bool TakeInputs(Recipe r)
+    {
+        if (r.In.Any(x => Cargo.GetValueOrDefault(x.id) < x.n)) return false;
+        foreach (var (id, n) in r.In) if ((Cargo[id] -= n) <= 0) Cargo.Remove(id); return true;
+    }
+    D3 FixPos(int dev) { var d = StructureDef.ShipDevices[dev]; if (d.Fixture != "") { var f = Def.Fix(d.Fixture); return f.Box.Closest(f.Box.Center + f.Face * 9) + new D3(0, 0.1, 0); } var b = Def.Rooms[d.Room].Box; return new(b.Max.X - 0.05, 1.6, b.Center.Z); }
+    public Fault? AddFault(string kind, string target, int room, D3 pos, double sev, string cause, double now)
+    {
+        var old = Faults.FirstOrDefault(f => f.Kind == kind && f.Target == target && f.Room == room && kind != "breach"); if (old != null) { old.Sev = Math.Min(2, old.Sev + sev * 0.5); return old; }
+        if (Faults.Count > 24) return null; pos = Def.Repairable(room, pos, kind == "breach"); var n = new Fault { Id = NextFault++, Kind = kind, Target = target, Room = room, Pos = pos, Sev = sev, Cause = cause }; Faults.Add(n); Note(now, $"{n.Label} in {Def.Rooms[room].Name}. Cause: {cause}"); return n;
+    }
+    public void Repair(Fault f)
+    {
+        Faults.Remove(f); for (int i = 0; i < Devs.Length; i++) if (StructureDef.ShipDevices[i].Name == f.Target) { if (f.Kind == "cable") Devs[i].Cable = true; else if (f.Kind == "device") Devs[i].Health = 100; }
+        if (f.Target == "Reactor") Reactor = 100;
+    }
+    /// <summary>Something hit the hull at a point. Damage lands on whatever is behind that spot.</summary>
+    public void Impact(D3 at, double energy, string cause, double now, ref Rng r)
+    {
+        Hull = Math.Max(0, Hull - energy * 22); if (Hull <= 0) return; if (energy < 0.08) return;
+        int room = Enumerable.Range(0, Def.Rooms.Count).MinBy(i => (Def.Rooms[i].Box.Closest(at) - at).LengthSq); var b = Def.Rooms[room].Box; var p = b.Closest(at); var c = b.Center;
+        // put the hole on the nearest wall, reachable at chest height
+        double dx = (p.X - c.X) / b.Size.X, dz = (p.Z - c.Z) / b.Size.Z; if (Math.Abs(dx) >= Math.Abs(dz)) p.X = dx > 0 ? b.Max.X : b.Min.X; else p.Z = dz > 0 ? b.Max.Z : b.Min.Z; p.Y = Math.Clamp(p.Y, 0.5, 1.7);
+        if (r.Unit() < energy * 1.4) AddFault("breach", "", room, p, Math.Clamp(energy, 0.08, 1.5), cause, now);
+        for (int i = 0; i < Devs.Length; i++)
+        {
+            if (StructureDef.ShipDevices[i].Room != room) continue; var n = StructureDef.ShipDevices[i].Name;
+            if (r.Unit() < energy * 0.5 && Devs[i].Cable) { Devs[i].Cable = false; AddFault("cable", n, room, new(Math.Clamp(FixPos(i).X + 0.1, b.Min.X + 0.05, b.Max.X - 0.05), 1.75, FixPos(i).Z), 1, cause, now); }
+            if (r.Unit() < energy * 0.5) { Devs[i].Health = Math.Max(0, Devs[i].Health - energy * 90); if (Devs[i].Health <= 20) AddFault("device", n, room, FixPos(i), 1, cause, now); }
+        }
+        if (room == 6 && r.Unit() < energy * 0.6) { Reactor = Math.Max(15, Reactor - energy * 70); AddFault("device", "Reactor", 6, new(0.93, 1.2, 4.6), 1, cause, now); }
+        if (r.Unit() < energy * 0.4) AddFault("duct", $"{Def.Rooms[room].Name} duct", room, new(c.X + b.Size.X * 0.3, b.Max.Y - 0.2, c.Z), 1, cause, now);
+        if (energy > 0.8 && r.Unit() < 0.4) Rooms[room].Fire = Math.Max(Rooms[room].Fire, 0.2);
+    }
+}

@@ -1,0 +1,23 @@
+shader_type sky;
+uniform mat3 to_space;
+uniform float seed = 1.0;
+uniform float bright = 1.0;
+float h31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y), mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float fb(vec3 p) { return n3(p) * 0.5 + n3(p * 2.03 + 1.7) * 0.25 + n3(p * 4.1 + 9.2) * 0.14 + n3(p * 8.3) * 0.08; }
+vec3 stars(vec3 d, float scale, float cut, float size) {
+	vec3 p = d * scale; vec3 i = floor(p); vec3 c = vec3(0.0);
+	float h = h31(i + seed); if (h < cut) return c;
+	vec3 o = vec3(h31(i + 3.1), h31(i + 7.7), h31(i + 13.3)) * 0.6 + 0.2; vec3 s = normalize(i + o); float a = length(d - s) * scale;
+	float m = pow((h - cut) / (1.0 - cut), 5.0) * 3.0 + 0.12; float t = h31(i + 21.0);
+	vec3 col = mix(vec3(1.0, 0.72, 0.5), vec3(0.65, 0.78, 1.0), smoothstep(0.2, 0.8, t)); return col * m * exp(-a * a * size);
+}
+void sky() {
+	vec3 d = normalize(to_space * EYEDIR); vec3 pole = normalize(vec3(0.35, 0.82, 0.45)); float lat = dot(d, pole);
+	float band = exp(-lat * lat * 16.0); float cl = fb(d * 3.2 + seed); float dust = smoothstep(0.42, 0.66, fb(d * 5.5 + 20.0 + seed));
+	float density = band * (0.35 + cl); vec3 mw = mix(vec3(0.10, 0.085, 0.12), vec3(0.23, 0.17, 0.12), exp(-lat * lat * 60.0)) * density * mix(1.0, 0.18, dust * band);
+	vec3 neb = vec3(0.012, 0.03, 0.04) * smoothstep(0.5, 0.8, fb(d * 1.7 + 40.0 + seed));
+	vec3 st = stars(d, 70.0, 0.965, 90.0) + stars(d, 190.0, 0.965 - band * 0.03, 60.0) * 0.6;
+	COLOR = (mw * 0.35 + neb + st) * bright;
+}

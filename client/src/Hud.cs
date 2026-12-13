@@ -1,0 +1,65 @@
+using Godot; using ColdBlack.Sim;
+namespace ColdBlack.Client;
+
+public partial class Hud : Control
+{
+    public Main M = null!; public Camera3D Cam = null!; public Quat Inv = Quat.Identity; public D3 EyeW; readonly List<(string t, double at, bool ship)> _msg = new(); string _say = ""; double _sayAt; double _now; static Font F => Type.Text; double _fl = -9; int _fi; public void Flash(int i) { _fi = i; _fl = _now; }
+    static readonly Color Ink = new("d8d2c0"), Dim = new(0.85f, 0.82f, 0.75f, 0.45f), Amber = new("f2a33a"), Red = new("ff4a2c"), Cyan = new("6fc7d8");
+    public override void _Ready() { SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; }
+    public override void _Process(double d) => _now += d;
+    public void Msg(string t, bool ship = false) { if (_msg.Count > 0 && _msg[^1].t == t && _now - _msg[^1].at < 3) return; _msg.Add((t, _now, ship)); if (_msg.Count > 6) _msg.RemoveAt(0); }
+    public void Say(string t) { _say = t; _sayAt = _now; }
+    void T(Vector2 p, string s, int size, Color c, HorizontalAlignment a = HorizontalAlignment.Left, float w = -1) { size = Z(size); DrawString(F, p + new Vector2(1, 1), s, a, w, size, new Color(0, 0, 0, c.A * 0.7f)); DrawString(F, p, s, a, w, size, c); }
+    static int Z(int s) => (int)(s * 1.3f);
+    void Mid(float y, string s, int size, Color c) { var w = F.GetStringSize(s, HorizontalAlignment.Left, -1, Z(size)).X; T(new((Size.X - w) / 2, y), s, size, c); }
+    void Meter(Vector2 p, string n, double v, Color c, float w = 150) { bool low = v < 25; var k = low ? (_now % 0.8 < 0.45 ? Red : new Color(Red, 0.5f)) : c; T(p + new Vector2(0, 10), n, 12, low ? Red : Dim); DrawRect(new(p + new Vector2(64, 2), new(w, 7)), new Color(0, 0, 0, 0.5f)); DrawRect(new(p + new Vector2(64, 2), new(w * (float)Math.Clamp(v / 100, 0, 1), 7)), k); }
+    static string Dist(double d) => d < 10000 ? $"{d:0} m" : d < 1e7 ? $"{d / 1000:0.0} km" : d < 2e9 ? $"{d / 1e6:0.0} Mm" : $"{d / StarSystem.AU:0.000} AU"; static string Speed(double v) => v < 10000 ? $"{v:0.0} m/s" : v < 3e7 ? $"{v / 1000:0} km/s" : $"{v / World.C:0.00} c";
+    public override void _Draw()
+    {
+        if (M.W == null || !M.Playing || Cam == null) return; var w = M.W; var p = M.P; float W = Size.X, H = Size.Y; float y = 40;
+        for (int i = _msg.Count - 1, n = 0; i >= 0 && n < 5; i--, n++) { var a = (float)Math.Clamp(8 - (_now - _msg[i].at), 0, 1); if (a <= 0 || p.Seated && _msg[i].ship) continue; foreach (var line in Wrap(_msg[i].t, 52)) { var tw = F.GetStringSize(line, HorizontalAlignment.Left, -1, Z(14)).X; T(new(W - 28 - tw, y), line, 14, new Color(_msg[i].ship ? Amber : Ink, a)); y += 19; } y += 5; }
+        if (_now - _sayAt < 9 && _say != "") { var ls = Wrap(_say, 76); for (int i = 0; i < ls.Count; i++) Mid(H - 190 + i * 24, ls[i], 17, Ink); }
+        if (p.Dead || p.Asleep) return; if (M.Ui.Open) return; var obj = M.Paused ? "" : w.Objective(p); if (obj != "" && !p.AtTerminal && !p.Seated) { y = 40; foreach (var l in Wrap(obj, 46)) { T(new(28, y), l, 14, new Color(Ink, 0.8f)); y += 21; } Tracker(w, p, y + 14); } else if (!p.AtTerminal && !p.Seated) Tracker(w, p, 30);
+        if (p.AtTerminal) { Mid(H - 24, p.TermAt.StartsWith("ship") ? "ESC leave    F2 workbench: write, assemble, debug" : "ESC leave", 13, Dim); return; }
+        var (ship, room) = w.RoomOf(p); if (p.Seated && ship != null) { if (Math.Min(Math.Min(p.Oxygen, p.Water), Math.Min(p.Food, p.Warmth)) < 30 || p.SuitOn) Vitals(p, H, ship, room); return; } Vitals(p, H, ship, room);
+        Hotbar(p, W, H);
+        var c = new Vector2(W, H) / 2; var aim = w.Look(p); DrawCircle(c, aim != null ? 3 : 1.8f, aim != null ? Amber : new Color(Ink, 0.6f));
+        if (aim != null)
+        {
+            Mid(H / 2 + 46, aim.Name, 16, Ink); var verb = aim.Use == "" ? "" : aim.Use.StartsWith("hold") ? "E " + aim.Use : aim.Hold > 0 ? "hold E  " + aim.Use : "E  " + aim.Use; if (verb != "") Mid(H / 2 + 68, verb, 14, Amber); if (aim.Alt != "") Mid(H / 2 + (verb == "" ? 68 : 88), aim.Alt, 13, Dim);
+            if (aim.Hold is > 0 and < 50 && p.Hold > 0 && p.HoldId == aim.Key) DrawArc(c, 17, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (float)Math.Min(1, p.Hold / aim.Hold), 40, Amber, 3, true);
+        }
+        if (!p.Walking) { var v = p.Vel.Length; Mid(H - 88, p.SuitOn ? $"ZERO-G  {v:0.0} m/s    W A S D move   SPACE / CTRL up, down   Q / R roll   SHIFT brake   X boots {(p.Boots ? "ON" : "off")}" : "ZERO-G    push off and grab: W A S D, SPACE / CTRL up and down, Q / R roll", 13, Dim); }
+        if (p.CarriedPlug != "") Mid(H / 2 - 40, "cable in hand: plug it into a circuit socket", 13, Cyan);
+        if (ship == null && p.Env < 0.1) { foreach (var s in w.Ships) if (!s.Destroyed && (s.Pos - EyeW).Length < 20000) Mark(s.Pos, s.Name, Amber, true); foreach (var s in w.Sys.Sites) if ((w.SiteNow[s.Id].pos - EyeW).Length < 5000) Mark(w.SiteNow[s.Id].pos, s.Name, Cyan, true); }
+        if (p.StimT > 0) T(new(28, H - 190), $"STIMS {p.StimT:0} s", 13, Cyan);
+    }
+    /// <summary>The first nine squares of the pack, used with the number keys.</summary>
+    void Hotbar(Player p, float W, float H)
+    {
+        if (p.Grid.S.Count < 9) return; const float s = 48; float x = W / 2 - s * 4.5f, y = H - s - 18; for (int i = 0; i < 9; i++) { var r = new Rect2(x + i * s, y, s - 4, s - 4); bool f = i == _fi && _now - _fl < 0.35; DrawRect(r, new Color(0.03f, 0.04f, 0.045f, 0.55f)); DrawRect(r, f ? Amber : new Color(Ink, 0.18f), false, f ? 2 : 1); if (p.Grid.S[i] is { } k) SlotView.Item(this, k.Id, k.N, r); DrawString(Type.Bold, r.Position + new Vector2(3, 12), $"{i + 1}", HorizontalAlignment.Left, -1, 12, new Color(Ink, 0.5f)); }
+    }
+    /// <summary>Goods the player is watching: how many are aboard, how many are wanted, and where the price is right.</summary>
+    void Tracker(World w, Player p, float y)
+    {
+        foreach (var g in p.Tracked) { int need = w.Needed(g), have = w.Have(p, g); DrawTextureRect(ItemArt.Icon(g), new(24, y, 36, 36), false); T(new(68, y + 16), Items.Get(g).Name + (need > 0 ? $"  {have}/{need}" : $"  x{have}"), 13, need > 0 && have >= need ? new("6fe39a") : Ink); var l = need > have ? w.BestSeller(g) is { } b ? $"buy at {w.Site(b.id)!.Name}, {b.price} cr" : "none for sale that we know of" : need > 0 ? "deliver to " + w.Site(w.Active.First(c => c.Good == g).To)!.Name : w.BestBuyer(g) is { } q ? $"sells best at {w.Site(q.id)!.Name}, {q.price} cr" : ""; T(new(68, y + 33), l, 12, Dim); y += 44; }
+    }
+    static List<string> Wrap(string s, int n) { var r = new List<string>(); foreach (var para in s.Split('\n')) { var l = ""; foreach (var x in para.Split(' ')) { if (l.Length + x.Length + 1 > n && l != "") { r.Add(l); l = x; } else l = l == "" ? x : l + " " + x; } r.Add(l); } return r; }
+    void Vitals(Player p, float H, Ship? s, int room)
+    {
+        float y = H - 110; Meter(new(28, y), "OXYGEN", p.Oxygen, Cyan); Meter(new(28, y + 17), "WATER", p.Water, new("5f9fd8")); Meter(new(28, y + 34), "FOOD", p.Food, new("b9a24c")); Meter(new(28, y + 51), "WARMTH", p.Warmth, new("d88a4a")); if (p.Stamina < p.MaxStamina - 2) Meter(new(28, y + 68), "STAMINA", p.Stamina, Ink);
+        if (p.SuitOn) { Meter(new(270, y), "TANK", p.SuitO2, Cyan, 110); Meter(new(270, y + 17), "CELL", p.SuitBattery, Amber, 110); if (p.SuitHull < 99) Meter(new(270, y + 34), "SEAL", p.SuitHull, Ink, 110); }
+        bool hurt = new[] { "head", "torso", "arml", "armr", "legl", "legr" }.Any(k => World.Part(p, k) < 99); if (hurt)
+        {   // small figure, one shape per body part
+            var o = new Vector2(52, H - 205); void B(string k, float x, float yy, float ww, float hh) { var v = World.Part(p, k) / 100; DrawRect(new(o + new Vector2(x, yy), new(ww, hh)), v > 0.99 ? new Color(Ink, 0.35f) : Amber.Lerp(Red, (float)(1 - v)) with { A = v <= 0 ? 0.35f : 0.95f }); }
+            B("head", -6, 0, 12, 13); B("torso", -10, 15, 20, 28); B("arml", -17, 15, 5, 27); B("armr", 12, 15, 5, 27); B("legl", -10, 45, 9, 31); B("legr", 1, 45, 9, 31);
+        }
+        if (p.Env < 0.45) { bool ok = p.SuitOn && p.SuitO2 > 0; Mid(84, ok ? $"VACUUM   suit oxygen {p.SuitO2 * 18 / 60:0} min" : "NO AIR", ok ? 14 : 22, ok ? Dim : Red); } else if (s != null && room >= 0) { if (s.Rooms[room].Fire > 0) Mid(84, "FIRE", 22, Red); else if (s.P(room) < 0.8) Mid(84, $"PRESSURE {s.P(room) * 100:0}%", 16, Amber); }
+    }
+    Vector2? Project(D3 world, bool dir = false) { var d = world - EyeW; var l = d.Length; var v = (Inv * d * (Math.Min(1, 5000 / Math.Max(1, l)))).V(); var at = Cam.Position + v; return Cam.IsPositionBehind(at) ? null : Cam.UnprojectPosition(at); }
+    void Mark(D3 pos, string name, Color c, bool dist)
+    {
+        var d = (pos - EyeW).Length; var q = Project(pos); var mid = Size / 2; if (q is not { } s || !new Rect2(40, 40, Size.X - 80, Size.Y - 80).HasPoint(s)) { var v = Cam.Quaternion.Inverse() * (Inv * (pos - EyeW).Norm()).V(); var e = new Vector2(v.X, -v.Y); e = e.Length() < 0.01f ? Vector2.Down : e.Normalized(); var a = mid + e * Mathf.Min(Size.X, Size.Y) * 0.36f; DrawLine(a, a + e * 16, c, 2, true); DrawLine(a + e * 16, a + e * 8 + e.Orthogonal() * 6, c, 2, true); DrawLine(a + e * 16, a + e * 8 - e.Orthogonal() * 6, c, 2, true); T(a + new Vector2(10, 22), $"{name}  {Dist(d)}", 12, c); return; }
+        const float r = 13; foreach (var (x, yy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) }) { var k = s + new Vector2(x, yy) * r; DrawLine(k, k - new Vector2(x * 6, 0), c, 1.5f); DrawLine(k, k - new Vector2(0, yy * 6), c, 1.5f); } T(s + new Vector2(19, -2), name, 13, c); if (dist) T(s + new Vector2(19, 14), Dist(d), 12, new Color(c, 0.75f));
+    }
+}

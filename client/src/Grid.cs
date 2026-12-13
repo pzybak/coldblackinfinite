@@ -1,0 +1,88 @@
+using Godot; using ColdBlack.Sim;
+namespace ColdBlack.Client;
+
+/// <summary>One container drawn as squares. Which square holds what lives in the simulation; this only draws it and turns clicks into commands.</summary>
+public partial class SlotView : Control
+{
+    public Ui U = null!; public string Store = ""; public int Cols = 9, Hover = -1; const int S = 58, G = 4; bool Pack => Store == "pack";
+    World.Container? C => U.M.W is { } w ? w.Store(U.M.P, Store) : null; int Count => C is { } c ? Math.Max(c.Slots, c.Grid.S.Count) : 0;
+    public override void _Ready() { int rows = (Count + Cols - 1) / Cols; CustomMinimumSize = new(Cols * (S + G) - G, rows * (S + G) - G + (Pack ? 12 : 0)); SizeFlagsHorizontal = SizeFlags.ShrinkBegin; MouseExited += () => Hover = -1; U.Views.Add(this); }
+    public override void _ExitTree() => U.Views.Remove(this);
+    /// <summary>The pack shows its first nine squares, the quick slots, as a separate bottom row.</summary>
+    public Rect2 At(int i) { int r = i / Cols, rows = (Count + Cols - 1) / Cols; float y = r * (S + G); if (Pack) y = r == 0 ? (rows - 1) * (S + G) + 12 : (r - 1) * (S + G); return new(i % Cols * (S + G), y, S, S); }
+    public int Hit(Vector2 p) { for (int i = 0; i < Count; i++) if (At(i).HasPoint(p)) return i; return -1; }
+    public override void _Process(double d) => QueueRedraw();
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is InputEventMouseMotion m) Hover = Hit(m.Position);
+        if (e is InputEventMouseButton b && b.ButtonIndex is MouseButton.Left or MouseButton.Right) { var mb = (InputEventMouseButton)e; if (mb.Pressed) U.SlotDown(this, Hit(mb.Position), mb.ButtonIndex == MouseButton.Right, mb.ShiftPressed); else U.SlotUp(); AcceptEvent(); }
+    }
+    public override void _Draw()
+    {
+        if (C is not { } c) return; for (int i = 0; i < Count; i++)
+        {
+            var r = At(i); var s = i < c.Grid.S.Count ? c.Grid.S[i] : null; int n = s?.N ?? 0; if (U.Held is { } h && h.from == Store && h.i == i) n -= h.n; DrawRect(r, new Color("0a0d0f")); DrawRect(new(r.Position, new(S, 2)), new Color(0, 0, 0, 0.6f)); DrawRect(r.Grow(-0.5f), i == Hover ? new("f2a33a") : new Color("3a3d3c"), false, i == Hover ? 2 : 1);
+            if (Pack && i < 9) DrawString(Type.Bold, r.Position + new Vector2(4, 14), $"{i + 1}", HorizontalAlignment.Left, -1, 13, new Color(0.85f, 0.82f, 0.75f, 0.4f)); if (s != null && n > 0) Item(this, s.Id, n, r, U.M.P.Tracked.Contains(s.Id));
+        }
+    }
+    public static void Item(Control c, string id, int n, Rect2 r, bool pin = false) { c.DrawTextureRect(ItemArt.Icon(id), r.Grow(-3), false); if (pin) c.DrawTextureRect(Art.Glyph("pin"), new(r.Position + new Vector2(r.Size.X - 17, 3), new(14, 14)), false, new("f2a33a")); if (n > 1) { var t = n.ToString(); var p = r.End - new Vector2(Pen.Len(Type.Bold, t, 20) + 4, 4); c.DrawString(Type.Bold, p + new Vector2(1.5f, 1.5f), t, HorizontalAlignment.Left, -1, 20, Colors.Black); c.DrawString(Type.Bold, p, t, HorizontalAlignment.Left, -1, 20, Colors.White); } }
+}
+
+public partial class Ui
+{
+    public (string from, int i, string id, int n)? Held; public readonly List<SlotView> Views = new(); SlotView? _downV; int _downI = -1; Pen _over = null!;
+    void InitGrid() { _over = new Pen { D = Overlay, MouseFilter = MouseFilterEnum.Ignore, ZIndex = 50 }; AddChild(_over); _over.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); }
+    Layout? Grid(string s) => M.W != null ? W.Store(P, s)?.Grid : null;
+    string Other(string s) => s == "pack" ? Views.FirstOrDefault(v => v.Store != "pack")?.Store ?? "" : "pack";
+    public void SlotDown(SlotView v, int i, bool right, bool shift)
+    {
+        _downV = null; if (i < 0) return; if (Held is { } h) { Place(v, i, right ? 1 : h.n); return; } if (Grid(v.Store) is not { } g || i >= g.S.Count || g.S[i] is not { } s) return;
+        if (shift) { if (Other(v.Store) is { Length: > 0 } o) M.Send(new CSlot(v.Store, i, o)); else if (v.Store == "pack") { int to = Enumerable.Range(i < 9 ? 9 : 0, i < 9 ? 27 : 9).FirstOrDefault(k => g.S[k] == null, -1); if (to >= 0) M.Send(new CSlot("pack", i, "pack", to)); } return; }
+        Held = (v.Store, i, s.Id, right ? (s.N + 1) / 2 : s.N); _downV = v; _downI = i; M.Snd.Play("click", 0.25f, 1.3f, true);
+    }
+    public void SlotUp()
+    {   // released somewhere else: that was a drag
+        if (Held == null || _downV == null) return; var m = GetGlobalMousePosition(); foreach (var v in Views) { int j = v.Hit(m - v.GlobalPosition); if (j < 0) continue; if (v != _downV || j != _downI) Place(v, j, Held.Value.n); _downV = null; return; } if (!_panel.GetGlobalRect().HasPoint(m)) DropHeld(); _downV = null;
+    }
+    void Place(SlotView v, int j, int n) { var h = Held!.Value; if (v.Store == h.from && j == h.i) { Held = n >= h.n ? null : h with { n = h.n - n }; return; } M.Send(new CSlot(h.from, h.i, v.Store, j, n)); Held = n >= h.n ? null : h with { n = h.n - n }; }
+    void DropHeld() { if (Held is { } h) { M.Send(new CSlot(h.from, h.i, "ground", -1, h.n)); Held = null; } }
+    public override void _UnhandledInput(InputEvent e) { FrontInput(e); if (Held != null && e is InputEventMouseButton { Pressed: true } && !_panel.GetGlobalRect().HasPoint(GetGlobalMousePosition())) { DropHeld(); AcceptEvent(); } }
+    /// <summary>Keys that act on the square under the mouse. Returns false if the key means nothing here.</summary>
+    public bool SlotKey(Key k)
+    {
+        var v = Views.FirstOrDefault(v => v.Hover >= 0); if (v == null || Grid(v.Store) is not { } g || v.Hover >= g.S.Count || g.S[v.Hover] is not { } s) return false;
+        if (k is >= Key.Key1 and <= Key.Key9) M.Send(new CSlot(v.Store, v.Hover, "pack", (int)(k - Key.Key1))); else if (k == Key.Q) M.Send(new CSlot(v.Store, v.Hover, "ground")); else if (k == Key.T) M.Send(new CItem("track", s.Id)); else if (k == Key.E && v.Store == "pack" && Items.Get(s.Id).Use != "") M.Send(new CItem("use", s.Id)); else return false; return true;
+    }
+    void CheckHeld() { _over.QueueRedraw(); if (Held is not { } h) return; var s = Grid(h.from) is { } g && h.i < g.S.Count ? g.S[h.i] : null; if (!Open || s == null || s.Id != h.id) Held = null; else if (s.N < h.n) Held = h with { n = s.N }; }
+    void Overlay(Pen p)
+    {
+        if (!Open || M.W == null) return; var m = p.GetLocalMousePosition(); if (Held is { } h) { SlotView.Item(p, h.id, h.n, new(m - new Vector2(32, 32), new(64, 64))); return; }
+        var v = Views.FirstOrDefault(v => v.Hover >= 0 && v.IsVisibleInTree()); if (v == null || Grid(v.Store) is not { } g || v.Hover >= g.S.Count || g.S[v.Hover] is not { } s) return; var it = Items.Get(s.Id); var l = new List<(string t, Color c, int z)> { (it.Name, Ink, 24) }; if (it.Info != "") l.Add((it.Info, Dim, 18)); l.Add(($"{it.Bulk:0.#} bulk each, {it.Bulk * s.N:0.#} here", Dim, 18)); if (W.BestBuyer(s.Id) is { } b) l.Add(($"Best price {b.price} cr at {W.Site(b.id)!.Name}", Amber, 18)); if (it.Use != "" && v.Store == "pack") l.Add((it.Use.StartsWith("learn") ? "E  study" : s.Id == "suit" ? "E  wear" : "E  use", Green, 18));
+        float w = l.Max(x => Pen.Len(x.z > 20 ? Type.Bold : Type.Text, x.t, x.z)) + 24, hh = l.Sum(x => x.z * 1.25f) + 18; var at = m + new Vector2(20, 14); if (at.X + w > p.W) at.X = m.X - w - 12; if (at.Y + hh > p.H) at.Y = p.H - hh; p.R(at.X, at.Y, w, hh, new Color("0b0e10") with { A = 0.97f }); p.Box(at.X, at.Y, w, hh, new("6b5328"), 1); float y = at.Y + 8; foreach (var (t, c, z) in l) { y += z * 1.2f; p.T(z > 20 ? Type.Bold : Type.Text, t, at.X + 12, y - 3, z, c); }
+    }
+
+    // ---- parts ----
+    Pen Draw_(Container p, float w, float h, Action<Pen> d, bool live = true) { var q = new Pen { CustomMinimumSize = new(w, h), MouseFilter = MouseFilterEnum.Ignore, D = d }; p.AddChild(q); if (live) _live.Add(q); return q; } readonly List<Pen> _live = new();
+    void Icon(Container p, string id, int n = 1, float s = 44, bool dim = false) { var q = Draw_(p, s, s, x => { x.Modulate = dim ? new(1, 1, 1, 0.4f) : Colors.White; SlotView.Item(x, id, n, new(0, 0, s, s)); }, false); q.TooltipText = Name(id); q.MouseFilter = MouseFilterEnum.Pass; q.SizeFlagsVertical = SizeFlags.ShrinkCenter; }
+    VBoxContainer Store(Container p, string store, string title, bool all = false)
+    {
+        var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", 6); p.AddChild(v); var r = Row(v); L(r, title, Amber, 18, true); if (all) B(r, "Take everything", () => { int n = Grid(store)?.S.Count ?? 0; for (int i = 0; i < n; i++) M.Send(new CSlot(store, i, "pack")); }); B(r, "Sort", () => M.Send(new CSlot(store, 0, "sort")));
+        if (store[0] != 'b') Draw_(v, 554, 22, x => { if (M.W == null || W.Store(P, store) is not { } c) return; float f = (float)Math.Min(1, c.Used() / c.Max); x.R(0, 8, x.W - 110, 8, new("1c2022")); x.R(0, 8, (x.W - 110) * f, 8, f > 0.95f ? Red : Amber); x.T(Type.Text, $"{c.Used():0.#} / {c.Max:0}", x.W, 18, 18, Dim, 1); }); v.AddChild(new SlotView { U = this, Store = store }); return v;
+    }
+    void Keys_(string s) { var l = L((Container)_foot, s, Dim, 14, true); l.HorizontalAlignment = HorizontalAlignment.Right; l.SizeFlagsVertical = SizeFlags.ShrinkCenter; } const string SlotHelp = "Right-click half   Shift-click move across   1-9 quick slot   Q drop   T track price";
+    void Recipe_(Container p, Recipe rc, Func<string, int> have, Action<Container> buttons, bool known = true) { var r = Row(p); r.CustomMinimumSize = new(0, 50); bool f = true; foreach (var (id, n) in rc.In) { if (!f) L(r, "+", Dim, 18).SizeFlagsVertical = SizeFlags.ShrinkCenter; f = false; Icon(r, id, n, 44, have(id) < n); } var a = new TextureRect { Texture = Art.Glyph("right"), CustomMinimumSize = new(22, 22), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, Modulate = Dim }; r.AddChild(a); Icon(r, rc.Out, rc.Count, 50, !known); L(r, known ? Name(rc.Out) : Name(rc.Out) + " (blueprint needed)", known ? Ink : Dim, 15, true).SizeFlagsVertical = SizeFlags.ShrinkCenter; buttons(r); }
+
+    // ---- windows ----
+    public void Pack() => Show("pack", "Pack", 980, 690, () =>
+    {
+        var cols = Row(); cols.AddThemeConstantOverride("separation", 28); var a = new VBoxContainer(); cols.AddChild(a); var b = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; cols.AddChild(b); Store(a, "pack", "Carried"); Head("Make by hand", a); foreach (var rc in Items.Recipes.Where(r => r.Machine == "hand")) Recipe_(a, rc, id => P.Bag.GetValueOrDefault(id), r => B(r, "Make", () => M.Send(new CItem("craft", rc.Id)), rc.In.All(i => P.Has(i.id, i.n))));
+        L(b, Cr(P.Credits), Amber, 26); Draw_(b, 320, 190, Figure); Head("Contracts", b); if (W.Active.Count == 0) Para(b, "None. Stations post work on the contract board."); foreach (var c in W.Active) { Para(b, c.Title, Ink); Para(b, $"{Cr(c.Pay)} at {W.Site(c.To)!.Name}, {(c.Expires - W.Now) / 3600:0} h left", Dim, 13); } Head("Debt", b); Para(b, W.Debt.Debt <= 0 ? "Paid in full." : $"{Cr(W.Debt.Debt)} to {W.Debt.Lender}\n{Cr(W.Debt.Payment)} due in {Math.Max(0, W.Debt.NextDue - W.Now) / 3600:0.0} h\n{W.Debt.Standing}", Ink); Done(); Keys_("E use   " + SlotHelp);
+    }, () => Bag() + W.Active.Count);
+    void Figure(Pen x)
+    {
+        if (M.W == null) return; Color C(string k) { float v = (float)World.Part(P, k) / 100; return v > 0.99f ? new("8d9a8c") : v <= 0 ? new("3a1512") : new Color("ff4a2c").Lerp(new("f2a33a"), v); } float cx = 90; x.O(cx, 24, 17, C("head")); x.P(C("torso"), cx - 30, 48, cx + 30, 48, cx + 21, 108, cx - 21, 108); x.P(C("arml"), cx - 36, 50, cx - 48, 56, cx - 54, 112, cx - 43, 112); x.P(C("armr"), cx + 36, 50, cx + 48, 56, cx + 54, 112, cx + 43, 112); x.P(C("legl"), cx - 21, 112, cx - 2, 112, cx - 5, 184, cx - 20, 184); x.P(C("legr"), cx + 2, 112, cx + 21, 112, cx + 20, 184, cx + 5, 184);
+        float y = 22; bool any = false; foreach (var (k, n) in new[] { ("head", "Head"), ("torso", "Torso"), ("arml", "Left arm"), ("armr", "Right arm"), ("legl", "Left leg"), ("legr", "Right leg") }) { double v = World.Part(P, k); if (v > 99) continue; any = true; x.T(Type.Text, n, 165, y, 20, Ink); x.T(Type.Bold, $"{v:0}%", 310, y, 20, C(k), 1); y += 24; } if (!any) x.T(Type.Text, "Unhurt", 165, y, 20, Green); x.Ic("suit", 165, 142, 30, P.SuitOn ? Green : Dim); x.T(Type.Text, P.SuitOn ? $"Suit on, {P.SuitO2:0}% oxygen" : "Suit off", 202, 164, 19, P.SuitOn ? Ink : Dim);
+    }
+    void HoldUi() => Show("hold", "Cargo hold", 1200, 620, () => { var r = Row(); r.AddThemeConstantOverride("separation", 28); Store(r, "hold", "Hold"); Store(r, "pack", "Your pack"); Done(); Keys_(SlotHelp); });
+    void Loot(int i) => Show("loot", W.FrameDef(P.Frame).Fixtures.FirstOrDefault(f => f.Id == "box" + i)?.Name ?? "Container", 620, 690, () => { Store(_body, "box" + i, "Inside", true); Store(_body, "pack", "Your pack"); Done(); Keys_("Shift-click take   Q drop"); });
+}

@@ -1,0 +1,21 @@
+namespace ColdBlack.Sim;
+
+/// <summary>Everything a client may ask for. The server checks each request; clients never change state themselves.</summary>
+public abstract record Cmd;
+public record CInput(MoveInput In) : Cmd;
+public record CFly(double Throttle, double StrafeX, double StrafeY, double Pitch, double Yaw, double Roll) : Cmd;
+public record CShip(string What, double V = 0, string S = "") : Cmd;                 // assist, super, dock, launch, auto, target, stand
+public record CItem(string What, string Id = "", int N = 1) : Cmd;                   // use, suit, boots, stow, take, drop, craft, machine, stopmachine, track
+/// <summary>Move N items from square I of one container to square J of another. J = -1 puts them anywhere. To can also be "ground" or "sort".</summary>
+public record CSlot(string From, int I, string To, int J = -1, int N = 999) : Cmd;
+public record CTrade(string What, string Id = "", int N = 1, bool Hold = true) : Cmd; // buy, sell, fuel, repair, upgrade, module, accept, deliver, pay, rescue, newship, heal
+public record CKey(ushort Ch) : Cmd;
+public record CLeaveTerminal : Cmd;
+public record CFlash(int Computer, string Source, string Lang) : Cmd;                 // asm, lc, stock
+public record CDebug(int Computer, string What, int V = 0) : Cmd;                     // pause, step, run, reset, break, wire
+public record CRespawn : Cmd;
+
+public record GameEvent(string Kind, string Who, double V, string Text = "");
+public class Drop { public int Id; public string Frame = ""; public D3 Pos; public Dictionary<string, int> Items = new(); public double Expires; }
+/// <summary>What the player is looking at and what the use keys would do to it.</summary>
+public record Aim(string Key, string Name, string Use, double Hold = 0, string Alt = "", bool Repeat = false);

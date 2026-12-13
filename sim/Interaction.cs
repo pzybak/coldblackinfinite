@@ -1,0 +1,137 @@
+namespace ColdBlack.Sim;
+
+/// <summary>Looking at things and using them. The client draws what Look() returns; the server acts on the same answer.</summary>
+public partial class World
+{
+    public Aim? Look(Player p) { var c = Cast(p); return c.HasValue ? Describe(p, c.Value.key, c.Value.frame) : null; }
+
+    /// <summary>The first usable thing along the player's view, if no wall is in front of it.</summary>
+    (string key, string frame)? Cast(Player p)
+    {
+        if (p.Dead || p.Asleep || p.Seated || p.AtTerminal || p.Blackout > 0) return null; var o = p.Eye; var d = p.View * D3.Forward; double wall = Player.Reach, best = Player.Reach + 1e-6; (string, string)? hit = null;
+        GatherAll(p, 3); foreach (var b in _near) wall = Math.Min(wall, b.Ray(o, d));
+        void Frame(string f, D3 shift)
+        {
+            var def = FrameDef(f); var oo = o - shift;
+            void Try(string key, Box b, double bias = 0) { var t = b.Ray(oo, d); if (t - bias < best && t <= wall + 0.06) { best = t - bias; hit = (key, f); } }
+            foreach (var x in def.Fixtures) { if (x.Kind == Fx.Ore && Mined.GetValueOrDefault(f + x.Id) >= OreMax(x)) continue; if ((x.Box.Closest(oo) - oo).LengthSq < 16) Try(x.Id, x.Kind == Fx.Breaker || x.Kind == Fx.Plug || x.Kind == Fx.Socket || x.Kind == Fx.Valve ? x.Box : x.Box.Grow(0.03)); }
+            for (int i = 0; i < def.Doors.Count; i++) if (!def.Doors[i].Hole && !DoorIsOpen(f, i)) Try("leaf" + i, def.Doors[i].Box);
+            if (Ship_(f) is { } s) { foreach (var ft in s.Faults) Try("fault" + ft.Id, Box.At(ft.Pos, 0.45, 0.45, 0.45), 0.35); int room = RoomOf(p).room; if (room >= 0 && s.Rooms[room].Fire > 0) Try("fire" + room, FireBox(s, room), 0.1); }
+            foreach (var dr in Drops) if (dr.Frame == f) Try("drop" + dr.Id, Box.At(dr.Pos, 0.6, 0.6, 0.6), 0.2);
+        }
+        Frame(p.Frame, D3.Zero); if (Berthed(p.Frame) is { } docked) Frame(docked.Id, StructureDef.Berth); return hit;
+    }
+    public static Box FireBox(Ship s, int room) { var b = s.Def.Rooms[room].Box; var c = b.Center; return Box.At(new(c.X, 0.5, c.Z), Math.Min(1.4, b.Size.X), 1, Math.Min(1.6, b.Size.Z)); }
+    public static int OreMax(Fixture f) => 6 + (int)(Rng.Hash((ulong)f.Idx, f.Id) % 7);
+
+    Aim Describe(Player p, string key, string frame)
+    {
+        if (key.StartsWith("leaf")) return Door(key, frame, int.Parse(key[4..]));
+        if (key.StartsWith("drop")) return new(key, "Dropped gear", "take");
+        if (key.StartsWith("fire")) return new(key, "Fire", "fight with extinguisher", 2.5);
+        var ship = Ship_(frame);
+        if (key.StartsWith("fault")) { var f = ship!.Faults.First(x => x.Id.ToString() == key[5..]); bool has = p.Has(f.Need); return new(key, f.Label, has ? "repair" : "", has ? 3 / p.Arms : 0, has ? "" : $"needs {Items.Get(f.Need).Name.ToLower()}"); }
+        var x = FrameDef(frame).Fix(key); var name = x.Name;
+        switch (x.Kind)
+        {
+            case Fx.DoorPanel: return Door(key, frame, x.Idx);
+            case Fx.Breaker: { var b = ship!.Breakers[x.Idx]; return new(key, $"{name}  {b.Load:0.0}/{b.Rating:0} kW", b.Closed ? "open" : "reset", 0, b.Bypass ? "F remove bypass" : "F bypass (no protection)"); }
+            case Fx.Plug: { int c = ship!.Devs[x.Idx].Circuit; return p.CarriedPlug == x.Id ? new(key, $"{name} cable in hand", "put back") : new(key, $"{name}  on {StructureDef.Circuits[c]}  {ship.Devs[x.Idx].Load:0.0} kW", "pull its plug", 0, ship.Devs[x.Idx].On ? "F switch off" : "F switch on"); }
+            case Fx.Socket: return p.CarriedPlug != "" ? new(key, name, $"connect {ship!.Def.Fix(p.CarriedPlug).Name}") : new(key, $"{name}  {ship!.Breakers[x.Idx].Load:0.0}/{ship.Breakers[x.Idx].Rating:0} kW", "");
+            case Fx.Valve: return new(key, $"{name}  {ship!.Rooms[x.Idx].Valve * 100:0}% open  {ship.P(x.Idx) * 100:0}% atm", "hold to turn", 99, "", true);
+            case Fx.AirlockPanel: return new(key, $"Airlock  {ship!.P(4) * 100:0}% atm{(ship.AirlockPump < 0 ? ", pumping out" : ship.AirlockPump > 0 ? ", filling" : "")}", ship.DoorOpen[3] || ship.DoorOpen[4] ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, ship.DoorOpen[3] || ship.DoorOpen[4] ? "close both doors first" : "");
+            case Fx.Terminal: return frame.StartsWith("ship") && !ship!.D("computer").Powered ? new(key, name, "", 0, "no power") : new(key, name, "use");
+            case Fx.Plc: return new(key, name, "", 0, "programmed from the ship computer (F2)");
+            case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5);
+            case Fx.PilotSeat: return new(key, name, "sit");
+            case Fx.Galley: return new(key, $"{name}  water {ship!.Water:0}%", "drink", 0, "F heat a ration from the hold");
+            case Fx.Locker: return new(key, name, p.SuitOn ? "hang up suit" : ship != null && !Taken(ship) ? "take suit and drill" : "empty", 0.8);
+            case Fx.Charger: return new(key, $"{name}  battery {p.SuitBattery:0}%  oxygen {p.SuitO2:0}%", "", 0, p.SuitOn ? ship!.D("charger").Powered ? "charging while you stand here" : "no power" : "wear the suit to charge it");
+            case Fx.Reactor: return new(key, $"{name}  {ship!.Breakers.Sum(b => b.Load):0.0}/{Ship.ReactorMax * ship.Reactor / 100:0} kW  fuel {ship.Fuel:0}%", "");
+            case Fx.Battery: return new(key, $"{name}  {ship!.Battery / Ship.BatteryMax * 100:0}%", "");
+            case Fx.GravGen: case Fx.O2Gen: case Fx.Heater: case Fx.Recycler: case Fx.Drive: { var id = x.Id == "grav" ? "grav" : x.Id; var d = ship!.D(id); string extra = x.Kind == Fx.O2Gen ? $"  air tank {ship.Air / Ship.AirMax * 100:0}%" : x.Kind == Fx.Recycler ? $"  water {ship.Water:0}%" : ""; return new(key, $"{name}  {(d.Powered ? "running" : !d.Cable ? "cable cut" : d.Health <= 20 ? "damaged" : "no power")}{extra}", ""); }
+            case Fx.Slot: { var s = ship!.Slots[x.Idx]; return new(key, s.Module == "" ? $"{name} (empty)" : Items.Modules.First(m => m.Id == s.Module).Name, s.Module == "medbay" ? "treat injuries" : s.Module == "" ? "" : "use", s.Module == "medbay" ? 4 : 0, s.Module == "" ? "fit a module at a shipyard" : ""); }
+            case Fx.Hold: return new(key, $"{name}  {ship!.CargoBulk():0}/{Ship.HoldMax:0}", "open");
+            case Fx.Container: { var l = Wrecks.First(w => w.Id == frame).Loot.GetValueOrDefault($"box{x.Idx}"); bool any = l is { Count: > 0 }; return new(key, name, any ? "search" : "", any ? 1.2 : 0, any ? "" : "empty"); }
+            case Fx.Recorder: { bool t = Wrecks.First(w => w.Id == frame).RecorderTaken; return new(key, name, t ? "" : "cut loose", t ? 0 : 3, t ? "already removed" : ""); }
+            case Fx.Log: return new(key, name, "read");
+            case Fx.Ore: { var o = Items.Get(OreIds[x.Idx]); bool dr = p.Has("drill"); return new(key, $"{o.Name} seam  {OreMax(x) - Mined.GetValueOrDefault(frame + x.Id)} left", dr ? "drill" : "", dr ? 2.2 / p.Arms : 0, dr ? "" : "needs a hand drill", true); }
+            case Fx.Npc: return new(key, name, "talk"); case Fx.Clinic: return new(key, name, "open"); default: return new(key, name, "open");
+        }
+    }
+    Aim Door(string key, string frame, int i)
+    {
+        var d = FrameDef(frame).Doors[i]; bool open = DoorIsOpen(frame, i); if (Ship_(frame) is not { } s) return new(key, $"{d.Name} door", "", 0, "sealed by the bridge computer"); double dp = Math.Abs(s.P(d.A) - s.P(d.B)); string warn = dp > 0.1 ? $"  pressure difference {dp * 100:0}%" : "";
+        if (!open && dp > 0.25) return new(key, $"{d.Name} door{warn}", "force open", 2.5); return new(key, $"{d.Name} door{warn}", open ? "close" : "open", s.D("doors").Powered ? 0 : 1.6, s.D("doors").Powered ? "" : "no power, cranking by hand");
+    }
+    /// <summary>What the airlock button does next: the opposite of what the pump is doing, or of how the room is now.</summary>
+    static bool PumpOut(Ship s) => s.AirlockPump != 0 ? s.AirlockPump > 0 : s.P(4) > 0.5;
+    static bool Taken(Ship s) => s.LockerEmpty;
+
+    bool _altWas;
+    void Interact(Player p, double dt)
+    {
+        bool alt = p.In.Alt && !_altWas; _altWas = p.In.Alt; if (!p.In.Use && !alt) { p.Hold = 0; p.HoldId = ""; p.HoldDone = false; return; }
+        var hit = Cast(p); if (hit is not { } h) { p.Hold = 0; return; } if (alt) { AltUse(p, h.key, h.frame); return; } if (p.HoldDone) return; if (p.HoldId != h.key) { p.HoldId = h.key; p.Hold = 0; }
+        var a = Describe(p, h.key, h.frame); if (a.Use == "" || a.Use == "empty") return;
+        if (h.key.StartsWith("valve")) { var r = Ship_(h.frame)!.Rooms[int.Parse(h.key[5..])]; if (p.Hold == 0) _valveDir[p.Id] = r.Valve > 0.5 ? -1 : 1; r.Valve = Math.Clamp(r.Valve + _valveDir[p.Id] * dt * 0.8, 0, 1); p.Hold += dt; if (r.Valve is 0 or 1) { p.HoldDone = true; Event("clunk", p.Id, 0.5); } return; }
+        p.Hold += dt; if (p.Hold < a.Hold) return; p.Hold = 0; if (!a.Repeat) p.HoldDone = true; Do(p, h.key, h.frame);
+    }
+    readonly Dictionary<string, int> _valveDir = new();
+
+    void AltUse(Player p, string key, string frame)
+    {
+        if (Ship_(frame) is not { } s) return; if (key.StartsWith("brk")) { var b = s.Breakers[int.Parse(key[3..])]; b.Bypass = !b.Bypass; Event("clunk", p.Id, 1); s.Note(Now, $"{p.Name} {(b.Bypass ? "bypassed" : "restored")} breaker {key[3..] switch { var n => int.Parse(n) + 1 }}"); }
+        else if (key.StartsWith("plug")) { var d = s.Devs[int.Parse(key[4..])]; d.On = !d.On; Event("switch", p.Id, 1); }
+        else if (key == "galley") { if (s.Cargo.GetValueOrDefault("ration") < 1) { Tell(p, "No rations in the hold"); return; } if (p.Food > 96) { Tell(p, "Not hungry"); return; } AddCargo(s, "ration", -1); p.Food = Math.Min(100, p.Food + 55); Event("use", p.Id, 1); }
+    }
+    static readonly string[] Talk0 = { "Pad one's yours. Try not to scorch it.", "That hull's older than I am. Keep the breakers honest and she'll fly.", "Last crew bypassed a breaker to save ten minutes. We scraped them out of Engineering." };
+
+    void Do(Player p, string key, string frame)
+    {
+        var s = Ship_(frame);
+        if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); foreach (var (id, n) in d.Items.ToList()) { int k = n; while (k > 0 && !p.Fits(id, k)) k--; if (k == 0) continue; p.Give(id, k); if ((d.Items[id] -= k) <= 0) d.Items.Remove(id); } if (d.Items.Count == 0) Drops.Remove(d); else Tell(p, "Your pack is full"); Event("pick", p.Id, 1); return; }
+        if (key.StartsWith("fire")) { var r = s!.Rooms[int.Parse(key[4..])]; r.Fire = Math.Max(0, r.Fire - 0.5); if (r.Fire == 0) s.Note(Now, "Fire out"); Event("extinguish", p.Id, 1); return; }
+        if (key.StartsWith("fault")) { var f = s!.Faults.First(x => "fault" + x.Id == key); if (!p.Has(f.Need)) return; p.Give(f.Need, -1); s.Repair(f); s.Note(Now, $"Repaired: {f.Label}"); Event("repair", p.Id, 1); return; }
+        var fx = key.StartsWith("leaf") ? null : FrameDef(frame).Fix(key); int i = fx?.Idx ?? int.Parse(key[4..]);
+        if (fx == null || fx.Kind == Fx.DoorPanel) { if (s == null) return; s.DoorOpen[i] = !s.DoorOpen[i]; Event("door", frame, s.DoorOpen[i] ? 1 : 0); if (i is 3 or 4 && s.DoorOpen[i]) s.AirlockPump = 0; return; }
+        switch (fx.Kind)
+        {
+            case Fx.Breaker: { var b = s!.Breakers[i]; b.Closed = !b.Closed; if (b.Closed) b.Heat = 0; Event("breaker", p.Id, b.Closed ? 1 : 0); break; }
+            case Fx.Plug: if (p.CarriedPlug == key) p.CarriedPlug = ""; else p.CarriedPlug = key; Event("switch", p.Id, 1); break;
+            case Fx.Socket: if (p.CarriedPlug == "") break; s!.Devs[int.Parse(p.CarriedPlug[4..])].Circuit = i; s.Note(Now, $"{s.Def.Fix(p.CarriedPlug).Name} wired to {StructureDef.Circuits[i]}"); p.CarriedPlug = ""; Event("clunk", p.Id, 1); break;
+            case Fx.AirlockPanel: s!.AirlockPump = PumpOut(s) ? -1 : 1; Event("pump", frame, 1); break;
+            case Fx.Terminal: p.AtTerminal = true; p.TermAt = frame; p.TermIdx = i; break;
+            case Fx.Bunk: if (CantSleep(p) is { } why) Tell(p, why); else p.Asleep = true; break;
+            case Fx.PilotSeat: if (Players.Any(q => q.Seated && q.Frame == p.Frame)) break; p.Seated = true; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = (frame == p.Frame ? D3.Zero : StructureDef.Berth) + new D3(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; p.Crouched = false; break;
+            case Fx.Galley: if (s!.Water < 1) { Tell(p, "The tank is dry"); break; } s.Water -= 1; p.Water = Math.Min(100, p.Water + 35); Event("use", p.Id, 1); break;
+            case Fx.Locker: if (p.SuitOn) ToggleSuit(p); else if (!Taken(s!)) { if (!p.Fits("suit") || !p.Fits("drill")) { Tell(p, "Your pack is full"); break; } s!.LockerEmpty = true; p.Give("suit"); p.Give("drill"); ToggleSuit(p); Tell(p, "Work suit on. X toggles magnetic boots, G takes the suit off."); } break;
+            case Fx.Slot: { var sl = s!.Slots[i]; if (sl.Module == "medbay") { if (!s.D("slot" + i).Powered) { Tell(p, "No power"); break; } p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; Event("use", p.Id, 1); } else if (sl.Module != "") Event("ui", p.Id, i, "machine"); break; }
+            case Fx.Hold: Event("ui", p.Id, 0, "hold"); break;
+            case Fx.Container: Event("ui", p.Id, i, "loot"); break;
+            case Fx.Recorder: { var w = Wrecks.First(x => x.Id == frame); if (!p.Fits("recorder")) { Tell(p, "Your pack is full"); break; } w.RecorderTaken = true; p.Give("recorder"); Tell(p, "Flight recorder recovered"); Event("pick", p.Id, 1); break; }
+            case Fx.Log: Event("log", p.Id, i, LogText(frame, i)); break;
+            case Fx.Ore: { var id = OreIds[i]; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow the ore in your hold"); p.HoldDone = true; break; } var k = frame + fx.Id; Mined[k] = Mined.GetValueOrDefault(k) + 1; p.Give(id); Event("pick", p.Id, 0.6); break; }
+            case Fx.Npc: Event("talk", p.Id, i, Rumour(frame, i)); break;
+            case Fx.Market: case Fx.Board: case Fx.Finance: case Fx.Shipyard: case Fx.Clinic: Event("ui", p.Id, 0, fx.Kind.ToString().ToLower()); break;
+        }
+    }
+
+    static string LogText(string frame, int i) => i switch
+    {
+        0 => "MATE'S LOG\n\nOwners moved the insurance date again. Nobody moves an insurance date for a ship they expect back.\n\nTwo lifeboats, nine of us. I have not told the others I counted.",
+        1 => "MASTER'S NOTE, BRIDGE\n\nVault code changed. I am not writing it down this time. Lattice support says the terminal locks out anyone without it. Their support also says 1.3 is \"feature complete\", and Okoro got in last week by leaning on the keyboard.\n\nSixty-four characters, he says. After that it stops arguing.",
+        _ => "CARGO TALLY\n\nCrates one to three: as manifest.\nVault: not on the manifest. Not on any manifest. Signed for by a man with no company badge and very clean shoes."
+    };
+    /// <summary>Station gossip is read straight off the live economy, so it is worth acting on.</summary>
+    string Rumour(string frame, int i)
+    {
+        var st = Econ.St(frame); var site = Site(frame)!; var r = new Rng(Rng.Hash((ulong)(Now / 600), (ulong)i, site.Seed));
+        if (i == 0) return r.Pick(Talk0); if (i == 5) return Debt.Debt <= 0 ? "Your file is closed. It happens less than you would think." : Debt.Missed > 0 ? $"You are {Debt.Missed} payment(s) behind. {Debt.Lender} has people for that, and I am the polite one." : $"{Debt.Debt:0} credits outstanding. {Debt.Payment} due in {(Debt.NextDue - Now) / 3600:0} hours. We do so value punctuality.";
+        if (i == 3) return site.Faction == "Concord Authority" ? "Authority space. Your transponder is logged, your face is logged, this conversation is logged. Have a safe day." : $"This is {site.Faction} jurisdiction. Keep the arms trade in the crates.";
+        var best = (from a in Econ.Stations from b in Econ.Stations where a != b from g in a.Stock.Keys where b.Target.ContainsKey(g) && a.Stock[g] > 8 && Items.Get(g).Bulk >= 3 let m = b.Bid(g) - a.Ask(g) where m > 0 orderby (double)m / Items.Get(g).Bulk descending select (a, b, g, m)).Take(6).ToList();
+        if (best.Count > 0 && r.Chance(65)) { var x = r.Pick(best); return $"{Site(x.b.Id)!.Name} is paying {x.b.Bid(x.g)} for {Items.Get(x.g).Name.ToLower()}. They're {x.a.Ask(x.g)} at {Site(x.a.Id)!.Name}. You didn't hear it from me."; }
+        var t = Econ.Traders.FirstOrDefault(t => t.To == frame && t.Qty > 0 && t.Eta > Now); if (t != null && r.Chance(60)) return $"The {t.Name} is due in with {t.Qty} of {Items.Get(t.Good).Name.ToLower()} in about {(t.Eta - Now) / 60:0} minutes. Price'll drop when it does.";
+        var low = st.Used.Keys.MinBy(st.Ratio)!; return $"We're nearly out of {Items.Get(low).Name.ToLower()} here. Everyone pretends not to notice.";
+    }
+}

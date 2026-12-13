@@ -1,0 +1,157 @@
+using ColdBlack.Sim; using ColdBlack.Sim.Computer; using System.Diagnostics;
+// A plain console runner: no packages, no network. `dotnet run --project tests [filter]`
+int bad = 0, ok = 0; var filter = args.FirstOrDefault() ?? "";
+void T(string name, Action f) { if (!name.Contains(filter)) return; var sw = Stopwatch.StartNew(); try { f(); ok++; Console.WriteLine($"  ok    {name}  ({sw.ElapsedMilliseconds} ms)"); } catch (Exception e) { bad++; Console.WriteLine($"  FAIL  {name}\n        {e.Message}\n{(e is Check ? "" : e.StackTrace)}"); } }
+void Is(bool c, string m) { if (!c) throw new Check(m); }
+
+string RunLc(string src, int ms = 2000) { var c = new Cpu(Tier.Standard); var t = new Terminal(); c.Bus = new TermBus(t); c.Load(Assembler.Build(Compiler.ToAsm(src, true)).Words); c.Reset(); for (int i = 0; i < ms / 10; i++) c.Run(0.01); Is(c.Fault == null, "cpu fault " + c.Fault); return t.Text().TrimEnd(); }
+void Lc(string body, string want) { var got = RunLc(body); Is(got == want, $"wanted '{want}', got '{got}'"); }
+World New(ulong seed = 7) => World.Create(seed, "Tester", false);
+void Run(World w, double sec) { for (int i = 0; i < sec * 60; i++) { w.Tick(); } }
+void Quiet(World w) { var s = w.Ships[0]; foreach (var f in s.Faults.ToList()) s.Repair(f); s.D("heater").Circuit = 1; s.Breakers[2].Closed = true; s.Rooms[7].Valve = 1; Run(w, 3); }
+// Walk like a player: turn toward a point in the ship and hold forward.
+void FaceTo(World w, Player p, D3 at) { var v = at - p.Eye; p.Rot = Quat.Look(new D3(v.X, 0, v.Z), D3.Up); p.Pitch = Math.Atan2(v.Y, Math.Sqrt(v.X * v.X + v.Z * v.Z)); }
+bool Walk(World w, Player p, double x, double z, double max = 12) { for (int i = 0; i < max * 60; i++) { var to = new D3(x - p.Pos.X, 0, z - p.Pos.Z); if (to.Length < 0.12) { w.Submit(p.Id, new CInput(default)); w.Tick(); return true; } p.Rot = Quat.Look(to, D3.Up); w.Submit(p.Id, new CInput(new() { Z = -Math.Min(1, to.Length * 3) })); w.Tick(); } w.Submit(p.Id, new CInput(default)); w.Tick(); return false; }
+void Use(World w, Player p, string key, string frame, double hold = 0.1) { var def = w.FrameDef(frame); var off = p.Frame == frame ? D3.Zero : StructureDef.Berth; var f = def.Fix(key); FaceTo(w, p, f.Box.Center + f.Face * (Math.Abs(f.Box.Size.Dot(f.Face)) / 2) + off); Is(w.Look(p)?.Key == key, $"aimed at {key} from {p.Pos} but saw {w.Look(p)?.Key ?? "nothing"}"); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, hold); w.Submit(p.Id, new CInput(default)); Run(w, 0.05); }
+void Door(World w, int i) { w.Ships[0].DoorOpen[i] = true; }
+
+Console.WriteLine("computer");
+T("cpu arithmetic and flags", () => { var c = new Cpu(Tier.Basic); c.Load(Assembler.Build(".org 0\n.word go\n.org 16\ngo: mov r0, 0x7fff\n add r0, 1\n jn neg\n halt\nneg: jl bad\n mov r1, 7\n mul r1, 6\n mov r2, 100\n mod r2, 7\n mov r3, -20\n sdiv r3, 6\n halt\nbad: halt").Words); c.Reset(); c.Run(1); Is(c.R[0] == 0x8000 && c.R[1] == 42 && c.R[2] == 2 && (short)c.R[3] == -3, $"{c.R[0]:x} {c.R[1]} {c.R[2]} {(short)c.R[3]}"); Is(c.Halted, "halt"); });
+T("cpu stack, calls and interrupts", () => { var c = new Cpu(Tier.Basic); c.Load(Assembler.Build(".word go, tick\n.org 16\ngo: mov r0, 10\n out 0xff00, r0\n ei\nlp: wait\n jmp lp\ntick: add r5, 1\n iret").Words); c.Reset(); for (int i = 0; i < 100; i++) c.Run(0.01); Is(c.R[5] is >= 95 and <= 100, $"ticks {c.R[5]}"); Is(c.SP == 16383, "stack balanced"); });
+T("assembler reports the line", () => { try { Assembler.Build("nop\nnop\nfrob r1"); Is(false, "no error"); } catch (BuildError e) { Is(e.Line == 3, "line " + e.Line); } });
+T("disassembler round trip", () => { var img = Assembler.Build(Ship.Asset("latticeos.asm")); int bads = 0; for (int a = 16; a < 600;) { var (t, n) = Assembler.Disasm(x => x < img.Words.Length ? img.Words[x] : (ushort)0, (ushort)a); if (!t.StartsWith(".word")) { var b = Assembler.Build(t); for (int k = 0; k < n; k++) if (b.Words[k] != img.Words[a + k]) bads++; } a += n; } Is(bads == 0, bads + " mismatches"); });
+T("every instruction is bounded: random memory never escapes", () => { var r = new Rng(99); for (int k = 0; k < 400; k++) { var t = Tier.All[k % 5]; var c = new Cpu(t); for (int i = 0; i < Math.Min(c.Mem.Length, 70000); i++) c.Mem[i] = (ushort)r.Next(); c.Bus = new TermBus(new Terminal()); c.Reset(); c.IE = true; for (int i = 0; i < 20; i++) { c.Raise((int)r.Int(0, 15)); c.Run(0.02); } } });
+T("assembler and compiler survive garbage", () => { var r = new Rng(5); const string ch = "int main(){}[];=+-*/&|<>!~^%,.:'\"\\ \n0x9arfwhilefor"; for (int k = 0; k < 3000; k++) { var s = new string(Enumerable.Range(0, (int)r.Int(1, 120)).Select(_ => ch[(int)r.Int(0, ch.Length - 1)]).ToArray()); if (k % 3 == 0) s = "void main(){" + s; try { Assembler.Build(s); } catch (BuildError) { } try { Assembler.Build(Compiler.ToAsm(s, true)); } catch (BuildError) { } } });
+T("compiler is safe against nesting bombs", () => { foreach (var s in new[] { "void main(){x=" + new string('(', 5000) + "}", "int a[2]; void main(){ a" + string.Concat(Enumerable.Repeat("[a", 40)) + string.Concat(Enumerable.Repeat("]", 40)) + "=1;}" }) { var sw = Stopwatch.StartNew(); try { Compiler.ToAsm(s, true); } catch (BuildError) { } Is(sw.ElapsedMilliseconds < 3000, "too slow: " + sw.ElapsedMilliseconds); } });
+T("lc: expressions", () => Lc("void main(){ printn(2+3*4-10/3); putc(32); printn(-17%5); putc(32); printn((1<<6)|3); putc(32); printn(7>3 && 2!=2 || 5<=5); putc(32); printn(!0 + ~0); }", "11 -2 67 1 0"));
+T("lc: recursion and loops", () => Lc("int fib(int n){ if(n<2) return n; return fib(n-1)+fib(n-2);} void main(){ for(int i=0;i<12;i++){ if(i==3) continue; if(i==10) break; printn(fib(i)); putc(32);} int k=3; while(k) { k--; printn(k);} }", "0 1 1 3 5 8 13 21 34 210"));
+T("lc: arrays, pointers, strings", () => Lc("int g[4]={1,2,3}; int s[]=\"hey\"; int sum(int *a,int n){int t=0; for(int i=0;i<n;i++) t+=a[i]; return t;} void main(){ int b[3]; b[0]=5; b[1]=b[0]*2; b[2]=1; g[3]=sum(b,3); printn(sum(g,4)); print(s); int x=4; int *p; }", "22hey") );
+T("lc: good errors", () => { foreach (var (s, l) in new[] { ("void main(){\n foo();\n}", 2), ("void main(){\n\n x = 1;\n}", 3), ("int a;\nint a;", 2) }) try { Compiler.ToAsm(s, true); Is(false, "accepted " + s); } catch (BuildError e) { Is(e.Line == l, $"line {e.Line} for {s}: {e.Message}"); } });
+
+Console.WriteLine("stock os");
+string Type(World w, Computer_ c, string s, double t = 1.2) { c.Term.Put(12); foreach (var ch in s + "\n") c.Term.Keys.Enqueue(ch); Run(w, t); return c.Term.Text(); }
+T("os boots and runs commands", () =>
+{
+    var w = New(); Quiet(w); var c = w.Ships[0].Computers[0]; Is(c.Term.Text().Contains("LatticeOS 1.3"), "banner: " + c.Term.Text());
+    var t = Type(w, c, "stat"); Is(t.Contains("REACTOR") && t.Contains("all nominal"), t); t = Type(w, c, "rooms"); Is(t.Contains("cargo hold"), t); t = Type(w, c, "power"); Is(t.Contains("18.0"), t);
+    Type(w, c, "brk 3"); Is(!w.Ships[0].Breakers[2].Closed, "breaker"); t = Type(w, c, "nonsense"); Is(t.Contains("unknown"), t); t = Type(w, c, "peek 0x1004"); Is(t.Contains("FFFF"), t); Is(w.Ships[0].Mfd.Text(true).Contains("BREAKER OPEN"), "mfd: " + w.Ships[0].Mfd.Text(true));
+});
+T("user program runs and returns; background hook keeps running", () =>
+{
+    var w = New(); Quiet(w); var p = w.Players[0]; p.AtTerminal = true; p.TermAt = "ship1"; var c = w.Ships[0].Computers[0];
+    w.Submit("p1", new CFlash(0, "int n; void tick(){ n++; out(6*256, 40 + n % 20); } void main(){ print(\"hi there\"); background(&tick); }", "lc")); Run(w, 0.1); Is(w.Events.Any(e => e.Kind == "build" && e.V == 1), string.Join("|", w.Events.Select(e => e.Text)));
+    var t = Type(w, c, "run"); Is(t.Contains("hi there"), t); Run(w, 1); Is(w.Ships[0].LightLevel is >= 40 and < 60, "lights " + w.Ships[0].LightLevel); t = Type(w, c, "ver"); Is(t.Contains("1.3"), "shell still alive: " + t);
+});
+T("vault terminal: wrong code refused, 64-word overflow gets in", () =>
+{
+    var w = New(); var k = w.Wrecks[0]; w.Players[0].Frame = k.Id; w.Players[0].Pos = new(0, 1, 5); w.Players[0].Walking = false; w.Players[0].SuitOn = true; Run(w, 1); var c = k.Computer; var t = Type(w, c, "letmein"); Is(t.Contains("denied"), t); Type(w, c, "door 2"); Is(!k.VaultOpen, "opened without access");
+    t = Type(w, c, new string('a', 64)); Is(t.Contains("denied"), "64 exactly should fail: " + t); t = Type(w, c, new string('a', 70), 2); Is(t.Contains("welcome"), t); Type(w, c, "door 2"); Is(k.VaultOpen, "vault should open");
+});
+T("interlock PLC shuts a door onto vacuum", () => { var w = New(); Quiet(w); var s = w.Ships[0]; s.Rooms[4].Gas = 0; s.Rooms[4].Valve = 0; s.DoorOpen[3] = true; Run(w, 1); Is(!s.DoorOpen[3], "door still open"); Is(s.P(2) > 0.5, "corridor kept its air"); });
+
+Console.WriteLine("ship systems");
+T("overload trips the breaker and names the cause", () => { var w = New(); var s = w.Ships[0]; s.Breakers[2].Closed = true; Run(w, 12); Is(!s.Breakers[2].Closed, "should trip"); Is(s.Log.Any(l => l.Contains("HAB tripped")), "log"); });
+T("moving the heater fixes it for good", () => { var w = New(); Quiet(w); Run(w, 240); Is(w.Ships[0].Breakers.All(b => b.Closed), "trip: " + string.Join("\n", w.Ships[0].Log)); Is(w.Ships[0].GravityOn, "gravity"); });
+T("bypassed overload burns a device", () => { var w = New(); var s = w.Ships[0]; s.Breakers[2].Closed = true; s.Breakers[2].Bypass = true; Run(w, 20); Is(s.Faults.Any(f => f.Cause.StartsWith("overload")), "no fault"); Is(s.Rooms.Any(r => r.Fire > 0), "no fire"); });
+T("a healthy ship left alone for six hours has no new faults", () => { var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; for (int h = 0; h < 12; h++) { p.Food = p.Water = 100; Run(w, 1800); } Is(!p.Dead, p.Cause); Is(s.Faults.Count == 0, string.Join(";", s.Faults.Select(f => f.Label + f.Cause))); Is(s.P(1) > 0.95 && s.Rooms[1].Temp > 18, $"p {s.P(1)} t {s.Rooms[1].Temp}"); Is(s.Fuel > 5 && s.Water > 40, $"fuel {s.Fuel} water {s.Water} air {s.Air}"); });
+T("breach drains a room; sealing and the vent restore it", () => { var w = New(); Quiet(w); var s = w.Ships[0]; s.Rooms[1].Valve = 0; s.AddFault("breach", "", 1, new(-2.4, 1, -3), 1, "test", 0); Run(w, 120); Is(s.P(1) < 0.1, "p " + s.P(1)); s.Repair(s.Faults[0]); s.Rooms[1].Valve = 1; Run(w, 60); Is(s.P(1) > 0.9, "refill " + s.P(1)); });
+T("air is conserved between tank and rooms", () => { var w = New(); Quiet(w); var s = w.Ships[0]; w.Players.Clear(); s.D("o2gen").On = false; double A() => s.Air + s.Rooms.Sum(r => r.Gas); var a = A(); s.DoorOpen[1] = s.DoorOpen[2] = true; s.AirlockPump = -1; s.Rooms[4].Valve = 0; Run(w, 60); Is(Math.Abs(A() - a) < 1e-6, $"{a} -> {A()}"); });
+
+Console.WriteLine("body");
+T("airlock empties, stays empty, opens, and fills again from its own panel", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.SuitOn = true; p.SuitO2 = p.SuitBattery = 100; p.Walking = true; p.Up = D3.Up; p.Pos = new(1.5, 0.05, 0.1); p.Crouched = false; Run(w, 0.3); Is(s.Rooms[4].Valve > 0.9, "the valve is left as a new game has it"); double a = s.Air + s.Rooms.Sum(r => r.Gas);
+    Use(w, p, "lockpanel", s.Id); Run(w, 6); Is(s.P(4) < 0.01, $"pumped out, {s.P(4):0.00} atm"); Run(w, 30); Is(s.P(4) < 0.01, $"stays empty, {s.P(4):0.00} atm"); Is(s.P(2) > 0.95, "corridor untouched");
+    s.DoorOpen[4] = true; Run(w, 10); double air = s.Air; s.D("o2gen").On = false; Run(w, 10); Is(Math.Abs(s.Air - air) < 1e-6, "an open outer door does not drain the tank"); s.DoorOpen[4] = false; Run(w, 1); Use(w, p, "lockpanel", s.Id); Run(w, 6); Is(s.P(4) > 0.95, $"filled, {s.P(4):0.00} atm"); s.DoorOpen[3] = true; Run(w, 2); Is(s.DoorOpen[3] && s.P(4) > 0.9, "inner door opens onto air");
+});
+T("vacuum without a suit kills in about a minute", () => { var w = New(); var p = w.Players[0]; foreach (var r in w.Ships[0].Rooms) { r.Gas = 0; r.Valve = 0; } int s = 0; while (!p.Dead && s < 200) { Run(w, 1); s++; } Is(s is > 50 and < 100, "seconds " + s); Is(p.Cause.Contains("oxygen"), p.Cause); });
+T("suit battery matches the design numbers", () => { var w = New(); var p = w.Players[0]; w.Submit("p1", new CInput(default)); p.SuitOn = true; foreach (var r in w.Ships[0].Rooms) { r.Gas = 0; r.Valve = 0; r.Temp = -80; } Run(w, 60); Is(Math.Abs(100 - p.SuitBattery - 100 * 60 / 14400.0) < 0.05, "heat " + p.SuitBattery); });
+T("limbs never kill, torso does", () => { var w = New(); var p = w.Players[0]; foreach (var l in new[] { "legl", "legr", "arml", "armr" }) w.Hurt(p, l, 500, "x"); Is(!p.Dead && p.Crawling, "limbs"); w.Hurt(p, "torso", 500, "x"); Is(p.Dead, "torso"); });
+T("sleep: eight hours pass, body and ship stand still", () => { var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Ships[0]; double f = p.Food, air = s.Air, t = w.Now; var rel = s.Pos - w.SiteNow["home/st0"].pos; p.Asleep = true; w.Tick(); Is(Math.Abs(w.Now - t - 28800) < 1, "time"); Is(Math.Abs(p.Food - f) < 0.1 && Math.Abs(s.Air - air) < 1, "needs"); Is((s.Pos - w.SiteNow["home/st0"].pos - rel).Length < 1, "station keeping"); });
+
+Console.WriteLine("space");
+T("same seed, same system; body positions repeat", () => { var a = StarSystem.Generate(42); var b = StarSystem.Generate(42); Is(a.Bodies.Count == b.Bodies.Count && a.Sites[2].Name == b.Sites[2].Name, "gen"); Is(a.BodyPos(3, 1e7).Equals(b.BodyPos(3, 1e7)), "pos"); });
+T("300 seeds generate sane systems", () => { for (ulong i = 0; i < 300; i++) { var s = StarSystem.Generate(i); Is(s.Sites.Count == 10, "sites"); foreach (var b in s.Bodies) Is(b.R > 1e5 && b.Mu > 0 && s.BodyPos(b.Id, 1e6).Finite, b.Name); foreach (var x in s.Sites) foreach (var b in s.Bodies) Is((s.SitePos(x, 5e5) - s.BodyPos(b.Id, 5e5)).Length > b.R * 1.2, $"seed {i}: {x.Name} inside {b.Name}"); } });
+T("free orbit holds its energy for two hours", () => { var w = New(); Quiet(w); var s = w.Ships[0]; w.Players.Clear(); int b = w.Site("home/st0")!.Body; var B = w.Sys.Bodies[b]; s.Assist = false; s.Throttle = 0; var r0 = new D3(B.R * 5.2, 0, 0); s.Pos = w.BodyNow[b] + r0; s.Vel = w.Sys.BodyVel(b, w.Now) + new D3(0, 0, Math.Sqrt(B.Mu / r0.Length)); Run(w, 1); double E() { var v = s.Vel - w.Sys.BodyVel(b, w.Now); return v.LengthSq / 2 - B.Mu / (s.Pos - w.BodyNow[b]).Length; } var e = E(); Run(w, 7200); Is(Math.Abs(E() / e - 1) < 0.01, $"{e} -> {E()}"); });
+T("flight assist caps speed, removing it does not", () => { var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.Seated = true; p.Frame = s.Id; p.Pos = new(0, 0, -7.35); s.Rot = Quat.Identity; w.Submit("p1", new CFly(1, 0, 0, 0, 0, 0)); Run(w, 30); Is(Math.Abs((s.Vel - s.RefVel).Length - World.Cap) < 3, "cap " + (s.Vel - s.RefVel).Length); s.Assist = false; Run(w, 10); Is((s.Vel - s.RefVel).Length > 400, "uncapped"); });
+T("ramming the station hurts", () => { var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; s.Pos = w.SiteNow["home/st0"].pos + new D3(10, 0, 200); s.Vel = w.SiteNow["home/st0"].vel + new D3(0, 0, -30); s.RefVel = w.SiteNow["home/st0"].vel; s.Assist = false; s.Rot = Quat.Identity; Run(w, 8); Is(s.Hull < 100 && s.Faults.Count > 0, $"hull {s.Hull} faults {s.Faults.Count}"); Is(s.Faults.All(f => f.Cause.Contains("collision")), "cause"); });
+
+T("all damage on the ship can be reached and repaired", () =>
+{
+    var d = StructureDef.Kestrel; for (int i = 0; i < d.Rooms.Count; i++) { Is(d.Standing(i).Count > 0, "nowhere to stand in " + d.Rooms[i].Name); Is(d.OpenWall(i).Count > 2, $"no open wall in {d.Rooms[i].Name}: {d.OpenWall(i).Count}"); }
+    var r = new Rng(5); int n = 0; for (int k = 0; k < 400; k++)
+    {
+        var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; s.Impact(new(r.Range(-3, 3), r.Range(-1, 3), r.Range(-10, 13)), 1, "test", 0, ref r);
+        foreach (var f in s.Faults.ToList())
+        {
+            n++; bool hit = false; p.Walking = true; p.Up = D3.Up; p.Give(f.Need); foreach (var q in s.Def.Standing(f.Room).OrderBy(q => (q - f.Pos).LengthSq).Take(60)) { p.Frame = s.Id; p.Pos = q + new D3(0, 0.02, 0); FaceTo(w, p, f.Pos); if (w.Look(p) is { } a && a.Key == "fault" + f.Id) { hit = true; break; } }
+            Is(hit, $"{f.Label} in {s.Def.Rooms[f.Room].Name} at {f.Pos} cannot be reached"); s.Repair(f);
+        }
+    }
+    Is(n > 300, "faults " + n);
+});
+T("an old save with a leak behind equipment is moved into reach", () => { var w = New(); Quiet(w); var s = w.Ships[0]; s.AddFault("breach", "", 6, new(2.4, 1, 6.2), 0.5, "t", 0); s.Faults[0].Pos = new(2.4, 0.6, 6.2); var v = World.Load(w.Save()); Is(v.Ships[0].Def.CanReach(6, v.Ships[0].Faults[0].Pos), "still hidden"); });
+T("inventory squares: move, split, merge, swap, transfer, and never lose an item", () =>
+{
+    var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Ships[0]; p.Bag.Clear(); p.Bag["ration"] = 10; p.Bag["bandage"] = 3; w.Submit("p1", new CSlot("pack", 0, "sort")); w.Tick(); int At(string id) => p.Grid.S.FindIndex(x => x?.Id == id); int a = At("ration"), b = At("bandage");
+    w.Submit("p1", new CSlot("pack", a, "pack", 20, 4)); w.Tick(); Is(p.Grid.S[20]!.N == 4 && p.Grid.S[a]!.N == 6, "split"); w.Submit("p1", new CSlot("pack", 20, "pack", b)); w.Tick(); Is(p.Grid.S[b]!.Id == "ration" && p.Grid.S[20]!.Id == "bandage", "swap"); w.Submit("p1", new CSlot("pack", b, "pack", a)); w.Tick(); Is(p.Grid.S[a]!.N == 10 && p.Grid.S[b] == null, "merge");
+    w.Submit("p1", new CSlot("pack", a, "hold", 3)); w.Tick(); Is(p.Bag["ration"] == 10, "hold is out of reach from here"); p.Walking = true; p.Frame = s.Id; p.Pos = new(0, 0.02, 10); int had = s.Cargo.GetValueOrDefault("ration"); w.Submit("p1", new CSlot("pack", a, "hold", -1)); w.Tick(); Is(!p.Bag.ContainsKey("ration") && s.Cargo["ration"] == had + 10, "stow");
+    var r = new Rng(9); int Total() => p.Bag.Values.Sum() + s.Cargo.Values.Sum(); int t0 = Total(); for (int i = 0; i < 4000; i++) { w.Submit("p1", new CSlot(r.Chance(50) ? "pack" : "hold", (int)r.Int(-1, 55), r.Chance(50) ? "pack" : "hold", (int)r.Int(-1, 55), (int)r.Int(0, 12))); if (i % 50 == 0) w.Tick(); }
+    for (int i = 0; i < 100; i++) w.Tick(); Is(Total() == t0, $"items {t0} -> {Total()}"); foreach (var (d, g) in new[] { (p.Bag, p.Grid), (s.Cargo, s.Grid) }) foreach (var (id, n) in d) Is(g.S.Where(x => x?.Id == id).Sum(x => x!.N) == n, "grid and counts disagree on " + id);
+});
+T("price bulletins arrive hourly by radio, live when docked", () => { var w = New(); Quiet(w); Is(w.Prices.Count == 4, "first bulletin"); var t = w.Prices["home/st2"].At; Run(w, 3700); Is(w.Prices["home/st2"].At > t && w.Now - w.Prices["home/st2"].At < 200, "hourly"); w.Ships[0].D("sensors").On = false; t = w.Prices["home/st2"].At; Run(w, 3700); Is(w.Prices["home/st2"].At == t, "radio off, no news"); Is(w.BestBuyer("ration") != null, "buyer"); });
+
+Console.WriteLine("economy");
+T("four weeks of trade stays alive", () => { for (ulong sd = 1; sd < 6; sd++) { var sys = StarSystem.Generate(sd); var e = Economy.Create(sys); int moves = 0; for (int i = 0; i < 60 * 24 * 28; i++) { e.Tick(sys, i * 60); moves += e.Traders.Count(t => t.Qty > 0); } foreach (var s in e.Stations) foreach (var (g, v) in s.Stock) Is(double.IsFinite(v) && v >= 0 && s.Ratio(g) < 8, $"{s.Id} {g} {v}"); double starved = e.Stations.Average(s => s.Used.Keys.Count(g => s.Ratio(g) < 0.05) / (double)s.Used.Count); Console.WriteLine($"        seed {sd}: {starved:P0} of inputs starved: {string.Join(" ", e.Stations.SelectMany(s => s.Used.Keys.Where(g => s.Ratio(g) < 0.05).Select(g => s.Id + "/" + g)))}"); Is(starved < 0.12, $"seed {sd}: {starved:P0} of inputs starved"); Is(moves > 1000, "nobody is trading"); } });
+T("buying raises the price; no instant round trip profit", () => { var w = New(); var st = w.Econ.St("home/st0"); foreach (var g in st.Target.Keys) Is(st.Ask(g) >= st.Bid(g), g); var a = st.Ask("polymer"); st.Stock["polymer"] *= 0.5; Is(st.Ask("polymer") > a, "price"); });
+T("missed payments escalate and paying clears them", () => { var w = New(); w.Now = 86400 * 2 + 10; Run(w, 0.1); Is(w.Debt.Missed == 2 && w.Refused, "missed " + w.Debt.Missed); var p = w.Players[0]; p.Frame = "home/st0"; p.Pos = new(48, 0, 3); p.Credits = 10000; w.Submit("p1", new CTrade("pay", "", (int)w.Debt.Arrears)); Run(w, 0.1); Is(w.Debt.Missed == 0, "cleared"); });
+
+Console.WriteLine("whole game");
+T("first hour, played through the same inputs a person has", () =>
+{
+    var w = New(); var p = w.Players[0]; var s = w.Ships[0]; Is(!s.GravityOn, "starts in zero-g"); Run(w, 1); Is(!p.Walking, "floating");
+    // drift to engineering by hand (doors are open to keep this about the panel)
+    foreach (var i in new[] { 1, 6, 7, 2 }) s.DoorOpen[i] = true; D3[] path = { new(0, 1.2, -3), new(0, 1.2, 1), new(0, 1.2, 4.2), new(-1.0, 1.3, 4.7) };
+    foreach (var q in path) { int n = 0; while ((q - p.Pos).Length > 0.25 && n++ < 60 * 25) { var d = p.Rot.Inv() * ((q - p.Pos) * 1.2 - p.Vel); w.Submit("p1", new CInput(new() { X = Math.Clamp(d.X * 3, -1, 1), Y = Math.Clamp(d.Y * 3, -1, 1), Z = Math.Clamp(d.Z * 3, -1, 1) })); w.Tick(); } Is(n < 60 * 25, $"stuck at {p.Pos} going to {q}"); }
+    w.Submit("p1", new CInput(default)); Run(w, 1);
+    void Aim0(D3 at) { p.Rot = Quat.Look(at - p.Eye, D3.Up); p.Pitch = 0; } void Tap(string k) { Aim0(s.Def.Fix(k).Box.Center); Is(w.Look(p)?.Key == k, $"aimed {k}, saw {w.Look(p)?.Key}"); w.Submit("p1", new CInput(new() { Use = true })); Run(w, 0.1); w.Submit("p1", new CInput(default)); Run(w, 0.1); }
+    Is(w.Objective(p).Contains("HEATER"), w.Objective(p)); Tap("plug5"); Is(p.CarriedPlug == "plug5", "plug"); Tap("sock1"); Is(s.D("heater").Circuit == 1, "circuit"); Tap("brk2"); Run(w, 3); Is(s.GravityOn && p.Walking, "gravity back");
+    // patch the leak in the hold
+    Is(Walk(w, p, 0, 5.8), "to door " + p.Pos); Is(Walk(w, p, 0, 10), "hold " + p.Pos); Is(Walk(w, p, 1.4, 10.2), "leak " + p.Pos); var f = s.Faults[0]; FaceTo(w, p, f.Pos); Is(w.Look(p)?.Name == "Hull breach", "see breach: " + w.Look(p)); w.Submit("p1", new CInput(new() { Use = true })); Run(w, 4); Is(s.Faults.Count == 0, "patched"); w.Submit("p1", new CInput(default));
+    Is(Walk(w, p, 0, 10) && Walk(w, p, 0, 1) && Walk(w, p, -1.3, 1), "life support " + p.Pos); p.Pos = new(-1.35, 0.05, 1.2); Use(w, p, "valve7", s.Id, 2); Is(s.Rooms[7].Valve == 1, "valve");
+    Is(Walk(w, p, 0, 1) && Walk(w, p, 0, -3), "cabin"); s.DoorOpen[0] = true; Is(Walk(w, p, 0, -6.6) && Walk(w, p, 0.8, -6.8), "cockpit " + p.Pos); Use(w, p, "seat", s.Id); Is(p.Seated, "seated");
+    w.Submit("p1", new CShip("auto", 2)); double t = 0; while (s.Dock != DockState.Docked && t < 400) { Run(w, 1); t++; } Is(s.Dock == DockState.Docked, $"docked? {s.ApNote} rel {s.Pos - w.SiteNow["home/st0"].pos} hull {s.Hull}"); Is(s.Hull == 100, "clean docking, hull " + s.Hull); Console.WriteLine($"        docked after {t} s");
+    w.Submit("p1", new CShip("stand")); Run(w, 0.2); s.DoorOpen[3] = s.DoorOpen[4] = true; Is(Walk(w, p, 0, -6.6) && Walk(w, p, 0, 0.1), "corridor " + p.Pos); Is(Walk(w, p, 4.5, 0.1), "dock platform " + p.Pos + p.Frame); Is(p.Frame == "home/st0", "frame " + p.Frame);
+    Is(Walk(w, p, 12, 0) && p.Pos.Y < 0.2, "down the steps " + p.Pos); Is(Walk(w, p, 27.5, 0, 20) && Walk(w, p, 27.5, -5.8), "board"); Use(w, p, "board", "home/st0"); Is(w.Events.Any(e => e.Text == "board"), "board ui");
+    var c = w.Econ.St("home/st0").Board.FirstOrDefault(c => c.Kind == "haul"); if (c != null) { w.Submit("p1", new CTrade("accept", c.Id)); Run(w, 0.1); Is(w.Active.Count == 1, "accepted"); }
+    Is(w.Refused == false, "ok"); p.Credits = 5000; w.Submit("p1", new CTrade("pay", "", w.Debt.Payment)); Run(w, 0.1); Is(w.Debt.NextDue > 90000, "paid");
+    // and fly the cargo to another station
+    Is(Walk(w, p, 12, 0, 20) && Walk(w, p, 4.5, 0.1) && Walk(w, p, 0.2, 0.1) && Walk(w, p, 0, -3) && Walk(w, p, 0, -6.6) && Walk(w, p, 0.8, -6.8), "back aboard " + p.Pos); Use(w, p, "seat", s.Id); s.DoorOpen[3] = false; w.Submit("p1", new CShip("launch")); Run(w, 14); Is(s.Dock == DockState.Free, "launched " + s.Dock);
+    foreach (var dest in new[] { c?.To ?? "home/st1", "home/wk0" }) { bool dock = w.Site(dest)!.Def == "station"; w.Submit("p1", new CShip("target", 0, dest)); w.Submit("p1", new CShip("auto", dock ? 2 : 1)); t = 0; while (t < 1500 && (dock ? s.Dock != DockState.Docked : s.Autopilot != 3) && !p.Dead) { p.Food = p.Water = 100; Run(w, 1); t++; } Is(dock ? s.Dock == DockState.Docked : s.Autopilot == 3, $"{dest}: {s.ApNote} sc {s.Super} {s.ScSpeed} dist {(w.TargetPos(s) - s.Pos).Length} fuel {s.Fuel} ap {s.Autopilot} dead {p.Cause}\n{string.Join("\n", s.Log.TakeLast(6))}"); Console.WriteLine($"        {w.Site(dest)!.Name} after {t} s, fuel {s.Fuel:0}, hull {s.Hull:0}"); Is(s.Hull == 100, "hull"); if (dock) { int cr = p.Credits; if (c != null) { w.Submit("p1", new CTrade("deliver", c.Id)); Run(w, 0.1); Is(p.Credits > cr, "paid for haul"); } w.Submit("p1", new CTrade("fuel")); w.Submit("p1", new CShip("launch")); Run(w, 14); } }
+    // spacewalk to the derelict
+    w.Submit("p1", new CShip("stand")); p.SuitOn = true; p.SuitO2 = p.SuitBattery = 100; Run(w, 0.2); p.Pos = new(1.6, 0.05, 0.1); p.Crouched = false; s.AirlockPump = 0; s.Rooms[4].Gas = 0; s.Rooms[4].Valve = 0; Run(w, 0.5); s.DoorOpen[4] = true; Run(w, 0.2);
+    Is(Walk(w, p, 2.8, 0.1, 5) || p.Frame != s.Id || !p.Walking, "doorway"); for (int k = 0; k < 60 * 12 && p.Frame == s.Id && p.Pos.X < 7; k++) { var d = p.Rot.Inv() * D3.Right; w.Submit("p1", new CInput(new() { X = d.X, Y = d.Y, Z = d.Z })); w.Tick(); } Is(!p.Walking, $"outside and floating {p.Pos}"); var wk = w.Site("home/wk0")!; int g = 0; D3 goal() { var r = w.SiteRot(wk); var wp = w.SiteNow["home/wk0"].pos + r * (g == 0 ? new D3(14, 2, 6) : new D3(0, 2, 6)); var (fp, _, fr, _) = w.FramePose(p.Frame); return fr.Inv() * (wp - fp); }
+    for (t = 0; t < 60 * 90; t++) { var q = goal(); if ((q - p.Pos).Length < 1.5) { if (++g == 2) break; continue; } var d = p.Rot.Inv() * (((q - p.Pos) * 0.35).ClampLen(4) - p.Vel); w.Submit("p1", new CInput(new() { X = Math.Clamp(d.X * 3, -1, 1), Y = Math.Clamp(d.Y * 3, -1, 1), Z = Math.Clamp(d.Z * 3, -1, 1) })); w.Tick(); }
+    Is(g == 2 && p.Frame == "home/wk0", $"reached wreck? g {g} frame {p.Frame} pos {p.Pos} {p.Cause}"); Console.WriteLine($"        crossed to the wreck in {t / 60:0} s, suit battery {p.SuitBattery:0}%");
+});
+T("save and load continues identically", () => { var w = New(); Run(w, 5); var v = World.Load(w.Save()); Is(v.Save() == w.Save(), "round trip"); Run(w, 5); Run(v, 5); Is((v.Ships[0].Pos - w.Ships[0].Pos).Length < 1e-3 && Math.Abs(v.Ships[0].Air - w.Ships[0].Air) < 1e-6, $"diverged {(v.Ships[0].Pos - w.Ships[0].Pos).Length}"); });
+T("every place names its system, and another system's places are never mistaken for ours", () =>
+{
+    var w = New(); var far = StarSystem.Generate(99, "far"); var same = StarSystem.Generate(7, "far"); Is(w.Targets().All(t => StarSystem.SystemOf(t.id) == "home"), "unaddressed place"); Is(!far.Sites.Select(s => s.Id).Concat(far.Bodies.Select(far.Ref)).Intersect(w.Targets().Select(t => t.id)).Any(), "two systems share an address");
+    Is(same.Name == w.Sys.Name && same.Sites.Zip(w.Sys.Sites).All(p => p.First.Name == p.Second.Name && p.First.Seed == p.Second.Seed), "the address changed what is generated");
+    Is(w.Sys.BodyAt("home/b1") == w.Sys.Bodies[1] && w.Sys.BodyAt("far/b1") == null && w.Sys.BodyAt("home/st0") == null && w.Sys.BodyAt("") == null && w.Sys.BodyAt("home/b999") == null && w.Site("far/st0") == null, "lookup");
+    var jobs = w.Econ.Stations.SelectMany(s => s.Board).Concat(Economy.Create(far) is var e && Tick(e) ? e.Stations.SelectMany(s => s.Board) : Array.Empty<Contract>()).ToList(); Is(jobs.Count == 48 && jobs.Select(c => c.Id).Distinct().Count() == 48, "contract ids clash"); bool Tick(Economy e) { e.Tick(far, 0); return true; }
+    var s0 = w.Ships[0]; s0.Target = "far/b1"; s0.Autopilot = 1; Run(w, 1); w.Submit("p1", new CShip("target", 0, "far/st0")); Run(w, 0.1); Is(s0.Target == "far/b1", "accepted a target in another system");
+});
+T("version 1 saves load with every address filled in", () =>
+{
+    var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Ships[0]; p.Name = "st0"; w.Active.Add(w.Econ.St("home/st0").Board[0]); w.Mined["home/fd0ore1"] = 3; w.Charted.Add("home/fd0"); w.Drops.Add(new() { Id = 9, Frame = "home/wk1", Items = new() { ["steel"] = 1 }, Expires = 1e9 }); p.AtTerminal = false; p.TermAt = "home/wk0"; s.Target = "home/b2";
+    var now = w.Save(); var old = System.Text.RegularExpressions.Regex.Replace(now.Replace("\"Version\":2", "\"Version\":1"), "\"home/c(\\d+)\"", "$1").Replace("\"home/", "\""); Is(!old.Contains("home/") && old != now, "not an old save");
+    var v = World.Load(old); Is(v.Save() == now, "differs from a save made today"); Is(v.Players[0].Name == "st0" && v.Players[0].Frame == s.Id, "touched something that is not a place"); Run(v, 5); Run(w, 5); Is(v.Save() == w.Save(), "diverged");
+    try { World.Load(now.Replace("\"Version\":2", "\"Version\":3")); } catch (InvalidDataException) { return; } Is(false, "loaded a save from the future");
+});
+T("a tick fits easily in a frame", () => { var w = New(); Quiet(w); Run(w, 2); var sw = Stopwatch.StartNew(); Run(w, 20); var us = sw.Elapsed.TotalMicroseconds / 1200; Console.WriteLine($"        {us:0} us per tick"); Is(us < 4000, "slow"); });
+Console.WriteLine($"\n{ok} passed, {bad} failed"); return bad;
+
+class Check(string m) : Exception(m);
+class TermBus(Terminal t) : IBus { public ushort In(int p, int r) => p == 0 ? t.In(r) : (ushort)0; public void Out(int p, int r, ushort v) { if (p == 0) t.Out(r, v); } }

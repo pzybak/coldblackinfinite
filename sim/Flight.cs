@@ -1,0 +1,203 @@
+namespace ColdBlack.Sim;
+
+/// <summary>Flight half of the world: Newtonian motion under real gravity, flight assist, supercruise, autopilot, docking, collisions.</summary>
+public partial class World
+{
+    public const double Cap = 220, AccFwd = 22, AccBack = 14, AccSide = 9, C = 299792458;
+    static readonly (D3 p, double r)[] HullSpheres = { (new(0, 1.1, -8), 1.9), (new(0, 1.2, -4), 2.9), (new(0, 1.2, 0), 2.9), (new(0, 1.2, 4), 2.9), (new(0, 1.2, 8), 2.9), (new(0, 1.2, 11), 2.4), (new(-4.5, 1.1, 8.5), 1.5), (new(4.5, 1.1, 8.5), 1.5) };
+
+    public SiteDef? Site(string id) => Sys.Sites.FirstOrDefault(s => s.Id == id);
+    public List<(string id, string name, string type)> Targets() => _targets ??= Sys.Sites.Select(s => (s.Id, s.Name, s.Type)).Concat(Sys.Bodies.Select(b => (Sys.Ref(b), b.Name, b.Kind.ToString()))).ToList();
+    List<(string, string, string)>? _targets;
+    public D3 PosOf(string id) => Sys.BodyAt(id) is { } b ? BodyNow[b.Id] : SiteNow.TryGetValue(id, out var p) ? p.pos : D3.Zero;
+    public D3 TargetPos(Ship s) => s.Target == "" ? s.Pos : PosOf(s.Target);
+    /// <summary>Attitude of a site. Stations hold still; wrecks drift at whatever angle they were left at.</summary>
+    public Quat SiteRot(SiteDef s) { if (s.Def == "station") return Quat.Identity; var r = new Rng(s.Seed); return Quat.FromVec(new(r.Int(-90, 90) / 100.0, r.Int(-150, 150) / 100.0, r.Int(-60, 60) / 100.0)); }
+    public StructureDef DefOf(SiteDef s) => s.Def switch { "station" => StructureDef.Station, "wreck" => StructureDef.Wreck, _ => Fields.TryGetValue(s.Id, out var f) ? f : Fields[s.Id] = StructureDef.Field(s.Seed) };
+
+    public SiteDef? Nearest(D3 p, double within) { SiteDef? best = null; foreach (var s in Sys.Sites) { var d = (SiteNow[s.Id].pos - p).Length; if (d < within) { within = d; best = s; } } return best; }
+
+    public string? MassLock(Ship s)
+    {
+        for (int i = 0; i < Sys.Bodies.Count; i++) if ((BodyNow[i] - s.Pos).Length < Sys.Bodies[i].R * 1.12) return Sys.Bodies[i].Name;
+        var n = Nearest(s.Pos, 5000); return n?.Name;
+    }
+    public void ToggleSuper(Ship s)
+    {
+        if (s.Super == Sc.On) { Drop(s, s.ScSpeed > 3e6); return; }
+        if (s.Super == Sc.Charging) { s.Super = Sc.Off; s.ScCharge = 0; return; }
+        if (s.Dock != DockState.Free) return; if (!s.ScReady) { Say(s, "Supercruise drive has no power or fuel"); return; }
+        if (MassLock(s) is { } m) { Say(s, $"Mass locked by {m}"); return; }
+        s.Super = Sc.Charging; s.ScCharge = 0;
+    }
+    public void SetAutopilot(Ship s, int mode)
+    {
+        s.Autopilot = mode is >= 0 and <= 3 ? mode : 0; s.ApNote = ""; if (mode == 0) { s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; return; }
+        if (mode == 2) { if (Site(s.Target)?.Def != "station") { s.Autopilot = 0; Say(s, "Docking needs a station selected"); } else RequestDock(s); }
+        else if (mode == 1 && s.Target == "") { s.Autopilot = 0; Say(s, "No target selected"); }
+    }
+    public void RequestDock(Ship s)
+    {
+        var st = Site(s.Target); if (st?.Def != "station") st = Nearest(s.Pos, 20000); if (st?.Def != "station") { Say(s, "No station in range"); return; }
+        if ((SiteNow[st.Id].pos - s.Pos).Length > 25000) { if (s.Autopilot != 2) Say(s, "Too far out. Clearance is given within 25 km"); return; }
+        if (!s.Cleared) Say(s, $"{st.Name} control: cleared for pad one. Set down gently."); s.Cleared = true;
+    }
+    public void Launch(Ship s)
+    {
+        if (s.Dock != DockState.Docked) return; if (Debt.Missed >= 3) { Say(s, $"Docking clamps locked. {Debt.Lender} has impounded this ship until the arrears are paid"); return; }
+        if (!s.D("flight").Powered) { Say(s, "Flight controls have no power"); return; }
+        s.DoorOpen[4] = false; foreach (var p in Players.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0;
+    }
+    void Drop(Ship s, bool hard)
+    {
+        s.Super = Sc.Off; s.ScCharge = 0; var f = s.Rot * D3.Forward; var near = Nearest(s.Pos, 60000);
+        if (near != null) s.RefVel = SiteNow[near.Id].vel;
+        else
+        {   // come out on a circular orbit round whatever pulls hardest here
+            int b = Enumerable.Range(0, Sys.Bodies.Count).MaxBy(i => Sys.Bodies[i].Mu / (BodyNow[i] - s.Pos).LengthSq); var r = s.Pos - BodyNow[b]; var t = f - r.Norm() * f.Dot(r.Norm()); t = t.Length < 0.05 ? r.Norm().Perp() : t.Norm(); s.RefVel = Sys.BodyVel(b, Now) + t * Math.Sqrt(Sys.Bodies[b].Mu / r.Length);
+        }
+        s.Vel = s.RefVel + f * 120; s.ScSpeed = 0; _grav.Remove(s.Id);
+        if (hard) { Say(s, "Emergency drop: structural stress"); s.Impact(new(_r.Range(-2.4, 2.4), 1.2, _r.Range(-6, 12)), 0.35, "emergency drop from supercruise", Now, ref _r); foreach (var p in Aboard(s)) Hurt(p, "torso", 8, "thrown around by an emergency drop"); }
+    }
+
+    readonly Dictionary<string, D3> _grav = new();
+    void Fly(Ship s, double dt)
+    {
+        if (s.Destroyed) return;
+        if (s.Dock != DockState.Free) { Docking(s, dt); return; }
+        bool power = s.D("flight").Powered; if (!power) { s.Autopilot = 0; s.CpuControl = false; }
+        var near = Nearest(s.Pos, 40000); s.Ref = near?.Name ?? "free-fall frame";
+        if (s.Autopilot > 0 && power) Pilot(s, near, dt);
+        var thr = power ? Math.Clamp(s.Throttle, -1, 1) : 0; var rate = power ? s.Rates : D3.Zero;
+        // --- rotation
+        if (s.Assist || s.Autopilot > 0)
+        {
+            var want = new D3(rate.X * 0.9, rate.Y * 0.55, rate.Z * 1.5); if (power) s.AngVel += (want - s.AngVel).ClampLen(1.6 * dt);
+        }
+        else s.AngVel += new D3(rate.X, rate.Y * 0.7, rate.Z * 1.4) * (1.1 * dt);
+        s.AngVel = s.AngVel.ClampLen(2.5); s.Rot = (s.Rot * Quat.FromVec(s.AngVel * dt)).Norm();
+        // --- supercruise replaces ordinary motion
+        if (s.Super == Sc.Charging) { if (!s.ScReady || MassLock(s) != null) s.Super = Sc.Off; else if ((s.ScCharge += dt / 5) >= 1) { s.Super = Sc.On; s.ScSpeed = 3000; s.Cleared = false; } }
+        if (s.Super == Sc.On) { Cruise(s, thr, dt); s.D("flight").Work = 0.1; s.Felt = D3.Zero; return; }
+        // --- thrust, in the ship's axes
+        var acc = D3.Zero; var rel = s.Vel - s.RefVel;
+        if (power && s.Fuel > 0)
+        {
+            if (s.Autopilot > 0) acc = (s.Rot.Inv() * ((_apVel - rel) * 1.6)).ClampLen(12);
+            else if (s.Assist) { var lv = s.Rot.Inv() * rel; var e = (new D3(s.Strafe.X * 45, s.Strafe.Y * 45, -thr * Cap) - lv) * 1.8; acc = new(Math.Clamp(e.X, -AccSide, AccSide), Math.Clamp(e.Y, -AccSide, AccSide), Math.Clamp(e.Z, -AccFwd, AccBack)); }
+            else acc = new(s.Strafe.X * AccSide, s.Strafe.Y * AccSide, thr > 0 ? -thr * AccFwd : -thr * AccBack);
+        }
+        s.Felt = acc; s.D("flight").Work = Math.Min(1, acc.Length / AccFwd); s.Fuel = Math.Max(0, s.Fuel - acc.Length / AccFwd * 0.012 * dt);
+        // --- velocity Verlet under gravity from every body
+        if (!_grav.TryGetValue(s.Id, out var g0)) g0 = Sys.Gravity(s.Pos, BodyNow); var th = s.Rot * acc;
+        s.Pos += s.Vel * dt + (g0 + th) * (0.5 * dt * dt); var g1 = Sys.Gravity(s.Pos, BodyNext); _grav[s.Id] = g1; s.Vel += (g0 + g1) * (0.5 * dt) + th * dt;
+        s.RefVel = near != null ? SiteNext[near.Id].vel : s.RefVel + (g0 + g1) * (0.5 * dt);
+        Collide(s, near, dt);
+    }
+
+    void Cruise(Ship s, double thr, double dt)
+    {
+        s.Fuel = Math.Max(0, s.Fuel - 0.035 * dt); if (!s.ScReady) { Drop(s, true); return; }
+        double limit = 300 * C; int lockBody = -1;
+        for (int i = 0; i < Sys.Bodies.Count; i++) { var d = (BodyNow[i] - s.Pos).Length; var alt = d - Sys.Bodies[i].R * 1.12; if (alt <= 0) lockBody = i; limit = Math.Min(limit, Math.Max(30000, alt / 5)); }
+        foreach (var t in Sys.Sites) { var d = (SiteNow[t.Id].pos - s.Pos).Length; if (t.Id == s.Target) limit = Math.Min(limit, Math.Max(2000, d / 5)); if (d < (t.Id == s.Target ? 12000 : 6000)) { Say(s, $"Dropping out near {t.Name}"); Drop(s, false); return; } }
+        if (lockBody >= 0) { Say(s, $"Too deep in the gravity well of {Sys.Bodies[lockBody].Name}"); Drop(s, false); return; }
+        double want = Math.Max(3000, Math.Max(0, thr) * limit); s.ScSpeed = want < s.ScSpeed ? s.ScSpeed + (want - s.ScSpeed) * Math.Min(1, 3 * dt) : Math.Min(want, s.ScSpeed * (1 + 1.1 * dt));
+        s.Pos += s.Rot * D3.Forward * (s.ScSpeed * dt) ; _grav.Remove(s.Id);
+        // the bubble rides along with the target or nearest body, so a moving planet does not slide away
+        var fr = Site(s.Target) is { } ts && (SiteNow[ts.Id].pos - s.Pos).Length < 5e8 ? SiteNow[ts.Id].vel : Sys.BodyVel(Enumerable.Range(0, Sys.Bodies.Count).MinBy(i => (BodyNow[i] - s.Pos).Length / Math.Pow(Sys.Bodies[i].Mu, 0.4)), Now); s.Pos += fr * dt; s.RefVel = fr; s.Vel = fr;
+    }
+
+    // ------------------------------------------------------------------ autopilot, the stock firmware
+    D3 _apVel;
+    /// <summary>Where the autopilot stops for a target, in the target's own axes, and the radius it keeps clear of.</summary>
+    static (D3 p, double clear) Standoff(SiteDef t) => t.Def switch { "station" => (new(0, 200, 0), 170), "wreck" => (new(34, 2, 6), 30), _ => (new(0, 85, 0), 70) };
+    void Pilot(Ship s, SiteDef? near, double dt)
+    {
+        s.Strafe = D3.Zero; s.Assist = true; _apVel = D3.Zero; s.Throttle = 0; s.Rates = D3.Zero;
+        void Turn(Quat to) { var e = (s.Rot.Inv() * to).ToVec() * 1.5; s.Rates = new(Math.Clamp(e.X / 0.9, -1, 1), Math.Clamp(e.Y / 0.55, -1, 1), Math.Clamp(e.Z / 1.5, -1, 1)); }
+        if (s.Autopilot == 3) { s.ApNote = "Holding position"; if (s.Super == Sc.On) ToggleSuper(s); return; }
+        var t = Site(s.Target); var tp = TargetPos(s); var to = tp - s.Pos; double dist = to.Length; var up = s.Rot * D3.Up;
+        if (t == null || dist > 30000)
+        {
+            if (t == null && Sys.BodyAt(s.Target) is { } tb && dist < tb.R * 1.6) { if (s.Super == Sc.On) ToggleSuper(s); s.Autopilot = 0; Say(s, $"Arrived at {tb.Name}"); return; }
+            // steer round any body in the way
+            var aim = to; foreach (var (b, i) in Sys.Bodies.Select((b, i) => (b, i)))
+            {
+                if (Sys.Ref(b) == s.Target) continue; var c = BodyNow[i] - s.Pos; double along = c.Dot(to.Norm()); if (along < 0 || along > dist) continue; var miss = to.Norm() * along - c; double keep = b.R * 1.3;
+                if (miss.Length < keep) { var side = miss.Length < 1 ? to.Norm().Perp() : miss.Norm(); aim = c + side * Math.Max(keep * 1.05, 1); break; }
+            }
+            double off = Math.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(aim.Norm()), -1, 1)); Turn(Quat.Look(aim, up));
+            if (s.Super == Sc.On) { s.Throttle = off < 0.25 ? 1 : 0.05; s.ApNote = "Supercruise"; return; }
+            var lk = MassLock(s);
+            if (lk != null) { var n = Nearest(s.Pos, 5200); var away = n != null ? (s.Pos - SiteNow[n.Id].pos).Norm() : (s.Pos - BodyNow[Enumerable.Range(0, Sys.Bodies.Count).MinBy(i => (BodyNow[i] - s.Pos).Length - Sys.Bodies[i].R)]).Norm(); _apVel = away * Cap; s.ApNote = $"Clearing mass lock: {lk}"; return; }
+            s.ApNote = "Aligning"; if (off < 0.1 && s.Super == Sc.Off) { if (s.ScReady) ToggleSuper(s); else { s.Autopilot = 0; Say(s, "Autopilot: supercruise drive unavailable"); } } else if (s.Super == Sc.Charging) s.ApNote = "Drive charging"; return;
+        }
+        if (s.Super != Sc.Off) { ToggleSuper(s); return; }
+        var rot = SiteRot(t); var (sp, clear) = Standoff(t); var center = DefOf(t).Rocks.Count > 0 ? D3.Zero : DefOf(t).Envelope.Center; var lp = rot.Inv() * (s.Pos - tp); var goal = sp; bool dock = s.Autopilot == 2;
+        var flat = new D3(lp.X, 0, lp.Z); bool column = dock && flat.Length < 4 && lp.Y < 205 && lp.Y > 14;
+        if (column) goal = new(0, StructureDef.PadY + StructureDef.Berth.Y, 0);
+        else
+        {   // go round the structure, not through it
+            var d = goal - lp; double tt = Math.Clamp((center - lp).Dot(d) / Math.Max(1, d.LengthSq), 0, 1); if ((lp + d * tt - center).Length < clear * 0.97) { var a = (lp - center).Norm(); var b = (goal - center).Norm(); var m = a + b * 0.55; if (m.Length < 0.2) m = a + a.Perp(); goal = center + m.Norm() * clear * 1.25; if ((lp - center).Length < clear) goal = center + a * clear * 1.3; }
+        }
+        var left = goal - lp; double ld = left.Length; double v = Math.Min(column ? 12 : 200, Math.Sqrt(2 * 5 * ld) * 0.85); if (column) v = Math.Min(v, 0.8 + ld * 0.28); else if (ld < 8) v = ld * 0.5;
+        var vl = left.Norm() * v; if (column) { vl = new D3(-lp.X, 0, -lp.Z) * 0.8; vl.Y = flat.Length < 1.5 ? -v : 0; } _apVel = rot * vl;
+        if (dock && (flat.Length < 60 || column)) Turn(rot); else if (ld > 150) Turn(Quat.Look(rot * left, rot * D3.Up)); else Turn(Quat.Look(tp + rot * center - s.Pos, rot * D3.Up));
+        s.ApNote = column ? "Descending to pad" : dock ? "Docking approach" : "Approaching";
+        if (dock && !s.Cleared) RequestDock(s);
+        if (!dock && ld < 4 && (s.Vel - s.RefVel).Length < 1.5 && goal.Equals(sp)) { s.Autopilot = 3; Say(s, $"On station at {t.Name}. Holding."); }
+    }
+
+    // ------------------------------------------------------------------ docking
+    void Docking(Ship s, double dt)
+    {
+        var st = Site(s.DockedAt)!; var (pos, vel) = SiteNext[st.Id]; var pad = new D3(0, StructureDef.PadY, 0) + StructureDef.Berth; s.DockT += dt; s.Vel = s.RefVel = vel; s.AngVel = s.Felt = D3.Zero; s.Ref = st.Name; s.D("flight").Work = 0;
+        double E(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+        switch (s.Dock)
+        {
+            case DockState.Settling: { var f = E(s.DockT / 2.5); s.Pos = pos + D3.Lerp(s.DockFrom, pad, f); s.Rot = Quat.Slerp(s.DockRot, Quat.Identity, f); if (f >= 1) { s.Dock = DockState.Lowering; s.DockT = 0; } break; }
+            case DockState.Lowering: { var f = E(s.DockT / 14); s.Rot = Quat.Identity; s.Pos = pos + StructureDef.Berth + D3.Up * (StructureDef.ShaftDrop * (1 - f)); if (f >= 1) { s.Dock = DockState.Docked; Arrive(s, st); } break; }
+            case DockState.Docked: s.Pos = pos + StructureDef.Berth; s.Rot = Quat.Identity; break;
+            case DockState.Raising: { var f = E(s.DockT / 12); s.Pos = pos + StructureDef.Berth + D3.Up * (StructureDef.ShaftDrop * f); if (f >= 1) { s.Dock = DockState.Free; s.Vel = vel + D3.Up * 6; s.Pos += D3.Up * 0.5; s.Throttle = 0; s.Autopilot = 0; s.Cleared = false; _launchGrace = Now + 6; _grav.Remove(s.Id); Say(s, $"{st.Name} control: clamps released. Safe flying."); } break; }
+        }
+    }
+    double _launchGrace;
+
+    void Collide(Ship s, SiteDef? near, double dt)
+    {
+        for (int i = 0; i < Sys.Bodies.Count; i++) if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R) { Destroy(s, $"flew into {Sys.Bodies[i].Name}"); return; }
+        if (near == null) return; var def = DefOf(near); var (pos, vel) = SiteNext[near.Id]; var rot = SiteRot(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400) return;
+        var lp = rot.Inv() * rp; var lq = rot.Inv() * s.Rot; var lv = rot.Inv() * (s.Vel - vel);
+        // landing on the pad
+        if (near.Def == "station" && Now > _launchGrace)
+        {
+            var d = lp - (new D3(0, StructureDef.PadY, 0) + StructureDef.Berth);
+            if (s.Cleared && Math.Abs(d.X) < 5 && Math.Abs(d.Z) < 5 && d.Y is > -1.5 and < 2.5 && lv.Length < 6 && (lq * D3.Up).Y > 0.92 && (lq * D3.Forward).Z < -0.8)
+            { s.Dock = DockState.Settling; s.DockT = 0; s.DockedAt = near.Id; s.DockFrom = lp; s.DockRot = lq; s.Autopilot = 0; s.CpuControl = false; s.Throttle = 0; s.Super = Sc.Off; s.Cleared = false; return; }
+        }
+        if (def.Rocks.Count > 0 && lv.Length > 60 && _r.Unit() < (lv.Length - 60) * 0.0012 * dt) s.Impact(lq * D3.Zero + new D3(_r.Range(-2, 2), 1, _r.Range(-9, 11)), 0.22, $"debris strike at {lv.Length:0} m/s inside a rock cluster", Now, ref _r);
+        double worst = 0; D3 wn = D3.Zero, wp = D3.Zero; double deepest = 0;
+        foreach (var (hp, hr) in HullSpheres)
+        {
+            var c = lp + lq * hp;
+            void Hit(D3 q, double r) { var d = c - q; double l = d.Length; if (l >= hr + r) return; double pen = hr + r - l; if (pen > deepest) { deepest = pen; wn = l < 1e-6 ? D3.Up : d / l; wp = hp; } }
+            foreach (var b in def.Exterior.Count > 0 ? def.Exterior : def.Solids)
+            {
+                if (b.Box.Has(c)) { var bc = b.Box; double best = 1e9; D3 n = D3.Up; for (int k = 0; k < 3; k++) { var lo = c[k] - bc.Min[k]; var hi = bc.Max[k] - c[k]; if (lo < best) { best = lo; n = D3.Zero.With(k, -1); } if (hi < best) { best = hi; n = D3.Zero.With(k, 1); } } if (best + hr > deepest) { deepest = best + hr; wn = n; wp = hp; } }
+                else Hit(b.Box.Closest(c), 0);
+            }
+            foreach (var k in def.Rocks) Hit(k.Pos, k.R);
+        }
+        if (deepest <= 0) return; worst = -lv.Dot(wn); s.Pos += rot * (wn * deepest);
+        if (worst > 0)
+        {
+            s.Vel += rot * (wn * (worst * 1.25)); s.AngVel += new D3(_r.Range(-1, 1), _r.Range(-1, 1), _r.Range(-1, 1)) * Math.Min(1.2, worst * 0.03);
+            if (worst > 2.5) { var e = worst * worst / 900; var from = s.Rot.Inv() * (rot * -wn); s.Impact(wp + from * 2, e, $"collision with {near.Name} at {worst:0.0} m/s", Now, ref _r); Event("crash", s.Id, Math.Min(1, worst / 25)); foreach (var p in Aboard(s)) if (worst > 9) { Hurt(p, "torso", (worst - 9) * 2.2, "a collision"); Hurt(p, "head", (worst - 9) * 1.2, "a collision"); } if (s.Hull <= 0) Destroy(s, $"collision with {near.Name} at {worst:0} m/s"); }
+        }
+    }
+    void Destroy(Ship s, string cause)
+    {
+        if (s.Destroyed) return; s.Destroyed = true; s.Note(Now, "Ship lost: " + cause); Event("boom", s.Id, 1); foreach (var p in Players.Where(p => p.Frame == s.Id && InShipEnvelope(p)).ToList()) Kill(p, "your ship " + cause);
+    }
+}

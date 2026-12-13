@@ -1,0 +1,13 @@
+// Door interlock, stock PLC firmware. Lattice Systems.
+// Closes any open door that has a dangerous pressure difference across it.
+// Port 0: door bus   [n] = open, [16+n] = pressure difference (thousandths of an atmosphere)
+
+int LIMIT = 250;
+
+void main() {
+    while (1) {
+        for (int d = 0; d < 8; d++) {
+            if (in(d) && in(16 + d) > LIMIT) out(d, 0);
+        }
+    }
+}

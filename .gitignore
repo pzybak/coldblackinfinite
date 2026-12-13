@@ -1,0 +1,6 @@
+tools/godot/
+bin/
+obj/
+.godot/
+*.import
+saves/

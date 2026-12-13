@@ -1,0 +1,154 @@
+namespace ColdBlack.Sim;
+
+/// <summary>One registry for everything that can be carried, sold or used. Bulk = space it takes.</summary>
+public record Item(string Id, string Name, double Bulk, int Price, string Use = "", string Info = "");
+public record Recipe(string Id, string Machine, (string id, int n)[] In, string Out, int Count, double Seconds, bool Known = false);
+
+public static class Items
+{
+    public static readonly Item[] List =
+    {
+        new("ferrite", "Ferrite ore", 4, 14, "", "Raw. Refine into steel plate."), new("cuprite", "Cuprite ore", 4, 22, "", "Raw. Refine into copper wire."), new("rareearth", "Rare-earth ore", 4, 70, "", "Raw. Needed for electronics."),
+        new("steel", "Steel plate", 4, 46), new("wire", "Copper wire", 3, 58), new("polymer", "Polymer stock", 4, 38), new("chem", "Industrial chemicals", 4, 44), new("organics", "Organics", 4, 26),
+        new("textile", "Textiles", 3, 30), new("electronics", "Electronics", 3, 210), new("machine", "Machine parts", 5, 165), new("arms", "Small arms (sealed)", 5, 390), new("spirits", "Spirits", 3, 120), new("scrap", "Hull scrap", 4, 18),
+        new("ration", "Ration pack", 1, 9, "eat", "Restores food."), new("water", "Water flask", 1, 4, "drink", "Restores water."), new("feast", "Real meal", 1, 45, "eat2", "Fills you up completely."),
+        new("bandage", "Bandage", 0.5, 14, "heal", "Minor injury, any body part."), new("splint", "Splint", 1, 22, "splint", "Leg or arm injury."), new("medkit", "Medkit", 1.5, 110, "medkit", "Moderate injury, any body part."), new("trauma", "Trauma kit", 2, 340, "trauma", "Severe head or torso injury."), new("stim", "Stims", 0.5, 60, "stim", "Masks injuries for two minutes. Heals nothing."),
+        new("patch", "Hull patch", 2, 55, "", "Seals a breach."), new("cable", "Cable kit", 1, 40, "", "Replaces a cut power cable."), new("sealant", "Duct sealant", 1, 25, "", "Seals a cut air duct."), new("parts", "Spare parts", 2, 85, "", "Repairs a damaged system."),
+        new("o2can", "Suit oxygen canister", 1, 30, "o2", "Refills suit oxygen."), new("cell", "Suit power cell", 1, 45, "cell", "Restores half the suit battery."),
+        new("suit", "Work suit", 8, 600, "suit", "Pressure suit. Press G to put it on or take it off."), new("drill", "Hand drill", 4, 420, "", "Cuts ore seams and wreckage."),
+        new("recorder", "Flight recorder", 3, 0, "", "Somebody is paying for this."), new("bp_fab", "Blueprint: ship consumables", 0.2, 900, "learn:patch,cable,sealant,parts"), new("bp_elec", "Blueprint: electronics", 0.2, 2600, "learn:electronics,machine"), new("bp_med", "Blueprint: field medicine", 0.2, 1500, "learn:medkit,trauma,stim"),
+    };
+    static readonly Dictionary<string, Item> Map = List.ToDictionary(i => i.Id);
+    public static Item Get(string id) => Map[id];
+    public static bool Has(string id) => Map.ContainsKey(id);
+    public static readonly Recipe[] Recipes =
+    {
+        new("bandage", "hand", new[] { ("textile", 1) }, "bandage", 3, 0, true), new("splint", "hand", new[] { ("textile", 1), ("scrap", 1) }, "splint", 2, 0, true),
+        new("steel", "refinery", new[] { ("ferrite", 2) }, "steel", 1, 12, true), new("wire", "refinery", new[] { ("cuprite", 2) }, "wire", 1, 12, true), new("rescrap", "refinery", new[] { ("scrap", 3) }, "steel", 1, 15, true), new("sealant", "fabricator", new[] { ("polymer", 1) }, "sealant", 3, 10),
+        new("patch", "fabricator", new[] { ("steel", 1), ("polymer", 1) }, "patch", 3, 18), new("cable", "fabricator", new[] { ("wire", 1), ("polymer", 1) }, "cable", 4, 14), new("parts", "fabricator", new[] { ("steel", 1), ("wire", 1) }, "parts", 2, 20),
+        new("electronics", "fabricator", new[] { ("wire", 1), ("rareearth", 1), ("polymer", 1) }, "electronics", 1, 40), new("machine", "fabricator", new[] { ("steel", 2), ("wire", 1) }, "machine", 1, 35),
+        new("medkit", "medfab", new[] { ("textile", 1), ("chem", 1) }, "medkit", 2, 30), new("trauma", "medfab", new[] { ("textile", 1), ("chem", 2), ("organics", 1) }, "trauma", 1, 45), new("stim", "medfab", new[] { ("chem", 1), ("organics", 1) }, "stim", 4, 25),
+    };
+    public record Module(string Id, string Name, int Price, string Info);
+    public static readonly Module[] Modules =
+    {
+        new("fabricator", "General fabricator", 5200, "Makes ship consumables, electronics and machine parts from blueprints. 8 kW."), new("refinery", "Compact refinery", 4100, "Turns ore and scrap into steel and wire. 8 kW."),
+        new("medfab", "Medical fabricator", 4800, "Makes medkits, trauma kits and stims. 8 kW."), new("medbay", "Medical bay", 9500, "Heals injuries. You respawn here instead of at a station clinic. 8 kW."),
+    };
+}
+
+public class StationState
+{
+    public string Id = ""; public Dictionary<string, double> Stock = new(), Target = new(), Made = new(), Used = new();
+    public List<Contract> Board = new();
+    public double Ratio(string g) => Stock.GetValueOrDefault(g) / Math.Max(1, Target.GetValueOrDefault(g));
+    /// <summary>Local mid price. Scarcity raises it, glut lowers it; there is no global price list.</summary>
+    public double Mid(string g) => Items.Get(g).Price * Math.Clamp(Math.Pow(1 / Math.Max(0.02, Ratio(g)), 0.45), 0.4, 3.2);
+    public int Ask(string g) => (int)Math.Ceiling(Mid(g) * 1.04); public int Bid(string g) => Target.ContainsKey(g) ? (int)(Mid(g) * 0.94) : 0;
+}
+public class Trader { public string Name = "", Company = "", From = "", To = "", Good = ""; public int Qty, Hold; public double Eta, Credits; }
+public class Contract
+{
+    public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires; public bool Loaded;
+}
+/// <summary>The starting debt. Miss payments and enforcement steps up: fees, then refused service, then docking clamps.</summary>
+public class Loan
+{
+    public const double Period = 86400; public string Lender = "", Station = ""; public double Debt = 48000, NextDue = Period; public int Payment = 1600, Missed; public double Arrears;
+    public string Standing => Debt <= 0 ? "PAID IN FULL" : Missed switch { 0 => "Good standing", 1 => "Overdue: fees applied", 2 => "Delinquent: services refused", _ => "Default: impound on docking" };
+}
+
+public class Economy
+{
+    public List<StationState> Stations = new(); public List<Trader> Traders = new(); public Rng R; public double NextTick; public int NextContract = 1;
+    // what each kind of station makes and uses per hour: (inputs) -> outputs, plus what its people consume
+    static readonly Dictionary<string, (string g, double perHour)[]> Make = new()
+    {
+        ["Trade hub"] = new[] { ("polymer", 9.0), ("spirits", 2.2), ("o2can", 4), ("cell", 3), ("scrap", 6), ("ferrite", 12), ("cuprite", 8), ("rareearth", 2) },
+        ["Refinery"] = new[] { ("steel", 20.0), ("wire", 13), ("chem", 14), ("rareearth", 3), ("ferrite", 18), ("cuprite", 12) },
+        ["Agri-ring"] = new[] { ("organics", 16.0), ("textile", 11), ("ration", 38), ("water", 50), ("feast", 2), ("medkit", 3), ("bandage", 8), ("stim", 2), ("splint", 3), ("trauma", 0.5) },
+        ["Foundry"] = new[] { ("machine", 6.5), ("electronics", 5), ("arms", 1.6), ("parts", 9), ("patch", 6), ("cable", 7), ("sealant", 6), ("drill", 0.4), ("suit", 0.3) },
+    };
+    static readonly Dictionary<string, (string g, double perHour)[]> Use = new()
+    {
+        ["Trade hub"] = new[] { ("ration", 11.0), ("water", 14), ("textile", 4), ("electronics", 1.3), ("machine", 1.2), ("medkit", 0.7), ("spirits", 0.6), ("arms", 0.9), ("organics", 5), ("chem", 3), ("parts", 2.5), ("patch", 2), ("cable", 2), ("sealant", 2), ("steel", 2), ("wire", 1) },
+        ["Refinery"] = new[] { ("ferrite", 26.0), ("cuprite", 17), ("ration", 7), ("water", 9), ("machine", 1.6), ("parts", 2), ("spirits", 0.4), ("medkit", 0.5), ("scrap", 3), ("polymer", 1) },
+        ["Agri-ring"] = new[] { ("chem", 5.0), ("polymer", 2), ("machine", 1.1), ("electronics", 0.6), ("spirits", 0.2), ("parts", 1.5), ("steel", 1) },
+        ["Foundry"] = new[] { ("steel", 11.0), ("wire", 8), ("rareearth", 3.4), ("polymer", 3), ("ration", 8), ("water", 10), ("medkit", 0.5), ("electronics", 1.2), ("textile", 3), ("chem", 1.5), ("bandage", 2) },
+    };
+    static readonly string[] Stocked = { "ration", "water", "feast", "bandage", "splint", "medkit", "patch", "cable", "sealant", "parts", "o2can", "cell", "suit", "drill", "ferrite", "cuprite", "rareearth", "scrap", "steel", "wire", "polymer", "chem", "organics", "textile", "electronics", "machine", "spirits" };
+
+    public static Economy Create(StarSystem sys)
+    {
+        var e = new Economy { R = new(Rng.Hash(sys.Seed, "economy")) };
+        foreach (var s in sys.Sites.Where(s => s.Def == "station"))
+        {
+            var st = new StationState { Id = s.Id }; foreach (var (g, n) in Make[s.Type]) st.Made[g] = n; foreach (var (g, n) in Use[s.Type]) st.Used[g] = n;
+            foreach (var g in Stocked.Concat(st.Made.Keys).Concat(st.Used.Keys).Distinct())
+            {
+                double flow = Math.Max(st.Made.GetValueOrDefault(g), st.Used.GetValueOrDefault(g)); st.Target[g] = Math.Max(8, Math.Round(flow * 12));
+                st.Stock[g] = Math.Round(st.Target[g] * (st.Made.ContainsKey(g) ? e.R.Int(120, 240) : e.R.Int(35, 90)) / 100.0);
+            }
+            e.Stations.Add(st);
+        }
+        string[] names = { "Margin Call", "Second Wind", "Dry Tonnage", "Ketterick", "Long Haul Lucy", "Ansel 114", "Ansel 120", "Ansel 131", "Blue Ledger", "Orrery", "Tin Psalm", "Halfway Debt", "Nadir", "Wren", "Small Mercy", "Ansel 207", "Ansel 212", "Ansel 218", "Parson's Tare", "Kite", "Old Tom Ballast", "Third Notice", "Ansel 231", "Lark of Vex" };
+        foreach (var n in names) { var at = e.R.Pick(e.Stations).Id; e.Traders.Add(new() { Name = n, Company = n.StartsWith("Ansel") ? "Ansel Freight" : "Independent", From = at, To = at, Hold = (int)e.R.Int(70, 190), Credits = e.R.Int(15000, 50000) }); }
+        return e;
+    }
+    public StationState St(string id) => Stations.First(s => s.Id == id);
+
+    /// <summary>One minute of economy. Production needs its inputs: a factory starved of steel makes fewer machines.</summary>
+    public void Tick(StarSystem sys, double now)
+    {
+        const double h = 1 / 60.0;
+        foreach (var s in Stations)
+        {
+            double fed = s.Used.Count == 0 ? 1 : s.Used.Average(u => Math.Min(1, s.Stock[u.Key] / Math.Max(1, u.Value * 2)));
+            foreach (var (g, n) in s.Used) s.Stock[g] = Math.Max(0, s.Stock[g] - n * h);
+            foreach (var (g, n) in s.Made) if (s.Ratio(g) < 3) s.Stock[g] += n * h * (0.25 + 0.75 * fed);
+            foreach (var g in s.Stock.Keys.ToList()) if (!s.Made.ContainsKey(g) && !s.Used.ContainsKey(g)) s.Stock[g] += (s.Target[g] * 0.7 - s.Stock[g]) * 0.002;  // small local workshops and odds and ends
+        }
+        foreach (var t in Traders)
+        {
+            if (now < t.Eta) continue;
+            var here = St(t.To); if (t.Qty > 0) { t.Credits += here.Bid(t.Good) * t.Qty; here.Stock[t.Good] += t.Qty; t.Qty = 0; }
+            t.From = t.To; double best = 25; string? good = null, dest = null; int qty = 0;
+            foreach (var d in Stations)
+            {
+                if (d == here) continue;
+                foreach (var g in d.Target.Keys)
+                {
+                    if (!here.Stock.TryGetValue(g, out var have) || here.Ratio(g) < 0.6) continue;
+                    int q = (int)Math.Min(Math.Min(t.Hold * 4 / Items.Get(g).Bulk, have * 0.4), t.Credits / here.Ask(g)); if (q < 1) continue;
+                    double coming = d.Stock[g] + Traders.Where(o => o.To == d.Id && o.Good == g).Sum(o => o.Qty); q = Math.Min(q, (int)(d.Target[g] * 2 - coming)); if (q < 1) continue;  // no more than they can use
+                    double sold = coming + q * 0.5, p = Items.Get(g).Price * Math.Clamp(Math.Pow(d.Target[g] / Math.Max(1, sold), 0.45), 0.4, 3.2) * 0.94;
+                    double gain = (p - here.Ask(g)) * q; if (gain <= 25) continue; gain *= 1 + 8 * Math.Max(0, 1 - sold / d.Target[g] * 2);  // stations with empty shelves pay a bonus on arrival, so small essentials get carried too
+                    if (gain > best) { best = gain; good = g; dest = d.Id; qty = q; }
+                }
+            }
+            if (good == null) { if (R.Chance(4)) { t.To = R.Pick(Stations).Id; t.Eta = now + R.Int(1800, 5400); } else t.Eta = now + 300; t.Credits = Math.Max(t.Credits, 8000); continue; }
+            t.Credits -= here.Ask(good) * qty; here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; t.Eta = now + R.Int(2400, 6600);
+        }
+        foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600); while (s.Board.Count < 6) s.Board.Add(MakeContract(sys, s, now)); }
+    }
+
+    Contract MakeContract(StarSystem sys, StationState s, double now)
+    {
+        var site = sys.Sites.First(x => x.Id == s.Id); var c = new Contract { Id = sys.Ref($"c{NextContract++}"), From = s.Id, Client = R.Pick(site.Companies), Expires = now + R.Int(20, 60) * 3600 }; int roll = (int)R.Int(0, 99);
+        var shorts = s.Used.Keys.Where(g => s.Ratio(g) < 0.6 && Items.Get(g).Price >= 20).ToList();
+        if (roll < 28 && shorts.Count > 0)
+        {
+            c.Kind = "supply"; c.Good = R.Pick(shorts); c.To = s.Id; c.Qty = (int)R.Int(4, 14); c.Pay = (int)(s.Mid(c.Good) * c.Qty * 1.35 + 250); c.Title = $"Supply {c.Qty}x {Items.Get(c.Good).Name} to {site.Name}";
+        }
+        else if (roll < 46)
+        {
+            var w = R.Pick(sys.Sites.Where(x => x.Def == "wreck").ToList()); c.Kind = "salvage"; c.Site = w.Id; c.To = s.Id; c.Pay = (int)R.Int(26, 44) * 100; c.Title = $"Recover the flight recorder from {w.Name[10..]}";
+        }
+        else
+        {
+            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id).ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Bulk >= 3).ToList()); c.To = d.Id; c.Qty = (int)R.Int(6, 22);
+            c.Pay = (int)(700 + c.Qty * (30 + Items.Get(c.Good).Price * 0.22) + R.Int(0, 400)); c.Title = $"Haul {c.Qty}x {Items.Get(c.Good).Name} to {d.Name}";
+        }
+        return c;
+    }
+}

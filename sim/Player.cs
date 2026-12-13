@@ -1,0 +1,204 @@
+using System.Text.Json.Serialization;
+namespace ColdBlack.Sim;
+
+public class Player
+{
+    public string Id = "", Name = ""; public string Frame = "";          // structure this position is measured in
+    public D3 Pos, Vel; public Quat Rot = Quat.Identity; public double Pitch; // walking: Pos is the feet. Floating: Pos is the body's centre.
+    public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; public D3 Up = D3.Up;
+    public double Oxygen = 100, Food = 82, Water = 74, Warmth = 100, Stamina = 100; public double Head = 100, Torso = 100, ArmL = 100, ArmR = 100, LegL = 100, LegR = 100, StimT, Blackout;
+    public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; public int Credits = 900; public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
+    public string Cause = ""; public double DeadAt; public int Deaths;
+    [JsonIgnore] public MoveInput In = new(); [JsonIgnore] public double Hold; [JsonIgnore] public string HoldId = ""; [JsonIgnore] public bool HoldDone, Thrusting, Charging, Near; [JsonIgnore] public double Env; [JsonIgnore] public int Grounded;
+    public const double BagMax = 60, Reach = 2.1;
+    public double Bulk() => Bag.Sum(b => Items.Get(b.Key).Bulk * b.Value);
+    public bool Has(string id, int n = 1) => Bag.GetValueOrDefault(id) >= n;
+    public void Give(string id, int n = 1) { var v = Bag.GetValueOrDefault(id) + n; if (v <= 0) Bag.Remove(id); else Bag[id] = v; }
+    public bool Fits(string id, int n = 1) => Bulk() + Items.Get(id).Bulk * n <= BagMax + 1e-6;
+    [JsonIgnore] public double Legs => Math.Min(1, (LegL + LegR) / 200 + (StimT > 0 ? 0.4 : 0)); [JsonIgnore] public double Arms => Math.Clamp((ArmL + ArmR) / 200 + (StimT > 0 ? 0.4 : 0), 0.25, 1);
+    [JsonIgnore] public double MaxStamina => StimT > 0 ? 100 : 35 + 0.65 * Torso; [JsonIgnore] public bool Crawling => LegL <= 0 && LegR <= 0 && StimT <= 0;
+    [JsonIgnore] public double Height => Crawling ? 0.7 : Crouched ? 1.15 : 1.75;
+    [JsonIgnore] public D3 Eye => Walking ? Pos + Up * (Seated ? 1.18 : Height - 0.13) : Pos; [JsonIgnore] public Quat View => Rot * Quat.Axis(D3.Right, Pitch);
+}
+/// <summary>One frame of controls. Axes are -1..1, look deltas are radians.</summary>
+public record struct MoveInput(double X, double Y, double Z, double Roll, double LookX, double LookY, bool Sprint, bool Crouch, bool Jump, bool Use, bool Alt);
+
+public partial class World
+{
+    public StructureDef FrameDef(string id) => id.StartsWith("ship") ? Ship_(id)!.Def : DefOf(Site(id)!);
+    public (D3 pos, D3 vel, Quat rot, D3 ang) FramePose(string id) { if (Ship_(id) is { } s) return (s.Pos, s.Vel, s.Rot, s.AngVel); var d = Site(id)!; var n = SiteNow[id]; return (n.pos, n.vel, SiteRot(d), D3.Zero); }
+    public Ship? Ship_(string id) => Ships.FirstOrDefault(s => s.Id == id);
+    public Ship? Berthed(string station) => Ships.FirstOrDefault(s => s.Dock == DockState.Docked && s.DockedAt == station && !s.Destroyed);
+    static bool InEnv(D3 p) => StructureDef.Kestrel.Envelope.Grow(0.02).Has(p);
+    public bool InShipEnvelope(Player p) { var q = p.Pos + p.Up * (p.Walking ? 0.5 : 0); if (p.Frame.StartsWith("ship")) return InEnv(q); return Berthed(p.Frame) != null && InEnv(q - StructureDef.Berth); }
+    void ToShipFrame(Player p, Ship s) { p.Frame = s.Id; p.Pos -= StructureDef.Berth; }
+    IEnumerable<Player> Aboard(Ship s) => Players.Where(p => !p.Dead && p.Frame == s.Id && InShipEnvelope(p));
+    /// <summary>The ship the player is standing in, and where in it.</summary>
+    public (Ship? ship, int room) RoomOf(Player p)
+    {
+        var q = p.Pos + p.Up * (p.Walking ? 0.6 : 0); if (Ship_(p.Frame) is { } s) return (s, s.Def.RoomAt(q)); if (Berthed(p.Frame) is { } b && b.Def.RoomAt(q - StructureDef.Berth) is >= 0 and var r) return (b, r); return (null, -1);
+    }
+    bool DoorIsOpen(string frame, int i) => Ship_(frame) is { } s ? s.DoorOpen[i] : FrameDef(frame).Doors[i].Hole || Wrecks.FirstOrDefault(w => w.Id == frame) is { VaultOpen: true };
+
+    readonly List<Box> _near = new();
+    void Gather(string frame, D3 at, double r, D3 shift, bool clear)
+    {
+        if (clear) _near.Clear(); var def = FrameDef(frame); var q = Box.At(at - shift, r * 2, r * 2, r * 2); bool inside = def.Exterior.Count == 0 || def.Envelope.Grow(0.5).Has(at - shift);
+        foreach (var b in inside ? def.Solids : def.Exterior) if (b.Box.Hits(q)) _near.Add(b.Box.Shift(shift)); if (!inside) return;
+        foreach (var b in def.Glass) if (b.Box.Hits(q)) _near.Add(b.Box.Shift(shift));
+        for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i) && def.Doors[i].Box.Hits(q)) _near.Add(def.Doors[i].Box.Shift(shift));
+    }
+    void GatherAll(Player p, double r) { Gather(p.Frame, p.Pos, r, D3.Zero, true); if (Berthed(p.Frame) is { } s) Gather(s.Id, p.Pos, r, StructureDef.Berth, false); }
+    static Box Body(D3 feet, D3 up, double h) { const double w = 0.28; var a = feet + up * 0.02; var b = feet + up * h; var side = new D3(up.X != 0 ? 0 : w, up.Y != 0 ? 0 : w, up.Z != 0 ? 0 : w); return new(new D3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z)) - side, new D3(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z)) + side); }
+    bool Blocked(in Box b) { foreach (var n in _near) if (n.Hits(b)) return true; return false; }
+
+    public bool SuitWorks(Player p) => p.SuitOn && p.SuitHull > 0;
+    /// <summary>True if the spot has breathable pressure. Fills in ambient temperature.</summary>
+    public bool Breathable(Player p, out double pressure, out double temp)
+    {
+        var (s, room) = RoomOf(p); if (s != null && room >= 0) { pressure = s.P(room); temp = s.Rooms[room].Temp; return pressure > 0.45; }
+        if (Site(p.Frame)?.Def == "station" && StructureDef.Station.Envelope.Has(p.Pos)) { pressure = 1; temp = 19; return true; }
+        pressure = 0; temp = -120; return false;
+    }
+
+    void Move(Player p, double dt)
+    {
+        var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
+        var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.GravityOn && room >= 0 : Site(p.Frame)?.Def == "station" && StructureDef.Station.Envelope.Has(p.Pos);
+        if (p.Seated)
+        {
+            p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.2, 1.2); p.Walking = true; return;
+        }
+        if (p.AtTerminal) { i.X = i.Y = i.Z = i.LookX = i.LookY = i.Roll = 0; i.Jump = i.Crouch = i.Sprint = false; }
+        double lr = p.Walking ? 0.95 : 0.8; GatherAll(p, 4);
+        bool wasWalking = p.Walking; bool stick = false; D3 up = D3.Up;
+        if (grav) stick = true;
+        else if (p.Boots && p.SuitOn)
+        {   // magnetic boots hold to any deck, wall or hull the feet are near
+            if (p.Walking) { var feet = Body(p.Pos - p.Up * 0.25, p.Up, 0.3); stick = Blocked(feet); up = p.Up; }
+            if (!stick)
+            {
+                double best = p.Walking ? 1.4 : 1.15; D3 n = D3.Zero; var c = p.Walking ? p.Pos + p.Up * 0.9 : p.Pos; foreach (var b in _near) { var d = c - b.Closest(c); if (d.Length < best && d.Length > 1e-4) { best = d.Length; n = d; } }
+                if (n.Length > 0) { int ax = Math.Abs(n.X) > Math.Abs(n.Y) ? Math.Abs(n.X) > Math.Abs(n.Z) ? 0 : 2 : Math.Abs(n.Y) > Math.Abs(n.Z) ? 1 : 2; up = D3.Zero.With(ax, Math.Sign(n[ax])); stick = true; }
+            }
+        }
+        if (stick && (!p.Walking || !up.Equals(p.Up)))
+        {   // stand up on the new surface
+            var c = p.Walking ? p.Pos + p.Up * 0.9 : p.Pos; var look = p.View * D3.Forward; var feet = c - up * 0.9; for (int k = 0; k < 30 && Blocked(Body(feet, up, 1.1)); k++) feet += up * 0.06;
+            if (Blocked(Body(feet, up, 1.1))) stick = false;
+            else { p.Pos = feet; p.Up = up; p.Walking = true; p.Crouched = Blocked(Body(feet, up, 1.75)); var flat = look - up * look.Dot(up); if (flat.Length < 0.05) flat = p.Rot * D3.Up * -Math.Sign(look.Dot(up)); p.Rot = Quat.Look(flat, up); p.Pitch = Math.Asin(Math.Clamp(look.Dot(up), -0.99, 0.99)); }
+        }
+        if (!stick && p.Walking) { p.Pos += p.Up * 0.9; p.Walking = false; p.Rot = p.View; p.Pitch = 0; p.Grounded = 0; }
+        if (p.Walking) Walk(p, i, dt, grav); else Float(p, i, dt, ship, room);
+        Reframe(p);
+    }
+
+    void Walk(Player p, MoveInput i, double dt, bool grav)
+    {
+        p.Rot = (Quat.Axis(p.Up, i.LookX) * p.Rot).Norm(); p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.5, 1.5);
+        bool crouch = i.Crouch || p.Crawling; if (crouch != p.Crouched) { if (crouch) p.Crouched = true; else if (!Blocked(Body(p.Pos, p.Up, 1.75))) p.Crouched = false; }
+        bool run = i.Sprint && !p.Crouched && p.Stamina > 2 && p.Legs > 0.5 && i.Z < 0; double sp = (p.Crawling ? 0.6 : p.Crouched ? 1.5 : run ? 5 : 3) * (0.45 + 0.55 * p.Legs) * (grav ? 1 : 0.6);
+        var want = p.Rot * new D3(i.X, 0, i.Z).ClampLen(1) * sp; double vu = p.Vel.Dot(p.Up); var lat = p.Vel - p.Up * vu; lat += (want - lat) * Math.Min(1, (p.Grounded > 0 ? 12 : 3) * dt); if (run && lat.Length > 2) p.Stamina = Math.Max(0, p.Stamina - 7 * dt);
+        vu -= (grav ? 9.81 : 6) * dt; if (i.Jump && p.Grounded > 0 && p.Stamina > 5 && !p.Crouched && p.Legs > 0.3) { if (!grav) { p.Boots = false; p.Vel = lat + p.Up * 1.6; return; } vu = 4.1; p.Stamina -= 5; p.Grounded = 0; }
+        p.Vel = lat + p.Up * vu; var mv = p.Vel * dt; if (p.Grounded > 0) p.Grounded--;
+        for (int ax = 0; ax < 3; ax++)
+        {
+            double d = mv[ax]; if (d == 0) continue; var to = p.Pos.With(ax, p.Pos[ax] + d); bool vertical = p.Up[ax] != 0;
+            if (!Blocked(Body(to, p.Up, p.Height))) { p.Pos = to; continue; }
+            if (!vertical && p.Grounded > 0)
+            {   // step up onto stairs and sills
+                var lift = to + p.Up * 0.35; if (!Blocked(Body(p.Pos + p.Up * 0.35, p.Up, p.Height)) && !Blocked(Body(lift, p.Up, p.Height))) { p.Pos = lift; for (int k = 0; k < 35 && !Blocked(Body(p.Pos - p.Up * 0.01, p.Up, p.Height)); k++) p.Pos -= p.Up * 0.01; continue; }
+            }
+            if (vertical && d * p.Up[ax] < 0)
+            {
+                double v = -p.Vel.Dot(p.Up); if (grav && v > 8) { Hurt(p, "legl", (v - 8) * 9, "a fall"); Hurt(p, "legr", (v - 8) * 9, "a fall"); } p.Grounded = 6;
+                double lo = 0, hi = d; for (int k = 0; k < 10; k++) { var m = (lo + hi) / 2; if (Blocked(Body(p.Pos.With(ax, p.Pos[ax] + m), p.Up, p.Height))) hi = m; else lo = m; } p.Pos = p.Pos.With(ax, p.Pos[ax] + lo);
+            }
+            p.Vel = p.Vel.With(ax, 0);
+        }
+    }
+
+    void Float(Player p, MoveInput i, double dt, Ship? ship, int room)
+    {
+        p.Rot = (p.Rot * Quat.Axis(D3.Up, i.LookX) * Quat.Axis(D3.Right, i.LookY) * Quat.Axis(D3.Forward, i.Roll * 1.4 * dt)).Norm(); p.Pitch = 0; const double R = 0.4;
+        var wish = new D3(i.X, i.Y, i.Z).ClampLen(1); double wall = 9; foreach (var b in _near) wall = Math.Min(wall, (p.Pos - b.Closest(p.Pos)).Length); var def = FrameDef(p.Frame); foreach (var k in def.Rocks) wall = Math.Min(wall, (p.Pos - k.Pos).Length - k.R); p.Near = wall < 1.1;
+        p.Thrusting = false;
+        if (wish.Length > 0.05)
+        {
+            if (SuitWorks(p) && p.SuitBattery > 0) { p.Vel += p.Rot * wish * (3.2 * dt); p.Thrusting = true; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 900); }
+            else if (p.Near) { p.Vel += p.Rot * wish * (3.4 * dt); p.Vel = p.Vel.ClampLen(2.6); }
+        }
+        else if (p.Near) p.Vel -= p.Vel * Math.Min(1, 2.2 * dt);             // hands find something to hold
+        else if (SuitWorks(p) && p.SuitBattery > 0 && i.Crouch) { var b = p.Vel.ClampLen(3.2 * dt); p.Vel -= b; if (b.Length > 1e-4) { p.Thrusting = true; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 900 * 0.6); } }
+        if (Ship_(p.Frame) is { } s && s.Dock != DockState.Docked)
+        {   // the ship accelerates and turns under a floating body; the body does not
+            var w = s.AngVel; p.Vel += (-s.Felt - w.Cross(p.Vel) * 2 - w.Cross(w.Cross(p.Pos))) * dt;
+        }
+        p.Vel = p.Vel.ClampLen(60); p.Pos += p.Vel * dt; double hit = 0;
+        void Push(D3 q) { var d = p.Pos - q; var l = d.Length; if (l >= R) return; var n = l < 1e-6 ? D3.Up : d / l; p.Pos = q + n * R; var v = p.Vel.Dot(n); if (v < 0) { hit = Math.Max(hit, -v); p.Vel -= n * (v * 1.15); } }
+        for (int k = 0; k < 2; k++) foreach (var b in _near) Push(b.Closest(p.Pos)); foreach (var k in def.Rocks) { var d = p.Pos - k.Pos; if (d.Length < k.R + R) Push(k.Pos + d.Norm() * k.R); }
+        if (hit > 6) { Hurt(p, "torso", (hit - 6) * 6, "hitting a wall in zero-g"); Hurt(p, "head", (hit - 6) * 4, "hitting a wall in zero-g"); if (p.SuitOn) p.SuitHull = Math.Max(0, p.SuitHull - (hit - 6) * 5); }
+    }
+
+    /// <summary>Keep the player attached to whichever structure they are nearest, carrying velocity across.</summary>
+    void Reframe(Player p)
+    {
+        if (Berthed(p.Frame) != null || Ship_(p.Frame) is { Dock: not DockState.Free } sh)
+        {
+            if (Ship_(p.Frame) is { Dock: DockState.Docked } ds && !InShipEnvelope(p)) { p.Frame = ds.DockedAt; p.Pos += StructureDef.Berth; } return;
+        }
+        if (Ship_(p.Frame) != null && InShipEnvelope(p)) return; var (fp, fv, fr, fa) = FramePose(p.Frame); var wp = fp + fr * p.Pos; string best = p.Frame; double cur = Gap(p.Frame, wp) * 0.8 - 2, bd = cur;
+        foreach (var s in Ships) if (s.Id != p.Frame && !s.Destroyed && s.Dock == DockState.Free && (s.Pos - wp).Length < 3000 && Gap(s.Id, wp) is var g && g < bd) { bd = g; best = s.Id; }
+        foreach (var s in Sys.Sites) if (s.Id != p.Frame && (SiteNow[s.Id].pos - wp).Length < 3000 && Gap(s.Id, wp) is var g && g < bd) { bd = g; best = s.Id; }
+        if (best == p.Frame) return; var (np, nv, nr, na) = FramePose(best); var wv = fv + fr * (p.Vel + fa.Cross(p.Pos)); var inv = nr.Inv(); if (p.Walking) { p.Pos += p.Up * 0.9; wp += fr * (p.Up * 0.9); p.Rot = p.View; p.Pitch = 0; p.Walking = false; }
+        p.Pos = inv * (wp - np); p.Vel = inv * (wv - nv) - na.Cross(p.Pos); p.Rot = (inv * fr * p.Rot).Norm(); p.Frame = best;
+    }
+    double Gap(string f, D3 wp) { var (fp, _, fr, _) = FramePose(f); var l = fr.Inv() * (wp - fp); var d = FrameDef(f); if (d.Rocks.Count > 0) return d.Rocks.Min(k => (l - k.Pos).Length - k.R); return (l - d.Envelope.Closest(l)).Length; }
+
+    // ------------------------------------------------------------------ the body
+    void Live(Player p, double dt)
+    {
+        if (p.Dead) return; bool air = Breathable(p, out var pr, out var temp); var (ship, room) = RoomOf(p); p.Env = pr; double work = p.Vel.Length > 3.5 && p.Walking ? 1.8 : 1; work *= 1 + (100 - p.Torso) / 120;
+        bool suit = SuitWorks(p), breathing = air;
+        if (!air && suit && p.SuitO2 > 0) { p.SuitO2 = Math.Max(0, p.SuitO2 - 100 * work * dt / 1800 * (1 + (100 - p.SuitHull) / 40)); breathing = true; }
+        else if (air && ship != null && room >= 0) ship.Rooms[room].Gas = Math.Max(0, ship.Rooms[room].Gas - 0.016 * work * dt);
+        p.Oxygen = Math.Clamp(p.Oxygen + (breathing ? 22 : -100.0 / 75 * work) * dt, 0, 100);
+        p.Food = Math.Max(0, p.Food - 100 * dt / 4200); p.Water = Math.Max(0, p.Water - 100 * work * dt / 3000);
+        double feels = temp; if (p.SuitOn && p.SuitBattery > 0 && (temp < 12 || temp > 35)) { feels = 20; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 14400); }
+        double dw = feels < 10 ? (feels - 10) * 0.010 : feels > 45 ? -(feels - 45) * 0.03 : 1.2; if (pr < 0.1 && feels < 0) dw *= 0.45; p.Warmth = Math.Clamp(p.Warmth + dw * dt, 0, 100);
+        p.Stamina = Math.Min(p.MaxStamina, p.Stamina + (p.Vel.Length < 3.6 ? 11 : 0) * (p.Food < 15 || p.Water < 15 ? 0.4 : 1) * dt); p.StimT = Math.Max(0, p.StimT - dt);
+        p.Charging = false; if (p.SuitOn && ship != null && room == 4 && (p.Pos - new D3(0, 0, 0)).Length < 1e9) { var c = ship.Def.Fix("charger").Box.Center + (p.Frame == ship.Id ? D3.Zero : StructureDef.Berth); if ((c - p.Pos).Length < 2.4) { p.Charging = p.SuitBattery < 100; if (ship.D("charger").Powered) p.SuitBattery = Math.Min(100, p.SuitBattery + 1.6 * dt); if (ship.Air > 5 && p.SuitO2 < 100 && ship.P(4) > 0.3) { p.SuitO2 = Math.Min(100, p.SuitO2 + 3 * dt); ship.Air -= 0.05 * dt; } } }
+        if (ship != null && room >= 0 && ship.Rooms[room].Fire > 0.15) { var f = ship.Rooms[room].Fire * (p.SuitOn ? 0.35 : 1); Hurt(p, "armr", 2 * f * dt, "fire"); Hurt(p, "legl", 2 * f * dt, "fire"); Hurt(p, "torso", 1.6 * f * dt, "fire"); }
+        if (p.Head < 30 && p.StimT <= 0 && p.Blackout <= 0 && _r.Unit() < 0.02 * dt) p.Blackout = 3;
+        if (p.Oxygen <= 0) Kill(p, pr < 0.1 ? "ran out of oxygen in vacuum" : "suffocated"); else if (p.Water <= 0) Kill(p, "died of thirst"); else if (p.Food <= 0) Kill(p, "starved"); else if (p.Warmth <= 0) Kill(p, temp > 45 ? "died of heat" : "froze to death");
+    }
+    public void Hurt(Player p, string part, double n, string cause)
+    {
+        if (p.Dead || n <= 0) return; if (p.SuitOn) n *= 0.9;
+        switch (part) { case "head": p.Head = Math.Max(0, p.Head - n); break; case "torso": p.Torso = Math.Max(0, p.Torso - n); break; case "arml": p.ArmL = Math.Max(0, p.ArmL - n); break; case "armr": p.ArmR = Math.Max(0, p.ArmR - n); break; case "legl": p.LegL = Math.Max(0, p.LegL - n); break; case "legr": p.LegR = Math.Max(0, p.LegR - n); break; }
+        if (n > 1) Event("hurt", p.Id, Math.Min(1, n / 30)); if (p.Head <= 0 || p.Torso <= 0) Kill(p, "killed by " + cause);
+    }
+    public void Kill(Player p, string cause)
+    {
+        if (p.Dead) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1);
+        if (p.Bag.Count > 0 || p.SuitOn) { var loot = new Dictionary<string, int>(p.Bag); if (p.SuitOn) loot["suit"] = loot.GetValueOrDefault("suit") + 1; Drops.Add(new Drop { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 : p.Pos, Items = loot, Expires = Now + 86400 }); }
+        p.Bag.Clear(); p.SuitOn = p.Boots = false; p.CarriedPlug = "";
+    }
+    public bool UseItem(Player p, string id)
+    {
+        if (!p.Has(id)) return false; var use = Items.Get(id).Use; string Worst(params string[] k) => k.MinBy(x => Part(p, x))!;
+        void Heal(string k, double n) { var v = Math.Min(100, Part(p, k) + n); switch (k) { case "head": p.Head = v; break; case "torso": p.Torso = v; break; case "arml": p.ArmL = v; break; case "armr": p.ArmR = v; break; case "legl": p.LegL = v; break; default: p.LegR = v; break; } }
+        switch (use.Split(':')[0])
+        {
+            case "eat": if (p.Food > 96) return false; p.Food = Math.Min(100, p.Food + 45); break; case "eat2": p.Food = 100; p.Water = Math.Min(100, p.Water + 30); break; case "drink": if (p.Water > 96) return false; p.Water = Math.Min(100, p.Water + 50); break;
+            case "heal": { var k = Worst("head", "torso", "arml", "armr", "legl", "legr"); if (Part(p, k) >= 99) return false; Heal(k, 15); break; } case "splint": { var k = Worst("arml", "armr", "legl", "legr"); if (Part(p, k) >= 99) return false; Heal(k, 45); break; }
+            case "medkit": { var k = Worst("head", "torso", "arml", "armr", "legl", "legr"); if (Part(p, k) >= 99) return false; Heal(k, 50); break; } case "trauma": { var k = Worst("head", "torso"); if (Part(p, k) >= 99) return false; Heal(k, 85); break; }
+            case "stim": p.StimT = 120; p.Stamina = 100; break; case "o2": if (!p.SuitOn) { Tell(p, "Put the suit on first"); return false; } p.SuitO2 = 100; break; case "cell": if (!p.SuitOn) { Tell(p, "Put the suit on first"); return false; } p.SuitBattery = Math.Min(100, p.SuitBattery + 50); break;
+            case "learn": { var ids = use[6..].Split(','); if (ids.All(p.Learned.Contains)) { Tell(p, "You already know this"); return false; } foreach (var x in ids) p.Learned.Add(x); Tell(p, "Learned: " + string.Join(", ", ids.Select(x => Items.Get(x).Name))); break; }
+            case "suit": ToggleSuit(p); return true; default: return false;
+        }
+        p.Give(id, -1); Event("use", p.Id, 0.5); return true;
+    }
+    public static double Part(Player p, string k) => k switch { "head" => p.Head, "torso" => p.Torso, "arml" => p.ArmL, "armr" => p.ArmR, "legl" => p.LegL, _ => p.LegR };
+    public void ToggleSuit(Player p) { if (p.SuitOn) { p.SuitOn = p.Boots = false; p.Give("suit"); } else if (p.Has("suit")) { p.Give("suit", -1); p.SuitOn = true; } else { Tell(p, "You are not carrying a suit. There is one in the airlock locker"); return; } Event("suit", p.Id, 0.6); }
+}

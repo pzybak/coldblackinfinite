@@ -1,0 +1,38 @@
+# Status and decisions
+
+## Built
+- **Body:** walking, zero-g, magnetic boots, suit, oxygen/water/food/warmth, injuries per body part, death and respawn, optional permadeath, sleep.
+- **Ship:** eight rooms with their own pressure and temperature, fire, breaches, wired circuits and breakers, modules, faults that always have a logged cause.
+- **Computers:** one simulated CPU for the ship computer, door PLC and derelict terminals; assembler, LC compiler, debugger, data bus.
+- **Flight:** Newtonian with gravity from every body, flight assist, supercruise, approach and docking autopilot, collisions, towing.
+- **Cockpit:** canopy on all sides; speed, navigation, systems, radio and warnings on displays; aiming marks on a glass sight.
+- **Storage:** square grids for pack, hold and derelict containers, with quick slots.
+- **Map and prices:** one system. Stations broadcast prices hourly, rock clusters are surveyed by flying within 80 km, and goods can be tracked.
+- **Main menu:** a live scene (`MenuScene` in `client/src/Menu.cs`) using the game's own sky, planet and ship, with the logotype drawn in code (`Wordmark`). Works with mouse, arrow keys or gamepad. The pause, settings, controls and death pages share the style. Render every page with `tools/shots.sh OUTDIR menu`.
+- **Airlock:** pumping it out also holds its supply valve shut until it is filled again or the inner door opens.
+- **Docking lift:** a plate that goes down the shaft with the ship; the station stays visible throughout (`tools/shots.sh OUTDIR lift`).
+- **Star system:** generated from a seed; four stations with interiors, derelicts, asteroid mining, 24 NPC traders, supply chains, contracts, the loan.
+
+## Not built
+- Landing on planets, surfaces, vehicles, bases. Planets can be seen and orbited only.
+- Combat of every kind, weapons, armor, boarding.
+- Factions as a simulation: reputation, borders, wars, law.
+- Other star systems, gates, jump drives. The map therefore covers one system; there is no galaxy map yet.
+- Network play. The simulation already accepts commands per player and the client only sends commands, but there is no transport, prediction or join flow.
+- Structural ship changes, other hulls, share trading, the wrist computer, radio links between computers.
+- The Godot fork. Stock Godot has been enough so far.
+
+## Decisions the design document left open
+| Question | Choice here | Where |
+| --- | --- | --- |
+| Orbits for ships | Full n-body gravity from all bodies; stations and planets on fixed paths | `sim/Flight.cs`, `sim/StarSystem.cs` |
+| Loan | 48,000 cr, 1,600 per 24 h; missed payments lead to fees, then refused service, then locked clamps | `Loan` in `sim/Economy.cs` |
+| Starter ship | "Kestrel", one deck, eight rooms, 160 cargo space | `sim/Structures.cs` |
+| High-level language | LC, a small C compiled to the ship CPU | `sim/Computer/Compiler.cs` |
+| Names of places | Every station, wreck, rock cluster, planet and contract is addressed as `system/place` (`home/st0`), ready for more than one system. Ships belong to no system. Saves from before this are converted when loaded | `StarSystem.Ref`, `sim/SaveUpgrade.cs` |
+| Prices | Local only, driven by stock against target. The map shows each station's last broadcast, which can be up to an hour old | `StationState` in `sim/Economy.cs` |
+
+## Still open
+- **License.** The document says MIT or Apache-2.0. No LICENSE file has been added, so for now nobody else has permission to reuse the code.
+- **Balance.** Numbers are checked by tests for sanity, not tuned by people playing.
+- **Determinism.** Generation mixes integer hashing with floating-point math, so identical results across different CPUs are likely but not guaranteed as the document asks.

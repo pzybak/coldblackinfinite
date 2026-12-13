@@ -1,0 +1,39 @@
+# coldblackinfinite
+
+You wake up weightless in a dark cabin, on a ship you owe 48,000 credits for. Something tripped a breaker. The ship log says what.
+
+This is a playable build of the first four layers of the [design document](<coldblackinfinite game design doc.md>): body, ship, flight, and one star system. See [docs/status.md](docs/status.md) for what exists and what does not.
+
+## Run it
+
+Linux x86-64, a Vulkan GPU, and the .NET 10 SDK.
+
+    ./run.sh
+
+The first run downloads the official Godot 4.7.2 .NET build (checksum verified) into `tools/godot/`. Distribution packages of Godot often lack C# support, which is why the project brings its own.
+
+## The first hour
+
+1. Float to Engineering. Breaker 3 (HAB) is carrying the heater as well as gravity and trips. Pull the HEATER plug, put it in LIFE or SPARE, reset the breaker.
+2. The cargo hold has a leak. Patch it, then open its valve in Life support.
+3. Sit in the pilot seat, press `T` for the map and set a course to the station, then `2` to dock.
+4. Pay your lender 1,600 credits every 24 hours. Haul, mine, salvage or trade to get them.
+
+The objective line at the top left follows these steps. `H` shows all controls.
+
+In the pilot seat, flight data is on the ship's displays; hold the right mouse button or `ALT` to look around. `TAB` opens the pack: drag items between squares, and use the first nine with `1` to `9`. `M` opens the map, which also shows what every station pays for a chosen good.
+
+## The computer
+
+The ship's terminal is a 16-bit machine running a small operating system written in its own assembly. Press `F2` at the terminal for the workbench: write assembly or LC (a small C), debug it, and rewire the data bus. Everything works without programming.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `sim/` | The whole game as plain C#, with no Godot dependency. Fixed 60 Hz tick, commands in, state out. |
+| `client/` | Godot project: drawing, sound, input, menus. Never changes game state directly. |
+| `tests/` | `dotnet run -c Release --project tests [filter]`, including a scripted first hour. |
+| `tools/shots.sh` | `tools/shots.sh OUTDIR [scene]` renders test scenes off-screen. Scene `play` drives the client with real key and mouse events. Needs `xvfb-run`. Scene `art` prints contact sheets of signs, logos and item icons. Set `XDG_DATA_HOME` to a scratch folder to keep test saves and settings away from your own. |
+
+Models, textures, signs, item icons and sounds are all generated in code. The only binary assets are the typefaces in `client/fonts/`, under the SIL Open Font License; their licence texts are beside them.
