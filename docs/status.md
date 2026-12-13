@@ -47,7 +47,7 @@
 | Prices | Local only, driven by stock against target. The map shows each station's last broadcast, which can be up to an hour old | `StationState` in `sim/Economy.cs` |
 
 ## Still open
-- **Visual pass.** The Kestrel, all four stations, the three derelicts and the people are done. Asteroid fields and the hand drill are done too. What is left: the small item models in the pack (`client/src/ItemArt.cs`).
+- **Visual pass.** The Kestrel, all four stations, the three derelicts and the people are done. Asteroid fields and the hand drill are done too. So are the 34 items (`art/items.py`); each inventory icon is a photograph of the item's own model.
 - **License.** The document says MIT or Apache-2.0. No LICENSE file has been added, so for now nobody else has permission to reuse the code.
 - **Balance.** Numbers are checked by tests for sanity, not tuned by people playing.
 - **Determinism.** Generation mixes integer hashing with floating-point math, so identical results across different CPUs are likely but not guaranteed as the document asks.

@@ -42,7 +42,12 @@ def stones():
     s = Set("stones", 520); s.limit, s.reach = 9, .4; r = s.r
     for i in range(4): s.node(f"stone{i}"); mesh(s, chunk(r, (0, 0, 0), .5, .6, .018, 13, .004), (-.6, -.6, -.6), (.6, .6, .6), "rock_broken", .06)
     s.node("body"); return s
-def drill():
+def gloves(s):
+    class P: pass
+    p = P(); p.palm = None; p.curl = 2.0; p.side = [dict(q=1, wr=(.034, -.083, .192), el=(.15, -.2, .45)), dict(q=-1, wr=(-.04, -.118, -.1), el=(-.2, -.26, .14))]; hands(s, p, "suit_glove", 1.12, cuff=.02)
+    for d in p.side:
+        W, E = V(d["wr"]), V(d["el"]); u = (E - W).normalized(); f = bunch(cap(W + u * .055, W + u * .42, .047, .062), W + u * .05, W + u * .42, .004, .045, (.1, .4, .7), .25, d["q"]); mesh(s, f, [min(W[i], (W + u * .42)[i]) - .09 for i in range(3)], [max(W[i], (W + u * .42)[i]) + .09 for i in range(3)], "suit_cloth", .0085); s.lathe(W + u * .03, u, [(0, .036), (.0, .05), (.005, .0545), (.026, .0545), (.032, .05), (.032, .04)], "paint_signal", 32); s.lathe(W + u * .066, u, [(0, .049), (.003, .0515), (.008, .0515), (.011, .049)], "steel", 32)
+def drill(held=True):
     """Points along -z. The bit turns on its own."""
     s = Set("hand_drill", 530); s.limit, s.reach = 9, .16
     z = (0, 0, -1)
@@ -52,10 +57,7 @@ def drill():
     for y in (-.012, .012): s.tube([(.05, y + .03, .1), (.075, y + .03, .05), (.07, y + .03, -.1), (.04, y + .03, -.2)], .005, "rubber", 8, .03)
     s.soft(-.019, .019, -.165, -.045, .085, .135, "rubber", .014, .004, 6); s.soft(-.03, .03, -.235, -.16, .06, .16, "paint_slate", .012, .004, 6); s.box(-.032, .032, -.2, -.192, .058, .162, "tape_bright", .001); s.box(-.006, .006, -.085, -.055, .068, .086, "yard_red", .003); s.tube([(0, -.055, .07), (0, -.11, .05), (0, -.15, .065)], .005, "steel", 8, .02)
     s.lathe((0, 0, -.16), z, [(0, .062), (.004, .066), (.026, .066), (.03, .062)], "steel", 36); s.cyl((0, -.06, -.175), (0, -.175, -.175), .0165, "rubber", 20); s.lathe((0, -.175, -.175), (0, -1, 0), [(0, .0165), (.004, .022), (.014, .022), (.018, .015), (.018, 0)], "plastic", 20)
-    class P: pass
-    p = P(); p.palm = None; p.curl = 2.0; p.side = [dict(q=1, wr=(.034, -.083, .192), el=(.15, -.2, .45)), dict(q=-1, wr=(-.04, -.118, -.1), el=(-.2, -.26, .14))]; hands(s, p, "suit_glove", 1.12, cuff=.02)
-    for d in p.side:
-        W, E = V(d["wr"]), V(d["el"]); u = (E - W).normalized(); f = bunch(cap(W + u * .055, W + u * .42, .047, .062), W + u * .05, W + u * .42, .004, .045, (.1, .4, .7), .25, d["q"]); mesh(s, f, [min(W[i], (W + u * .42)[i]) - .09 for i in range(3)], [max(W[i], (W + u * .42)[i]) + .09 for i in range(3)], "suit_cloth", .0085); s.lathe(W + u * .03, u, [(0, .036), (.0, .05), (.005, .0545), (.026, .0545), (.032, .05), (.032, .04)], "paint_signal", 32); s.lathe(W + u * .066, u, [(0, .049), (.003, .0515), (.008, .0515), (.011, .049)], "steel", 32)
+    if held: gloves(s)
     s.node("bit", (0, 0, -.316)); s.lathe((0, 0, -.31), z, [(0, .013), (.02, .013), (.024, .017), (.13, .017), (.136, .026), (.16, .03), (.18, .024), (.186, 0)], "steel", 24)
     for k in range(3): s.tube([(.0175 * math.cos(a), .0175 * math.sin(a), -.335 - .1 * t) for t in [i / 24 for i in range(25)] for a in [t * 9 + k * math.tau / 3]], .0032, "iron", 5)
     for k in range(9): a = math.tau * k / 9; R = .024 if k % 3 else .012; s.lathe((R * math.cos(a), R * math.sin(a), -.487 + (.006 if k % 3 else 0)), z, [(0, .0055), (.006, .0045), (.01, 0)], "lens_gold", 8)
