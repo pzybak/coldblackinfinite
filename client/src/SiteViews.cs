@@ -6,7 +6,7 @@ public abstract partial class SiteView : Node3D { public SiteDef Site = null!; p
 public partial class StationView : SiteView
 {
     /// <summary>The view for a kind of station. Kinds without their own look yet share this first one.</summary>
-    public static StationView Of(SiteDef s) => s.Type == "Trade hub" ? new ExchangeView() : new StationView();
+    public static StationView Of(SiteDef s) => s.Type switch { "Trade hub" => new ExchangeView(), "Refinery" => new SmelterView(), _ => new StationView() };
     public static Action<string, float>? Sound;
     protected StructureDef D = null!; protected Node3D _in = null!, _out = null!; readonly List<(Node3D n, float ph)> _npc = new(); protected readonly List<MeshInstance3D> _blink = new(); protected Node3D _shL = null!, _shR = null!; protected World _w = null!; public virtual float Haze => 0.012f; float _open; OmniLight3D _warn = null!; Live _board = null!; readonly List<Live> _kiosk = new(); readonly List<OmniLight3D> _lamps = new(); protected readonly List<BayView> Bays = new(); protected double Clock_; protected Vector3 Eye_;
     protected string Tint => Site.Type switch { "Refinery" => "ff9a4a", "Agri-ring" => "9fe07a", "Foundry" => "ffb070", _ => "8fd0ff" };

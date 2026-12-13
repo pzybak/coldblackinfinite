@@ -213,6 +213,7 @@ public partial class World
         p.Stamina = Math.Min(p.MaxStamina, p.Stamina + (p.Vel.Length < 3.6 ? 11 : 0) * (p.Food < 15 || p.Water < 15 ? 0.4 : 1) * dt); p.StimT = Math.Max(0, p.StimT - dt);
         p.Charging = false; if (p.SuitOn && ship != null && room == 4 && true) { var c = ship.Def.Fix("charger").Box.Center; if (p.Frame != ship.Id) c = BayOf(ship).Out(c); if ((c - p.Pos).Length < 2.4) { p.Charging = p.SuitBattery < 100; if (ship.D("charger").Powered) p.SuitBattery = Math.Min(100, p.SuitBattery + 1.6 * dt); if (ship.Air > 5 && p.SuitO2 < 100 && ship.P(4) > 0.3) { p.SuitO2 = Math.Min(100, p.SuitO2 + 3 * dt); ship.Air -= 0.05 * dt; } } }
         if (ship != null && room >= 0 && ship.Rooms[room].Fire > 0.15) { var f = ship.Rooms[room].Fire * (p.SuitOn ? 0.35 : 1); Hurt(p, "armr", 2 * f * dt, "fire"); Hurt(p, "legl", 2 * f * dt, "fire"); Hurt(p, "torso", 1.6 * f * dt, "fire"); }
+        if (ship == null && Site(p.Frame) is { Def: "station" } hs && DefOf(hs).Hot is { Count: > 0 } hot && hot.Any(h => h.Grow(0.05).Has(p.Pos + new D3(0, 0.1, 0)))) { foreach (var k in new[] { "legl", "legr" }) Hurt(p, k, 45 * dt, "molten metal"); Hurt(p, "torso", 30 * dt, "molten metal"); }
         if (p.Head < 30 && p.StimT <= 0 && p.Blackout <= 0 && _r.Unit() < 0.02 * dt) p.Blackout = 3;
         if (p.Oxygen <= 0) Kill(p, pr < 0.1 ? "ran out of oxygen in vacuum" : "suffocated"); else if (p.Water <= 0) Kill(p, "died of thirst"); else if (p.Food <= 0) Kill(p, "starved"); else if (p.Warmth <= 0) Kill(p, temp > 45 ? "died of heat" : "froze to death");
     }

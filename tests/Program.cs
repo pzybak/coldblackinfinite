@@ -2,7 +2,7 @@ using ColdBlack.Sim; using ColdBlack.Sim.Computer; using System.Diagnostics;
 // A plain console runner: no packages, no network. `dotnet run --project tests [filter]`
 if (args.Length == 2 && args[0] == "--solids")
 {   // for art/build.sh, which checks the models against what a player can bump into
-    foreach (var (n, k) in new[] { ("kestrel", StructureDef.Kestrel), ("exchange", StructureDef.Exchange) }) File.WriteAllText(Path.Combine(args[1], n + ".json"), "[" + string.Join(",", k.Solids.Where(s => s.Mat != "canopy").Select(s => s.Box).Concat(k.Glass.Select(g => g.Box)).Concat(k.Doors.Select(d => d.Box)).Select(b => FormattableString.Invariant($"[{b.Min.X},{b.Min.Y},{b.Min.Z},{b.Max.X},{b.Max.Y},{b.Max.Z}]"))) + "]");
+    foreach (var (n, k) in new[] { ("kestrel", StructureDef.Kestrel), ("exchange", StructureDef.Exchange), ("smelter", StructureDef.Smelter) }) File.WriteAllText(Path.Combine(args[1], n + ".json"), "[" + string.Join(",", k.Solids.Where(s => s.Mat != "canopy").Select(s => s.Box).Concat(k.Glass.Select(g => g.Box)).Concat(k.Doors.Select(d => d.Box)).Concat(k.Hot).Select(b => FormattableString.Invariant($"[{b.Min.X},{b.Min.Y},{b.Min.Z},{b.Max.X},{b.Max.Y},{b.Max.Z}]"))) + "]");
     for (int i = 0; i < 3; i++) { var b = StructureDef.Exchange.Berths[i]; string J(IEnumerable<Box> l) => "[" + string.Join(",", l.Select(x => b.Bay(x)).Select(b => FormattableString.Invariant($"[{b.Min.X},{b.Min.Y},{b.Min.Z},{b.Max.X},{b.Max.Y},{b.Max.Z}]"))) + "]"; var all = StructureDef.Exchange; var t = J(all.Solids.Where(s => s.Mat != "shaft").Select(s => s.Box).Concat(all.Glass.Select(g => g.Box)).Concat(all.Doors.Select(d => d.Box)).Where(x => b.Place(StructureDef.BayRoom).Grow(1).Hits(x))); File.WriteAllText(Path.Combine(args[1], $"bay{i}.json"), t); if (i == 0) File.WriteAllText(Path.Combine(args[1], "bay.json"), t); }
     return 0;
 }
@@ -233,10 +233,25 @@ T("the Exchange: every counter, the stairs, the gallery and the rooms off it, on
     Go(49.5, 0); Is(Math.Abs(p.Pos.Y - StructureDef.GalY) < 0.1, "top of the stairs " + p.Pos); Go(55.9, 0); Ui("finance", "finance"); Go(50, 0); foreach (var (x, z) in new[] { (50.4, 10.2), (26.4, 10.2), (26.4, -10.2), (50.4, -10.2), (50.4, 0) }) { Go(x, z); Is(Math.Abs(p.Pos.Y - StructureDef.GalY) < 0.1, "fell off the gallery " + p.Pos); }
     Go(38.5, 0); Is(p.Pos.Y < 0.1, "down again " + p.Pos); Is(w.Breathable(p, out _, out _), "air");
 });
-T("docking at the Exchange from every side, round its tower and ring", () => {
-    foreach (var d in new D3[] { new(0, -1, 0), new(1, 0.1, 0), new(-1, -0.4, 0), new(0.1, -0.3, 1), new(0.2, -1, -0.4), new(1, 1, 0) })
+(World w, Player p, Func<double, double, bool> go, Action<string, string> ui) Visit_(StructureDef d, string f, D3 at)
+{
+    var (w, p, s, c) = Docked(); Is(w.DefOf(w.Site(f)!) == d, "layout by type"); Empty(w); w.Submit("p1", new CCheat("dock " + f[5..] + " 1")); Run(w, 2); p.Frame = f; p.Walking = true; p.Seated = false; p.SuitOn = false; p.Up = D3.Up; p.Pos = at; p.Vel = D3.Zero;
+    return (w, p, (x, z) => { Is(Walk(w, p, x, z, 40), $"stuck at {p.Pos} on the way to {x}, {z}"); return true; }, (key, ui) => { w.Events.Clear(); Use(w, p, key, f); Is(w.Events.Any(e => e.Text == ui), $"{key} from {p.Pos}: {w.Look(p)}"); });
+}
+/// Walks into every bay from the hall, if the door can be reached in a straight line from (x, z) beside it.
+void Bays(World w, Player p, StructureDef d, Func<BerthDef, IEnumerable<D3>> way) { foreach (var b in d.Berths) { foreach (var q in way(b)) Is(Walk(w, p, q.X, q.Z, 60), $"{b.Name}: stuck at {p.Pos} on the way to {q}"); foreach (var q in new[] { new D3(18, 0, 0), new D3(12, 0, 0), new D3(12, 0, 6), new D3(8, 0, 12), new D3(12, 0, 6), new D3(12, 0, 0), new D3(18, 0, 0) }.Select(b.Place)) Is(Walk(w, p, q.X, q.Z), $"{b.Name}: stuck at {p.Pos}"); } }
+T("the Smelter: every counter, the bridges, the stairs both ways and the rooms off it, on foot", () => {
+    var d = StructureDef.Smelter; const double L = StructureDef.SmLow, U = StructureDef.SmTop; var (w, p, Go, Ui) = Visit_(d, "home/st1", new(18, 0.05, 0)); void Y(double y, string what) => Is(Math.Abs(p.Pos.Y - y) < 0.1, $"{what}: {p.Pos}");
+    Go(18, 12); Go(18.4, 18.4); Ui("market", "market"); Go(22.6, 18.4); Go(22.6, 23.2); Go(28.5, 23.2); FaceTo(w, p, new(28.5, 1.6, 25.6)); Is(w.Look(p)?.Key == "npc2", "cook " + w.Look(p)); Go(22.6, 23.2); Go(22.6, 18.4); Go(18.4, 18.4); Go(0, 18.2); Go(-18.4, 18.4); Ui("board", "board"); Go(-24, 18.4); Go(-26.5, 20.2); Go(-28.7, 21.6); Go(-28.7, 23); Ui("clinic", "clinic"); Go(-28.7, 21.6); Go(-26.5, 20.2); Go(-24, 18.4); Go(-18.4, 18.4);
+    Go(-18.4, 0); Go(-18.4, -18.4); Ui("berths", "berths"); Go(-24, -18.4); Go(-24.6, -20.9); Ui("finance", "finance"); Go(-24, -18.4); Go(-18.4, -18.4); Go(0, -18.2); Go(18.4, -18.4); Ui("yard", "shipyard"); Go(22.5, -18.4); Go(22.5, -21.8); Go(32.6, -21.8); Go(32.6, -25); Go(32.6, -21.8); Go(22.5, -21.8); Go(22.5, -18.4); Go(18.4, -18.4); Go(18.2, 0);
+    Go(7, 0); Y(0, "hearth"); Go(7, 7); Go(9.3, 7.9); Go(9.3, 9.3); Go(1.1, 9.3); Y(U, "charging deck"); Go(1.1, 7.2); Go(-7, 7); Go(-7, -7); Go(7, -7.4); Y(U, "round the furnace top"); Go(7, 7); Go(1.1, 7.2); Go(1.1, 9.3); Go(9.3, 9.3); Y(0, "down to the hearth"); Go(9.3, 7.9); Go(7, 7); Go(0, 7); Go(0, 18); Go(14, 18); Go(14, 7.6); Y(L, "casting floor"); Go(14, 2); Go(7.5, 2); Go(7.5, -8); Go(-8, -8); Go(-14, -8); Go(-14, -18); Y(0, "up the other stair");
+    Bays(w, p, d, b => b.Turn switch { 0 => new[] { new D3(-18, 0, -18), new D3(-18, 0, 0) }, 3 => new[] { new D3(-18, 0, -18), new D3(0, 0, -18) }, 2 => new[] { new D3(18, 0, -18), new D3(18, 0, 0) }, _ => new[] { new D3(18, 0, 18), new D3(0, 0, 18) } }); Is(w.Breathable(p, out _, out _), "air");
+    p.Pos = new(0, L + 1, 12); p.Vel = D3.Zero; double was = p.LegL; Run(w, 0.5); Is(p.LegL < was - 10, "stood in molten metal unhurt " + p.Pos);
+});
+T("docking at every station from every side, round whatever stands on it", () => {
+    foreach (var st in new[] { "home/st0", "home/st1", "home/st2", "home/st3" }) foreach (var d in new D3[] { new(0, -1, 0), new(1, 0.1, 0), new(-1, -0.4, 0), new(0.1, -0.3, 1), new(0.2, -1, -0.4), new(1, 1, 0) })
     {
-        var w = New(); Quiet(w); var s = w.Ships[0]; var (c, v) = w.SiteNow["home/st0"]; s.Pos = c + d.Norm() * 900; s.Vel = v; s.Target = "home/st0"; w.SetAutopilot(s, 2); double t = 0; while (s.Dock != DockState.Docked && t < 300) { Run(w, 1); t++; } Is(s.Dock == DockState.Docked && s.Hull == 100, $"from {d}: {s.Dock} {s.ApNote} hull {s.Hull}");
+        var w = New(); Quiet(w); var s = w.Ships[0]; Empty(w); foreach (var o in w.Econ.Traders) o.Port = ""; var (c, v) = w.SiteNow[st]; s.Pos = c + d.Norm() * 900; s.Vel = v; s.Target = st; w.SetAutopilot(s, 2); double t = 0; while (s.Dock != DockState.Docked && t < 300) { Run(w, 1); t++; } Is(s.Dock == DockState.Docked && s.Hull == 100, $"{w.Site(st)!.Type} from {d}: {s.Dock} {s.ApNote} hull {s.Hull}");
     }
 });
 T("the docks: every bay is reached on foot from customs, and every seat, desk and window stands clear", () => {

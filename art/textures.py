@@ -8,6 +8,7 @@ SETS = {  # name in the game: scan, resolution
     "paint": ("PaintedMetal004", 2), "chipped": ("PaintedMetal012", 2), "steel": ("Metal009", 1), "iron": ("Metal046B", 1), "dplate": ("DiamondPlate008C", 2),
     "terrazzo": ("Terrazzo005", 2), "marble": ("Marble006", 2), "stone": ("Travertine009", 2), "walnut": ("Wood026", 2), "carpet": ("Carpet013", 1), "tile": ("Tiles107", 1),
     "rubber": ("Rubber004", 1), "leather": ("Leather026", 1), "fabric": ("Fabric030", 1), "plastic": ("Plastic018A", 1), "grime": ("Metal049A", 1),
+    "brick": ("Bricks059", 2), "concrete": ("Concrete048", 2), "corrugated": ("CorrugatedSteel005", 1), "rust": ("Metal053C", 1), "soil": ("Ground048", 1), "planks": ("Planks023A", 2),
 }
 IMPORT = """[remap]
 importer="texture"

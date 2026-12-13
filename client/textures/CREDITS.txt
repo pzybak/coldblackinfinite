@@ -15,3 +15,9 @@ leather: Leather026
 fabric: Fabric030
 plastic: Plastic018A
 grime: Metal049A
+brick: Bricks059
+concrete: Concrete048
+corrugated: CorrugatedSteel005
+rust: Metal053C
+soil: Ground048
+planks: Planks023A
