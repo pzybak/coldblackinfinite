@@ -95,7 +95,7 @@ public abstract partial class HallView : StationView
     /// <summary>A board hung across the docks on two rods.</summary>
     protected void Hang(int room, Texture2D t, float x, float y, float z, float yaw, float w, float h) { var k = new Kit { At = new Transform3D(new Basis(Vector3.Up, yaw), new(x, y, z)) }; k.Box(new(0, 0, -0.035f), new(w + 0.08f, h + 0.08f, 0.06f), Models.Mat("glass_dark")); foreach (var q in new[] { -w / 2 + 0.2f, w / 2 - 0.2f }) k.Cyl(new(q, h / 2, -0.03f), new(q, 5.15f - y, -0.03f), 0.012f, Models.Mat("brass")); k.Build(_room[room]); Set(room, t, x, y, z, yaw, w, h, 0, 1.0f); }
     /// <summary>Over each bay's door what is in it; standing out from the wall beside it, its number, to be read from the far end.</summary>
-    protected void Gates(int room, float y, float w = 3.9f, float out_ = 0.62f, float ny = 3.0f, float nz = 2.75f)
+    protected void Gates(int room, float y, float w = 3.9f, float out_ = 0.62f, float ny = 3.0f, float nz = 2.75f, Func<BerthDef, int>? of = null)
     {
         foreach (var b in D.Belts)
         {
@@ -104,7 +104,7 @@ public abstract partial class HallView : StationView
         }
         foreach (var b in D.Berths)
         {
-            int i = D.Berths.IndexOf(b); float yaw = Pi / 2 + b.Turn * Pi / 2; var at = b.Place(new D3(16.4 + 0.045, y, 0)).V(); Screen(room, at, yaw, w, w * 0.205f, 1400, 287, p => Gate(p, i));
+            if (of != null) room = of(b); int i = D.Berths.IndexOf(b); float yaw = Pi / 2 + b.Turn * Pi / 2; var at = b.Place(new D3(16.4 + 0.045, y, 0)).V(); Screen(room, at, yaw, w, w * 0.205f, 1400, 287, p => Gate(p, i));
             var c = b.Place(new D3(16.4 + out_, ny, nz)).V(); var k = new Kit(); bool ax = b.Turn % 2 == 0; k.Box(c, ax ? new(0.94f, 0.94f, 0.09f) : new(0.09f, 0.94f, 0.94f), Models.Mat(Frame_)); k.Box(c, ax ? new(0.98f, 0.98f, 0.05f) : new(0.05f, 0.98f, 0.98f), Models.Mat(Edge)); k.Cyl(b.Place(new D3(16.4, ny, nz)).V(), c, 0.03f, Models.Mat(Edge)); k.Build(_room[room]); foreach (var q in new[] { 0f, Pi }) { float a = q + (b.Turn % 2 == 0 ? 0 : Pi / 2); Set(room, Number(i + 1, NumberInk), c.X + Mathf.Sin(a) * 0.05f, c.Y, c.Z + Mathf.Cos(a) * 0.05f, a, 0.84f, 0.84f, 0, 0.9f); }
         }
     }

@@ -4,6 +4,7 @@ import bpy, bmesh, math, random, os
 from mathutils import Vector as V, Matrix
 from mathutils.bvhtree import BVHTree
 
+SOFT = {'vine', 'fern', 'moss', 'bark', 'leaf_pale', 'leaf', 'leaf_dark', 'broad', 'petal'}   # leaves a player may brush through
 SMOOTH = math.cos(math.radians(38))
 
 def frame(origin, u, w):
@@ -164,7 +165,7 @@ class Set:
         bad = {}; inside = lambda p: any(b[0] - slack <= p.x <= b[3] + slack and b[1] - slack <= p.y <= b[4] + slack and b[2] - slack <= p.z <= b[5] + slack for b in solids); c = s.nodes["body"]
         for f, m in zip(c["f"], c["mat"]):
             p = sum((c["v"][i] for i in f), V((0, 0, 0))) / len(f)
-            if 0.12 < p.y < 1.85 and not inside(p): bad.setdefault(tuple(round(v * 5) for v in p), []).append((p, m))
+            if m not in SOFT and 0.12 < p.y < 1.85 and not inside(p): bad.setdefault(tuple(round(v * 5) for v in p), []).append((p, m))
         while bad:
             todo, got = [next(iter(bad))], []
             while todo:
