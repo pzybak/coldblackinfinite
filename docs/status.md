@@ -13,6 +13,10 @@
 - **Collision warning:** `Ahead` in `sim/Flight.cs` steps along the ship's path and warns when braking should start. Silent under autopilot. The glass and the navigation display also show closing speed, and the flight display shows how far is left before supercruise works.
 - **Emergency patch:** one hull patch in the airlock locker, replaced at every dock.
 - **Debug mode:** a tick box on the New game page. No debt, and `` ` `` or F1 opens a console. Commands are in `sim/Cheats.cs` and are refused in normal games.
+- **Supercruise limits:** engages 5 km from a station, ignores the station it started beside until 15 km out, and ends 12 km short of the target. Docking is only offered within 15 km (`DropOut`, `DockRange` in `sim/Flight.cs`).
+- **Autopilot and mouse:** while it is flying somewhere the mouse only looks round. Steering keys or 0 switch it off.
+- **Doors:** a closing door pushes people out (`Nudge` in `sim/Player.cs`).
+- **Contracts screen:** K, from anywhere.
 - **Decompression:** `Draught` in `sim/Player.cs` pulls people along with the air that actually moves through each doorway (`Ship.Flow`). Magnetic boots hold against the airlock alone. The door interlock normally shuts the inner door in time.
 - **Haulage:** `sim/Hauling.cs`. Client cargo is sealed, stands in the hold as crates, and can be given up for a fee or a penalty. Rush jobs run on a clock from pickup. The objective line follows the most urgent job.
 - **Docking lift:** a plate that goes down the shaft with the ship; the station stays visible throughout (`tools/shots.sh OUTDIR lift`).

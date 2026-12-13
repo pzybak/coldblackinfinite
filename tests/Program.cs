@@ -152,7 +152,32 @@ T("a full hold leaves the room usable and its leaks in reach", () =>
 T("the autopilot reaches every station in good time", () =>
 {
     var w = World.Create(3, "T", false, true); var p = w.Players[0]; void Do(string l) { w.Submit("p1", new CCheat(l)); w.Tick(); } Do("god"); Do("fix"); var s = w.Ships[0]; var ids = w.Econ.Stations.Select(x => x.Id).ToList(); double worst = 0;
-    foreach (var a in ids) foreach (var b in ids) if (a != b) { Do("dock " + a); Do("fill"); Run(w, 0.5); s.Target = b; double t0 = w.Now; w.Launch(s); Run(w, 14); w.SetAutopilot(s, 2); for (int i = 0; i < 60 * 900 && s.Dock != DockState.Docked; i++) w.Tick(); Is(s.DockedAt == b, $"{a} to {b} after {w.Now - t0:0} s: {s.ApNote}"); worst = Math.Max(worst, w.Now - t0); } Console.WriteLine($"        slowest trip {worst:0} s");
+    foreach (var a in ids) foreach (var b in ids) if (a != b) { Do("dock " + a); Do("fill"); Run(w, 0.5); s.Target = b; double t0 = w.Now; w.Launch(s); Run(w, 14); w.SetAutopilot(s, 1); for (int i = 0; i < 60 * 900 && s.Dock != DockState.Docked; i++) { if (s.Autopilot != 2 && s.Super == Sc.Off && (w.TargetPos(s) - s.Pos).Length < World.DockRange) w.SetAutopilot(s, 2); w.Tick(); } Is(s.DockedAt == b, $"{a} to {b} after {w.Now - t0:0} s: {s.ApNote}"); worst = Math.Max(worst, w.Now - t0); } Console.WriteLine($"        slowest trip {worst:0} s");
+});
+T("supercruise does not cut out beside the station it started from", () =>
+{
+    foreach (var ang in new[] { 0.0, 60, 90, 120, 180 }) foreach (var mine in new[] { true, false })
+    {
+        var w = World.Create(7, "T", false, true); w.Submit("p1", new CCheat("god")); w.Submit("p1", new CCheat("fix")); w.Tick(); var s = w.Ships[0]; var (pos, vel) = w.SiteNow["home/st0"]; var up = (pos - w.BodyNow[Enumerable.Range(0, w.Sys.Bodies.Count).MinBy(i => (w.BodyNow[i] - pos).Length)]).Norm();
+        s.Target = mine ? "home/st0" : ""; s.Pos = pos + up * 5300; s.Vel = vel; s.Rot = Quat.Look(Quat.Axis(up.Perp(), ang * Math.PI / 180) * up, up.Perp()); s.Assist = true; s.Throttle = 0; Run(w, 0.2); w.ToggleSuper(s);
+        if (ang == 180) { Is(s.Super == Sc.Off, "engaged at the station"); continue; } Is(s.Super == Sc.Charging, $"{ang}: refused"); s.Throttle = 1; Run(w, 12); Is(s.Super == Sc.On, $"{ang} {mine}: dropped, {string.Join(" / ", s.Log.TakeLast(2))}");
+    }
+});
+T("docking needs to be within range", () =>
+{
+    var w = World.Create(7, "T", false, true); w.Submit("p1", new CCheat("fix")); w.Tick(); var s = w.Ships[0]; s.Target = "home/st1"; w.SetAutopilot(s, 2); Is(s.Autopilot == 0 && !s.Cleared, "docking began from afar"); w.RequestDock(s); Is(!s.Cleared, "cleared from afar"); s.Target = "home/st0"; s.Pos = w.SiteNow["home/st0"].pos + D3.Up * 14000; s.Vel = w.SiteNow["home/st0"].vel; w.SetAutopilot(s, 2); Is(s.Autopilot == 2 && s.Cleared, "refused within range");
+});
+T("a closing door pushes people out instead of trapping them", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.SuitOn = true; p.SuitO2 = p.SuitBattery = 100; for (int i = 0; i < s.Def.Doors.Count; i++) foreach (var off in new[] { -0.1, 0.1 }) foreach (var walk in new[] { true, false })
+    {
+        for (int k = 0; k < s.DoorOpen.Length; k++) s.DoorOpen[k] = false; foreach (var r in s.Rooms) r.Gas = 0; var b = s.Def.Doors[i].Box; int ax = b.Size.X < b.Size.Z ? 0 : 2; p.Frame = s.Id; p.Walking = walk; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = new D3(b.Center.X, walk ? b.Min.Y + 0.02 : b.Center.Y, b.Center.Z).With(ax, b.Center[ax] + off); Run(w, 1);
+        double gap = Math.Abs(p.Pos[ax] - b.Center[ax]) - b.Size[ax] / 2; Is(gap > 0.25, $"door {i} {off} {(walk ? "walking" : "floating")}: gap {gap:0.00} at {p.Pos}"); Is(Math.Sign(p.Pos[ax] - b.Center[ax]) == Math.Sign(off), $"door {i}: wrong side");
+    }
+});
+T("a contract can be given up and its course set away from a desk", () =>
+{
+    var (w, p, s, c) = Docked(); w.Submit("p1", new CCheat("goto st0")); Run(w, 0.3); Is(w.StationOf(p) == null, "still docked"); p.Seated = false; s.Target = ""; w.Submit("p1", new CShip("target", 0, c.To)); Run(w, 0.1); Is(s.Target == c.To, "course"); w.Submit("p1", new CTrade("quit", c.Id)); Run(w, 0.1); Is(w.Active.Count == 0 && s.Cargo["steel"] == 20 && p.Credits < 5000, "gave up");
 });
 T("vacuum without a suit kills in about a minute", () => { var w = New(); var p = w.Players[0]; foreach (var r in w.Ships[0].Rooms) { r.Gas = 0; r.Valve = 0; } int s = 0; while (!p.Dead && s < 200) { Run(w, 1); s++; } Is(s is > 50 and < 100, "seconds " + s); Is(p.Cause.Contains("oxygen"), p.Cause); });
 T("suit battery matches the design numbers", () => { var w = New(); var p = w.Players[0]; w.Submit("p1", new CInput(default)); p.SuitOn = true; foreach (var r in w.Ships[0].Rooms) { r.Gas = 0; r.Valve = 0; r.Temp = -80; } Run(w, 60); Is(Math.Abs(100 - p.SuitBattery - 100 * 60 / 14400.0) < 0.05, "heat " + p.SuitBattery); });
@@ -217,7 +242,7 @@ T("first hour, played through the same inputs a person has", () =>
     Is(w.Refused == false, "ok"); p.Credits = 5000; w.Submit("p1", new CTrade("pay", "", w.Debt.Payment)); Run(w, 0.1); Is(w.Debt.NextDue > 90000, "paid");
     // and fly the cargo to another station
     Is(Walk(w, p, 12, 0, 20) && Walk(w, p, 4.5, 0.1) && Walk(w, p, 0.2, 0.1) && Walk(w, p, 0, -3) && Walk(w, p, 0, -6.6) && Walk(w, p, 0.8, -6.8), "back aboard " + p.Pos); Use(w, p, "seat", s.Id); s.DoorOpen[3] = false; w.Submit("p1", new CShip("launch")); Run(w, 14); Is(s.Dock == DockState.Free, "launched " + s.Dock);
-    foreach (var dest in new[] { c?.To ?? "home/st1", "home/wk0" }) { bool dock = w.Site(dest)!.Def == "station"; w.Submit("p1", new CShip("target", 0, dest)); w.Submit("p1", new CShip("auto", dock ? 2 : 1)); t = 0; while (t < 1500 && (dock ? s.Dock != DockState.Docked : s.Autopilot != 3) && !p.Dead) { p.Food = p.Water = 100; Run(w, 1); t++; } Is(dock ? s.Dock == DockState.Docked : s.Autopilot == 3, $"{dest}: {s.ApNote} sc {s.Super} {s.ScSpeed} dist {(w.TargetPos(s) - s.Pos).Length} fuel {s.Fuel} ap {s.Autopilot} dead {p.Cause}\n{string.Join("\n", s.Log.TakeLast(6))}"); Console.WriteLine($"        {w.Site(dest)!.Name} after {t} s, fuel {s.Fuel:0}, hull {s.Hull:0}"); Is(s.Hull == 100, "hull"); if (dock) { int cr = p.Credits; if (c != null) { w.Submit("p1", new CTrade("deliver", c.Id)); Run(w, 0.1); Is(p.Credits > cr, "paid for haul"); } w.Submit("p1", new CTrade("fuel")); w.Submit("p1", new CShip("launch")); Run(w, 14); } }
+    foreach (var dest in new[] { c?.To ?? "home/st1", "home/wk0" }) { bool dock = w.Site(dest)!.Def == "station"; w.Submit("p1", new CShip("target", 0, dest)); w.Submit("p1", new CShip("auto", 1)); t = 0; while (t < 1500 && (dock ? s.Dock != DockState.Docked : s.Autopilot != 3) && !p.Dead) { p.Food = p.Water = 100; if (dock && s.Autopilot == 3) w.Submit("p1", new CShip("auto", 2)); Run(w, 1); t++; } Is(dock ? s.Dock == DockState.Docked : s.Autopilot == 3, $"{dest}: {s.ApNote} sc {s.Super} {s.ScSpeed} dist {(w.TargetPos(s) - s.Pos).Length} fuel {s.Fuel} ap {s.Autopilot} dead {p.Cause}\n{string.Join("\n", s.Log.TakeLast(6))}"); Console.WriteLine($"        {w.Site(dest)!.Name} after {t} s, fuel {s.Fuel:0}, hull {s.Hull:0}"); Is(s.Hull == 100, "hull"); if (dock) { int cr = p.Credits; if (c != null) { w.Submit("p1", new CTrade("deliver", c.Id)); Run(w, 0.1); Is(p.Credits > cr, "paid for haul"); } w.Submit("p1", new CTrade("fuel")); w.Submit("p1", new CShip("launch")); Run(w, 14); } }
     // spacewalk to the derelict
     w.Submit("p1", new CShip("stand")); p.SuitOn = true; p.SuitO2 = p.SuitBattery = 100; Run(w, 0.2); p.Pos = new(1.6, 0.05, 0.1); p.Crouched = false; s.AirlockPump = 0; s.Rooms[4].Gas = 0; s.Rooms[4].Valve = 0; Run(w, 0.5); s.DoorOpen[4] = true; Run(w, 0.2);
     Is(Walk(w, p, 2.8, 0.1, 5) || p.Frame != s.Id || !p.Walking, "doorway"); for (int k = 0; k < 60 * 12 && p.Frame == s.Id && p.Pos.X < 7; k++) { var d = p.Rot.Inv() * D3.Right; w.Submit("p1", new CInput(new() { X = d.X, Y = d.Y, Z = d.Z })); w.Tick(); } Is(!p.Walking, $"outside and floating {p.Pos}"); var wk = w.Site("home/wk0")!; int g = 0; D3 goal() { var r = w.SiteRot(wk); var wp = w.SiteNow["home/wk0"].pos + r * (g == 0 ? new D3(14, 2, 6) : new D3(0, 2, 6)); var (fp, _, fr, _) = w.FramePose(p.Frame); return fr.Inv() * (wp - fp); }

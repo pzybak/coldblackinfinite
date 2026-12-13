@@ -60,7 +60,7 @@ public class Ship
     public Computer_[] Computers = Array.Empty<Computer_>(); public SlotState[] Slots = { new(), new() }; public Dictionary<string, int> Cargo = new(); public Layout Grid = new(); public const double HoldMax = 160;
     /* air going through each doorway right now, A to B, in room volumes (m³ at 1 atm) a second */ [JsonIgnore] public double[] Flow = new double[8]; [JsonIgnore] public Dictionary<string, int> Sealed = new(); [JsonIgnore] public List<Crate> Crates = new(); public Terminal Mfd = new(); public int LightLevel = 100; /* the spare hull patch in the airlock locker, replaced at every dock */ public bool PatchTaken; [JsonIgnore] public bool Safe; /* debug mode: nothing harms it */ [JsonIgnore] public Threat? Warn; public bool LockerEmpty, Buzzer, Destroyed, BusUp = true;
     // flight
-    public double Throttle; public D3 Strafe, Rates; public bool Assist = true, CpuControl; public int Autopilot; public string ApNote = "", Target = ""; public Sc Super; public double ScCharge, ScSpeed;
+    public double Throttle; public D3 Strafe, Rates; public bool Assist = true, CpuControl; public int Autopilot; public string ApNote = "", Target = ""; public Sc Super; public double ScCharge, ScSpeed; public string ScFrom = "";
     public DockState Dock; public string DockedAt = ""; public double DockT; public bool Cleared; public D3 DockFrom; public Quat DockRot;
     public List<string> Log = new(); public double SysAcc; public int AlarmBits;
     [JsonIgnore] public D3 Felt;                        // thrust acceleration in the ship's own axes: what loose objects feel

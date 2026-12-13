@@ -45,8 +45,8 @@ public partial class Ui : Control
     public void Help() => Help(Close);
     void Help(Action back) => Show("help", "Controls", Front ? 1020 : 860, 620, () =>
     {
-        void K(string h, string t) { Head(h); Para(_body, t, Ink); } K("On foot", "W A S D walk    SHIFT run    CTRL crouch    SPACE jump    E or left mouse use, hold to work\nF second action    G suit on/off    L lamp    TAB pack    M map\n1 to 9 use what is in that quick slot"); K("Zero-g", "W A S D, SPACE, CTRL move    Q R roll    SHIFT brake with thrusters    X magnetic boots (suit needed)\nWithout a suit you can only push off what is within reach.");
-        K("Pilot seat", "Mouse pitch and roll    A D yaw    W S throttle    X zero throttle    Q E and SPACE CTRL strafe\nT or M map    1 approach    2 dock    3 hold    0 autopilot off    J supercruise    Z flight assist\nC ask for clearance    L launch    B call a tow    F leave the seat    ALT or right mouse look around"); K("Pack and hold", "Drag, or click to pick up and click to put down. Right-click takes half, then places one at a time.\nSHIFT-click sends a stack across. Point at a square: 1 to 9 moves it to a quick slot, E uses, Q drops, T tracks its price."); K("Ship computer", "Type at the prompt; help lists commands. F2 opens the workbench, where you write assembly or LC for this computer and the door PLC.");
+        void K(string h, string t) { Head(h); Para(_body, t, Ink); } K("On foot", "W A S D walk    SHIFT run    CTRL crouch    SPACE jump    E or left mouse use, hold to work\nF second action    G suit on/off    L lamp    TAB pack    M map    K contracts\n1 to 9 use what is in that quick slot"); K("Zero-g", "W A S D, SPACE, CTRL move    Q R roll    SHIFT brake with thrusters    X magnetic boots (suit needed)\nWithout a suit you can only push off what is within reach.");
+        K("Pilot seat", "Mouse pitch and roll    A D yaw    W S throttle    X zero throttle    Q E and SPACE CTRL strafe\nT or M map    K contracts    1 approach    2 dock    3 hold    0 or any steering key autopilot off    J supercruise    Z flight assist\nC ask for clearance    L launch    B call a tow    F leave the seat    ALT or right mouse look around"); K("Pack and hold", "Drag, or click to pick up and click to put down. Right-click takes half, then places one at a time.\nSHIFT-click sends a stack across. Point at a square: 1 to 9 moves it to a quick slot, E uses, Q drops, T tracks its price."); K("Ship computer", "Type at the prompt; help lists commands. F2 opens the workbench, where you write assembly or LC for this computer and the door PLC.");
         K("Ship maintenance", "Every failure has a cause. The ship log records it.\nBreakers trip when a circuit carries more than its rating. Move a load by pulling its plug and putting it in another socket.\nA room with its valve shut gets no air. A room with a leak needs a hull patch first.\nAirlock: shut both doors and use the panel to pump air out or in. From outside, use the outer door to cycle it.\nStand by the charging port in the airlock to refill the suit.\nThe airlock locker holds one emergency hull patch, replaced whenever you dock."); if (M.W is { Debug: true }) K("Debug mode", "` or F1 opens the console. Type help there for the commands."); B((Container)_foot, "Back", back, true, 110);
     });
     public void Death() => Show("death", "You died", 760, 0, () => { Para(_body, $"You {P.Cause}.".Replace("You killed", "You were killed").Replace("You your ship", "You were aboard when your ship"), Ink, 16); if (W.Permadeath) { Para(_body, "Permadeath is on. This save will be deleted."); B((Container)_foot, "Main menu", () => { Current = ""; M.Leave(); }); } else { Para(_body, "You will respawn at a clinic. Items you were carrying stay where you died for 24 hours."); B((Container)_foot, "Respawn", () => { M.Send(new CRespawn()); Current = ""; _panel.Visible = false; M.Capture(true); }, true, 220); } });
@@ -80,16 +80,32 @@ public partial class Ui : Control
         }
         Done();
     }, () => Bag() + Hold() + string.Join(",", P.Tracked) + (int)(W.Now / 60), "Ansel Freight");
-    void Board() => Show("board", $"Contracts, {W.Site(Sid)!.Name}", 1180, 780, () =>
-    {
-        var ship = W.ShipAt(P); double used = ship?.CargoBulk() ?? 0, free = Ship.HoldMax - used; var here = W.SiteNow[Sid].pos;
-        if (ship != null) Draw_(_body, 1100, 26, x => { x.T(Type.Text, "Hold", 0, 18, 19, Dim); x.R(50, 8, 820, 8, new("1c2022")); x.R(50, 8, 820 * (float)Math.Min(1, used / Ship.HoldMax), 8, Amber); x.T(Type.Text, $"{free:0} of {Ship.HoldMax:0} space free", 885, 18, 19, Dim); }); else Para(_body, "Your ship is not docked here, so haulage cannot be loaded.", Red, 14);
-        HBoxContainer Line(Contract c, string sub, Color? col = null)
+    HBoxContainer Line(Contract c, string sub, Color? col = null)
         {
             var r = Row(); r.CustomMinimumSize = new(0, 58); if (c.Good != "" && Items.Has(c.Good)) Icon(r, c.Good, c.Qty, 52); else Icon(r, "recorder", 1, 52); r.AddChild(new TextureRect { Texture = Art.Logo(c.Client), CustomMinimumSize = new(151, 36), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = TextureFilterEnum.LinearWithMipmaps, SizeFlagsVertical = SizeFlags.ShrinkCenter });
             var v = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter }; v.AddThemeConstantOverride("separation", -4); r.AddChild(v); L(v, c.Title, Ink, 16); L(v, sub, col ?? Dim, 13); return r;
         }
-        void Cells(HBoxContainer r, string time, bool hot, int pay) { L(r, time, hot ? Amber : Dim, 14, false, 70).SizeFlagsVertical = SizeFlags.ShrinkCenter; L(r, Cr(pay), Amber, 16, false, 100).SizeFlagsVertical = SizeFlags.ShrinkCenter; } void Mid(Button b) => b.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        void Cells(HBoxContainer r, string time, bool hot, int pay) { L(r, time, hot ? Amber : Dim, 14, false, 70).SizeFlagsVertical = SizeFlags.ShrinkCenter; L(r, Cr(pay), Amber, 16, false, 100).SizeFlagsVertical = SizeFlags.ShrinkCenter; } static void Mid(Button b) => b.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+    /// <summary>Contracts the player holds, from anywhere: what is left to do, where, and by when.</summary>
+    public void Contracts() => Show("contracts", "Contracts", 1180, 680, () =>
+    {
+        var ship = W.Ships.FirstOrDefault(s => s.Owner == P.Id && !s.Destroyed); string? here = W.StationOf(P); bool reach = W.RoomOf(P).ship != null || W.ShipAt(P) != null;
+        if (W.Active.Count == 0) Para(_body, "You have no contracts. Stations post work at the contracts desk on the concourse.", Dim, 16);
+        else L(_body, $"{W.Active.Count} of 5 held, {Cr(W.Active.Sum(c => c.Pay))} on delivery", Dim, 15);
+        foreach (var c in W.Active.OrderBy(c => c.Expires).ToList())
+        {
+            Sep(); bool got = c.Kind == "salvage" ? W.Have(P, "recorder") > 0 : W.Have(P, c.Good) >= c.Qty; string next = c.Kind == "salvage" && !got ? c.Site : c.To; double left = c.Expires - W.Now, away = ship == null ? 0 : (W.SiteNow[next].pos - ship.Pos).Length;
+            string todo = got ? here == c.To ? "Hand in at the contracts desk here" : $"Take it to {W.Site(c.To)!.Name}" : c.Kind == "salvage" ? $"Recover the recorder from {W.Site(c.Site)!.Name}" : $"You have {W.Have(P, c.Good)} of {c.Qty}{(W.BestSeller(c.Good) is { } b ? $". {W.Site(b.id)!.Name} sells it at {b.price} cr" : "")}";
+            var r = Line(c, todo + (ship == null || here == next ? "" : $", {Far(away)} away"), got && here == c.To ? Green : null); Cells(r, World.Left(left), left < 7200, c.Pay);
+            bool set = ship?.Target == next; Mid(B(r, set ? "Course set" : "Set course", () => M.Send(new CShip("target", 0, next)), reach && !set && here != next, 110));
+            var (cost, back) = W.QuitCost(P, c); Mid(B(r, "Give up", () => Confirm("Give up this contract?", back ? $"The cargo goes back to {c.Client}. They charge {Cr(cost)}." : c.Kind == "haul" ? $"You pay {Cr(cost)} for the cargo and keep it. Back at {W.Site(c.From)!.Name} they would take it back for a small fee." : $"{c.Client} charges {Cr(cost)}.", () => { M.Send(new CTrade("quit", c.Id)); Contracts(); }, Contracts), true, 90));
+        }
+        Done(); Keys_("K or Esc close");
+    }, () => Bag() + Hold() + (int)(W.Now / 10) + W.Ships[0].Target + W.Ships[0].Dock + string.Join(",", W.Active.Select(c => c.Id)));
+    void Board() => Show("board", $"Contracts, {W.Site(Sid)!.Name}", 1180, 780, () =>
+    {
+        var ship = W.ShipAt(P); double used = ship?.CargoBulk() ?? 0, free = Ship.HoldMax - used; var here = W.SiteNow[Sid].pos;
+        if (ship != null) Draw_(_body, 1100, 26, x => { x.T(Type.Text, "Hold", 0, 18, 19, Dim); x.R(50, 8, 820, 8, new("1c2022")); x.R(50, 8, 820 * (float)Math.Min(1, used / Ship.HoldMax), 8, Amber); x.T(Type.Text, $"{free:0} of {Ship.HoldMax:0} space free", 885, 18, 19, Dim); }); else Para(_body, "Your ship is not docked here, so haulage cannot be loaded.", Red, 14);
         string Way(string id) => Far((W.SiteNow[id].pos - here).Length);
         if (W.Active.Count > 0)
         {

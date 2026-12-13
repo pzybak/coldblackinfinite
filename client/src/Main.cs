@@ -43,20 +43,22 @@ public partial class Main : Node3D
     {
         if (W == null || !Playing) return; if (e is InputEventMouseMotion m && !Ui.Open && (Input.MouseMode == Input.MouseModeEnum.Captured || _test != null))
         {
-            var d = m.Relative * 0.0022f * Set.Sens; if (Set.InvertY) d.Y = -d.Y; if (P.Seated) { if (Input.IsKeyPressed(Key.Alt) || Input.IsMouseButtonPressed(MouseButton.Right)) Free = new(Mathf.Clamp(Free.X - d.X, -2.2f, 2.2f), Mathf.Clamp(Free.Y - d.Y, -1, 1.2f)); else Stick = (Stick + d * 1.1f).LimitLength(1); } else if (!P.AtTerminal) _look -= d;
+            var d = m.Relative * 0.0022f * Set.Sens; if (Set.InvertY) d.Y = -d.Y; if (P.Seated) { if (Looking) Free = new(Mathf.Clamp(Free.X - d.X, -2.2f, 2.2f), Mathf.Clamp(Free.Y - d.Y, -1, 1.2f)); else Stick = (Stick + d * 1.1f).LimitLength(1); } else if (!P.AtTerminal) _look -= d;
         }
         if (e is not InputEventKey { Pressed: true } k) return;
         if (P.AtTerminal) { TermKey(k); GetViewport().SetInputAsHandled(); return; }
-        if (k.Echo) return; if (Ui.Open) { if (Ui.SlotKey(k.PhysicalKeycode)) return; if (k.Keycode is Key.Escape or Key.Tab || k.Keycode is Key.T or Key.M && Ui.Current == "nav") Ui.Close(); return; } if (P.Dead) return;
+        if (k.Echo) return; if (Ui.Open) { if (Ui.SlotKey(k.PhysicalKeycode)) return; if (k.Keycode is Key.Escape or Key.Tab || k.Keycode is Key.T or Key.M && Ui.Current == "nav" || k.Keycode == Key.K && Ui.Current == "contracts") Ui.Close(); return; } if (P.Dead) return;
         switch (k.PhysicalKeycode)
         {
-            case Key.Escape: Ui.Pause(); break; case Key.Tab: Ui.Pack(); break; case Key.L when !P.Seated: _lamp.Visible = !_lamp.Visible; Snd.Play("click", 0.6f); break; case Key.H: Ui.Help(); break; case Key.Quoteleft or Key.F1 when W.Debug: Ui.Console(); break; case Key.M: Ui.Nav(); break; case >= Key.Key1 and <= Key.Key9 when !P.Seated: Quick((int)(k.PhysicalKeycode - Key.Key1)); break; case Key.F5: SaveNow(); Hud.Msg("Saved"); break; case Key.F11: Set.Full = !Set.Full; Set.Apply(this); break;
+            case Key.Escape: Ui.Pause(); break; case Key.Tab: Ui.Pack(); break; case Key.L when !P.Seated: _lamp.Visible = !_lamp.Visible; Snd.Play("click", 0.6f); break; case Key.H: Ui.Help(); break; case Key.Quoteleft or Key.F1 when W.Debug: Ui.Console(); break; case Key.M: Ui.Nav(); break; case Key.K: Ui.Contracts(); break; case >= Key.Key1 and <= Key.Key9 when !P.Seated: Quick((int)(k.PhysicalKeycode - Key.Key1)); break; case Key.F5: SaveNow(); Hud.Msg("Saved"); break; case Key.F11: Set.Full = !Set.Full; Set.Apply(this); break;
             case Key.G when !P.Seated: Send(new CItem("suit")); break; case Key.X when !P.Seated: Send(new CItem("boots")); break;
             case Key.F when P.Seated: Send(new CShip("stand")); Free = Stick = default; break; case Key.T when P.Seated: Ui.Nav(); break; case Key.Z when P.Seated: Send(new CShip("assist")); Snd.Play("click"); break; case Key.J when P.Seated: Send(new CShip("super")); break; case Key.X when P.Seated: Throttle = 0; break; case Key.C when P.Seated: Send(new CShip("dock")); break;
             case Key.L when P.Seated: Send(new CShip("launch")); break; case Key.Key1 when P.Seated: Auto(1); break; case Key.Key2 when P.Seated: Auto(2); break; case Key.Key3 when P.Seated: Auto(3); break; case Key.Key0 when P.Seated: Auto(0); break; case Key.B when P.Seated: Ui.Confirm("Call for a tow?", $"Ansel Freight will deliver the ship to the nearest station. {World.RescueFee} cr is added to your debt.", () => Send(new CShip("tow"))); break;
         }
     }
     void Quick(int i) { W!.Store(P, "pack"); if (i < P.Grid.S.Count && P.Grid.S[i] is { } s) { if (Items.Get(s.Id).Use != "") Send(new CItem("use", s.Id)); else Hud.Msg($"{Items.Get(s.Id).Name}: nothing to do with it by hand"); Hud.Flash(i); } }
+    /// <summary>The mouse looks round the cockpit: when asked to, and while the autopilot is flying somewhere, so a nudge cannot switch it off.</summary>
+    bool Looking => Input.IsKeyPressed(Key.Alt) || Input.IsMouseButtonPressed(MouseButton.Right) || P.Seated && W!.RoomOf(P).ship is { Autopilot: 1 or 2 };
     public void Auto(int m) { Throttle = 0; Stick = default; Send(new CShip("auto", m)); Snd.Play("click"); }
     void TermKey(InputEventKey k)
     {
@@ -72,7 +74,7 @@ public partial class Main : Node3D
     void FlyInput(float dt)
     {
         static float K(Key a, Key b) => (Input.IsPhysicalKeyPressed(b) ? 1 : 0) - (Input.IsPhysicalKeyPressed(a) ? 1 : 0); static float J(JoyAxis a) { var v = Input.GetJoyAxis(0, a); return Mathf.Abs(v) < 0.12f ? 0 : v; }
-        bool ui = Ui.Open; var ship = W!.RoomOf(P).ship; if (!ui) { Throttle = Math.Clamp(Throttle + K(Key.S, Key.W) * dt * 0.7, ship is { Super: Sc.On } ? 0 : -0.5, 1); } Stick = Stick.MoveToward(Vector2.Zero, dt * (0.35f + Stick.Length() * 0.5f)); if (!Input.IsKeyPressed(Key.Alt) && !Input.IsMouseButtonPressed(MouseButton.Right)) Free = Free.Lerp(Vector2.Zero, Mathf.Min(1, dt * 6));
+        bool ui = Ui.Open; var ship = W!.RoomOf(P).ship; if (!ui) { Throttle = Math.Clamp(Throttle + K(Key.S, Key.W) * dt * 0.7, ship is { Super: Sc.On } ? 0 : -0.5, 1); } Stick = Stick.MoveToward(Vector2.Zero, dt * (0.35f + Stick.Length() * 0.5f)); if (!Looking) Free = Free.Lerp(Vector2.Zero, Mathf.Min(1, dt * 6));
         static float C(float v) => Mathf.Sign(v) * v * v; float jx = J(JoyAxis.LeftX), jy = J(JoyAxis.LeftY), jr = J(JoyAxis.RightX), mx = C(Stick.X), my = C(Stick.Y), keyYaw = ui ? 0 : K(Key.D, Key.A), yaw = keyYaw, roll = 0; if (Set.MouseRoll) roll = -mx; else { yaw -= mx; roll = ui ? 0 : K(Key.Right, Key.Left); }
         if (ship is { Autopilot: > 0 }) Throttle = 0; Send(new CFly(Throttle, ui ? 0 : K(Key.Q, Key.E), ui ? 0 : K(Key.Ctrl, Key.Space), Mathf.Clamp(-my - jy, -1, 1), Mathf.Clamp(yaw - jr, -1, 1), Mathf.Clamp(roll - jx, -1, 1)));
     }

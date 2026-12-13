@@ -49,7 +49,18 @@ public partial class World
         foreach (var b in def.Glass) if (b.Box.Hits(q)) _near.Add(b.Box.Shift(shift));
         for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i) && def.Doors[i].Box.Hits(q)) _near.Add(def.Doors[i].Box.Shift(shift));
     }
-    void GatherAll(Player p, double r) { Gather(p.Frame, p.Pos, r, D3.Zero, true); if (Berthed(p.Frame) is { } s) Gather(s.Id, p.Pos, r, StructureDef.Berth, false); }
+    void GatherAll(Player p, double r) { Gather(p.Frame, p.Pos, r, D3.Zero, true); if (Berthed(p.Frame) is { } s) Gather(s.Id, p.Pos, r, StructureDef.Berth, false); foreach (var b in Pinching(p)) _near.Remove(b); }
+    /// <summary>Shut doors with the player standing in them.</summary>
+    List<Box> Pinching(Player p)
+    {
+        var me = (p.Walking ? Body(p.Pos, p.Up, p.Height) : Box.At(p.Pos, 0.7, 0.7, 0.7)).Grow(-1e-3); var l = new List<Box>(); void In(string frame, D3 shift) { var def = FrameDef(frame); for (int i = 0; i < def.Doors.Count; i++) if (def.Doors[i].Box.Shift(shift) is var b && b.Hits(me) && !DoorIsOpen(frame, i)) l.Add(b); }
+        In(p.Frame, D3.Zero); if (Berthed(p.Frame) is { } s) In(s.Id, StructureDef.Berth); return l;
+    }
+    /// <summary>A door closing on somebody pushes them out to the side they are nearer.</summary>
+    void Nudge(Player p, double dt)
+    {
+        foreach (var b in Pinching(p)) { int ax = b.Size.X < b.Size.Z ? 0 : 2; double side = p.Pos[ax] >= b.Center[ax] ? 1 : -1; p.Pos = p.Pos.With(ax, p.Pos[ax] + side * 2.5 * dt); if (p.Vel[ax] * side < 0) p.Vel = p.Vel.With(ax, 0); }
+    }
     static Box Body(D3 feet, D3 up, double h) { const double w = 0.28; var a = feet + up * 0.02; var b = feet + up * h; var side = new D3(up.X != 0 ? 0 : w, up.Y != 0 ? 0 : w, up.Z != 0 ? 0 : w); return new(new D3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z)) - side, new D3(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z)) + side); }
     bool Blocked(in Box b) { foreach (var n in _near) if (n.Hits(b)) return true; return false; }
 
@@ -85,7 +96,7 @@ public partial class World
             p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.2, 1.2); p.Walking = true; return;
         }
         if (p.AtTerminal) { i.X = i.Y = i.Z = i.LookX = i.LookY = i.Roll = 0; i.Jump = i.Crouch = i.Sprint = false; }
-        double lr = p.Walking ? 0.95 : 0.8; GatherAll(p, 4);
+        Nudge(p, dt); double lr = p.Walking ? 0.95 : 0.8; GatherAll(p, 4);
         bool wasWalking = p.Walking; bool stick = false; D3 up = D3.Up;
         if (grav) stick = true;
         else if (p.Boots && p.SuitOn)
