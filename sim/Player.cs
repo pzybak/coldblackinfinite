@@ -63,7 +63,7 @@ public partial class World
 
     void Move(Player p, double dt)
     {
-        var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
+        p.Thrusting = false; var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
         var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.GravityOn && room >= 0 : Site(p.Frame)?.Def == "station" && StructureDef.Station.Envelope.Has(p.Pos);
         if (p.Seated)
         {
