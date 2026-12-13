@@ -58,7 +58,7 @@ public class Ship
     /// <summary>A door someone has just cranked open by hand. Its motor cannot shut it until they let go.</summary>
     [JsonIgnore] public int ForcedDoor = -1; [JsonIgnore] public double ForcedT; public const double ForcedHold = 4; public const double AirMax = 500, BatteryMax = 3000, ReactorMax = 36;
     public Computer_[] Computers = Array.Empty<Computer_>(); public SlotState[] Slots = { new(), new() }; public Dictionary<string, int> Cargo = new(); public Layout Grid = new(); public const double HoldMax = 160;
-    public Terminal Mfd = new(); public int LightLevel = 100; /* the spare hull patch in the airlock locker, replaced at every dock */ public bool PatchTaken; [JsonIgnore] public bool Safe; /* debug mode: nothing harms it */ [JsonIgnore] public Threat? Warn; public bool LockerEmpty, Buzzer, Destroyed, BusUp = true;
+    /* air going through each doorway right now, A to B, in room volumes (m³ at 1 atm) a second */ [JsonIgnore] public double[] Flow = new double[8]; [JsonIgnore] public Dictionary<string, int> Sealed = new(); [JsonIgnore] public List<Crate> Crates = new(); public Terminal Mfd = new(); public int LightLevel = 100; /* the spare hull patch in the airlock locker, replaced at every dock */ public bool PatchTaken; [JsonIgnore] public bool Safe; /* debug mode: nothing harms it */ [JsonIgnore] public Threat? Warn; public bool LockerEmpty, Buzzer, Destroyed, BusUp = true;
     // flight
     public double Throttle; public D3 Strafe, Rates; public bool Assist = true, CpuControl; public int Autopilot; public string ApNote = "", Target = ""; public Sc Super; public double ScCharge, ScSpeed;
     public DockState Dock; public string DockedAt = ""; public double DockT; public bool Cleared; public D3 DockFrom; public Quat DockRot;
@@ -144,9 +144,9 @@ public class Ship
         // --- air and heat move through open doors
         for (int i = 0; i < DoorOpen.Length; i++)
         {
-            if (!DoorOpen[i]) continue; var d = Def.Doors[i]; var a = Rooms[d.A]; double va = V(d.A);
-            if (d.B < 0) { a.Gas += (ExtP * va - a.Gas) * (1 - Math.Exp(-1.8 * dt)); continue; }
-            var b = Rooms[d.B]; double vb = V(d.B), eq = (a.Gas + b.Gas) / (va + vb), k = 1 - Math.Exp(-2.5 * dt); a.Gas += (eq * va - a.Gas) * k; b.Gas += (eq * vb - b.Gas) * k;
+            Flow[i] = 0; if (!DoorOpen[i]) continue; var d = Def.Doors[i]; var a = Rooms[d.A]; double va = V(d.A);
+            if (d.B < 0) { double g = (ExtP * va - a.Gas) * (1 - Math.Exp(-4 * dt)); a.Gas += g; Flow[i] = -g / dt; continue; }
+            var b = Rooms[d.B]; double vb = V(d.B), eq = (a.Gas + b.Gas) / (va + vb), k = 1 - Math.Exp(-2.5 * dt); Flow[i] = (a.Gas - eq * va) * k / dt; a.Gas += (eq * va - a.Gas) * k; b.Gas += (eq * vb - b.Gas) * k;
             double t = (a.Temp * va + b.Temp * vb) / (va + vb), kt = 1 - Math.Exp(-0.25 * dt); a.Temp += (t - a.Temp) * kt; b.Temp += (t - b.Temp) * kt;
             if (a.Fire > 0.6 && b.Fire == 0 && P(d.B) > 0.4) b.Fire = 0.1; if (b.Fire > 0.6 && a.Fire == 0 && P(d.A) > 0.4) a.Fire = 0.1;
         }
@@ -167,7 +167,7 @@ public class Ship
     }
     public bool TakeInputs(Recipe r)
     {
-        if (r.In.Any(x => Cargo.GetValueOrDefault(x.id) < x.n)) return false;
+        if (r.In.Any(x => Cargo.GetValueOrDefault(x.id) - Sealed.GetValueOrDefault(x.id) < x.n)) return false;
         foreach (var (id, n) in r.In) if ((Cargo[id] -= n) <= 0) Cargo.Remove(id); return true;
     }
     D3 FixPos(int dev) { var d = StructureDef.ShipDevices[dev]; if (d.Fixture != "") { var f = Def.Fix(d.Fixture); return f.Box.Closest(f.Box.Center + f.Face * 9) + new D3(0, 0.1, 0); } var b = Def.Rooms[d.Room].Box; return new(b.Max.X - 0.05, 1.6, b.Center.Z); }

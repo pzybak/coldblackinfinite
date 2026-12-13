@@ -101,14 +101,15 @@ public partial class World
     {
         foreach (var c in Active.ToList()) if (c.Expires < Now)
             {
-                Active.Remove(c); var pen = c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200; var p = Players[0]; var pay = Math.Min(pen, p.Credits); p.Credits -= pay; Debt.Debt += pen - pay; Tell(p, $"Contract expired: {c.Title}. Penalty {pen} cr");
+                Quit(Players[0], c, "Contract expired");
             }
+            else if (!c.Warned && c.Expires - Now < (c.Limit > 0 ? 600 : 7200)) { c.Warned = true; Tell(Players[0], $"{Left(c.Expires - Now)} left: {c.Title}"); }
     }
     public string? StationOf(Player p) => Site(p.Frame)?.Def == "station" ? p.Frame : Ship_(p.Frame) is { Dock: DockState.Docked } s ? s.DockedAt : null;
     public bool Refused => Debt.Missed >= 2;
     void Arrive(Ship s, SiteDef st)
     {
-        Say(s, $"Docked at {st.Name}. Air and shore power connected."); Event("docked", s.Id, 1); foreach (var r in s.Rooms) if (r.Gas < 0.5) r.Gas += 0.5; if (s.PatchTaken) { s.PatchTaken = false; Say(s, "Emergency hull patch replaced in the airlock locker"); }
+        Say(s, $"Docked at {st.Name}. Air and shore power connected."); Event("docked", s.Id, 1); int jobs = Active.Count(c => c.To == st.Id && c.Kind == "haul"); if (jobs > 0) Say(s, $"{(jobs == 1 ? "A delivery is" : $"{jobs} deliveries are")} due here. Hand over at the contracts desk"); foreach (var r in s.Rooms) if (r.Gas < 0.5) r.Gas += 0.5; if (s.PatchTaken) { s.PatchTaken = false; Say(s, "Emergency hull patch replaced in the airlock locker"); }
         if (Debt.Missed >= 3) Say(s, $"{Debt.Lender} has locked the docking clamps. Settle the arrears at a finance office to leave.");
     }
     public Ship? ShipAt(Player p) { var st = StationOf(p); return st == null ? null : Berthed(st); }
@@ -120,7 +121,7 @@ public partial class World
     void Trade(Player p, CTrade t)
     {
         var sid = StationOf(p); if (sid == null) return; var st = Econ.St(sid); var ship = Berthed(sid); int n = Math.Clamp(t.N, 1, 999);
-        if (Refused && t.What is not ("pay" or "heal" or "rescue" or "newship")) { Tell(p, $"Service refused. {Debt.Lender} has flagged this account"); return; }
+        if (Refused && t.What is not ("pay" or "heal" or "rescue" or "newship" or "deliver" or "quit")) { Tell(p, $"Service refused. {Debt.Lender} has flagged this account"); return; }
         bool Pay(int c) { if (p.Credits < c) { Tell(p, $"Not enough credits ({c} needed)"); return false; } p.Credits -= c; Event("cash", p.Id, 1); return true; }
         switch (t.What)
         {
@@ -131,7 +132,7 @@ public partial class World
                 break;
             case "sell":
                 {
-                    if (!Items.Has(t.Id)) return; int have = t.Hold ? ship?.Cargo.GetValueOrDefault(t.Id) ?? 0 : p.Bag.GetValueOrDefault(t.Id); n = Math.Min(n, have); int bid = st.Bid(t.Id); if (n < 1 || bid < 1) return;
+                    if (!Items.Has(t.Id)) return; int have = Spare(p, ship, t.Id, t.Hold); if (have < 1 && SealedOf(t.Id) > 0) { Tell(p, "That cargo belongs to a client"); return; } n = Math.Min(n, have); int bid = st.Bid(t.Id); if (n < 1 || bid < 1) return;
                     if (t.Hold) AddCargo(ship!, t.Id, -n); else p.Give(t.Id, -n); p.Credits += bid * n; st.Stock[t.Id] += n; Event("cash", p.Id, 1); break;
                 }
             case "fuel": if (ship == null) return; { int u = (int)Math.Ceiling(100 - ship.Fuel); u = Math.Min(u, p.Credits / FuelPrice); if (u > 0 && Pay(u * FuelPrice)) ship.Fuel = Math.Min(100, ship.Fuel + u); ship.Air = Ship.AirMax; ship.Water = 100; } break;
@@ -142,8 +143,9 @@ public partial class World
                 {
                     var c = st.Board.FirstOrDefault(x => x.Id == t.Id); if (c == null) return; if (Active.Count >= 5) { Tell(p, "Five contracts is the limit"); return; }
                     if (c.Kind == "haul") { if (ship == null) { Tell(p, "Your ship has to be docked here to load cargo"); return; } if (ship.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty > Ship.HoldMax) { Tell(p, "Not enough room in the hold"); return; } AddCargo(ship, c.Good, c.Qty); }
-                    st.Board.Remove(c); Active.Add(c); if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); Tell(p, "Accepted: " + c.Title); break;
+                    st.Board.Remove(c); Active.Add(c); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); var go = c.Kind == "haul" ? c.To : c.Kind == "salvage" ? c.Site : ""; bool set = ship != null && go != "" && (ship.Target == "" || ship.Target == sid); if (set) { ship!.Target = go; ship.Cleared = false; } Tell(p, $"Accepted: {c.Title}{(set ? ". Course set" : "")}"); Tidy(); break;
                 }
+            case "quit": if (Active.FirstOrDefault(x => x.Id == t.Id) is { } qc) Quit(p, qc, ""); break;
             case "deliver":
                 {
                     var c = Active.FirstOrDefault(x => x.Id == t.Id); if (c == null || c.To != sid) return;
@@ -251,10 +253,11 @@ public partial class World
     /// <summary>The current step of the opening, read from state, so nothing can be done in the wrong order.</summary>
     public string Objective(Player p)
     {
-        var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) return "Your ship is gone. A shipyard will issue a replacement against your debt."; if (Now > 4 * 3600 && Debt.Debt < 46000) return "";
+        var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) return "Your ship is gone. A shipyard will issue a replacement against your debt."; bool settled = Now > 4 * 3600 && Debt.Debt < 46000; if (settled && (Job(p) is null || s.Faults.Count == 0)) return Job(p) ?? "";
         if (!s.D("grav").Powered && s.Dock != DockState.Docked && s.Faults.Count < 4) return s.Breakers[2].Load > 10 || s.D("heater").Circuit == 2 ? "Gravity is out. In Engineering, the HAB breaker is carrying the heater as well. Unplug HEATER, plug it into LIFE or SPARE, then reset breaker 3." : "Reset breaker 3 HAB in Engineering.";
         if (s.Faults.FirstOrDefault(f => f.Kind == "breach") is { } b) return $"{s.Def.Rooms[b.Room].Name} is leaking. Find the hiss and hold E to patch it. Open its air valve in Life support afterwards.";
         if (s.Dock != DockState.Docked && Now < 4 * 3600 && Debt.NextDue <= Loan.Period) return $"Sit in the pilot seat and dock at {Site(Debt.Station)!.Name}. T opens the map; 2 engages the docking autopilot.";
+        if (Job(p) is { } job && (p.Credits < Debt.Payment || Debt.NextDue - Now > 4 * 3600)) return job;
         if (Debt.Debt > 0 && Debt.NextDue <= Loan.Period) return $"Pay {Debt.Lender} {Debt.Payment} cr at a finance office within {Math.Max(0, (Debt.NextDue - Now) / 3600):0} h. The contract board pays; so do ore, salvage and cargo.";
         return "";
     }

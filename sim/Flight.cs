@@ -122,12 +122,19 @@ public partial class World
         s.Fuel = Math.Max(0, s.Fuel - 0.035 * dt); if (!s.ScReady) { Drop(s, true); return; }
         double limit = 300 * C; int lockBody = -1;
         for (int i = 0; i < Sys.Bodies.Count; i++) { var d = (BodyNow[i] - s.Pos).Length; var alt = d - Sys.Bodies[i].R * 1.12; if (alt <= 0) lockBody = i; limit = Math.Min(limit, Math.Max(30000, alt / 5)); }
-        foreach (var t in Sys.Sites) { var d = (SiteNow[t.Id].pos - s.Pos).Length; if (t.Id == s.Target) limit = Math.Min(limit, Math.Max(2000, d / 5)); if (d < (t.Id == s.Target ? 12000 : 6000)) { Say(s, $"Dropping out near {t.Name}"); Drop(s, false); return; } }
+        foreach (var t in Sys.Sites) { var d = (SiteNow[t.Id].pos - s.Pos).Length; if (t.Id == s.Target) limit = Math.Min(limit, Math.Max(2000, d / 5)); if (d < 5000 || d < (t.Id == s.Target ? 12000 : 6000) && (SiteNow[t.Id].pos - s.Pos).Dot(s.Rot * D3.Forward) > 0) { Say(s, $"Dropping out near {t.Name}"); Drop(s, false); return; } }
         if (lockBody >= 0) { Say(s, $"Too deep in the gravity well of {Sys.Bodies[lockBody].Name}"); Drop(s, false); return; }
         double want = Math.Max(3000, Math.Max(0, thr) * limit); s.ScSpeed = want < s.ScSpeed ? s.ScSpeed + (want - s.ScSpeed) * Math.Min(1, 3 * dt) : Math.Min(want, s.ScSpeed * (1 + 1.1 * dt));
         s.Pos += s.Rot * D3.Forward * (s.ScSpeed * dt) ; _grav.Remove(s.Id);
         // the bubble rides along with the target or nearest body, so a moving planet does not slide away
-        var fr = Site(s.Target) is { } ts && (SiteNow[ts.Id].pos - s.Pos).Length < 5e8 ? SiteNow[ts.Id].vel : Sys.BodyVel(Enumerable.Range(0, Sys.Bodies.Count).MinBy(i => (BodyNow[i] - s.Pos).Length / Math.Pow(Sys.Bodies[i].Mu, 0.4)), Now); s.Pos += fr * dt; s.RefVel = fr; s.Vel = fr;
+        var fr = Site(s.Target) is { } ts && (SiteNow[ts.Id].pos - s.Pos).Length < 5e8 ? SiteNow[ts.Id].vel : Sys.BodyVel(Escort(s), Now); s.Pos += fr * dt; s.RefVel = fr; s.Vel = fr;
+    }
+
+    /// <summary>The body supercruise keeps pace with. Close to one it has to be that one: a moon overtakes a ship that follows its planet instead.</summary>
+    int Escort(Ship s)
+    {
+        int best = -1; double b = 8; for (int i = 0; i < Sys.Bodies.Count; i++) { double r = (BodyNow[i] - s.Pos).Length / Sys.Bodies[i].R; if (r < b) { b = r; best = i; } }
+        return best >= 0 ? best : Enumerable.Range(0, Sys.Bodies.Count).MinBy(i => (BodyNow[i] - s.Pos).Length / Math.Pow(Sys.Bodies[i].Mu, 0.4));
     }
 
     // ------------------------------------------------------------------ autopilot, the stock firmware
@@ -143,12 +150,15 @@ public partial class World
         if (t == null || dist > 30000)
         {
             if (t == null && Sys.BodyAt(s.Target) is { } tb && dist < tb.R * 1.6) { if (s.Super == Sc.On) ToggleSuper(s); s.Autopilot = 0; Say(s, $"Arrived at {tb.Name}"); return; }
-            // steer round any body in the way
-            var aim = to; foreach (var (b, i) in Sys.Bodies.Select((b, i) => (b, i)))
+            // steer round the nearest body in the way: along the edge of the cone it blocks, or up and over when already low
+            var aim = to; var ahead = to.Norm(); double first = double.MaxValue; void Round(D3 c, double keep)
             {
-                if (Sys.Ref(b) == s.Target) continue; var c = BodyNow[i] - s.Pos; double along = c.Dot(to.Norm()); if (along < 0 || along > dist) continue; var miss = to.Norm() * along - c; double keep = b.R * 1.3;
-                if (miss.Length < keep) { var side = miss.Length < 1 ? to.Norm().Perp() : miss.Norm(); aim = c + side * Math.Max(keep * 1.05, 1); break; }
+                double along = c.Dot(ahead), far = c.Length; if (along < 0 || along > dist || along > first) return;
+                var miss = ahead * along - c; if (miss.Length >= keep) return; first = along; var n = c / far; var side = (ahead - n * ahead.Dot(n)) is var q && q.Length > 1e-3 ? q.Norm() : n.Perp();
+                double sin = Math.Min(1, keep * 1.05 / far), cos = far > keep * 1.05 ? Math.Sqrt(1 - sin * sin) : -0.35; aim = (n * cos + side * sin) * far;
             }
+            for (int i = 0; i < Sys.Bodies.Count; i++) if (Sys.Ref(Sys.Bodies[i]) != s.Target) Round(BodyNow[i] - s.Pos, Sys.Bodies[i].R * 1.3);
+            foreach (var x in Sys.Sites) if (x.Id != s.Target && (SiteNow[x.Id].pos - s.Pos).Length < 1e6) Round(SiteNow[x.Id].pos - s.Pos, 6500);
             double off = Math.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(aim.Norm()), -1, 1)); Turn(Quat.Look(aim, up));
             if (s.Super == Sc.On) { s.Throttle = off < 0.25 ? 1 : 0.05; s.ApNote = "Supercruise"; return; }
             var lk = MassLock(s);

@@ -127,8 +127,23 @@ public partial class ShipView : Node3D
         k.Build(n); _modName[i] = m;
     }
 
+    readonly List<Node3D> _crates = new(); List<Crate>? _loaded;
+    /// <summary>The hold's crates: a client's carry their logo and where they are going, the player's own show what is inside.</summary>
+    void Cargo(World w)
+    {
+        if (ReferenceEquals(_loaded, S.Crates)) return; _loaded = S.Crates; foreach (var n in _crates) n.QueueFree(); _crates.Clear(); if (S.Crates.Count == 0) return; var all = new Node3D(); AddChild(all); _crates.Add(all); var k = new Kit();
+        foreach (var c in S.Crates)
+        {
+            var b = c.Box; var m = b.Center.V(); float x0 = (float)b.Min.X, x1 = (float)b.Max.X, y0 = (float)b.Min.Y, y1 = (float)b.Max.Y, z0 = (float)b.Min.Z, z1 = (float)b.Max.Z; bool own = c.To == ""; k.B(x0 + 0.02f, x1 - 0.02f, y0 + 0.02f, y1 - 0.02f, z0 + 0.02f, z1 - 0.02f, own ? "crate" : "case"); foreach (var y in new[] { y0, y1 - 0.05f }) k.B(x0, x1, y, y + 0.05f, z0, z1, "trim"); foreach (var x in new[] { x0, x1 - 0.05f }) k.B(x, x + 0.05f, y0, y1, z0, z1, "trim");
+            var brand = own ? null : Art.Of(c.Client); string to = own ? "" : w.Site(c.To)!.Name, name = c.Good == "" ? "Ship's stores" : Items.Get(c.Good).Name;
+            var t = Art.Bake($"crate{c.Good}{c.Client}{to}", 384, 288, p => { p.R(0, 0, 384, 288, new(own ? "c9bf9f" : "e9e4d4")); var ink = new Color("15171a"); if (brand != null) { p.Tex(Art.Logo(c.Client), 0, 0, 384, 91); p.T(Type.Text, "TO", 18, 138, 26, ink); p.T(Type.Bold, to, 18, 186, Pen.Fit(Type.Bold, to, 348, 52), ink); p.T(Type.Text, name, 18, 226, Pen.Fit(Type.Text, name, 240, 30), ink); for (int i = 0, x = 18; x < 260; i++) { int bw = 2 + (i * 7 + name.Length) % 5; p.R(x, 242, bw, 30, ink); x += bw + 3; } p.R(290, 214, 76, 58, new("c8391b")); p.T(Type.Bold, "SEALED", 328, 250, 24, new("fff4e6"), 0); } else { p.Box(8, 8, 368, 272, ink, 4); p.T(Type.Bold, name, 192, 168, Pen.Fit(Type.Bold, name, 330, 64), ink, 0); } });
+            Art.Put(all, t, new(m.X, m.Y, z0 - 0.004f), Mathf.Pi, 0.5f, 0.375f, 0.35f);
+        }
+        k.Build(all);
+    }
     public void Sync(World w, float dt, string carried)
     {
+        Cargo(w);
         _t += dt; bool lit = S.D("lights").Powered; float lvl = lit ? S.LightLevel / 100f : 0; bool alarm = (S.AlarmBits & 3) != 0 || S.Buzzer; float emer = lit ? 0 : 0.16f; bool cockpit = S.Dock == DockState.Free;
         float brown = S.Battery < 100 && lit ? 0.75f + 0.25f * Mathf.Sin(_t * 31) * Mathf.Sin(_t * 17) : 1;
         for (int i = 0; i < _lights.Count; i++) { var (l, room, e) = _lights[i]; l.LightColor = lit ? CabinTint : new("ff3b1e"); l.LightEnergy = e * (lit ? lvl * brown * (room == 0 && cockpit ? 0.12f : 1) : emer); l.Visible = l.LightEnergy > 0.01f; _stripMats[i].Emission = l.LightColor; _stripMats[i].EmissionEnergyMultiplier = lit ? 5 * lvl * brown : 0.6f; }

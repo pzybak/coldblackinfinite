@@ -9,7 +9,7 @@ public class Player
     public double Oxygen = 100, Food = 82, Water = 74, Warmth = 100, Stamina = 100; public double Head = 100, Torso = 100, ArmL = 100, ArmR = 100, LegL = 100, LegR = 100, StimT, Blackout;
     public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; public int Credits = 900; public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
     public string Cause = ""; public double DeadAt; public int Deaths;
-    [JsonIgnore] public MoveInput In = new(); [JsonIgnore] public double Hold; [JsonIgnore] public string HoldId = ""; [JsonIgnore] public bool HoldDone, Thrusting, Charging, Near; [JsonIgnore] public double Env; [JsonIgnore] public int Grounded;
+    [JsonIgnore] public D3 Wind; /* how hard escaping air pulls, m/s² */ [JsonIgnore] public double Swept; /* seconds until the feet find the deck again */ [JsonIgnore] public MoveInput In = new(); [JsonIgnore] public double Hold; [JsonIgnore] public string HoldId = ""; [JsonIgnore] public bool HoldDone, Thrusting, Charging, Near; [JsonIgnore] public double Env; [JsonIgnore] public int Grounded;
     public const double BagMax = 60, Reach = 2.1;
     public double Bulk() => Bag.Sum(b => Items.Get(b.Key).Bulk * b.Value);
     public bool Has(string id, int n = 1) => Bag.GetValueOrDefault(id) >= n;
@@ -45,6 +45,7 @@ public partial class World
     {
         if (clear) _near.Clear(); var def = FrameDef(frame); var q = Box.At(at - shift, r * 2, r * 2, r * 2); bool inside = def.Exterior.Count == 0 || def.Envelope.Grow(0.5).Has(at - shift);
         foreach (var b in inside ? def.Solids : def.Exterior) if (b.Box.Hits(q)) _near.Add(b.Box.Shift(shift)); if (!inside) return;
+        if (Ship_(frame) is { Crates.Count: > 0 } cs) { var me = Players.Select(x => (x.Frame, b: (x.Walking ? Body(x.Pos, x.Up, 1.75) : Box.At(x.Pos, 0.7, 0.7, 0.7)).Shift(x.Frame == frame ? D3.Zero : D3.Zero - shift))).ToList(); foreach (var k in cs.Crates) if (k.Box.Shift(shift).Hits(q.Shift(shift)) && !me.Any(m => m.b.Grow(-1e-4).Hits(k.Box))) _near.Add(k.Box.Shift(shift)); }  // cargo loaded onto somebody lets them walk out of it
         foreach (var b in def.Glass) if (b.Box.Hits(q)) _near.Add(b.Box.Shift(shift));
         for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i) && def.Doors[i].Box.Hits(q)) _near.Add(def.Doors[i].Box.Shift(shift));
     }
@@ -61,8 +62,22 @@ public partial class World
         pressure = 0; temp = -120; return false;
     }
 
+    /// <summary>The pull of air rushing through doorways. It follows the air that really moves, so a full ship emptying through the airlock pulls far harder than the airlock alone.</summary>
+    D3 Draught(Player p)
+    {
+        if (Ship_(p.Frame) is not { Dock: DockState.Free } s) return D3.Zero; int room = RoomOf(p).room; var at = p.Walking ? p.Pos + p.Up * 0.9 : p.Pos; var sum = D3.Zero;
+        for (int i = 0; i < s.Def.Doors.Count; i++)
+        {
+            double q = s.Flow[i]; var d = s.Def.Doors[i]; if (Math.Abs(q) < 0.5 || room != d.A && room != d.B) continue; var c = d.Box.Center; var rel = at - c; double l = rel.Length; if (room < 0 && l > 5) continue;
+            var from = s.Def.Rooms[d.A].Box.Center; var n = d.Box.Size.X < d.Box.Size.Z ? new D3(Math.Sign(c.X - from.X), 0, 0) : new D3(0, 0, Math.Sign(c.Z - from.Z)); n *= Math.Sign(q);
+            sum += (rel.Dot(n) < -0.35 ? (c + n * 0.4 - at).Norm() : n) * (Math.Abs(q) * (p.SuitOn ? 0.9 : 1.35) / (1 + l * l / 3.2));  // towards the opening, then straight out of it
+        }
+        return sum.ClampLen(60);
+    }
     void Move(Player p, double dt)
     {
+        p.Wind = p.Dead || p.Seated ? D3.Zero : Draught(p); double pull = p.Wind.Length; p.Swept = Math.Max(0, p.Swept - dt); if (pull > 2) p.Asleep = false;
+        if (pull > (p.Boots && p.SuitOn ? 30 : 7)) { p.Swept = 0.5; p.AtTerminal = false; }  // a person can brace against a little; magnetic boots hold against an airlock, not against a whole ship
         p.Thrusting = false; var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
         var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.GravityOn && room >= 0 : Site(p.Frame)?.Def == "station" && StructureDef.Station.Envelope.Has(p.Pos);
         if (p.Seated)
@@ -82,6 +97,7 @@ public partial class World
                 if (n.Length > 0) { int ax = Math.Abs(n.X) > Math.Abs(n.Y) ? Math.Abs(n.X) > Math.Abs(n.Z) ? 0 : 2 : Math.Abs(n.Y) > Math.Abs(n.Z) ? 1 : 2; up = D3.Zero.With(ax, Math.Sign(n[ax])); stick = true; }
             }
         }
+        if (p.Swept > 0) stick = false;
         if (stick && (!p.Walking || !up.Equals(p.Up)))
         {   // stand up on the new surface
             var c = p.Walking ? p.Pos + p.Up * 0.9 : p.Pos; var look = p.View * D3.Forward; var feet = c - up * 0.9; for (int k = 0; k < 30 && Blocked(Body(feet, up, 1.1)); k++) feet += up * 0.06;
@@ -89,7 +105,7 @@ public partial class World
             else { p.Pos = feet; p.Up = up; p.Walking = true; p.Crouched = Blocked(Body(feet, up, 1.75)); var flat = look - up * look.Dot(up); if (flat.Length < 0.05) flat = p.Rot * D3.Up * -Math.Sign(look.Dot(up)); p.Rot = Quat.Look(flat, up); p.Pitch = Math.Asin(Math.Clamp(look.Dot(up), -0.99, 0.99)); }
         }
         if (!stick && p.Walking) { p.Pos += p.Up * 0.9; p.Walking = false; p.Rot = p.View; p.Pitch = 0; p.Grounded = 0; }
-        if (p.Walking) Walk(p, i, dt, grav); else Float(p, i, dt, ship, room);
+        if (p.Walking) Walk(p, i, dt, grav); else { p.Vel += p.Wind * dt; if (grav && p.Swept > 0) p.Vel += D3.Up * (-9.81 * dt); Float(p, i, dt, ship, room); }
         Reframe(p);
     }
 
@@ -98,7 +114,7 @@ public partial class World
         p.Rot = (Quat.Axis(p.Up, i.LookX) * p.Rot).Norm(); p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.5, 1.5);
         bool crouch = i.Crouch || p.Crawling; if (crouch != p.Crouched) { if (crouch) p.Crouched = true; else if (!Blocked(Body(p.Pos, p.Up, 1.75))) p.Crouched = false; }
         bool run = i.Sprint && !p.Crouched && p.Stamina > 2 && p.Legs > 0.5 && i.Z < 0; double sp = (p.Crawling ? 0.6 : p.Crouched ? 1.5 : run ? 5 : 3) * (0.45 + 0.55 * p.Legs) * (grav ? 1 : 0.6);
-        var want = p.Rot * new D3(i.X, 0, i.Z).ClampLen(1) * sp; double vu = p.Vel.Dot(p.Up); var lat = p.Vel - p.Up * vu; lat += (want - lat) * Math.Min(1, (p.Grounded > 0 ? 12 : 3) * dt); if (run && lat.Length > 2) p.Stamina = Math.Max(0, p.Stamina - 7 * dt);
+        var want = p.Rot * new D3(i.X, 0, i.Z).ClampLen(1) * sp + (p.Wind - p.Up * p.Wind.Dot(p.Up)) * (p.Boots && p.SuitOn ? 0.03 : 0.3); double vu = p.Vel.Dot(p.Up); var lat = p.Vel - p.Up * vu; lat += (want - lat) * Math.Min(1, (p.Grounded > 0 ? 12 : 3) * dt); if (run && lat.Length > 2) p.Stamina = Math.Max(0, p.Stamina - 7 * dt);
         vu -= (grav ? 9.81 : 6) * dt; if (i.Jump && p.Grounded > 0 && p.Stamina > 5 && !p.Crouched && p.Legs > 0.3) { if (!grav) { p.Boots = false; p.Vel = lat + p.Up * 1.6; return; } vu = 4.1; p.Stamina -= 5; p.Grounded = 0; }
         p.Vel = lat + p.Up * vu; var mv = p.Vel * dt; if (p.Grounded > 0) p.Grounded--;
         for (int ax = 0; ax < 3; ax++)
@@ -126,9 +142,9 @@ public partial class World
         if (wish.Length > 0.05)
         {
             if (SuitWorks(p) && p.SuitBattery > 0) { p.Vel += p.Rot * wish * (3.2 * dt); p.Thrusting = true; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 900); }
-            else if (p.Near) { p.Vel += p.Rot * wish * (3.4 * dt); p.Vel = p.Vel.ClampLen(2.6); }
+            else if (p.Near) { p.Vel += p.Rot * wish * (3.4 * dt); if (p.Swept <= 0) p.Vel = p.Vel.ClampLen(2.6); }
         }
-        else if (p.Near) p.Vel -= p.Vel * Math.Min(1, 2.2 * dt);             // hands find something to hold
+        else if (p.Near && p.Swept <= 0) p.Vel -= p.Vel * Math.Min(1, 2.2 * dt);             // hands find something to hold
         else if (SuitWorks(p) && p.SuitBattery > 0 && i.Crouch) { var b = p.Vel.ClampLen(3.2 * dt); p.Vel -= b; if (b.Length > 1e-4) { p.Thrusting = true; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 900 * 0.6); } }
         if (Ship_(p.Frame) is { } s && s.Dock != DockState.Docked)
         {   // the ship accelerates and turns under a floating body; the body does not

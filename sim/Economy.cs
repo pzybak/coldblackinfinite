@@ -49,7 +49,7 @@ public class StationState
 public class Trader { public string Name = "", Company = "", From = "", To = "", Good = ""; public int Qty, Hold; public double Eta, Credits; }
 public class Contract
 {
-    public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires; public bool Loaded;
+    public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires, Limit; /* rush jobs: seconds allowed from pickup */ public bool Loaded, Warned;
 }
 /// <summary>The starting debt. Miss payments and enforcement steps up: fees, then refused service, then docking clamps.</summary>
 public class Loan
@@ -146,8 +146,8 @@ public class Economy
         }
         else
         {
-            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id).ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Bulk >= 3).ToList()); c.To = d.Id; c.Qty = (int)R.Int(6, 22);
-            c.Pay = (int)(700 + c.Qty * (30 + Items.Get(c.Good).Price * 0.22) + R.Int(0, 400)); c.Title = $"Haul {c.Qty}x {Items.Get(c.Good).Name} to {d.Name}";
+            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id).ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Bulk >= 3).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), Ship.HoldMax / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill the hold
+            c.Pay = (int)(700 + c.Qty * (30 + Items.Get(c.Good).Price * 0.22) + R.Int(0, 400)); if (R.Chance(5)) { c.Limit = R.Int(20, 35) * 60; c.Pay = (int)(c.Pay * 1.5); } c.Title = $"{(c.Limit > 0 ? "Rush" : "Haul")} {c.Qty}x {Items.Get(c.Good).Name} to {d.Name}";
         }
         return c;
     }

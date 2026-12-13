@@ -38,7 +38,7 @@ public partial class World
         if (name.StartsWith("box") && Wrecks.FirstOrDefault(w => w.Id == p.Frame) is { } k && k.Loot.TryGetValue(name, out var loot) && FrameDef(p.Frame).Fixtures.FirstOrDefault(f => f.Id == name) is { } fx && (fx.Box.Closest(p.Eye) - p.Eye).Length < 3) { if (!k.Grids.TryGetValue(name, out var g)) k.Grids[name] = g = new(); return new(loot, g, 999, BoxSlots); }
         return null;
     }
-    void Tidy() { foreach (var p in Players) p.Grid.Fix(p.Bag, PackSlots); foreach (var s in Ships) s.Grid.Fix(s.Cargo, HoldSlots); foreach (var w in Wrecks) foreach (var (id, g) in w.Grids) g.Fix(w.Loot[id], BoxSlots); }
+    void Tidy() { foreach (var s in Ships) Load(s); foreach (var p in Players) p.Grid.Fix(p.Bag, PackSlots); foreach (var s in Ships) s.Grid.Fix(s.Cargo, HoldSlots); foreach (var w in Wrecks) foreach (var (id, g) in w.Grids) g.Fix(w.Loot[id], BoxSlots); }
     static void Add(Dictionary<string, int> d, string id, int n) { var v = d.GetValueOrDefault(id) + n; if (v <= 0) d.Remove(id); else d[id] = v; }
 
     void SlotCmd(Player p, CSlot c)

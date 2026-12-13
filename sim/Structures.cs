@@ -131,7 +131,7 @@ public partial class StructureDef
         }
         for (int i = 0; i < ShipDevices.Length; i++) d.Prop($"plug{i}", Fx.Plug, Box.At(new(-2.35, 0.95 - (i / 7) * 0.3, 3.5 + (6 - i % 7) * 0.4), 0.1, 0.16, 0.2), PX, ShipDevices[i].Name, 6, i, false);
         // hold
-        d.Prop("hold", Fx.Hold, Box.Of(-2.4, -2.2, 1.0, 1.6, 7.6, 8.4), PX, "Cargo manifest", 7, 0, false);
+        d.Stow = Box.Of(-1.1, 1.1, 0, 1.8, 10.6, 12); d.Prop("hold", Fx.Hold, Box.Of(-2.4, -2.2, 1.0, 1.6, 7.6, 8.4), PX, "Cargo manifest", 7, 0, false);
         d.Prop("slot1", Fx.Slot, Box.Of(1.5, 2.4, 0, 1.7, 7.4, 9.2), NX, "Module slot B", 7, 1);
         d.Clutter.AddRange(new[] { Box.Of(-2.4, -1.5, 1.55, 2.05, -5.9, -4.4), Box.Of(2.05, 2.4, 1.4, 2.05, -5.9, -4.5), Box.Of(-2.4, -2.33, 0.46, 2.15, 3.28, 6.17), Box.Of(-2.4, -2.2, 0.9, 2.0, 0.2, 1.95), Box.Of(-2.4, -1.78, 0, 2.4, -0.9, 0.1), Box.Of(-2.4, -0.7, 0, 1.2, 6.5, 7), Box.Of(-2.2, -2.0, 1.2, 2.4, 2.2, 2.4) });
         for (int i = 0; i < d.Doors.Count; i++)

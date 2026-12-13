@@ -16,7 +16,7 @@ public partial class World
             void Try(string key, Box b, double bias = 0) { var t = b.Ray(oo, d); if (t - bias < best && t <= wall + 0.06) { best = t - bias; hit = (key, f); } }
             foreach (var x in def.Fixtures) { if (x.Kind == Fx.Ore && Mined.GetValueOrDefault(f + x.Id) >= OreMax(x)) continue; if ((x.Box.Closest(oo) - oo).LengthSq < 16) Try(x.Id, x.Kind == Fx.Breaker || x.Kind == Fx.Plug || x.Kind == Fx.Socket || x.Kind == Fx.Valve ? x.Box : x.Box.Grow(0.03)); }
             for (int i = 0; i < def.Doors.Count; i++) if (!def.Doors[i].Hole && !DoorIsOpen(f, i)) Try("leaf" + i, def.Doors[i].Box);
-            if (Ship_(f) is { } s) { foreach (var ft in s.Faults) Try("fault" + ft.Id, Box.At(ft.Pos, 0.45, 0.45, 0.45), 0.35); int room = RoomOf(p).room; if (room >= 0 && s.Rooms[room].Fire > 0) Try("fire" + room, FireBox(s, room), 0.1); }
+            if (Ship_(f) is { } s) { for (int i = 0; i < s.Crates.Count; i++) if ((s.Crates[i].Box.Closest(oo) - oo).LengthSq < 16) Try("crate" + i, s.Crates[i].Box); foreach (var ft in s.Faults) Try("fault" + ft.Id, Box.At(ft.Pos, 0.45, 0.45, 0.45), 0.35); int room = RoomOf(p).room; if (room >= 0 && s.Rooms[room].Fire > 0) Try("fire" + room, FireBox(s, room), 0.1); }
             foreach (var dr in Drops) if (dr.Frame == f) Try("drop" + dr.Id, Box.At(dr.Pos, 0.6, 0.6, 0.6), 0.2);
         }
         Frame(p.Frame, D3.Zero); if (Berthed(p.Frame) is { } docked) Frame(docked.Id, StructureDef.Berth); return hit;
@@ -27,6 +27,7 @@ public partial class World
     Aim Describe(Player p, string key, string frame)
     {
         if (key.StartsWith("leaf")) return Door(p, key, frame, int.Parse(key[4..]));
+        if (key.StartsWith("crate")) { var l = Ship_(frame)!.Crates; int i = int.Parse(key[5..]); if (i >= l.Count) return new(key, "", ""); var k = l[i]; return new(key, k.Good == "" ? "Ship's stores" : $"{k.N}x {Items.Get(k.Good).Name}{(k.To == "" ? "" : $" for {Site(k.To)!.Name}")}", "open the hold", 0, k.To == "" ? "" : $"sealed, property of {k.Client}"); }
         if (key.StartsWith("drop")) return new(key, "Dropped gear", "take");
         if (key.StartsWith("fire")) return new(key, "Fire", "fight with extinguisher", 2.5);
         var ship = Ship_(frame);
@@ -42,7 +43,7 @@ public partial class World
             case Fx.AirlockPanel: return new(key, $"Airlock  {ship!.P(4) * 100:0}% atm{(ship.AirlockPump < 0 ? ", pumping out" : ship.AirlockPump > 0 ? ", filling" : "")}", ship.DoorOpen[3] || ship.DoorOpen[4] ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, ship.DoorOpen[3] || ship.DoorOpen[4] ? "close both doors first" : "");
             case Fx.Terminal: return frame.StartsWith("ship") && !ship!.D("computer").Powered ? new(key, name, "", 0, "no power") : new(key, name, "use");
             case Fx.Plc: return new(key, name, "", 0, "programmed from the ship computer (F2)");
-            case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5);
+            case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5, Active.Any(c => c.Expires < Now + 8 * 3600) ? "a contract will expire before you wake" : "");
             case Fx.PilotSeat: return new(key, name, "sit");
             case Fx.Galley: return new(key, $"{name}  water {ship!.Water:0}%", "drink", 0, "F heat a ration from the hold");
             case Fx.Locker: return new(key, name, p.SuitOn ? "hang up suit" : ship != null && !Taken(ship) ? "take suit and drill" : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "F take the emergency hull patch");
@@ -95,6 +96,7 @@ public partial class World
     {
         var s = Ship_(frame);
         if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); foreach (var (id, n) in d.Items.ToList()) { int k = n; while (k > 0 && !p.Fits(id, k)) k--; if (k == 0) continue; p.Give(id, k); if ((d.Items[id] -= k) <= 0) d.Items.Remove(id); } if (d.Items.Count == 0) Drops.Remove(d); else Tell(p, "Your pack is full"); Event("pick", p.Id, 1); return; }
+        if (key.StartsWith("crate")) { Event("ui", p.Id, 0, "hold"); return; }
         if (key.StartsWith("fire")) { var r = s!.Rooms[int.Parse(key[4..])]; r.Fire = Math.Max(0, r.Fire - 0.5); if (r.Fire == 0) s.Note(Now, "Fire out"); Event("extinguish", p.Id, 1); return; }
         if (key.StartsWith("fault")) { var f = s!.Faults.First(x => "fault" + x.Id == key); if (!p.Has(f.Need)) return; p.Give(f.Need, -1); s.Repair(f); s.Note(Now, $"Repaired: {f.Label}"); Event("repair", p.Id, 1); return; }
         var fx = key.StartsWith("leaf") ? null : FrameDef(frame).Fix(key); int i = fx?.Idx ?? int.Parse(key[4..]);

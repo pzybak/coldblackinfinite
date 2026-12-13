@@ -13,6 +13,8 @@
 - **Collision warning:** `Ahead` in `sim/Flight.cs` steps along the ship's path and warns when braking should start. Silent under autopilot. The glass and the navigation display also show closing speed, and the flight display shows how far is left before supercruise works.
 - **Emergency patch:** one hull patch in the airlock locker, replaced at every dock.
 - **Debug mode:** a tick box on the New game page. No debt, and `` ` `` or F1 opens a console. Commands are in `sim/Cheats.cs` and are refused in normal games.
+- **Decompression:** `Draught` in `sim/Player.cs` pulls people along with the air that actually moves through each doorway (`Ship.Flow`). Magnetic boots hold against the airlock alone. The door interlock normally shuts the inner door in time.
+- **Haulage:** `sim/Hauling.cs`. Client cargo is sealed, stands in the hold as crates, and can be given up for a fee or a penalty. Rush jobs run on a clock from pickup. The objective line follows the most urgent job.
 - **Docking lift:** a plate that goes down the shaft with the ship; the station stays visible throughout (`tools/shots.sh OUTDIR lift`).
 - **Star system:** generated from a seed; four stations with interiors, derelicts, asteroid mining, 24 NPC traders, supply chains, contracts, the loan.
 
