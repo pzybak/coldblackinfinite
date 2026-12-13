@@ -5,7 +5,7 @@ public enum Fx
     Bunk, PilotSeat, Terminal, Plc, Reactor, Battery, O2Gen, Heater, Recycler, GravGen, Drive, Galley, Locker, Charger, Slot, Hold,
     Breaker, Plug, Socket, Valve, AirlockPanel, DoorPanel,
     Container, Log, Recorder, Ore,
-    Market, Board, Finance, Shipyard, Clinic, Npc
+    Market, Board, Finance, Shipyard, Clinic, Npc, Berths
 }
 /// <summary>Something in the world a player can look at and use. Face = direction its front points.</summary>
 public record Fixture(string Id, Fx Kind, int Idx, Box Box, D3 Face, string Name, int Room);
@@ -52,8 +52,6 @@ public partial class StructureDef
 
     // =================================================================== the starter ship
     static readonly D3 PX = new(1, 0, 0), NX = new(-1, 0, 0), PZ = new(0, 0, 1), NZ = new(0, 0, -1), PY = new(0, 1, 0);
-    /// <summary>Where docked ships sit relative to the station origin.</summary>
-    public static readonly D3 Berth = new(0, 1.3, 0);
     /// <summary>Height of the bottom edge of the cockpit glass.</summary>
     public const double Sill = 0.62;
     public const double PadY = 15, ShaftDrop = 15;
@@ -165,7 +163,7 @@ public partial class StructureDef
     // =================================================================== stations
     static StructureDef MakeStation()
     {
-        var d = new StructureDef { Id = "station", Gravity = true, Air = true, Clinic = new(49, 0.05, -4), ClinicYaw = Math.PI / 2, Envelope = Box.Of(-12.2, 52.2, -0.2, 11.2, -16.2, 16.2) };
+        var d = new StructureDef { Id = "station", Gravity = true, Air = true, Clinic = new(49, 0.05, -4), ClinicYaw = Math.PI / 2, Envelope = Box.Of(-12.2, 52.2, -0.2, 11.2, -16.2, 16.2) }; d.Berths.Add(new("Bay 1", D3.Zero, 0, 0));
         d.Room("Docking bay", -12, 16, 0, 11, -16, 16);
         d.Room("Concourse", 16.4, 44, 0, 5, -8, 8);
         d.Room("Clinic", 44.4, 52, 0, 3.2, -8, -0.2);

@@ -12,25 +12,26 @@ public partial class StructureDef
     public const double GalY = 4.8, Well = 8.4;
     static StructureDef MakeExchange()
     {
-        var d = new StructureDef { Id = "exchange", Gravity = true, Air = true, Envelope = Box.Of(-12.2, 60.2, -0.2, 14.2, -19.2, 20.2), Clinic = new(29.2, 0.05, -15.9), ClinicYaw = -Math.PI / 2 };
-        d.Room("Docking bay", -12, 16, 0, 11, -16, 16);
+        var d = new StructureDef { Id = "exchange", Gravity = true, Air = true, Envelope = Box.Of(-20.8, 60.2, -0.2, 14.2, -86.4, 86.4), Clinic = new(29.2, 0.05, -15.9), ClinicYaw = -Math.PI / 2 };
+        d.Room("Docks", 8, 16, 0, DockH, -DockZ, DockZ);
         d.Room("Customs", 16.4, 24, 0, 3.6, -5, 5);
         d.Room("Trading hall", 24.4, 52.4, 0, 14, -12, 12);
         d.Room("Clinic", 26, 36, 0, 3.4, -19, -12.4);
         d.Room("Bar", 36, 50, 0, 3.4, 12.4, 20);
         d.Room("Credit office", 52.8, 60, GalY, GalY + 3.4, -5, 5);
-        d.Doors.Add(new("Bay", 0, 1, Box.Of(16, 16.4, 0, 3.2, -2, 2), true)); d.Doors.Add(new("Hall", 1, 2, Box.Of(24, 24.4, 0, 3.2, -2.4, 2.4), true));
+        d.Doors.Add(new("Customs", 0, 1, Box.Of(16, 16.4, 0, 3.2, -2, 2), true)); d.Doors.Add(new("Hall", 1, 2, Box.Of(24, 24.4, 0, 3.2, -2.4, 2.4), true));
         d.Doors.Add(new("Clinic", 2, 3, Box.Of(29.5, 31.5, 0, 2.5, -12.4, -12), true)); d.Doors.Add(new("Bar", 2, 4, Box.Of(41, 43, 0, 2.5, 12, 12.4), true)); d.Doors.Add(new("Credit office", 2, 5, Box.Of(52.4, 52.8, GalY, GalY + 2.5, -1, 1), true));
-        var shaft = Box.Of(-9, 9, 11, 11.4, -13, 15); d.Shell(0.2, d.Doors.Select(x => x.Box).Append(shaft).ToList(), "station"); d.Solids.Add(new(Box.Of(-9.4, 9.4, 11.2, 11.4, -13.4, 15.4), "shaft"));
+        // eight bays along both sides of the docks, numbered outwards from customs
+        foreach (var (w, z) in new[] { (true, 16.2), (false, 37.6), (true, 48.6), (false, 70.0) }) foreach (var q in new[] { -1, 1 }) d.AddBay(new(w ? -8.4 : 32.4, 0, q * z), w ? 0 : 2, 0);
+        d.Shell(0.2, d.Doors.Select(x => x.Box).Concat(d.BayCuts()).ToList(), "station"); d.FitBays();
         void S(double x0, double x1, double y0, double y1, double z0, double z1, string m = "prop") => d.Solids.Add(new(Box.Of(x0, x1, y0, y1, z0, z1), m));
         void Sides(double x0, double x1, double y0, double y1, double z0, double z1) { S(x0, x1, y0, y1, z0, z1); S(x0, x1, y0, y1, -z1, -z0); }   // the same on both sides of the axis
 
-        // ---- docking bay: boarding platform, piers, stores
-        S(3, 6, 0, 1.3, -2, 2); for (int i = 0; i < 4; i++) S(6 + i * 0.4, 6.4 + i * 0.4, 0, 1.3 - 0.325 * (i + 1) + 0.0001, -1.2, 1.2);
-        foreach (var z in new[] { 3.2, 8.7, 14.2 }) { Sides(-12, -11.5, 0, 11, z - 0.4, z + 0.4); Sides(15.5, 16, 0, 11, z - 0.4, z + 0.4); }
-        S(-12, -9.6, 0, 2.8, -2.6, 1.8);                                     // berth control
-        S(10.2, 15.3, 0, 2.5, -15.7, -13.3); S(12.6, 15.2, 0, 1.3, -12.3, -10.9); S(-11.4, -9, 0, 2.5, 9.4, 13.6); S(10.2, 12, 0, 1.2, 13.4, 15.2); S(-11.4, -10, 0, 1.7, -13.4, -9.4);
-        S(12.5, 14.1, 0, 1.15, 10, 12.9); S(12.5, 14.1, 1.15, 2, 10, 11.3);  // cargo mule
+        // ---- the docks: the berth desk across from customs, moving floors down the middle, a bench under every window
+        d.Prop("berths", Fx.Berths, Box.Of(8, 8.9, 0, 1.15, -2.3, 2.3), PX, "Berth desk", 0);
+        foreach (var q in new[] { -1, 1 }) foreach (var (a, b) in DockBelts) { double z0 = Math.Min(q * a, q * b), z1 = Math.Max(q * a, q * b); d.Belts.Add(new(Box.Of(10.75, 11.85, -0.1, 0.4, z0, z1), new(0, 0, BeltSpeed))); d.Belts.Add(new(Box.Of(12.15, 13.25, -0.1, 0.4, z0, z1), new(0, 0, -BeltSpeed))); }
+        foreach (var b in d.Berths) foreach (var z in new[] { -5.95, 5.95 }) d.Solids.Add(new(b.Place(Box.Of(16.4, 17.1, 0, 0.46, z - 1.6, z + 1.6)), "prop"));
+        foreach (var z in DockPlanters) { Sides(8, 8.8, 0, 1.4, z - 1.2, z + 1.2); } Sides(15.2, 16, 0, 1.4, 8.2, 11.2); Sides(15.2, 16, 0, 1.4, 14.6, 17.6);
 
         // ---- customs: one gate, a glass booth, a belt scanner
         foreach (var z in new[] { -1.15, 0.85 }) S(19.6, 20.4, 0, 2.5, z, z + 0.3);
@@ -66,18 +67,20 @@ public partial class StructureDef
         Sides(53.6, 59.4, GalY, GalY + 2.5, 4.55, 5); S(59.4, 60, GalY, GalY + 2.7, -1.35, 1.35);
 
         void Npc(int i, double x, double y, double z, D3 f, int room, string n) => d.Prop($"npc{i}", Fx.Npc, Box.Of(x - 0.3, x + 0.3, y, y + 1.8, z - 0.3, z + 0.3), f, n, room, i);
-        Npc(0, 10, 0, 4.6, NX, 0, "Dockhand"); Npc(1, 31.6, 0, 3.4, PX, 2, "Off-shift hauler"); Npc(2, 42.8, 0, 18.15, NZ, 4, "Bartender"); Npc(3, 21.4, 0, -1.9, NX, 1, "Security"); Npc(4, 37.3, 0, 13.6, PX, 4, "Drunk"); Npc(5, 58.2, GalY, 0, NX, 5, "Loan officer");
+        var hand = d.Berths[0].Place(new D3(10, 0, 4.6)); Npc(0, hand.X, 0, hand.Z, NX, d.Berths[0].Room, "Dockhand"); Npc(9, 9.5, 0, -3.1, PX, 0, "Berth clerk"); Npc(10, 15.5, 0, 19.3, NX, 0, "Waiting passenger"); Npc(11, 9.6, 0, 33.4, PX, 0, "Porter"); Npc(12, 15.5, 0, -19.6, NX, 0, "Shipping agent"); Npc(1, 31.6, 0, 3.4, PX, 2, "Off-shift hauler"); Npc(2, 42.8, 0, 18.15, NZ, 4, "Bartender"); Npc(3, 21.4, 0, -1.9, NX, 1, "Security"); Npc(4, 37.3, 0, 13.6, PX, 4, "Drunk"); Npc(5, 58.2, GalY, 0, NX, 5, "Loan officer");
         Npc(6, 35, 0, 3.3, NZ, 2, "Broker"); Npc(7, 39, GalY, 9.3, NZ, 2, "Clerk on a break"); Npc(8, 30.5, 0, -16.1, PZ, 3, "Nurse");
 
         // ---- outside: a stepped tower on the block the bay is sunk in, its root below, and the ring
         void Ext(double x0, double x1, double y0, double y1, double z0, double z1) => d.Exterior.Add(new(Box.Of(x0, x1, y0, y1, z0, z1), "station_hull"));
-        Ext(-24, 64, -22, 14.9, -34, 34); Ext(-34, -24, -22, 14.9, -24, 24); Ext(64, 74, -22, 14.9, -24, 24); Ext(-14, 14, 14.9, 15, -18, 20);
-        Ext(27, 65, 14.9, 48, -18, 18); Ext(31, 61, 48, 86, -14, 14); Ext(35.5, 56.5, 86, 118, -9.5, 9.5); Ext(40, 52, 118, 134, -5, 5); Ext(45, 47, 134, 172, -1, 1);
+        Ext(-26, 62, -8, 14.9, -88, 88); Ext(-16, 62, -22, -8, -42, 42); Ext(62, 74, -22, 14.9, -24, 24); foreach (var b in d.Berths) d.Exterior.Add(new(b.Place(Box.Of(-13, 13, 14.9, 15, -15, 17)), "station_hull"));
+        Ext(8.5, 15.5, 14.9, 18.4, -80, 80); Ext(27, 65, 14.9, 48, -18, 18); Ext(31, 61, 48, 86, -14, 14); Ext(35.5, 56.5, 86, 118, -9.5, 9.5); Ext(40, 52, 118, 134, -5, 5); Ext(45, 47, 134, 172, -1, 1);
         Ext(2, 46, -50, -22, -22, 22); Ext(9, 39, -92, -50, -14, 14); Ext(16, 32, -122, -92, -7, 7);
         for (int i = 0; i < 48; i++) { double a = Math.Tau * (i + 0.5) / 48, x = 24 + RingR * Math.Cos(a), z = RingR * Math.Sin(a), w = 4 + 7.8 * Math.Abs(Math.Sin(a)), l = 4 + 7.8 * Math.Abs(Math.Cos(a)); Ext(x - w, x + w, RingY - 5, RingY + 5, z - l, z + l); }
         Ext(24 - RingR, 24 + RingR, RingY - 2, RingY + 2, -2, 2); Ext(22, 26, RingY - 2, RingY + 2, -RingR, RingR);
         return d;
     }
+    /// <summary>The docks: stretches of moving floor and where the planters stand, measured out from customs.</summary>
+    public static readonly (double a, double b)[] DockBelts = { (9, 33), (42, 66) }; public static readonly double[] DockPlanters = { 5, 32.4, 64.8 };
     public static readonly double[] Cols = { 28.4, 33.4, 38.4, 43.4, 48.4 }, Booths = { 44.2, 47.1 };
-    public const int Steps = 24; public const double Tread = 0.28, StairX = 48.4 - Steps * Tread, PostX = 35, RingR = 118, RingY = -36;
+    public const int Steps = 24; public const double Tread = 0.28, StairX = 48.4 - Steps * Tread, PostX = 35, DockZ = 80, DockH = 5.2, BeltSpeed = 1.7, RingR = 118, RingY = -36;
 }

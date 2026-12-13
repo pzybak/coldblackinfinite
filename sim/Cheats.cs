@@ -33,13 +33,13 @@ public partial class World
             case "goto": { if (NoShip()) break; var id = rest == "" ? ship!.Target : Place(rest); if (id == null || id == "") { Out(rest == "" ? "goto PLACE" : $"No place called {rest}. Use places"); break; } Jump(p, ship!, id); Out($"At {Targets().First(t => t.id == id).name}"); break; }
             case "dock":
                 {
-                    if (NoShip()) break; var id = rest != "" ? Place(rest) : Sys.Sites.Where(x => x.Def == "station").MinBy(x => (SiteNow[x.Id].pos - ship!.Pos).Length)!.Id; var st = id == null ? null : Site(id); if (st?.Def != "station") { Out($"{(id == null ? $"No place called {rest}" : Targets().First(t => t.id == id).name + " is not a station")}. Use places"); break; }
-                    if (Berthed(st.Id) is { } other && other != ship) { Out("That bay is taken"); break; } Leave(p, ship!); foreach (var q in Players.Where(q => q.Frame == ship!.Id)) { q.Frame = st.Id; q.Pos += StructureDef.Berth; } Moor(ship!, st.Id); Arrive(ship!, st); _grav.Remove(ship!.Id); Out($"Docked at {st.Name}"); break;
+                    if (NoShip()) break; int wantBay = a.Length > 2 && Num(a.Length - 1, out var bn) ? bn - 1 : -1; if (wantBay >= 0) rest = string.Join(" ", a.Skip(1).Take(a.Length - 2)); var id = rest != "" ? Place(rest) : Sys.Sites.Where(x => x.Def == "station").MinBy(x => (SiteNow[x.Id].pos - ship!.Pos).Length)!.Id; var st = id == null ? null : Site(id); if (st?.Def != "station") { Out($"{(id == null ? $"No place called {rest}" : Targets().First(t => t.id == id).name + " is not a station")}. Use places"); break; }
+                    Leave(p, ship!); Moor(ship!, st.Id, wantBay); Arrive(ship!, st); _grav.Remove(ship!.Id); Out($"Docked at {st.Name}"); break;
                 }
             case "board": if (NoShip()) break; Board(p, ship!); Out($"Aboard the {ship!.Name}"); break;
             case "newship":
                 {
-                    var st = Sys.Sites.Where(x => x.Def == "station" && (Berthed(x.Id) is not { } b || b == ship)).MinBy(x => (SiteNow[x.Id].pos - (ship?.Pos ?? FramePose(p.Frame).pos)).Length); if (st == null) { Out("Every bay is taken"); break; }
+                    var st = Sys.Sites.Where(x => x.Def == "station").MinBy(x => (SiteNow[x.Id].pos - (ship?.Pos ?? FramePose(p.Frame).pos)).Length); if (st == null) break;
                     var s = Ship.New($"ship{_nextShip++}", "Kestrel"); s.Owner = p.Id; s.Target = st.Id; foreach (var q in Players) if (q.Frame.StartsWith("ship") && Ship_(q.Frame)?.Owner == p.Id) q.Frame = st.Id; Ships.RemoveAll(x => x.Owner == p.Id); Ships.Add(s); Moor(s, st.Id); Board(p, s); Out($"New ship at {st.Name}"); break;
                 }
             case "god": p.God = a.Length > 1 ? a[1] is "on" or "1" : !p.God; Out(p.God ? "You and your ship take no damage" : "Damage is back on"); break;
@@ -64,13 +64,13 @@ public partial class World
     static void Restore(Player p) { p.Oxygen = p.Food = p.Water = p.Warmth = p.Stamina = p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = p.SuitO2 = p.SuitBattery = p.SuitHull = 100; p.Blackout = 0; }
     void Board(Player p, Ship s)
     {
-        bool d = s.Dock == DockState.Docked; p.Seated = p.AtTerminal = p.Asleep = p.Crouched = false; p.Frame = d ? s.DockedAt : s.Id; p.Pos = (d ? StructureDef.Berth : D3.Zero) + new D3(0.75, 0.05, -7.2); p.Vel = D3.Zero; p.Up = D3.Up; p.Walking = true; p.Rot = Quat.Identity; p.Pitch = 0;
+        p.Seated = p.AtTerminal = p.Asleep = p.Crouched = false; p.Vel = D3.Zero; p.Walking = true; p.Pitch = 0; PutAboard(p, s, new(0.75, 0.05, -7.2));
     }
     /// <summary>Frees the ship from wherever it is, with the player and anyone else inside still aboard.</summary>
     void Leave(Player p, Ship s)
     {
         if (!InShipEnvelope(p) || RoomOf(p).ship != s) Board(p, s); if (s.Dock != DockState.Free) { s.DoorOpen[4] = false; foreach (var q in Players.Where(q => q.Frame == s.DockedAt && InShipEnvelope(q))) ToShipFrame(q, s); }
-        s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.ScCharge = s.ScSpeed = 0; s.Autopilot = 0; s.CpuControl = s.Cleared = false; s.Throttle = 0; s.Strafe = s.Rates = s.AngVel = D3.Zero; _grav.Remove(s.Id);
+        s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.ScCharge = s.ScSpeed = 0; s.Autopilot = 0; s.CpuControl = s.Cleared = false; s.Queued = ""; s.Bay = -1; s.Throttle = 0; s.Strafe = s.Rates = s.AngVel = D3.Zero; _grav.Remove(s.Id);
     }
     void Jump(Player p, Ship s, string id)
     {

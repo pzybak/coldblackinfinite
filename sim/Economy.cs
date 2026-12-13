@@ -46,7 +46,12 @@ public class StationState
     public double Mid(string g) => Items.Get(g).Price * Math.Clamp(Math.Pow(1 / Math.Max(0.02, Ratio(g)), 0.45), 0.4, 3.2);
     public int Ask(string g) => (int)Math.Ceiling(Mid(g) * 1.04); public int Bid(string g) => Target.ContainsKey(g) ? (int)(Mid(g) * 0.94) : 0;
 }
-public class Trader { public string Name = "", Company = "", From = "", To = "", Good = ""; public int Qty, Hold; public double Eta, Credits; }
+public class Trader { public string Name = "", Company = "", From = "", To = "", Good = ""; public int Qty, Hold; public double Eta, Credits;
+    /// <summary>The visit to a port: which, which bay, how far along, and when it casts off.</summary>
+    public string Port = ""; public int Bay = -1; public Visit Call; public double CallT, Leaves;
+    /// <summary>0 a Kestrel, 1 a Drover freighter.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int Hull => Hold > 115 ? 1 : 0;
+}
 public class Contract
 {
     public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires, Limit; /* rush jobs: seconds allowed from pickup */ public bool Loaded, Warned;
@@ -126,8 +131,8 @@ public class Economy
                     if (gain > best) { best = gain; good = g; dest = d.Id; qty = q; }
                 }
             }
-            if (good == null) { if (R.Chance(4)) { t.To = R.Pick(Stations).Id; t.Eta = now + R.Int(1800, 5400); } else t.Eta = now + 300; t.Credits = Math.Max(t.Credits, 8000); continue; }
-            t.Credits -= here.Ask(good) * qty; here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; t.Eta = now + R.Int(2400, 6600);
+            if (good == null) { if (R.Chance(4)) { t.To = R.Pick(Stations).Id; t.Eta = now + R.Int(1800, 5400); t.Leaves = now + 300; } else t.Leaves = t.Eta = now + 300; t.Credits = Math.Max(t.Credits, 8000); continue; }
+            t.Credits -= here.Ask(good) * qty; here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; t.Eta = now + R.Int(2400, 6600); t.Leaves = now + Math.Min(2400, (t.Eta - now) * 0.42);
         }
         foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600); while (s.Board.Count < 6) s.Board.Add(MakeContract(sys, s, now)); }
     }

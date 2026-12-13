@@ -8,9 +8,15 @@ public partial class StationView : SiteView
     /// <summary>The view for a kind of station. Kinds without their own look yet share this first one.</summary>
     public static StationView Of(SiteDef s) => s.Type == "Trade hub" ? new ExchangeView() : new StationView();
     public static Action<string, float>? Sound;
-    protected StructureDef D = null!; protected Node3D _in = null!, _out = null!; readonly List<(Node3D n, float ph)> _npc = new(); protected readonly List<MeshInstance3D> _blink = new(); protected Node3D _shL = null!, _shR = null!; protected World _w = null!; public virtual float Haze => 0.012f; float _open; OmniLight3D _warn = null!; Live _board = null!; readonly List<Live> _kiosk = new(); readonly List<OmniLight3D> _lamps = new();
+    protected StructureDef D = null!; protected Node3D _in = null!, _out = null!; readonly List<(Node3D n, float ph)> _npc = new(); protected readonly List<MeshInstance3D> _blink = new(); protected Node3D _shL = null!, _shR = null!; protected World _w = null!; public virtual float Haze => 0.012f; float _open; OmniLight3D _warn = null!; Live _board = null!; readonly List<Live> _kiosk = new(); readonly List<OmniLight3D> _lamps = new(); protected readonly List<BayView> Bays = new(); protected double Clock_; protected Vector3 Eye_;
     protected string Tint => Site.Type switch { "Refinery" => "ff9a4a", "Agri-ring" => "9fe07a", "Foundry" => "ffb070", _ => "8fd0ff" };
-    public override void _Ready() { D = W.DefOf(Site); _w = W; _in = new(); _out = new(); AddChild(_in); AddChild(_out); Interior(); Outside(); }
+    public override void _Ready() { D = W.DefOf(Site); _w = W; _in = new(); _out = new(); AddChild(_in); AddChild(_out); Interior(); Outside(); if (Docks() is { } st) for (int i = 0; i < D.Berths.Count; i++) { var b = new BayView { B = D.Berths[i], I = i, At = this, Style = st }; AddChild(b); Bays.Add(b); } People(Home); }
+    /// <summary>How this station's bays look. Null for a station that still has the first, single bay.</summary>
+    protected virtual DockStyle? Docks() => null;
+    /// <summary>The node a room's people and things hang from, in the station's axes.</summary>
+    protected virtual Node3D Home(int room) => Bays.FirstOrDefault(b => b.B.Room == room)?.Flat ?? _in;
+    /// <summary>Which bays somebody standing inside could see into from here.</summary>
+    protected virtual bool BaySeen(BayView b, Vector3 eye, int room) => room == b.B.Room || (eye - b.B.At.V()).Length() < 45;
     void Lamp(Vector3 p, string c, float e, float r, bool sh = false) { var l = new OmniLight3D { Position = p, LightColor = new(c), LightEnergy = e * 2.3f, OmniRange = r * 1.15f, ShadowEnabled = sh, OmniAttenuation = 1.2f, LightVolumetricFogEnergy = 1.5f }; _in.AddChild(l); _lamps.Add(l); }
     protected virtual void Interior()
     {
@@ -40,7 +46,7 @@ public partial class StationView : SiteView
         Lamp(new(48, 2.8f, 4), "ffc98a", 1.3f, 6.5f, true); k.B(47, 50, 0, 1.0f, 5.2f, 6, "case"); k.B(46.9f, 50.1f, 1.0f, 1.06f, 5.1f, 6.1f, "steel"); k.B(49.1f, 49.7f, 1.06f, 1.5f, 5.6f, 5.65f, "dark"); k.B(44.6f, 45.2f, 0, 2.2f, 6.2f, 7.8f, "case"); Art.Put(_in, Art.Logo(Site.Companies[0], 200, 4.4f, true), new(48.5f, 2.3f, 7.95f), pi, 3, 0.68f, 0.1f, 0.5f); Art.Put(_in, Art.Poster(3), new(51.95f, 1.6f, 3), -pi / 2, 1, 1.5f, 0.2f); Art.Put(_in, Art.Poster(0), new(48.2f, 1.7f, -0.25f), pi, 1, 1.5f, 0.1f); k.B(50.8f, 51.8f, 0, 0.03f, 1, 7, "hazard");
         foreach (var (x, c) in new[] { (25f, "ff4f8a"), (30f, "ffa04a"), (35f, "5a6cff") }) Lamp(new(x, 2.9f, 12), c, 1.1f, 6.5f, x == 30); k.B(24, 35, 0, 1.08f, 13.2f, 14, "case"); k.B(23.9f, 35.1f, 1.08f, 1.15f, 13.05f, 14.1f, "copper"); k.B(24.5f, 34.5f, 1.2f, 1.24f, 15.5f, 15.95f, "steel"); k.B(24.5f, 34.5f, 1.9f, 1.94f, 15.5f, 15.95f, "steel"); var bc = new[] { "7a2f1a", "2f6a3a", "8a6a1a", "2a4a7a", "5a2a5a" }; for (int i = 0; i < 34; i++) { float x = 24.8f + i * 0.28f, y = i % 2 == 0 ? 1.24f : 1.94f; k.Cyl(new(x, y, 15.75f), new(x, y + 0.26f, 15.75f), 0.05f, Mats.Glow(bc[i % 5], 0.7f), 8); } k.B(24.4f, 34.6f, 1.2f, 2.6f, 15.96f, 15.98f, Mats.Glow("6a1f3c", 0.12f)); foreach (var x in new[] { 24.0f, 33, 36 }) { k.Cyl(new(x + 0.55f, 0, 10.55f), new(x + 0.55f, 0.74f, 10.55f), 0.06f, st); k.Cyl(new(x + 0.55f, 0.74f, 10.55f), new(x + 0.55f, 0.8f, 10.55f), 0.55f, "case", 24); } for (float x = 25; x < 34.5f; x += 1.5f) { k.Cyl(new(x, 0, 12.6f), new(x, 0.7f, 12.6f), 0.04f, st); k.Cyl(new(x, 0.7f, 12.6f), new(x, 0.78f, 12.6f), 0.19f, "cushion"); }
         k.Build(_in);
-        _shL = new(); _shR = new(); _in.AddChild(_shL); _in.AddChild(_shR); var a1 = new Kit(); a1.B(-9.4f, 0, 11.2f, 11.4f, -13.4f, 15.4f, "shaft"); a1.Build(_shL); var a2 = new Kit(); a2.B(0, 9.4f, 11.2f, 11.4f, -13.4f, 15.4f, "shaft"); a2.Build(_shR); Warning(); People(_ => _in);
+        _shL = new(); _shR = new(); _in.AddChild(_shL); _in.AddChild(_shR); var a1 = new Kit(); a1.B(-9.4f, 0, 11.2f, 11.4f, -13.4f, 15.4f, "shaft"); a1.Build(_shL); var a2 = new Kit(); a2.B(0, 9.4f, 11.2f, 11.4f, -13.4f, 15.4f, "shaft"); a2.Build(_shR); Warning();
     }
     protected void Warning() { _warn = new OmniLight3D { LightColor = new("ff8a1e"), OmniRange = 20, Position = new(0, 9, 1), LightEnergy = 0 }; _in.AddChild(_warn); }
     protected void People(Func<int, Node3D> home) { var r = new Rng(Site.Seed); foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.Npc)) { var n = Person(f.Idx, ref r); n.Position = f.Box.Center.V() with { Y = (float)f.Box.Min.Y }; n.Basis = Basis.LookingAt(f.Face.V(), Vector3.Up); home(f.Room).AddChild(n); _npc.Add((n, f.Idx * 1.7f)); } }
@@ -94,13 +100,24 @@ public partial class StationView : SiteView
     }
     public override void Sync(World w, float dt, Player p)
     {
-        T += dt; var ship = w.Ships.FirstOrDefault(s => s.DockedAt == Site.Id && s.Dock is not DockState.Free); bool near = p.Frame == Site.Id && D.Envelope.Grow(1).Has(p.Pos); bool busy = ship != null && ship.Dock is DockState.Lowering or DockState.Raising; bool inBay = near || ship != null && p.Frame == ship.Id; _in.Visible = inBay; Inside = near || inBay && ship!.Dock == DockState.Docked; _out.Visible = !Inside;
+        T += dt; _w = w; Clock_ += dt; Clock_ = Math.Abs(w.Now - Clock_) > 0.5 ? w.Now : Clock_ + (w.Now - Clock_) * Math.Min(1, dt * 4);
+        if (Bays.Count > 0)
+        {
+            bool at = p.Frame == Site.Id && D.Envelope.Grow(1).Has(p.Pos); var mine = p.Frame == Site.Id ? null : w.Ship_(p.Frame) is { } ps && ps.DockedAt == Site.Id && ps.Dock is not (DockState.Free or DockState.Stored) ? ps : null; Inside = at || mine is { Dock: DockState.Docked }; _in.Visible = Inside; _out.Visible = !Inside; var cam = GetViewport().GetCamera3D(); Eye_ = cam != null ? ToLocal(cam.GlobalPosition) : p.Eye.V(); int room = Inside ? D.RoomAt(new(Eye_.X, Eye_.Y, Eye_.Z)) : -1; if (mine != null) room = w.BayOf(mine).Room;
+            foreach (var b in Bays) b.Sync(w, dt, Clock_, Inside && BaySeen(b, Eye_, room) || mine != null && mine.Bay == b.I && mine.Dock != DockState.Settling, !Inside, room == b.B.Room); Folk(dt, p, at); Busy(dt, p, at); return;
+        }
+        var ship = w.Ships.FirstOrDefault(s => s.DockedAt == Site.Id && s.Dock is not DockState.Free); bool near = p.Frame == Site.Id && D.Envelope.Grow(1).Has(p.Pos); bool busy = ship != null && ship.Dock is DockState.Lowering or DockState.Raising; bool inBay = near || ship != null && p.Frame == ship.Id; _in.Visible = inBay; Inside = near || inBay && ship!.Dock == DockState.Docked; _out.Visible = !Inside;
         // the plate takes its height from the ship as drawn, so the two never slide against each other
-        float down = 0; if (ship != null && ship.Dock is not DockState.Settling) { var sv = GetParent().GetChildren().OfType<ShipView>().FirstOrDefault(v => v.S == ship && !v.IsQueuedForDeletion()); down = sv != null ? (Transform.AffineInverse() * sv.Transform.Origin).Y - (float)(StructureDef.Berth.Y + StructureDef.ShaftDrop) : -(float)StructureDef.ShaftDrop; } _lift.Position = new(0, Mathf.Clamp(down, -(float)StructureDef.ShaftDrop, 0) + (down < -14.9f ? 0.012f : 0), 0); foreach (var l in _flood) l.LightEnergy = 12 * Mathf.Clamp(1 + down / 8, 0, 1);
+        float down = 0; if (ship != null && ship.Dock is not DockState.Settling) { var sv = GetParent().GetChildren().OfType<ShipView>().FirstOrDefault(v => v.S == ship && !v.IsQueuedForDeletion()); down = sv != null ? (Transform.AffineInverse() * sv.Transform.Origin).Y - (float)(BerthDef.Keel.Y + StructureDef.ShaftDrop) : -(float)StructureDef.ShaftDrop; } _lift.Position = new(0, Mathf.Clamp(down, -(float)StructureDef.ShaftDrop, 0) + (down < -14.9f ? 0.012f : 0), 0); foreach (var l in _flood) l.LightEnergy = 12 * Mathf.Clamp(1 + down / 8, 0, 1);
         double drop = ship == null ? 0 : ship.Dock == DockState.Lowering ? ship.DockT / 14 : ship.Dock == DockState.Raising ? 1 - ship.DockT / 12 : 0; _open = Mathf.MoveToward(_open, busy && drop < 0.8 ? 1 : 0, dt * 0.5f); if (busy) _open = Mathf.Max(_open, drop < 0.85 ? 1 : 0); _shL.Position = new(-_open * 9.2f, 0, 0); _shR.Position = new(_open * 9.2f, 0, 0); _warn.LightEnergy = busy ? 5 * Mathf.Max(0, Mathf.Sin(T * 5)) : 0;
-        foreach (var (n, ph) in _npc) { n.Scale = new(1, 1 + 0.004f * Mathf.Sin(T * 1.6f + ph), 1); n.Rotation = new(0, n.Rotation.Y, 0.012f * Mathf.Sin(T * 0.5f + ph * 2)); if (near && (n.Position - p.Pos.V()).Length() < 3) { var to = p.Pos.V() - n.Position; float y = Mathf.Atan2(-to.X, -to.Z); n.Rotation = new(0, Mathf.LerpAngle(n.Rotation.Y, y, dt * 3), n.Rotation.Z); } }
+        Folk(dt, p, near);
         for (int i = 0; i < _blink.Count; i++) _blink[i].Visible = i < 24 ? Mathf.PosMod(T * 14 - i, 24) < 16 : Mathf.PosMod(T, 2) < 0.4f;
         _w = w; Busy(dt, p, near);
+    }
+    void Folk(float dt, Player p, bool near)
+    {
+        foreach (var (n, ph) in _npc) { n.Scale = new(1, 1 + 0.004f * Mathf.Sin(T * 1.6f + ph), 1); n.Rotation = new(0, n.Rotation.Y, 0.012f * Mathf.Sin(T * 0.5f + ph * 2)); if (near && (n.Position - p.Pos.V()).Length() < 3) { var to = p.Pos.V() - n.Position; float y = Mathf.Atan2(-to.X, -to.Z); n.Rotation = new(0, Mathf.LerpAngle(n.Rotation.Y, y, dt * 3), n.Rotation.Z); } }
+        if (Bays.Count > 0) foreach (var m in _blink) m.Visible = Mathf.PosMod(T, 2) < 0.4f;
     }
     /// <summary>What goes on inside, each frame.</summary>
     protected virtual void Busy(float dt, Player p, bool near) { if (near && Engine.GetProcessFrames() % 60 == 5) { _board.Refresh(); foreach (var q in _kiosk) q.Refresh(); } }

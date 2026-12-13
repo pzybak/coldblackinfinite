@@ -45,7 +45,7 @@ public class Computer_
 }
 public class SlotState { public string Module = "", Recipe = ""; public double Progress; public int Repeat; }
 
-public enum DockState { Free, Settling, Lowering, Docked, Raising }
+public enum DockState { Free, Settling, Lowering, Docked, Raising, /* below, in storage */ Stored, /* on its way back up */ Recall }
 public enum Sc { Off, Charging, On }
 
 public class Ship
@@ -62,6 +62,8 @@ public class Ship
     // flight
     public double Throttle; public D3 Strafe, Rates; public bool Assist = true, CpuControl; public int Autopilot; public string ApNote = "", Target = ""; public Sc Super; public double ScCharge, ScSpeed; public string ScFrom = "";
     public DockState Dock; public string DockedAt = ""; public double DockT; public bool Cleared; public D3 DockFrom; public Quat DockRot;
+    /// <summary>The berth it stands in or is cleared for, who cleared it, and its place in a queue.</summary>
+    public int Bay; public string ClearedBy = "", Queued = ""; public double ClearedAt, QueuedAt, SeenAt; public bool ToStore; [JsonIgnore] public double Grace;
     public List<string> Log = new(); public double SysAcc; public int AlarmBits;
     [JsonIgnore] public D3 Felt;                        // thrust acceleration in the ship's own axes: what loose objects feel
     [JsonIgnore] public StructureDef Def => StructureDef.Kestrel;

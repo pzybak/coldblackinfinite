@@ -1,5 +1,6 @@
 """The Exchange: black marble, brass, pale stone and terrazzo, walnut where the money is, navy for the Authority. Sizes follow sim/Exchange.cs."""
 from station import *
+import harbour as H
 COLS, PX, GAL, WELL = (28.4, 33.4, 38.4, 43.4, 48.4), 35.0, 4.8, 8.4; STEPS, TREAD = 24, 0.28; SX = 48.4 - STEPS * TREAD
 def new(name, seed, limit=1.1, reach=1.1): s = Set(name, seed); s.limit, s.reach = limit, reach; return s
 def outside(s, b):
@@ -7,66 +8,76 @@ def outside(s, b):
     x0, x1, y0, y1, z0, z1 = b; g = 0.1; s.ghost += [(x0 - g, x1 + g, y1 + 0.02, y1 + g, z0 - g, z1 + g), (x0 - g, x1 + g, y0 - g, y0 - 0.04, z0 - g, z1 + g)]
 
 # ---------------------------------------------------------------- docking bay
-def bay():
-    s = new("exch_bay", 21, 1.6, 1.4); holes = [(-6.2, 6.2, -10.7, 13.7)]
-    slabs(s, -12, 16, -16, 16, "deck_grey", 2.0, holes=holes, bevel=0.004); slabs(s, -6.2, 6.2, -10.7, 13.7, "dplate", 1.55, bevel=0.003, sz=1.53)
-    for x0, x1, z0, z1 in ((-6.5, -6.2, -11, 14), (6.2, 6.5, -11, -2.4), (6.2, 6.5, 2.4, 14), (-6.2, 6.2, -11, -10.7), (-6.2, 6.2, 13.7, 14)): s.box(x0, x1, -0.01, 0.004, z0, z1, "hazard", 0)
-    for z in (-2.2, 2.2): s.box(7.7, 16, -0.01, 0.003, z - 0.05, z + 0.05, "line_white", 0)
-    for i in range(9): s.box(8.1 + i * 0.9, 8.5 + i * 0.9, -0.01, 0.003, -0.06, 0.06, "line_white", 0)
-    for x in (-6.35, 6.35):   # lights let into the deck
-        for i in range(9):
-            z = -10 + i * 2.9
-            if not (x > 0 and abs(z) < 2.5): s.lathe((x, 0.0, z), (0, 1, 0), [(0, 0.085), (0.008, 0.085), (0.012, 0.075), (0.012, 0.055), (0.006, 0.05)], "steel", 24); s.lathe((x, 0.004, z), (0, 1, 0), [(0, 0.05), (0.004, 0.046)], "glow_lamp", 16)
-    # walls: painted sheet below, pale panels above, a navy belt between
-    for side, at, a, b, door in (("l", -12, -16, 16, None), ("r", 16, -16, 16, (-2, 2, 0, 3.2)), ("f", -16, -12, 16, None), ("b", 16, -12, 16, None)):
-        u0, u1 = on(s, side, at, a, b); H = [(door[0] - 0.02, door[1] + 0.02, 0, door[3] + 0.02)] if door else []
-        clad(s, u0, u1, 0.25, 2.9, "paint_bay_low", 1.4, 1.32, H, 0.012, 0.03, 0.006, wear=0.8); clad(s, u0, u1, 3.5, 10.4, "paint_bay", 2.0, 1.73, H, 0.014, 0.03, 0.006, wear=0.5); band(s, u0, u1, 0, 0.25, 0.06, "iron", 0.008, H); band(s, u0, u1, 2.9, 3.5, 0.045, "paint_navy", 0.006, H); band(s, u0, u1, 2.9, 2.94, 0.055, "brass", 0.003, H); band(s, u0, u1, 3.46, 3.5, 0.055, "brass", 0.003, H); band(s, u0, u1, 10.4, 11, 0.12, "paint_dark", 0.01)
-        for y, r, m in ((9.3, 0.13, "pipe"), (9.65, 0.07, "copper"), (8.95, 0.06, "steel")):
-            s.cyl((u0, y, 0.3), (u1, y, 0.3), r, m, 18); n = int((u1 - u0) / 4)
-            for i in range(n): x = u0 + 2 + i * 4; flange(s, (x, y, 0.3), (1, 0, 0), r, "iron", 8)
-        for i in range(int((u1 - u0) / 2)): x = u0 + 1 + i * 2; s.box(x - 0.03, x + 0.03, 8.8, 9.8, 0.02, 0.06, "iron", 0.004); s.box(x - 0.03, x + 0.03, 8.8, 8.86, 0.02, 0.36, "iron", 0.004)
-    for side, at in (("l", -12), ("r", 16)):   # piers
-        for z in (3.2, 8.7, 14.2, -3.2, -8.7, -14.2):
-            u0, u1 = on(s, side, at, z - 0.4, z + 0.4); m = (u0 + u1) / 2; s.box(u0, u1, 0, 10.9, 0, 0.16, "paint_bay", 0.012, wear=0.8); s.box(u0 + 0.1, u0 + 0.16, 0, 10.9, 0.1, 0.46, "paint_bay", 0.008, wear=0.8); s.box(u1 - 0.16, u1 - 0.1, 0, 10.9, 0.1, 0.46, "paint_bay", 0.008, wear=0.8); s.box(u0, u1, 0, 10.9, 0.42, 0.5, "paint_bay", 0.01, wear=0.8)
-            s.box(u0 - 0.04, u1 + 0.04, 0, 0.5, 0, 0.54, "hazard", 0.012); s.box(u0 - 0.05, u1 + 0.05, 0, 0.06, 0, 0.58, "iron", 0.008)
-            s.box(m - 0.07, m + 0.07, 3.8, 8.0, 0.498, 0.53, "paint_dark", 0.006); s.box(m - 0.035, m + 0.035, 3.9, 7.9, 0.528, 0.538, "glow_panel", 0)
-            for y in (0.7, 3.2, 8.4, 10.6):
-                for x in (u0 + 0.08, u1 - 0.08): s.bolt(x, y, 0.5, 0.022)
-            s.prism([(u0 + 0.1, 8.6), (u1 - 0.1, 8.6), (u1 - 0.1, 8.65), (u0 + 0.1, 8.65)], 0.5, 0.52, "iron", 0.003)
+PAL = dict(deck="deck_grey", plate="dplate", low="paint_bay_low", high="paint_bay", belt="paint_navy", line="brass", dark="paint_dark", pier="paint_bay", crane="paint_orange", frame="paint_navy")
+def bay(): return H.bay("exch_bay", 21, PAL)
+
+# ---------------------------------------------------------------- the docks: a hall as long as the station is wide
+DZ, DH = 80, 5.2; DOORS = {"l": (16.2, 48.6), "r": (37.6, 70.0)}; ARCHES = (3.0, 7.4, 13.3, 19.1, 26.9, 34.7, 40.0, 46.2, 51.5, 59.3, 67.1, 72.9, 79.3); BELTS = ((9, 33), (42, 66))
+def planter(s, x0, x1, z0, z1, y=0.7):
+    s.box(x0, x1, 0.06, y, z0, z1, "marble", 0.012, wear=0); s.box(x0 + 0.03, x1 - 0.03, 0, 0.06, z0 + 0.03, z1 - 0.03, "brass", 0.004); ring_(s, x0 - 0.01, x1 + 0.01, z0 - 0.01, z1 + 0.01, 0.07, y, y + 0.025, "brass", 0.004); s.box(x0 + 0.05, x1 - 0.05, y - 0.03, y + 0.005, z0 + 0.05, z1 - 0.05, "soil", 0)
+    n = max(2, round((z1 - z0) / 0.42))
+    for i in range(n): z = z0 + (z1 - z0) * (i + 0.5) / n + s.r.uniform(-0.05, 0.05); x = (x0 + x1) / 2 + s.r.uniform(-0.08, 0.08); plant(s, x, y, z, s.r.uniform(0.55, 1.05), "leaf" if i % 2 else "leaf_dark", 15, (x0 + 0.02, x1 - 0.02) if x0 > 12 or x1 < 12 else None)
+def docks():
+    s = new("exch_docks", 31, 1.5, 1.3); nodes = [("body" if k == 4 else f"part{k}") for k in range(9)]
+    def part(z): k = min(8, max(0, int((z + 90) / 20))); s.node("body" if k == 4 else f"part{k}")
+    x0, x1 = 8, 16
+    for k in range(9):   # in stretches, so that only those in sight are drawn
+        off(s); a, b = max(-DZ, -90 + 20 * k), min(DZ, -70 + 20 * k); part((a + b) / 2); belts = [(min(q * c, q * d), max(q * c, q * d)) for q in (-1, 1) for c, d in BELTS]; hole = [(10.7, 13.3, c - 0.3, d + 0.3) for c, d in belts]
+        slabs(s, x0, x1, a, b, "terrazzo", 1.6, joint="brass", holes=hole + [(8, 8.6, a, b), (15.4, 16, a, b)], sz=1.6667)
+        for e0, e1 in ((8, 8.6), (15.4, 16)): slabs(s, e0, e1, a, b, "marble_floor", 0.6, sz=1.6667); s.box(e1 if e0 < 12 else e0, (e1 if e0 < 12 else e0) + 0.02, -0.01, 0.002, a, b, "brass", 0)
+        # ceiling: ivory coffers either side of a long lay-light
+        for c0, c1 in ((8, 10.9), (13.1, 16)): panels(s, c0, c1, a, b, DH, "paint_ivory", 1.45, (), 0.04, 0.02, 1.6667)
+        s.box(10.9, 13.1, DH - 0.02, DH + 0.02, a, b, "void", 0)
+        for c in (10.9, 13.0): s.box(c, c + 0.1, DH - 0.16, DH, a, b, "brass", 0.006)
+        n = 8; w = (b - a) / n
+        for i in range(n): s.box(11.04, 12.96, DH - 0.06, DH - 0.035, a + i * w + 0.05, a + (i + 1) * w - 0.05, "glow_sky", 0); s.box(11.0, 13.0, DH - 0.12, DH, a + i * w - 0.05, a + i * w + 0.05, "paint_navy", 0.006)
+        s.box(11.96, 12.04, DH - 0.1, DH, a, b, "paint_navy", 0.004)
+        for side, at in (("l", 8), ("r", 16)):
+            H_ = []
+            for c in DOORS[side]:
+                for q in (-1, 1): H_ += [(q * c - 2, q * c + 2, 0, 3.2), (q * c + 3.75, q * c + 8.15, 0.95, 3.1), (q * c - 8.15, q * c - 3.75, 0.95, 3.1)]
+            if side == "r": H_.append((-2, 2, 0, 3.2))
+            u0, u1 = on(s, side, at, a, b); Hs = [(min(along(side, h[0]), along(side, h[1])) - 0.01, max(along(side, h[0]), along(side, h[1])) + 0.01, h[2] - (0.01 if h[2] else 0), h[3] + 0.01) for h in H_]
+            band(s, u0, u1, 0, 0.3, 0.05, "marble", 0.006, Hs, 0); clad(s, u0, u1, 0.3, 3.44, "stone", 1.6667, 1.05, Hs, brick=True); band(s, u0, u1, 3.44, 3.5, 0.06, "brass", 0.004, (), 0); band(s, u0, u1, 3.5, 4.36, 0.035, "paint_navy", 0.004, (), 0); band(s, u0, u1, 4.36, 4.42, 0.05, "brass", 0.003, (), 0); clad(s, u0, u1, 4.42, DH - 0.02, "paint_ivory", 1.6667, 0.8)
+            for h in Hs:
+                m = (h[0] + h[1]) / 2
+                if not u0 <= m < u1: continue
+                if h[2] == 0: portalframe(s, h[0] + 0.01, h[1] - 0.01, 0, 3.2, "marble", "brass", 0.24, 0.1)
+                else: z = along(side, m); H.window(s, side, at, z - 2.2, z + 2.2, "marble", "brass"); on(s, side, at, a, b)
     off(s)
-    # ceiling round the shaft, with the crane rails
-    shaft = [(-9, 9, -13, 15)]; panels(s, -12, 16, -16, 16, 11, "paint_dark", 2.0, shaft, 0.06, 0.02); ring_(s, -9.3, 9.3, -13.3, 15.3, 0.3, 10.55, 11, "hazard", 0.01)
-    for x in (-10.6, 12.5):
-        s.box(x - 0.16, x + 0.16, 10.1, 10.16, -16, 16, "paint_orange", 0.006); s.box(x - 0.16, x + 0.16, 10.5, 10.56, -16, 16, "paint_orange", 0.006); s.box(x - 0.03, x + 0.03, 10.16, 10.5, -16, 16, "paint_orange", 0)
-        for i in range(8): z = -14 + i * 4; s.box(x - 0.12, x + 0.12, 10.56, 10.94, z - 0.06, z + 0.06, "iron", 0.006)
-    s.box(11.9, 13.1, 9.55, 10.08, -11.2, -9.9, "paint_orange", 0.03); s.box(12.1, 12.9, 9.35, 9.55, -10.9, -10.2, "iron", 0.02); [s.cyl((12.5 + q, 9.4, -10.55), (12.5 + q, 6.4, -10.55), 0.012, "steel", 8) for q in (-0.12, 0.12)]; s.box(12.3, 12.7, 6.1, 6.42, -10.65, -10.45, "hazard", 0.02); s.tube([(12.5, 6.1, -10.55), (12.5, 5.9, -10.55), (12.62, 5.78, -10.55), (12.5, 5.66, -10.55), (12.38, 5.76, -10.55)], 0.028, "iron", 10, 0.06)
-    # boarding platform
-    s.box(3.0, 6.0, 1.2, 1.28, -2, 2, "iron", 0.01)
-    for i in range(4):
-        for j in range(5): s.box(3.02 + i * 0.742, 3.744 + i * 0.742, 1.28, 1.3, -1.98 + j * 0.794, -1.2 + j * 0.794, "dplate", 0.003)
-    for z in (-2, 1.96): s.box(3, 6, 1.12, 1.3, z, z + 0.04, "hazard", 0.004)
-    for x in (3.06, 4.5, 5.9):
-        for z in (-1.92, 1.92): s.box(x - 0.05, x + 0.05, 0, 1.2, z - 0.05, z + 0.05, "paint_dark", 0.008); s.box(x - 0.1, x + 0.1, 0, 0.02, z - 0.1, z + 0.1, "iron", 0.004)
-    for z in (-1.92, 1.92): s.tube([(3.06, 0.1, z), (4.5, 1.15, z)], 0.022, "paint_dark", 10); s.tube([(5.9, 0.1, z), (4.5, 1.15, z)], 0.022, "paint_dark", 10)
-    s.box(3.1, 5.9, 0.02, 1.15, -1.8, 1.8, "void", 0)
-    for z in (-1.94, 1.94):
-        s.tube([(3.08, 1.3, z), (3.08, 2.35, z), (5.94, 2.35, z), (5.94, 1.3, z)], 0.024, "hazard", 12, 0.1); s.cyl((3.08, 1.85, z), (5.94, 1.85, z), 0.016, "hazard", 10); s.cyl((4.5, 1.3, z), (4.5, 2.35, z), 0.02, "hazard", 10)
-    for i in range(4):
-        x, y = 6 + i * 0.4, 1.3 - 0.325 * (i + 1); s.box(x, x + 0.41, y - 0.05, y, -1.2, 1.2, "dplate", 0.004); s.box(x + 0.37, x + 0.415, y - 0.055, y + 0.003, -1.2, 1.2, "hazard", 0.003); s.box(x, x + 0.02, max(0, y - 0.3), y + 0.28, -1.18, 1.18, "iron", 0.003)
-    for z in (-1.2, 1.17): s.prism([(6, 0), (7.6, 0), (7.6, 0.08), (6, 1.3)], z, z + 0.03, "paint_dark", 0.005); s.tube([(5.98, 1.3, z + 0.015), (5.98, 2.3, z + 0.015), (7.5, 1.02, z + 0.015), (7.5, 0, z + 0.015)], 0.022, "hazard", 12, 0.08)
-    # berth control: a glazed cabin
-    x0, x1, z0, z1 = -12, -9.6, -2.6, 1.8; s.box(x0, x1, 0, 0.95, z0, z1, "paint_navy", 0.02); s.box(x0, x1 + 0.06, 0.95, 1.0, z0 - 0.06, z1 + 0.06, "brass", 0.006); s.box(x0, x1 + 0.14, 2.5, 2.8, z0 - 0.14, z1 + 0.14, "paint_bay", 0.03); s.box(x0 + 0.02, x0 + 0.06, 1.0, 2.5, z0, z1, "paint_dark", 0)
-    for x, z in ((x1 - 0.05, z0 + 0.05), (x1 - 0.05, z1 - 0.05), (x1 - 0.05, (z0 + z1) / 2), (x0 + 0.1, z0 + 0.05), (x0 + 0.1, z1 - 0.05)): s.box(x - 0.05, x + 0.05, 1.0, 2.5, z - 0.05, z + 0.05, "paint_dark", 0.008)
-    s.box(x1 - 0.06, x1 - 0.045, 1.0, 2.5, z0 + 0.1, z1 - 0.1, "glass_smoke", 0); [s.box(x0 + 0.1, x1 - 0.1, 1.0, 2.5, z - 0.007, z + 0.007, "glass_smoke", 0) for z in (z0 + 0.05, z1 - 0.05)]
-    s.box(x0 + 0.3, x1 - 0.5, 0.96, 1.04, z0 + 0.3, z1 - 0.3, "iron", 0.01); [s.box(x0 + 0.5, x0 + 0.54, 1.14, 1.6, z, z + 0.75, "glow_desk", 0) or s.box(x0 + 0.46, x0 + 0.5, 1.1, 1.64, z - 0.04, z + 0.79, "plastic", 0.005) for z in (-2.2, -1.3, -0.4, 0.5)]; s.box(x0 + 0.5, x1 - 0.4, 2.44, 2.5, -1.5, 0.7, "glow_panel", 0)
-    # stores
-    container(s, 10.2, 15.3, -15.7, -13.3, 2.5, "paint_olive"); container(s, -11.4, -9, 9.4, 13.6, 2.5, "paint_rust", False)
-    pallet(s, 12.6, 15.2, -12.3, -10.9); case(s, 12.65, 13.85, -12.25, -10.95, 0.125, 0.72, "paint_grey"); case(s, 13.95, 15.15, -12.25, -10.95, 0.125, 0.72, "paint_navy"); case(s, 13.0, 14.1, -12.1, -11.1, 0.845, 0.45, "paint_olive")
-    pallet(s, 10.2, 12.0, 13.4, 15.2); case(s, 10.25, 11.95, 13.45, 15.15, 0.125, 0.7, "paint_orange"); case(s, 10.4, 11.4, 13.7, 14.7, 0.825, 0.375, "paint_grey")
-    barrel(s, (-10.7, 0.85, -13.3), 0.66, 1.75, (0, 0, 1), "paint_white"); barrel(s, (-10.7, 0.85, -11.3), 0.66, 1.75, (0, 0, 1), "paint_white"); s.tube([(-10.7, 0.85, -11.5), (-10.0, 0.5, -11.45), (-9.9, 0.06, -11.0), (-8.6, 0.05, -9.0), (-7.2, 0.05, -8.2)], 0.045, "rubber", 12, 0.4); s.lathe((-7.2, 0.06, -8.2), (1, 0, 0.6), [(0, 0.07), (0.14, 0.07), (0.16, 0.1), (0.24, 0.1), (0.25, 0.07)], "steel", 20)
-    mule(s, 12.5, 14.1, 10, 12.9)
-    # the door to customs
-    u0, u1 = on(s, "r", 16, -2, 2); portalframe(s, u0, u1, 0, 3.2, "paint_navy", "brass", 0.3, 0.12); off(s); return s
+    for q in (-1, 1):
+        for z in ARCHES:   # ribs: a pilaster each side, a quarter circle, a beam across
+            z *= q; part(z); w = 0.2
+            for sg, x in ((1, 8), (-1, 16)):
+                s.box(x, x + sg * 0.12, 0, 0.34, z - w - 0.03, z + w + 0.03, "marble", 0.008, wear=0); s.box(x, x + sg * 0.1, 0.34, 3.5, z - w, z + w, "walnut", 0.006, wear=0); s.box(x, x + sg * 0.115, 0.34, 3.5, z - 0.02, z + 0.02, "brass", 0.003); s.box(x, x + sg * 0.16, 3.42, 3.56, z - w - 0.02, z + w + 0.02, "brass", 0.005)
+                r = 1.5; arc = [(x + sg * (0.14 + r * (1 - math.cos(t))), 3.42 + r * math.sin(t)) for t in [math.pi / 2 * i / 10 for i in range(11)]]
+                for i in range(10): (a0, b0), (a1, b1) = arc[i], arc[i + 1]; p = [(x, b0), (a0, b0), (a1, b1), (x, b1)]; s.prism(p if sg > 0 else p[::-1], z - w, z + w, "paint_ivory", 0, wear=0); s.prism([(a0, b0), (a0 + sg * 0.02, b0 - 0.012), (a1 + sg * 0.012, b1 - 0.02), (a1, b1)], z - 0.03, z + 0.03, "brass", 0)
+            s.box(8, 16, 4.92, DH, z - w, z + w, "paint_ivory", 0.01, wear=0); s.box(9.6, 14.4, 4.9, 4.93, z - 0.03, z + 0.03, "brass", 0.002)
+            for x in (9.1, 14.9): s.lathe((x, 4.92, z), (0, -1, 0), [(0, 0.06), (0.1, 0.05), (0.11, 0.1), (0.17, 0.13), (0.2, 0.12)], "brass", 24); s.lathe((x, 4.73, z), (0, -1, 0), [(0, 0.118), (0.02, 0.122), (0.08, 0.09), (0.11, 0.02)], "glow_globe", 24)
+        for c, d in BELTS:   # moving floors: ribbed rubber between brass sills
+            lo, hi = sorted((q * c, q * d)); n = round((hi - lo) / 2)
+            for i in range(n):
+                z0, z1 = lo + (hi - lo) * i / n, lo + (hi - lo) * (i + 1) / n; part((z0 + z1) / 2)
+                for e in (10.7, 11.93, 13.2): s.box(e, e + (0.14 if e > 11 and e < 13 else 0.1), -0.02, 0.006, z0, z1, "brass", 0.002)
+            for z in (lo, hi): part(z); s.box(10.7, 13.3, -0.02, 0.006, z - 0.3, z + 0.3, "dplate", 0.003); [s.box(x, x + 0.9, 0.004, 0.008, z - 0.04, z + 0.04, "line_white", 0) for x in (10.85, 12.25)]
+        for z in (5, 32.4, 64.8): part(q * z); planter(s, 8, 8.8, q * z - 1.2, q * z + 1.2)
+        for z in (9.7, 16.1): part(q * z); planter(s, 15.2, 16, q * z - 1.5, q * z + 1.5)
+        for side, x in (("l", 8.0), ("r", 16.0)):
+            for c in DOORS[side]:
+                for e in (-5.95, 5.95): z = q * c + e; part(z); along_z(s, (x + 0.35) if side == "l" else (x - 0.35), z, lambda: bench(s, -1.6, 1.6, -0.34, 0.34, 0, "hide_green" if e < 0 else "hide_oxblood"))
+        # the far ends: the Authority's seal on dark stone
+        part(q * 79); u0, u1 = on(s, "f" if q < 0 else "b", q * DZ, 8, 16); band(s, u0, u1, 0, 0.3, 0.05, "marble", 0.006, (), 0); wain(s, u0, u1, 0.3, 1.5, "walnut", 1.0); clad(s, u0, u1, 1.5, 4.9, "marble", 1.6, 1.1); band(s, u0, u1, 1.48, 1.54, 0.06, "brass", 0.004, (), 0); ring(s, (u0 + u1) / 2 - 2.6, (u0 + u1) / 2 + 2.6, 1.75, 4.55, 0.07, 0, 0.08, "brass", 0.006); off(s)
+    # the berth desk, across from customs, under the board that shows every bay
+    s.node("body"); s.box(8, 8.9, 0, 0.14, -2.3, 2.3, "marble", 0.01, wear=0); s.box(8, 8.82, 0.14, 1.02, -2.24, 2.24, "walnut", 0.008, wear=0); s.box(8, 8.96, 1.02, 1.08, -2.36, 2.36, "marble", 0.01, wear=0); s.box(8.0, 8.84, 0.9, 0.93, -2.26, 2.26, "brass", 0.003)
+    for i in range(9): z = -2.1 + i * 0.525; s.box(8.82, 8.845, 0.2, 0.88, z - 0.2, z + 0.2, "walnut", 0.008, wear=0)
+    for z in (-1.5, 0, 1.5): s.at = frame((8.55, 1.08, z), (0, 0, -1), (1, 0, 0)); s.prism(rrect(-0.34, 0.34, 0, 0.03, 0.008), -0.18, 0.18, "iron", 0.004); s.at = s.at @ Matrix.Rotation(math.radians(-55), 4, 'X'); s.box(-0.31, 0.31, -0.12, 0.2, 0.03, 0.07, "plastic", 0.008); s.box(-0.28, 0.28, -0.09, 0.17, 0.069, 0.073, "glow_desk", 0); s.at = I
+    u0, u1 = on(s, "l", 8, -2.3, 2.3); ring(s, u0 - 0.06, u1 + 0.06, 1.44, 3.42, 0.08, 0, 0.14, "brass", 0.006); s.box(u0, u1, 1.5, 3.36, 0, 0.1, "glass_dark", 0); off(s)
+    s.nodes = {k: v for k, v in s.nodes.items() if v["f"]}; return s
+def along_z(s, x, z, f):
+    """Draws something that lies along x so that it lies along z instead."""
+    n = len(s.cur["v"]); m = len(s.cur["n"]); f(); R = Matrix(((0, 0, 1), (0, 1, 0), (-1, 0, 0)))
+    for i in range(n, len(s.cur["v"])): s.cur["v"][i] = R @ s.cur["v"][i] + V((x, 0, z))
+    for i in range(m, len(s.cur["n"])): s.cur["n"][i] = R @ s.cur["n"][i]
 
 # ---------------------------------------------------------------- customs
 def customs():
@@ -353,22 +364,6 @@ def eye():
     s.lathe((0, 0, 0.318), (0, 0, 1), [(0, 0.13), (0.012, 0.125), (0.02, 0.1), (0.026, 0.01)], "glow_red", 32)
     for k in range(12): a = math.tau * k / 12; s.lathe((0.56 * math.sin(a), 0.56 * math.cos(a), 0.155), (0, 0, 1), [(0, 0.022), (0.02, 0.022), (0.026, 0.014)], "steel", 10)
     return s
-def shutter():
-    """One half of the doors under the lift shaft, drawn closed on the +x side."""
-    s = new("exch_shutter", 29, 1.6, 1.2); s.box(0, 9.4, 11.28, 11.4, -13.4, 15.4, "iron", 0)
-    for i in range(9):
-        z = -13.4 + i * 3.2
-        for j in range(3): x = 0.35 + j * 2.95; s.box(x + 0.03, x + 2.92, 11.21, 11.3, z + 0.05, z + 3.15, "paint_navy", 0.03, wear=0.8); [s.box(x + 0.25, x + 2.7, 11.17, 11.22, z + 0.5 + q * 0.8, z + 0.75 + q * 0.8, "paint_navy", 0.02, wear=0.8) for q in range(3)]
-    s.box(0.0, 0.34, 11.18, 11.42, -13.4, 15.4, "hazard_big", 0.02); return s
-def lift():
-    s = new("exch_lift", 30, 2.0, 1.2); s.box(-8.96, 8.96, 14.75, 14.96, -12.96, 14.96, "iron", 0.01); nx, nz = 8, 12
-    for i in range(nx):
-        for j in range(nz): x, z = -8.9 + i * 17.8 / nx, -12.9 + j * 27.8 / nz; s.box(x + 0.02, x + 17.8 / nx - 0.02, 14.95, 15, z + 0.02, z + 27.8 / nz - 0.02, "pad_deck", 0.01)
-    for a, b, c, d in ((-0.12, 0.12, -12.8, 14.8), (-8.8, 8.8, -0.12, 0.12)): s.box(a, b, 14.99, 15.004, c, d, "line_big", 0)
-    for x in (-8.9, 8.55): s.box(x, x + 0.35, 14.99, 15.006, -12.9, 14.9, "hazard_big", 0)
-    for z in (-12.9, 14.55): s.box(-8.5, 8.5, 14.99, 15.006, z, z + 0.35, "hazard_big", 0)
-    for k in range(40): a = math.tau * k / 40; b = math.tau * (k + 0.7) / 40; inlay(s, [(5 * math.cos(a), 1 + 5 * math.sin(a)), (5.25 * math.cos(a), 1 + 5.25 * math.sin(a)), (5.25 * math.cos(b), 1 + 5.25 * math.sin(b)), (5 * math.cos(b), 1 + 5 * math.sin(b))], 15, "line_big", 0.005)
-    return s
 # ---------------------------------------------------------------- outside
 def skin(s, side, at, a, b, y0, y1, pw, ph, mat, lit=0.3, win=True, r=None, deep=0.5, rib="hull_trim"):
     """One face of the tower: tall panels, a window slit in each bay, ribs between."""
@@ -390,24 +385,40 @@ def deckplate(s, x0, x1, z0, z1, y, mat, size, holes=(), up=True, t=0.4):
             for a, b, c, d in cut([(x0 + i * dx + 0.04, x0 + (i + 1) * dx - 0.04, z0 + j * dz + 0.04, z0 + (j + 1) * dz - 0.04)], holes): e = s.r.uniform(0, 0.06); s.box(a, b, y - t if up else y, y - e if up else y + t - e, c, d, mat, 0.03)
 def cornice(s, x0, x1, y, z0, z1, mat="hull_trim", o=1.0, h=0.8): ring_(s, x0 - o, x1 + o, z0 - o, z1 + o, o + 0.6, y, y + h, mat, 0.08); ring_(s, x0 - o * 0.5, x1 + o * 0.5, z0 - o * 0.5, z1 + o * 0.5, o * 0.5 + 0.6, y - h * 0.8, y, "hull_gold", 0.05)
 def outer():
-    s = new("exch_out", 28, 7.0, 4.0); sh = (-9, 9, -13, 15); P = (-14, 14, -18, 20)
+    s = new("exch_out", 28, 7.0, 4.0); spots = [(west, q * z) for west, z in ((True, 16.2), (False, 37.6), (True, 48.6), (False, 70.0)) for q in (-1, 1)]
+    def spot_(i, x0, x1, z0, z1): w, z = spots[i]; return (-8.4 + x0, -8.4 + x1, z + z0, z + z1) if w else (32.4 - x1, 32.4 - x0, z - z1, z - z0)
+    pads = [spot_(i, -13, 13, -15, 17) for i in range(8)]; spine = (8.5, 15.5, -80, 80); tower = (27, 65, -18, 18)
     # podium: the block the bay is sunk in
-    top = [(-24, 64, -34, 34), (-34, -24, -24, 24), (64, 74, -24, 24)]
-    for t in top: deckplate(s, *t, 14.9, "hull_slate", 5.0, [P, (27, 65, -18, 18)]); deckplate(s, *t, -22, "hull_slate", 6.0, [(2, 46, -22, 22)], False)
-    k = dict(lit=0.22)
-    skin(s, "b", -34, -24, 64, -22, 14.4, 5.5, 5.2, "hull_pale", **k); skin(s, "f", 34, -24, 64, -22, 14.4, 5.5, 5.2, "hull_pale", **k); skin(s, "r", -34, -24, 24, -22, 14.4, 5.33, 5.2, "hull_pale", **k); skin(s, "l", 74, -24, 24, -22, 14.4, 5.33, 5.2, "hull_pale", **k)
-    for x0, x1, sg in ((-34, -24, 1), (64, 74, -1)): skin(s, "b", -24, x0, x1, -22, 14.4, 5, 5.2, "hull_slate", **k); skin(s, "f", 24, x0, x1, -22, 14.4, 5, 5.2, "hull_slate", **k); x = x0 if sg > 0 else x1; [skin(s, "r" if sg > 0 else "l", -24 if sg > 0 else 64, *q, -22, 14.4, 5, 5.2, "hull_slate", **k) for q in ((-34, -24), (24, 34))]
-    for y in (-22.6, 13.9): [s.box(*b, 0 + y, y + 1.0, *z, "hull_gold", 0.08) for b, z in (((-24, 64), (-34.5, -33.6)), ((-24, 64), (33.6, 34.5)), ((-34.5, -33.6), (-24, 24)), ((73.6, 74.5), (-24, 24)))]
-    for y in (-8, -4.2): [s.box(*b, y, y + 0.7, *z, "hull_navy", 0.06) for b, z in (((-24, 64), (-34.4, -33.7)), ((-24, 64), (33.7, 34.4)))]
-    # pad
-    deckplate(s, *P, 15, "pad_deck", 3.5, [sh], True, 0.5); ring_(s, -14.3, 14.3, -18.3, 20.3, 0.5, 14.6, 15.12, "hull_gold", 0.04); ring_(s, -9.75, 9.75, -13.75, 15.75, 0.45, 14.95, 15.03, "hazard_big", 0)
-    for a in range(16): t = math.tau * (a + 0.5) / 16; x, z = 11.6 * math.cos(t), 1 + 16.2 * math.sin(t); s.box(x - 0.9, x + 0.9, 14.98, 15.015, z - 0.18, z + 0.18, "line_big", 0) if abs(x) > 9.9 else s.box(x - 0.18, x + 0.18, 14.98, 15.015, z - 0.7, z + 0.7, "line_big", 0)
-    # the shaft walls, seen while the lift goes down
-    for side, at, a, b in (("l", -9, -13, 15), ("r", 9, -13, 15), ("f", -13, -9, 9), ("b", 15, -9, 9)):
-        u0, u1 = on(s, side, at, a, b); n = round((u1 - u0) / 3); w = (u1 - u0) / n
-        for i in range(n): s.box(u0 + i * w + 0.03, u0 + (i + 1) * w - 0.03, 11.45, 14.9, -0.3, -0.06, "paint_bay", 0.02); s.box(u0 + (i + 0.5) * w - 0.07, u0 + (i + 0.5) * w + 0.07, 11.8, 14.5, -0.06, -0.03, "glow_amber", 0)
-        s.box(u0, u1, 11.4, 11.6, -0.3, -0.02, "hazard_big", 0.01)
-    off(s)
+    deckplate(s, -26, 62, -88, 88, 14.9, "hull_slate", 5.0, pads + [spine, tower]); deckplate(s, 62, 74, -24, 24, 14.9, "hull_slate", 5.0, [tower]); deckplate(s, -26, 62, -88, 88, -8, "hull_slate", 7.0, [(-16, 62, -42, 42)], False); deckplate(s, -16, 62, -42, 42, -22, "hull_slate", 7.0, [(2, 46, -22, 22)], False); deckplate(s, 62, 74, -24, 24, -22, "hull_slate", 6.0, (), False)
+    k = dict(lit=0.22); W = dict(lit=0.22, deep=0.8)
+    skin(s, "b", -88, -26, 62, -8, 14.4, 5.5, 5.6, "hull_pale", **k); skin(s, "f", 88, -26, 62, -8, 14.4, 5.5, 5.6, "hull_pale", **k); skin(s, "r", -26, -88, 88, -8, 14.4, 5.5, 5.6, "hull_pale", **k)
+    for a, b in ((-88, -24), (24, 88)): skin(s, "l", 62, a, b, -8, 14.4, 5.33, 5.6, "hull_pale", **k)
+    skin(s, "l", 74, -24, 24, -22, 14.4, 5.33, 5.2, "hull_pale", **k); skin(s, "b", -24, 62, 74, -22, 14.4, 6, 5.2, "hull_slate", **k); skin(s, "f", 24, 62, 74, -22, 14.4, 6, 5.2, "hull_slate", **k)
+    skin(s, "b", -42, -16, 62, -22, -8, 5.2, 4.7, "hull_slate", **k); skin(s, "f", 42, -16, 62, -22, -8, 5.2, 4.7, "hull_slate", **k); skin(s, "r", -16, -42, 42, -22, -8, 5.25, 4.7, "hull_slate", **k)
+    for a, b in ((-42, -24), (24, 42)): skin(s, "l", 62, a, b, -22, -8, 6, 4.7, "hull_slate", **k)
+    for y, m, e in ((13.9, "hull_gold", 0.5), (-8.6, "hull_gold", 0.5), (2.2, "hull_navy", 0.35)):
+        h = 1.0 if m == "hull_gold" else 0.8
+        for z in (-88, 88): s.box(-26 - e, 62 + e, y, y + h, z - e, z + e, m, 0.08)
+        s.box(-26 - e, -26 + e, y, y + h, -88, 88, m, 0.08)
+        for a, b in ((-88, -24), (24, 88)): s.box(62 - e, 62 + e, y, y + h, a, b, m, 0.08)
+    for y in (13.9, -22.6): [s.box(62, 74 + 0.5, y, y + 1.0, z - 0.5, z + 0.5, "hull_gold", 0.08) for z in (-24, 24)]; s.box(73.5, 74.5, y, y + 1.0, -24, 24, "hull_gold", 0.08)
+    for i in range(12):   # buttresses along the long faces, so they read as height
+        z = -80.7 + i * 14.67; s.box(-27.4, -26, -6, 12.6, z - 0.9, z + 0.9, "hull_slate", 0.2); s.box(-27.6, -26, 10.6, 11.2, z - 1.05, z + 1.05, "hull_gold", 0.06)
+        if abs(z) > 26: s.box(62, 63.4, -6, 12.6, z - 0.9, z + 0.9, "hull_slate", 0.2); s.box(62, 63.6, 10.6, 11.2, z - 1.05, z + 1.05, "hull_gold", 0.06)
+    # the roof of the docks: a long lantern between the two rows of pads
+    for side, at in (("r", 8.5), ("l", 15.5)): skin(s, side, at, -80, 80, 14.9, 17.4, 4.0, 2.5, "hull_pale", lit=0.75, deep=0.35)
+    for z in (-80, 80): skin(s, "b" if z < 0 else "f", z, 8.5, 15.5, 14.9, 17.4, 3.5, 2.5, "hull_pale", lit=0.75, deep=0.35)
+    for i in range(40): z = -80 + i * 4; s.prism([(8.2, 17.4), (15.8, 17.4), (13, 18.3), (11, 18.3)], z + 0.15, z + 3.85, "hull_navy", 0.05); s.prism([(8.0, 17.35), (16.0, 17.35), (13.1, 18.4), (10.9, 18.4)], z - 0.15, z + 0.15, "hull_gold", 0.03); s.box(11.3, 12.7, 18.28, 18.36, z + 0.3, z + 3.7, "win_warm", 0.02)
+    # the pads
+    for i in range(8):
+        P, sh, hz, gd = spot_(i, -13, 13, -15, 17), spot_(i, -9, 9, -13, 15), spot_(i, -9.75, 9.75, -13.75, 15.75), spot_(i, -13, 13, -15, 17); deckplate(s, *P, 15, "pad_deck", 3.25, [sh], True, 0.5); ring_(s, *gd, 0.4, 14.6, 15.1, "hull_gold", 0.04); ring_(s, *hz, 0.45, 14.95, 15.03, "hazard_big", 0)
+        for side, at, a, b in (("l", sh[0], sh[2], sh[3]), ("r", sh[1], sh[2], sh[3]), ("f", sh[2], sh[0], sh[1]), ("b", sh[3], sh[0], sh[1])):   # the shaft walls, seen while the lift goes down
+            u0, u1 = on(s, side, at, a, b); n = round((u1 - u0) / 3); w = (u1 - u0) / n
+            for j in range(n): s.box(u0 + j * w + 0.03, u0 + (j + 1) * w - 0.03, 11.45, 14.9, -0.3, -0.06, "paint_bay", 0.02); s.box(u0 + (j + 0.5) * w - 0.07, u0 + (j + 0.5) * w + 0.07, 11.8, 14.5, -0.06, -0.03, "glow_amber", 0)
+            s.box(u0, u1, 11.4, 11.6, -0.3, -0.02, "hazard_big", 0.01)
+        off(s)
+        for x, z in ((-12.4, -14.4), (12.4, -14.4), (-12.4, 16.4), (12.4, 16.4)):
+            q = spot_(i, x, x, z, z); x, z = q[0], q[2]; s.box(x - 0.45, x + 0.45, 15, 15.4, z - 0.45, z + 0.45, "hull_trim", 0.04); s.cyl((x, 15.4, z), (x, 19.4, z), 0.12, "hull_trim", 12); s.box(x - 0.6, x + 0.6, 19.3, 19.75, z - 0.35, z + 0.35, "hull_navy", 0.06); s.box(x - 0.5, x + 0.5, 19.26, 19.31, z - 0.25, z + 0.25, "glow_panel", 0)
     # tower
     for x0, x1, y0, y1, z0, z1, pw, ph, lit in ((27, 65, 14.9, 48, -18, 18, 4.2, 4.14, 0.34), (31, 61, 48, 86, -14, 14, 3.9, 4.2, 0.3), (35.5, 56.5, 86, 118, -9.5, 9.5, 3.6, 4.0, 0.26)):
         block(s, x0, x1, y0, y1, z0, z1, pw, ph, "hull_pale", lit=lit, deep=0.7, rib="hull_gold" if y0 > 80 else "hull_trim"); cornice(s, x0, x1, y1 - 0.8, z0, z1); deckplate(s, x0, x1, z0, z1, y1, "hull_slate", 5)
@@ -440,13 +451,12 @@ def outer():
         for q in (-1.4, 1.4): s.cyl(p + d * 10 + V((0, q, 0)), p + d * 114 + V((0, q, 0)), 0.45, "hull_trim", 12, 0.05)
         for k in range(16): e = p + d * (14 + k * 6.4); s.at = facing(e, d); ring(s, -2.1, 2.1, -2.0, 2.0, 0.35, -0.3, 0.3, "hull_gold" if k % 4 == 0 else "hull_slate", 0.06); off(s)
     # clutter that makes scale: tanks, dishes, ducts, landing for shuttles
-    for i in range(7): x = -20 + i * 5.2; s.lathe((x, 14.9, 28.5), (0, 1, 0), [(0, 1.8), (0.3, 2.0), (3.6, 2.0), (4.6, 1.5), (5, 0.6)], "hull_pale", 24); s.lathe((x, 17, 28.5), (0, 1, 0), [(0, 2.03), (0.5, 2.03)], "hull_navy", 24)
-    s.tube([(-20, 20.2, 28.5), (-20, 21, 28.5), (11, 21, 28.5), (11, 21, 33), (11, 14, 33)], 0.35, "hull_gold", 10, 0.8)
-    for x, z, r in ((-18, -27, 3.4), (-8, -28.5, 2.2), (2, -27.5, 2.8)): s.cyl((x, 14.9, z), (x, 18 + r * 0.4, z), 0.35, "hull_trim", 10); d = V((0.4, 1, -0.35)).normalized(); p = V((x, 18 + r * 0.4, z)); s.lathe(p, d, [(0, 0.5), (0.1 * r, 0.45 * r), (0.28 * r, 0.8 * r), (0.5 * r, r), (0.53 * r, r), (0.31 * r, 0.78 * r), (0.14 * r, 0.42 * r), (0.1, 0.1)], "hull_pale", 32); s.cyl(p, p + d * r * 0.8, 0.07, "hull_trim", 8); s.lathe(p + d * r * 0.8, d, [(0, 0.2), (0.4, 0.16)], "hull_gold", 12)
-    for i in range(5):
-        for z in (-34.9, 34.9): x = -18 + i * 17; s.box(x, x + 7, -17.5, -11.5, z - 0.7, z + 0.7, "hull_slate", 0.12); [s.box(x + 0.5 + q * 1.1, x + 1.3 + q * 1.1, -17, -12, z - 0.8, z + 0.8, "hull_trim", 0.04) for q in range(6)]
-    for x, z in ((-13.2, -17.2), (13.2, -17.2), (-13.2, 19.2), (13.2, 19.2)): s.box(x - 0.5, x + 0.5, 15, 15.4, z - 0.5, z + 0.5, "hull_trim", 0.04); s.cyl((x, 15.4, z), (x, 20.4, z), 0.14, "hull_trim", 12); s.box(x - 0.7, x + 0.7, 20.3, 20.8, z - 0.4, z + 0.4, "hull_navy", 0.06); s.box(x - 0.6, x + 0.6, 20.26, 20.31, z - 0.3, z + 0.3, "glow_panel", 0)
-    s.box(-10.6, -1.2, 15, 21.4, -20.2, -19.6, "hull_navy", 0.08); ring(s, -10.7, -1.1, 14.95, 21.5, 0.25, -20.3, -19.5, "hull_gold", 0.04); return s
+    for i in range(8): z = 29 + i * 5.4; s.lathe((56, 14.9, z), (0, 1, 0), [(0, 1.8), (0.3, 2.0), (3.6, 2.0), (4.6, 1.5), (5, 0.6)], "hull_pale", 24); s.lathe((56, 17, z), (0, 1, 0), [(0, 2.03), (0.5, 2.03)], "hull_navy", 24)
+    s.tube([(56, 20.2, 29), (56, 21, 29), (56, 21, 70), (50, 21, 70), (50, 14, 70)], 0.35, "hull_gold", 10, 0.8); s.box(49, 60, 14.9, 17.2, 74, 85, "hull_slate", 0.15); [s.box(50 + q * 1.4, 51 + q * 1.4, 17.2, 17.7, 75, 84, "hull_trim", 0.05) for q in range(7)]
+    for x, z, r in ((54, -31, 3.6), (56, -42, 2.4), (52, -50, 2.8), (55, -61, 4.2), (53, -74, 2.6)): s.cyl((x, 14.9, z), (x, 18 + r * 0.4, z), 0.35, "hull_trim", 10); s.box(x - 1.2, x + 1.2, 14.9, 15.8, z - 1.2, z + 1.2, "hull_slate", 0.1); d = V((0.4, 1, -0.35)).normalized(); p = V((x, 18 + r * 0.4, z)); s.lathe(p, d, [(0, 0.5), (0.1 * r, 0.45 * r), (0.28 * r, 0.8 * r), (0.5 * r, r), (0.53 * r, r), (0.31 * r, 0.78 * r), (0.14 * r, 0.42 * r), (0.1, 0.1)], "hull_pale", 32); s.cyl(p, p + d * r * 0.8, 0.07, "hull_trim", 8); s.lathe(p + d * r * 0.8, d, [(0, 0.2), (0.4, 0.16)], "hull_gold", 12)
+    for i in range(7):
+        for z in (-88.9, 88.9): x = -22 + i * 12; s.box(x, x + 7, -5.5, 0.5, z - 0.7, z + 0.7, "hull_slate", 0.12); [s.box(x + 0.5 + q * 1.1, x + 1.3 + q * 1.1, -5, 0, z - 0.8, z + 0.8, "hull_trim", 0.04) for q in range(6)]
+    return s
 
-ALL = {"exch_bay": bay, "exch_customs": customs, "exch_hall": hall, "exch_clinic": clinic, "exch_bar": bar, "exch_office": office, "exch_eye": eye, "exch_shutter": shutter, "exch_lift": lift, "exch_out": outer, "exch_leaf": lambda: leaf("exch_leaf", 1.0, 2.5), "exch_leaf_clinic": lambda: leaf("exch_leaf_clinic", 1.0, 2.5, "steel", "glass_frost", "paint_teal"), "camera": camera, "camdome": dome}
-ROOMS = ["exch_bay", "exch_customs", "exch_hall", "exch_clinic", "exch_bar", "exch_office"]
+ALL = {"exch_docks": docks, "exch_bay": bay, "exch_customs": customs, "exch_hall": hall, "exch_clinic": clinic, "exch_bar": bar, "exch_office": office, "exch_eye": eye, "exch_out": outer, "exch_leaf": lambda: leaf("exch_leaf", 1.0, 2.5), "exch_leaf_clinic": lambda: leaf("exch_leaf_clinic", 1.0, 2.5, "steel", "glass_frost", "paint_teal"), "camera": camera, "camdome": dome}
+ROOMS = ["exch_docks", "exch_customs", "exch_hall", "exch_clinic", "exch_bar", "exch_office"]

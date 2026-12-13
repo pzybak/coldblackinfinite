@@ -10,16 +10,16 @@ public partial class World
     {
         if (p.Dead || p.Asleep || p.Seated || p.AtTerminal || p.Blackout > 0) return null; var o = p.Eye; var d = p.View * D3.Forward; double wall = Player.Reach, best = Player.Reach + 1e-6; (string, string)? hit = null;
         GatherAll(p, 3); foreach (var b in _near) wall = Math.Min(wall, b.Ray(o, d));
-        void Frame(string f, D3 shift)
+        void Frame(string f, BerthDef? via)
         {
-            var def = FrameDef(f); var oo = o - shift;
-            void Try(string key, Box b, double bias = 0) { var t = b.Ray(oo, d); if (t - bias < best && t <= wall + 0.06) { best = t - bias; hit = (key, f); } }
+            var def = FrameDef(f); var oo = via?.In(o) ?? o; var dd = via?.InDir(d) ?? d;
+            void Try(string key, Box b, double bias = 0) { var t = b.Ray(oo, dd); if (t - bias < best && t <= wall + 0.06) { best = t - bias; hit = (key, f); } }
             foreach (var x in def.Fixtures) { if (x.Kind == Fx.Ore && Mined.GetValueOrDefault(f + x.Id) >= OreMax(x)) continue; if ((x.Box.Closest(oo) - oo).LengthSq < 16) Try(x.Id, x.Kind == Fx.Breaker || x.Kind == Fx.Plug || x.Kind == Fx.Socket || x.Kind == Fx.Valve ? x.Box : x.Box.Grow(0.03)); }
             for (int i = 0; i < def.Doors.Count; i++) if (!def.Doors[i].Hole && !DoorIsOpen(f, i)) Try("leaf" + i, def.Doors[i].Box);
             if (Ship_(f) is { } s) { for (int i = 0; i < s.Crates.Count; i++) if ((s.Crates[i].Box.Closest(oo) - oo).LengthSq < 16) Try("crate" + i, s.Crates[i].Box); foreach (var ft in s.Faults) Try("fault" + ft.Id, Box.At(ft.Pos, 0.45, 0.45, 0.45), 0.35); int room = RoomOf(p).room; if (room >= 0 && s.Rooms[room].Fire > 0) Try("fire" + room, FireBox(s, room), 0.1); }
             foreach (var dr in Drops) if (dr.Frame == f) Try("drop" + dr.Id, Box.At(dr.Pos, 0.6, 0.6, 0.6), 0.2);
         }
-        Frame(p.Frame, D3.Zero); if (Berthed(p.Frame) is { } docked) Frame(docked.Id, StructureDef.Berth); return hit;
+        Frame(p.Frame, null); if (Beside(p) is { } docked) Frame(docked.Id, BayOf(docked)); return hit;
     }
     public static Box FireBox(Ship s, int room) { var b = s.Def.Rooms[room].Box; var c = b.Center; return Box.At(new(c.X, 0.5, c.Z), Math.Min(1.4, b.Size.X), 1, Math.Min(1.6, b.Size.Z)); }
     public static int OreMax(Fixture f) => 6 + (int)(Rng.Hash((ulong)f.Idx, f.Id) % 7);
@@ -111,7 +111,7 @@ public partial class World
             case Fx.AirlockPanel: s!.AirlockPump = PumpOut(s) ? -1 : 1; Event("pump", frame, 1); break;
             case Fx.Terminal: p.AtTerminal = true; p.TermAt = frame; p.TermIdx = i; break;
             case Fx.Bunk: if (CantSleep(p) is { } why) Tell(p, why); else p.Asleep = true; break;
-            case Fx.PilotSeat: if (Players.Any(q => q.Seated && q.Frame == p.Frame)) break; p.Seated = true; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = (frame == p.Frame ? D3.Zero : StructureDef.Berth) + new D3(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; p.Crouched = false; break;
+            case Fx.PilotSeat: if (Players.Any(q => q.Seated && RoomOf(q).ship == s)) break; p.Seated = true; p.Walking = true; p.Vel = D3.Zero; PutAboard(p, s!, new(0, 0, -7.35)); p.Pitch = 0; p.Crouched = false; break;
             case Fx.Galley: if (s!.Water < 1) { Tell(p, "The tank is dry"); break; } s.Water -= 1; p.Water = Math.Min(100, p.Water + 35); Event("use", p.Id, 1); break;
             case Fx.Locker: if (p.SuitOn) ToggleSuit(p); else if (!Taken(s!)) { if (!p.Fits("suit") || !p.Fits("drill")) { Tell(p, "Your pack is full"); break; } s!.LockerEmpty = true; p.Give("suit"); p.Give("drill"); ToggleSuit(p); Tell(p, "Work suit on. X toggles magnetic boots, G takes the suit off."); } break;
             case Fx.Slot: { var sl = s!.Slots[i]; if (sl.Module == "medbay") { if (!s.D("slot" + i).Powered) { Tell(p, "No power"); break; } p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; Event("use", p.Id, 1); } else if (sl.Module != "") Event("ui", p.Id, i, "machine"); break; }
@@ -121,7 +121,7 @@ public partial class World
             case Fx.Log: Event("log", p.Id, i, LogText(frame, i)); break;
             case Fx.Ore: { var id = OreIds[i]; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow the ore in your hold"); p.HoldDone = true; break; } var k = frame + fx.Id; Mined[k] = Mined.GetValueOrDefault(k) + 1; p.Give(id); Event("pick", p.Id, 0.6); break; }
             case Fx.Npc: Event("talk", p.Id, i, Rumour(frame, i)); break;
-            case Fx.Market: case Fx.Board: case Fx.Finance: case Fx.Shipyard: case Fx.Clinic: Event("ui", p.Id, 0, fx.Kind.ToString().ToLower()); break;
+            case Fx.Berths: case Fx.Market: case Fx.Board: case Fx.Finance: case Fx.Shipyard: case Fx.Clinic: Event("ui", p.Id, 0, fx.Kind.ToString().ToLower()); break;
         }
     }
 

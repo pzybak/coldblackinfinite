@@ -192,3 +192,20 @@ def mule(s, x0, x1, z0, z1):
 def pallet(s, x0, x1, z0, z1):
     for i in range(6): a = x0 + (x1 - x0) * i / 6; s.box(a + 0.01, a + (x1 - x0) / 6 - 0.02, 0.1, 0.125, z0, z1, "iron", 0.003)
     for z in (z0, (z0 + z1) / 2 - 0.05, z1 - 0.1): s.box(x0, x1, 0, 0.1, z, z + 0.1, "iron", 0.005)
+
+# ---------------------------------------------------------------- growing things
+def blade(s, p, d, L, w, droop, mat, seg=5, fold=0.25):
+    """One long leaf: out of p along d, bending down under its own weight."""
+    bm = bmesh.new(); d = V(d).normalized(); side = d.cross(V((0, 1, 0))); side = side.normalized() if side.length > 1e-3 else V((1, 0, 0)); p = V(p); rows = []
+    for i in range(seg + 1):
+        t = i / seg; q = p + d * L * t + V((0, -droop * L * t * t, 0)); k = w * math.sin(math.pi * min(1, t * 0.86 + 0.1)) ** 0.8 if i < seg else 0.001; u = side.cross(d).normalized() * k * fold; rows.append([bm.verts.new(q - side * k + u), bm.verts.new(q), bm.verts.new(q + side * k + u)])
+    for a, b in zip(rows, rows[1:]):
+        for j in (0, 1): bm.faces.new((a[j], a[j + 1], b[j + 1], b[j]))
+    return s.add(bm, mat, 0)
+def plant(s, x, y, z, h, mat="leaf", n=14, keep=None):
+    """A clump of arching leaves. keep is the stretch of x it must stay inside."""
+    for i in range(n):
+        a = math.tau * (i + s.r.random() * 0.7) / n * 2.4; up = s.r.uniform(0.9, 2.6) * (0.6 + i / n); d = V((math.cos(a), up, math.sin(a))).normalized(); L = h * s.r.uniform(0.75, 1.1)
+        if keep: m = (keep[1] - x if d.x > 0 else x - keep[0]); d.x = math.copysign(min(abs(d.x), max(0.02, m / L)), d.x)
+        blade(s, (x, y, z), d, L, h * s.r.uniform(0.05, 0.085), s.r.uniform(0.15, 0.5), mat)
+

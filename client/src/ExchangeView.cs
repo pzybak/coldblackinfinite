@@ -4,8 +4,8 @@ namespace ColdBlack.Client;
 /// <summary>The Exchange: the rooms are models from art/exchange.py; this adds the light, the living displays, the signs, the doors and the cameras that watch you.</summary>
 public partial class ExchangeView : StationView
 {
-    const int Bay = 0, Customs = 1, Hall = 2, Clinic = 3, Bar = 4, Office = 5; const float Gal = (float)StructureDef.GalY, Px = (float)StructureDef.PostX, Pi = Mathf.Pi;
-    static readonly string[] Model = { "exch_bay", "exch_customs", "exch_hall", "exch_clinic", "exch_bar", "exch_office" };
+    const int Dock = 0, Customs = 1, Hall = 2, Clinic = 3, Bar = 4, Office = 5; const float Gal = (float)StructureDef.GalY, Px = (float)StructureDef.PostX, Pi = Mathf.Pi;
+    static readonly string[] Model = { "exch_docks", "exch_customs", "exch_hall", "exch_clinic", "exch_bar", "exch_office" };
     readonly Node3D[] _room = new Node3D[6]; readonly bool[] _seen = new bool[6]; readonly ReflectionProbe[] _probe = new ReflectionProbe[6]; readonly int[] _settle = new int[6];
     readonly List<(Live l, int room)> _screens = new(); readonly List<(Node3D head, MeshInstance3D led, Vector3 fwd, int room)> _cams = new(); Node3D _eye = null!;
     readonly List<(Node3D l, Node3D r, Vector3 at, int a, int b)> _doors = new(); readonly float[] _open = new float[3]; readonly List<SubViewport> _feeds = new(); readonly List<int> _feedCam = new(); float _tick; int _turn; readonly List<ShaderMaterial> _tape = new(); string _who = "";
@@ -15,20 +15,21 @@ public partial class ExchangeView : StationView
     protected override void Interior()
     {
         for (int i = 0; i < 6; i++) { _in.AddChild(_room[i] = new Node3D()); Models.Make(Model[i], _room[i]); _seen[i] = true; }
-        _shL = new(); _shR = new(); _room[Bay].AddChild(_shL); _room[Bay].AddChild(_shR); Models.Make("exch_shutter", _shR); Models.Make("exch_shutter", _shL).Rotation = new(0, Pi, 0); _shL.GetChild<Node3D>(0).Position = new(0, 0, 2); Warning(); People(r => _room[r]);
+       
         Lights(); Displays(); Signs(); Doors(); Cameras();
         for (int i = 0; i < 6; i++)
         {   // what the polished surfaces reflect; also the light that has bounced about
-            var b = D.Rooms[i].Box; var (tint, e, y) = i switch { Bay => ("b9c2cc", 0.36f, 3.5f), Customs => ("e8d8bd", 0.26f, 1.7f), Hall => ("ead9bb", 0.34f, 3.2f), Clinic => ("dcefe8", 0.34f, 1.7f), Bar => ("ff9a58", 0.16f, 1.7f), _ => ("ffd9a8", 0.28f, Gal + 1.7f) };
-            var c = b.Center.V(); var at = new Vector3(i == Hall ? 30 : c.X, y, i == Hall ? 4 : c.Z + 0.4f); var p = new ReflectionProbe { Position = c, Size = b.Size.V() + new Vector3(0.5f, 0.3f, 0.5f), OriginOffset = at - c, Interior = true, BoxProjection = true, UpdateMode = ReflectionProbe.UpdateModeEnum.Once, AmbientMode = ReflectionProbe.AmbientModeEnum.Color, AmbientColor = new(tint), AmbientColorEnergy = e, MaxDistance = 60, EnableShadows = i == Hall }; _room[i].AddChild(p); _probe[i] = p;
+            var b = D.Rooms[i].Box; var (tint, e, y) = i switch { Dock => ("ead9bb", 0.34f, 2.2f), Customs => ("e8d8bd", 0.26f, 1.7f), Hall => ("ead9bb", 0.34f, 3.2f), Clinic => ("dcefe8", 0.34f, 1.7f), Bar => ("ff9a58", 0.16f, 1.7f), _ => ("ffd9a8", 0.28f, Gal + 1.7f) };
+            var c = b.Center.V(); var at = new Vector3(i == Hall ? 30 : c.X, y, i == Hall ? 4 : c.Z + 0.4f); var p = new ReflectionProbe { Position = c, Size = b.Size.V() + new Vector3(0.5f, 0.3f, 0.5f), OriginOffset = at - c, Interior = true, BoxProjection = true, UpdateMode = ReflectionProbe.UpdateModeEnum.Once, AmbientMode = ReflectionProbe.AmbientModeEnum.Color, AmbientColor = new(tint), AmbientColorEnergy = e, MaxDistance = 60, EnableShadows = i == Hall }; _room[i].AddChild(p); _probe[i] = p; if (i == Dock) Halls(p);
         }
     }
-    void Omni(int room, float x, float y, float z, string c, float e, float r, bool sh = false) => _room[room].AddChild(new OmniLight3D { Position = new(x, y, z), LightColor = new(c), LightEnergy = e * (room switch { Bar => 2.1f, Office => 2.0f, Bay => 1.8f, _ => 1 }), OmniRange = r, OmniAttenuation = 1.1f, ShadowEnabled = sh, LightSize = 0.1f, LightSpecular = room is Office ? 0.12f : room == Bar ? 0.03f : 0, LightVolumetricFogEnergy = 0.5f });
+    void Omni(int room, float x, float y, float z, string c, float e, float r, bool sh = false) => _room[room].AddChild(new OmniLight3D { Position = new(x, y, z), LightColor = new(c), LightEnergy = e * (room switch { Bar => 2.1f, Office => 2.0f, _ => 1 }), OmniRange = r, OmniAttenuation = 1.1f, ShadowEnabled = sh, LightSize = 0.1f, LightSpecular = room is Office ? 0.12f : room == Bar ? 0.03f : 0, LightVolumetricFogEnergy = 0.5f });
     void Beam(int room, float x, float y, float z, float tx, float ty, float tz, string c, float e, float r, float angle, bool sh, float size = 0.3f) { var s = new SpotLight3D { LightColor = new(c), LightEnergy = e, SpotRange = r, SpotAngle = angle, SpotAngleAttenuation = 0.7f, SpotAttenuation = 0.7f, ShadowEnabled = sh, LightSize = size, LightSpecular = 0, ShadowBias = 0.04f, LightVolumetricFogEnergy = 0.8f }; _room[room].AddChild(s); var at = new Vector3(x, y, z); var to = new Vector3(tx, ty, tz); s.LookAtFromPosition(at, to, Mathf.Abs((to - at).Normalized().Y) > 0.98f ? Vector3.Forward : Vector3.Up); }
     void Lights()
     {
         const string warm = "ffe2bd", day = "fff0da";
-        foreach (var (x, z) in new[] { (-10.5f, -8f), (-10.5f, 8f), (13.4f, -8f), (13.4f, 8f) }) Beam(Bay, x, 10.4f, z, x * 0.55f, 0, z * 0.9f, "e6ecf2", 13, 22, 66, x > 0); Omni(Bay, 12.5f, 7.5f, 0, "e6ecf2", 1.6f, 13); Omni(Bay, -9, 7.5f, 0, "e6ecf2", 1.3f, 13); Omni(Bay, -10.4f, 2.1f, -0.4f, "9fd0ff", 0.5f, 3);
+        // the docks: one long band of daylight, and warm globes on every rib
+        for (float z = -75; z <= 75; z += 10) Omni(Dock, 12, 4.3f, z, day, 1.5f, 8.5f, Mathf.Abs(z) < 30 && z % 20 == 5); foreach (var z in new[] { 3f, 13.3f, 26.9f, 40, 51.5f, 67.1f, 79.3f }) foreach (var q in new[] { -1f, 1f }) foreach (var x in new[] { 9.1f, 14.9f }) Omni(Dock, x, 4.2f, q * z, warm, 0.5f, 3.6f);
         Omni(Customs, 18.2f, 3.2f, 0, day, 1.5f, 6.5f, true); Omni(Customs, 22.4f, 3.2f, 0, day, 1.5f, 6.5f, true); Omni(Customs, 20, 2.1f, 0, "7fe0a0", 0.35f, 2.5f);
         // the hall: daylight that is not daylight, falling from the lay-light; warm pools under the gallery
         foreach (var x in new[] { 31.5f, 38.4f, 45.3f }) foreach (var z in new[] { -3.4f, 3.4f }) Beam(Hall, x, 13.2f, z, x, 0, z * 1.5f, day, 8.5f, 19, 52, true, 0.8f); Omni(Hall, 38.4f, 10.5f, 0, day, 1.8f, 17);
@@ -84,7 +85,7 @@ public partial class ExchangeView : StationView
     /// <summary>Customs knows who you are.</summary>
     void Logged(Pen p)
     {
-        Head(p, "CONCORD AUTHORITY", Clock()); var sh = _w.Berthed(Site.Id); p.T(Type.Text, "Admitted", 30, 158, 40, new Color(Cream, 0.6f)); p.T(Type.Bold, _who == "" ? "Nobody" : _who, 30, 236, Pen.Fit(Type.Bold, _who == "" ? "Nobody" : _who, 620, 88), Cream); p.T(Type.Text, "Ship", 30, 300, 40, new Color(Cream, 0.6f)); p.T(Type.Bold, sh == null ? "None in berth" : sh.Name, 30, 366, 66, Amber); p.T(Type.Text, "Transponder, face and gait on file.", 30, 450, 42, new Color(Cream, 0.75f));
+        Head(p, "CONCORD AUTHORITY", Clock()); var sh = _w.Ships.FirstOrDefault(s => s.Owner == _w.Players[0].Id && s.Dock == DockState.Docked && s.DockedAt == Site.Id); p.T(Type.Text, "Admitted", 30, 158, 40, new Color(Cream, 0.6f)); p.T(Type.Bold, _who == "" ? "Nobody" : _who, 30, 236, Pen.Fit(Type.Bold, _who == "" ? "Nobody" : _who, 620, 88), Cream); p.T(Type.Text, "Ship", 30, 300, 40, new Color(Cream, 0.6f)); p.T(Type.Bold, sh == null ? "None in berth" : sh.Name, 30, 366, 66, Amber); p.T(Type.Text, "Transponder, face and gait on file.", 30, 450, 42, new Color(Cream, 0.75f));
         float cx = 830, cy = 290; p.Ring(cx, cy, 130, new("c9974a"), 5); for (int i = 0; i < 24; i++) { float a = Mathf.Tau * i / 24; p.Ln(cx + Mathf.Cos(a) * 116, cy + Mathf.Sin(a) * 116, cx + Mathf.Cos(a) * 130, cy + Mathf.Sin(a) * 130, new("c9974a"), 4); } p.O(cx, cy - 34, 38, Sky); p.O(cx, cy + 78, 70, Sky); p.R(cx - 80, cy + 78, 160, 90, Night); p.T(Type.Text, "match 99.2%", cx, 468, 36, Up, 0);
     }
 
@@ -94,16 +95,16 @@ public partial class ExchangeView : StationView
     void Signs()
     {
         const float l = Pi / 2, r = -Pi / 2, f = 0, b = Pi;   // the way each wall faces: l looks along +x
-        Set(Bay, Art.StationId(Site), 5.4f, 6.9f, -15.955f, f, 10.5f, 2.45f, 0.2f, 0.25f); Set(Bay, Art.Bay("01", Tint), -6.6f, 6.1f, -15.955f, f, 6.0f, 3.86f, 0.15f); Set(Bay, Art.Logo("Concord Authority", 200, 5, true), 2, 6.4f, 15.955f, b, 9, 1.8f, 0.15f); Set(Bay, Art.Logo("Ansel Freight", 256, 4.2f, true), -11.955f, 4.9f, 5.95f, l, 4.2f, 1.0f, 0.4f);
-        Plaque(Bay, Art.Way(Tint, ("walk", "CUSTOMS AND EXCHANGE", "up")), 15.82f, 3.98f, 0, r, 3.9f, 0.61f, 1.1f); Set(Bay, Art.Caution("MIND THE STEP", "Liability is yours.", "warn"), 5.2f, 0.7f, 2.012f, f, 0.8f, 0.45f, 0.2f); Set(Bay, Art.Caution("LIFT MOVES", "When the light turns, stand behind the line.", "up"), -11.955f, 2.0f, 5.95f, l, 1.8f, 1.01f, 0.2f); Set(Bay, Art.Plate("BERTH CONTROL", "15243a", "f0e2b8", null, 512), -9.58f, 2.65f, -0.4f, l, 1.5f, 0.21f);
-        foreach (var (i, z) in new[] { (0, -5f), (1, -7f), (2, 5f), (4, 7f) }) Set(Bay, i == 4 ? Art.Poster(4) : Poster(i), 15.955f, 1.95f, z, r, 1.4f, 2.1f, 0.25f);
+        Gates(); Screen(Dock, new(8.125f, 2.43f, 0), l, 4.5f, 1.8f, 1500, 600, Berths_); foreach (var q in new[] { -1f, 1f }) Screen(Dock, new(12, 3.15f, q * 79.9f), q > 0 ? b : f, 4.9f, 2.6f, 1640, 870, Movements); Set(Dock, Cut("CUSTOMS AND EXCHANGE", 2200, 180, 20), 15.94f, 3.93f, 0, r, 5.2f, 0.425f, 0, 0.6f); Set(Dock, Cut("BERTH DESK", 1400, 180, 20), 8.06f, 3.93f, 0, l, 3.2f, 0.41f, 0, 0.6f);
+        foreach (var (pn, z, e) in new[] { (0, 25.6f, true), (1, -25.6f, true), (2, 12.9f, true), (3, -12.9f, true), (5, 56.0f, true), (6, -56.0f, true), (2, 34.8f + 1.9f, false), (4, 29.2f, false), (5, -29.2f, false), (6, 60.6f, false), (0, -60.6f, false) }) { if (e && Mathf.Abs(z) < 20) continue; Set(Dock, pn == 4 ? Art.Poster(4) : Poster(pn), e ? 15.96f : 8.04f, 1.95f, z, e ? r : l, 1.2f, 1.8f, 0, 0.25f); }
+        foreach (var q in new[] { -1f, 1f }) { Hang(Dock, Art.Way(Tint, ("walk", "CUSTOMS", "up")), 12, 4.15f, q * 24.6f, q > 0 ? f : b, 2.6f, 0.41f); Hang(Dock, Art.Way(Tint, ("walk", "CUSTOMS", "up")), 12, 4.15f, q * 57.8f, q > 0 ? f : b, 2.6f, 0.41f); Hang(Dock, Art.Way(Tint, ("dock", q > 0 ? "BAYS 04 06 08" : "BAYS 03 05 07", "up")), 12, 4.15f, q * 24.5f, q > 0 ? b : f, 2.6f, 0.41f); }
         // customs
         Set(Customs, Cut("Declare everything"), 23.91f, 3.42f, 0, r, 2.6f, 0.3f); Set(Customs, Art.Poster(4), 17.35f, 2.2f, 4.97f, b, 1.1f, 1.65f); Set(Customs, Art.Poster(4), 23.0f, 2.2f, 4.97f, b, 1.1f, 1.65f); Set(Customs, Art.Poster(4), 23.0f, 2.2f, -4.97f, f, 1.1f, 1.65f); Set(Customs, Art.Plate("OFFICER ON DUTY", "15243a", "f0e2b8", null, 512), 20.1f, 2.575f, 2.15f, b, 1.5f, 0.21f);
         // the hall
         var name = Site.Name; Set(Hall, Cut(name.ToUpper(), 2200, 200, 26), 24.48f, Gal + 7.75f, 0, l, 9, 0.82f, 0, 0.5f); Set(Hall, Cut("CREDIT OFFICE", 1600, 170, 22), 52.28f, Gal + 2.65f, 0, r, 2.4f, 0.255f);
         Set(Hall, Cut("CLINIC", 900, 180, 20), 30.5f, 2.625f, -11.91f, f, 1.15f, 0.23f); Set(Hall, Art.Logo("Saint Clair Biomedical", 160, 5, false), 30.5f, 3.3f, -11.97f, f, 2.4f, 0.48f); Set(Hall, Neon(), 42, 3.28f, 11.93f, b, 2.9f, 0.87f, 0, 2.6f);
         Set(Hall, Art.Fascia("exboard", "board", "CONTRACTS", "Signed work, dated and paid", "15243a", "f0e2b8"), 42.2f, 2.96f, -11.115f, f, 3.7f, 0.58f, 0, 0.9f); Set(Hall, Art.Fascia("yard", "wrench", "SHIPYARD", "Tessaract service point", "b5281e", "fff4e6"), 29.8f, 2.96f, 11.115f, b, 3.7f, 0.58f, 0, 0.9f);
-        var dirs = new[] { ("market", "PRICES", "up"), ("board", "CONTRACTS", "left"), ("wrench", "SHIPYARD", "right"), ("coin", "CREDIT, UPSTAIRS", "up") }; var ret = new[] { ("dock", "BAY 01", "up"), ("med", "CLINIC", "right"), ("glass", "THE LOW TITHE", "left") };
+        var dirs = new[] { ("market", "PRICES", "up"), ("board", "CONTRACTS", "left"), ("wrench", "SHIPYARD", "right"), ("coin", "CREDIT, UPSTAIRS", "up") }; var ret = new[] { ("dock", "THE DOCKS", "up"), ("med", "CLINIC", "right"), ("glass", "THE LOW TITHE", "left") };
         Hanging(Art.Way(Tint, dirs), Art.Way(Tint, ret), 26.6f, 3.72f, 0, 1.55f, 0.97f, 0.727f);
         foreach (var (i, x, z) in new[] { (3, 36.6f, -1f), (4, 47f, -1), (5, 35.6f, 1), (6, 46f, 1) }) Set(Hall, i == 4 ? Art.Poster(4) : Poster(i), x, 1.95f, z * 11.9f, z < 0 ? f : b, 1.3f, 1.95f, 0, 0.3f);
         // brass plates on the office doors upstairs: the people who own the place
@@ -118,6 +119,52 @@ public partial class ExchangeView : StationView
     /// <summary>A sign on its own thin board.</summary>
     void Plaque(int room, Texture2D t, float x, float y, float z, float yaw, float w, float h, float glow) { var k = new Kit { At = new Transform3D(new Basis(Vector3.Up, yaw), new(x, y, z)) }; k.Box(new(0, 0, -0.04f), new(w + 0.08f, h + 0.08f, 0.07f), Models.Mat("glass_dark")); k.Build(_room[room]); Art.Put(_room[room], t, new(x, y, z), yaw, w, h, 0, glow); }
     void Hanging(Texture2D front, Texture2D back, float x, float y, float z, float w, float h, float h2) { var k = new Kit(); var br = Mats.Get("copper"); k.Box(new(x, y, z), new(0.07f, h + 0.08f, w + 0.08f), Models.Mat("glass_dark")); foreach (var q in new[] { -0.6f, 0.6f }) k.Cyl(new(x, y + h / 2, z + q), new(x, 4.4f, z + q), 0.012f, br); k.Build(_room[Hall]); Set(Hall, front, x - 0.037f, y, z, -Pi / 2, w, h, 0, 1.0f); Set(Hall, back, x + 0.037f, y, z, Pi / 2, w, h2, 0, 1.0f); }
+
+    /// <summary>A board hung across the docks on two rods.</summary>
+    void Hang(int room, Texture2D t, float x, float y, float z, float yaw, float w, float h) { var k = new Kit { At = new Transform3D(new Basis(Vector3.Up, yaw), new(x, y, z)) }; k.Box(new(0, 0, -0.035f), new(w + 0.08f, h + 0.08f, 0.06f), Models.Mat("glass_dark")); foreach (var q in new[] { -w / 2 + 0.2f, w / 2 - 0.2f }) k.Cyl(new(q, h / 2, -0.03f), new(q, 5.15f - y, -0.03f), 0.012f, Models.Mat("brass")); k.Build(_room[room]); Set(room, t, x, y, z, yaw, w, h, 0, 1.0f); }
+    /// <summary>Over each bay's door what is in it; standing out from the wall beside it, its number, to be read from the far end.</summary>
+    void Gates()
+    {
+        foreach (var b in D.Belts)
+        {
+            var c = b.Box.Center.V(); float w = (float)b.Box.Size.X, l = (float)b.Box.Size.Z; var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); bool fwd = b.Vel.Z > 0; void V(float u, float v) { st.SetUV(new(u * w, v * l)); st.SetNormal(Vector3.Up); float s = fwd ? 1 : -1; st.AddVertex(new(c.X + (u - 0.5f) * w * s, 0.004f, c.Z + (v - 0.5f) * l * s)); }
+            foreach (var (u, v) in new[] { (0f, 0f), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1) }) V(u, v); var m = new ShaderMaterial { Shader = Mats.Sh("belt") }; m.SetShaderParameter("speed", (float)StructureDef.BeltSpeed); m.SetShaderParameter("grime", GD.Load<Texture2D>("res://textures/grime_col.jpg")); _room[Dock].AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
+        foreach (var b in D.Berths)
+        {
+            int i = D.Berths.IndexOf(b); float yaw = Pi / 2 + b.Turn * Pi / 2; var at = b.Place(new D3(16.4 + 0.045, 3.93, 0)).V(); Screen(Dock, at, yaw, 3.9f, 0.8f, 1400, 287, p => Gate(p, i));
+            var c = b.Place(new D3(16.4 + 0.62, 3.0, 2.75)).V(); var k = new Kit(); k.Box(c, new(0.94f, 0.94f, 0.09f), Models.Mat("paint_navy")); k.Box(c, new(0.98f, 0.98f, 0.05f), Models.Mat("brass")); k.Cyl(b.Place(new D3(16.4, 3.0, 2.75)).V(), c, 0.03f, Models.Mat("brass")); k.Build(_room[Dock]); foreach (var q in new[] { 0f, Pi }) Set(Dock, Number(i + 1), c.X, c.Y, c.Z + (q == 0 ? 0.05f : -0.05f), q, 0.84f, 0.84f, 0, 0.9f);
+        }
+    }
+    static Texture2D Number(int n) => Art.Bake($"gate{n}", 400, 400, p => p.T(Type.Block, $"{n:00}", 200, 318, 340, new("f0e2b8"), 0, 4));
+    /// <summary>What a bay is doing, in a few words.</summary>
+    (string who, string what, Color c) State(int i)
+    {
+        var s = _w.InBay(Site.Id, i); if (s != null) return (s.Name, s.Dock switch { DockState.Free => "Cleared to land", DockState.Settling or DockState.Lowering => "Coming down", DockState.Recall => "Coming up from storage", DockState.Raising => "Leaving", _ => "In berth" }, s.Dock == DockState.Docked ? Up : Amber); var t = _w.CallerIn(Site.Id, i); if (t == null) return ("", "Free", new Color(Cream, 0.55f)); int m = Math.Max(1, (int)((t.Leaves - _w.Now) / 60));
+        return (t.Name, t.Call switch { Visit.Inbound => "Cleared to land", Visit.Lowering => "Coming down", Visit.Raising or Visit.Outbound => "Leaving", _ => t.Port == t.From && t.Leaves > _w.Now ? $"Leaves in {m} min" : "Unloading" }, t.Call == Visit.Berthed ? Sky : Amber);
+    }
+    void Gate(Pen p, int i) { var (who, what, c) = State(i); p.R(0, 0, p.W, p.H, Night); p.R(0, 0, 270, p.H, new("15243a")); p.T(Type.Block, $"{i + 1:00}", 135, 235, 260, Cream, 0, 4); if (who == "") p.T(Type.Bold, "FREE", 320, 190, 150, c, -1, 6); else { p.T(Type.Bold, who, 320, 130, Pen.Fit(Type.Bold, who, 1040, 120), Cream); p.T(Type.Text, what, 322, 230, 78, c); } }
+    /// <summary>The board behind the berth desk: all the bays at once.</summary>
+    void Berths_(Pen p)
+    {
+        p.R(0, 0, p.W, p.H, Night); int n = D.Berths.Count, rows = (n + 1) / 2; float h = p.H / rows; for (int i = 0; i < n; i++) { var (who, what, c) = State(i); float x = i % 2 == 0 ? 0 : p.W / 2, y = i / 2 * h; p.R(x + 8, y + 8, p.W / 2 - 16, h - 16, new("0f1a2b")); p.R(x + 8, y + 8, 130, h - 16, new("1b3050")); p.T(Type.Block, $"{i + 1:00}", x + 73, y + h / 2 + 42, 118, Cream, 0, 2); p.T(Type.Bold, who == "" ? "Free" : who, x + 160, y + h / 2 + (who == "" ? 22 : 0), Pen.Fit(Type.Bold, who == "" ? "Free" : who, 560, 60), who == "" ? c : Cream); if (who != "") p.T(Type.Text, what, x + 160, y + h / 2 + 48, 42, c); }
+    }
+    /// <summary>The docks are too long for one reflection: three more along them.</summary>
+    void Halls(ReflectionProbe p) { p.Size = new(8.5f, 5.5f, 41); foreach (var z in new[] { -60f, 60f }) { var q = (ReflectionProbe)p.Duplicate(); q.Position = new(12, 2.6f, z); q.Size = new(8.5f, 5.5f, 80); _room[Dock].AddChild(q); } }
+
+    // ---------------------------------------------------------------- the bays
+    protected override DockStyle Docks() => new("exch_bay", "e6ecf2", "b9c2cc", Signs: b =>
+    {
+        const float l = Pi / 2, r = -Pi / 2; b.Sign(Art.StationId(Site), 5.4f, 6.9f, -15.955f, 0, 10.5f, 2.45f, 0.2f, 0.25f); b.Sign(Art.Bay(b.No, Tint), -6.6f, 6.1f, -15.955f, 0, 6.0f, 3.86f, 0.15f); b.Sign(Art.Logo(b.I % 2 == 0 ? "Concord Authority" : Site.Companies[b.I / 2 % 3], 200, 5, true), 2, 6.4f, 15.955f, Pi, 9, 1.8f, 0.15f); b.Sign(Art.Logo("Ansel Freight", 256, 4.2f, true), -11.955f, 4.9f, 5.95f, l, 4.2f, 1.0f, 0.4f);
+        b.Plaque(Art.Way(Tint, ("walk", "CUSTOMS AND EXCHANGE", b.B.Turn == 0 == b.B.At.Z > 0 ? "right" : "left")), 15.82f, 3.98f, 0, r, 3.9f, 0.61f, 1.1f); b.Sign(Art.Caution("MIND THE STEP", "Liability is yours.", "warn"), 5.2f, 0.7f, 2.012f, 0, 0.8f, 0.45f, 0.2f); b.Sign(Art.Caution("LIFT MOVES", "When the light turns, stand behind the line.", "up"), -11.955f, 2.0f, 5.95f, l, 1.8f, 1.01f, 0.2f); b.Sign(Art.Plate("BERTH CONTROL", "15243a", "f0e2b8", null, 512), -9.58f, 2.65f, -0.4f, l, 1.5f, 0.21f);
+        foreach (var z in new[] { -11.9f, 11.9f }) b.Sign(Poster(b.I + (z > 0 ? 3 : 0)), 15.955f, 1.95f, z, r, 1.4f, 2.1f, 0.25f);
+    });
+    protected override Node3D Home(int room) => room < 6 ? _room[room] : base.Home(room);
+    protected override bool BaySeen(BayView b, Vector3 eye, int room)
+    {
+        if (room == b.B.Room) return true; var door = b.B.Place(new D3(16.4, 0, 0)).V(); float dz = Mathf.Abs(eye.Z - door.Z); if (room == Dock) return dz < 34; if (room == Customs) return eye.X < 18.5f && dz < 22;
+        return room > Office && Bays[room - 6].B.Turn != b.B.Turn && dz < 24;   // across the docks, through two windows
+    }
 
     // ---------------------------------------------------------------- doors that open by themselves
     void Doors()
@@ -136,7 +183,7 @@ public partial class ExchangeView : StationView
         void Dome(int room, float x, float y, float z) { var n = Models.Make("camdome", _room[room]); n.Position = new(x, y, z); n.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.012f, Height = 0.024f }, Position = new(0.04f, -0.135f, 0.02f), MaterialOverride = Mats.Glow("ff2a16", 5), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); }
         // yaw 0 looks along -z, so the wall it hangs from is behind it at +z
         foreach (var x in new[] { 28.4f, 38.4f, 48.4f }) { Arm(Hall, x, 6.9f, -8.08f, Pi); Arm(Hall, x, 6.9f, 8.08f, 0); } foreach (var x in new[] { 33.4f, 43.4f }) { Arm(Hall, x, 3.55f, -8.08f, Pi); Arm(Hall, x, 3.55f, 8.08f, 0); } Arm(Hall, 52.32f, 8.35f, -2.2f, Pi / 2); Arm(Hall, 52.32f, 8.35f, 2.2f, Pi / 2);
-        Arm(Customs, 16.5f, 3.0f, -3.4f, -Pi / 2); Arm(Customs, 16.5f, 3.0f, 3.4f, -Pi / 2); Arm(Customs, 23.9f, 3.0f, -3.4f, Pi / 2); Arm(Customs, 23.9f, 3.0f, 3.4f, Pi / 2); Arm(Bay, 15.46f, 3.9f, 3.2f, Pi / 2); Arm(Bay, 15.46f, 3.9f, -3.2f, Pi / 2); Arm(Bay, -11.46f, 5.2f, 8.7f, -Pi / 2); Arm(Clinic, 35.94f, 2.9f, -12.8f, Pi / 2); Arm(Office, 59.9f, Gal + 3.0f, 3.2f, Pi / 2); Arm(Bar, 49.9f, 2.9f, 19.0f, Pi / 2);
+        Arm(Customs, 16.5f, 3.0f, -3.4f, -Pi / 2); Arm(Customs, 16.5f, 3.0f, 3.4f, -Pi / 2); Arm(Customs, 23.9f, 3.0f, -3.4f, Pi / 2); Arm(Customs, 23.9f, 3.0f, 3.4f, Pi / 2); Arm(Dock, 15.9f, 4.0f, 6.2f, Pi / 2); Arm(Dock, 15.9f, 4.0f, -6.2f, Pi / 2); foreach (var z in new[] { -62f, -30f, 30f, 62f }) Arm(Dock, 8.1f, 3.95f, z, -Pi / 2); Arm(Clinic, 35.94f, 2.9f, -12.8f, Pi / 2); Arm(Office, 59.9f, Gal + 3.0f, 3.2f, Pi / 2); Arm(Bar, 49.9f, 2.9f, 19.0f, Pi / 2);
         foreach (var (x, z) in new[] { (30.9f, -10.9f), (40.9f, -10.9f), (30.9f, 10.9f), (40.9f, 10.9f), (50.4f, -5f), (50.4f, 5f) }) { Dome(Hall, x, 4.37f, z); Dome(Hall, x < 50 ? x : 26.4f, 9.17f, z < 0 ? -10.9f : 10.9f); }
         _eye = Models.Make("exch_eye", _room[Hall]); _eye.Position = new(52.4f - 0.2f, Gal + 6.2f, 0); _eye.Rotation = new(0, -Pi / 2, 0);
         // the officer's monitors show what four of them see
@@ -147,8 +194,8 @@ public partial class ExchangeView : StationView
     // ---------------------------------------------------------------- outside
     protected override void Outside()
     {
-        Models.Make("exch_out", _out); _lift = new Node3D(); AddChild(_lift); Models.Make("exch_lift", _lift); PadLights(); Beacons((new(46, 173, 0), "ff3018"), (new(24, -152, 0), "ff3018"), (new(24, -36, 123), "ff3018"), (new(24, -36, -123), "ff3018"), (new(147, -36, 0), "ff3018"), (new(-99, -36, 0), "ff3018"));
-        foreach (var (z, yaw) in new[] { (19.03f, 0f), (-19.03f, Pi) }) Art.Put(_out, Art.StationId(Site), new(46, 41, z), yaw, 25, 5.83f, 0, 1.5f); Art.Put(_out, Art.StationId(Site), new(25.9f, 41, 0), -Pi / 2, 25, 5.83f, 0, 1.5f); Art.Put(_out, Art.Bay("01", Tint), new(-5.9f, 18.1f, -19.55f), 0, 8.6f, 5.53f, 0.2f, 0.9f); Art.Put(_out, Art.Logo("Concord Authority", 200, 5, true), new(25.9f, 24, 0), -Pi / 2, 24, 4.8f, 0, 1.1f);
+        Models.Make("exch_out", _out); Beacons((new(46, 173, 0), "ff3018"), (new(24, -152, 0), "ff3018"), (new(24, -36, 123), "ff3018"), (new(24, -36, -123), "ff3018"), (new(147, -36, 0), "ff3018"), (new(-99, -36, 0), "ff3018"));
+        foreach (var (z, yaw) in new[] { (19.03f, 0f), (-19.03f, Pi) }) Art.Put(_out, Art.StationId(Site), new(46, 41, z), yaw, 25, 5.83f, 0, 1.5f); Art.Put(_out, Art.StationId(Site), new(25.9f, 41, 0), -Pi / 2, 25, 5.83f, 0, 1.5f); foreach (var b in D.Berths) { var at = b.Place(new D3(16.85, 16.25, 1)).V(); Art.Put(_out, Art.Bay($"{D.Berths.IndexOf(b) + 1:00}", Tint), at, -Pi / 2 + b.Turn * Pi / 2, 3.4f, 2.19f, 0.2f, 1.2f); } Art.Put(_out, Art.Logo("Concord Authority", 200, 5, true), new(25.9f, 24, 0), -Pi / 2, 24, 4.8f, 0, 1.1f);
         foreach (var (x, z, tx) in new[] { (20f, -20f, 46f), (20, 20, 46) }) { var s = new SpotLight3D { SpotRange = 120, SpotAngle = 34, LightEnergy = 26, LightColor = new("ffdca8"), SpotAttenuation = 0.6f }; _out.AddChild(s); s.LookAtFromPosition(new(x, 17, z), new(tx, 70, 0), Vector3.Up); }
     }
 
@@ -156,14 +203,14 @@ public partial class ExchangeView : StationView
     /// <summary>Which rooms can be seen from where the eye is. The others are not drawn at all.</summary>
     void Look(Vector3 e)
     {
-        int at = D.RoomAt(new(e.X, e.Y, e.Z)); var see = new bool[6]; if (at < 0) at = Bay; see[at] = true;
-        bool line = e.Y < Gal && Mathf.Abs(e.Z) < 2.6f + (e.X - 24.4f) * 0.62f; if (at is Bay or Customs) see[Bay] = see[Customs] = see[Hall] = true; if (at == Hall) { see[Customs] = e.Y < Gal; see[Bay] = line; }
+        int at = D.RoomAt(new(e.X, e.Y, e.Z)); var see = new bool[6]; if (at is < 0 or > 5) at = Dock; see[at] = true;
+        bool line = e.Y < Gal && Mathf.Abs(e.Z) < 2.6f + (e.X - 24.4f) * 0.62f; if (at is Dock or Customs) { see[Dock] = see[Customs] = true; see[Hall] = at == Customs || Mathf.Abs(e.Z) < 5.5f; } if (at == Hall) { see[Customs] = e.Y < Gal; see[Dock] = line; }
         for (int i = 0; i < 3; i++) if (_open[i] > 0.001f) { if (see[Hall]) see[_doors[i].b] = true; if (at == _doors[i].b) see[Hall] = true; }
         for (int i = 0; i < 6; i++) { if (_seen[i] != see[i]) { _seen[i] = see[i]; _room[i].Visible = see[i]; } if (see[i] && _settle[i] < 3 && ++_settle[i] == 3) _probe[i].OriginOffset += new Vector3(0, 0.001f, 0); }
     }
     protected override void Busy(float dt, Player p, bool near)
     {
-        if (!_in.Visible) return; _who = p.Name; var cam = GetViewport().GetCamera3D(); var eye = cam != null ? ToLocal(cam.GlobalPosition) : p.Eye.V(); Look(eye);
+        if (!_in.Visible) return; _who = p.Name; var eye = Eye_; Look(eye);
         for (int i = 0; i < 3; i++) { var d = eye - new Vector3(0, 1.6f, 0) - _doors[i].at; float want = near && Mathf.Abs(d.Y) < 1.5f && new Vector2(d.X, d.Z).Length() < 2.9f ? 1 : 0, o = Mathf.MoveToward(_open[i], want, dt * 2.6f); if (o != _open[i]) { if (_open[i] == 0) Sound?.Invoke("door", 0.5f); _open[i] = o; Leaves(i, Mathf.SmoothStep(0, 1, o)); } }
         // every camera in the room turns to follow whoever is in it, as far as its arm allows
         if (near) foreach (var (head, led, fwd, room) in _cams) if (_seen[room])

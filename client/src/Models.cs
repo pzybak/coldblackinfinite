@@ -21,6 +21,7 @@ public static class Models
     static StandardMaterial3D Sheet(string c, float alpha, float rough = 0.05f) => new() { AlbedoColor = new Color(new Color(c), alpha), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = rough, Metallic = 0.1f, MetallicSpecular = 0.6f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
     static StandardMaterial3D Frosted(string c, float e) => new() { AlbedoColor = new(c), Roughness = 0.35f, EmissionEnabled = true, Emission = new(c), EmissionEnergyMultiplier = e };
     static StandardMaterial3D Plain(string c, float metal, float rough) => new() { AlbedoColor = new(c), Metallic = metal, Roughness = rough };
+    static StandardMaterial3D Leaf(string c) => new() { AlbedoColor = new(c), Roughness = 0.62f, CullMode = BaseMaterial3D.CullModeEnum.Disabled, BacklightEnabled = true, Backlight = new Color(c) * 0.6f };
     public static Material Mat(string n) => C.TryGetValue(n, out var m) ? m : C[n] = n switch
     {
         "paint_cream" => Paint("a8a393", 0.13f), "paint_grey" => Paint("4a5052", 0.15f), "paint_dark" => Paint("25292a", 0.1f), "paint_orange" => Paint("9c4a22", 0.28f), "paint_door" => Paint("83683a", 0.24f), "red" => Paint("8e1f14", 0.3f), "white" => Paint("cfcabb", 0.15f, 0.5f),
@@ -40,6 +41,7 @@ public static class Models
         "glow_panel" => Mats.Glow("ffeed2", 2.2f), "glow_sky" => Mats.Glow("ffeccb", 1.5f), "glow_globe" => Mats.Glow("ffe3b4", 2.4f), "glow_clinic" => Mats.Glow("eafff6", 2.4f), "glow_desk" => Mats.Glow("4c86a8", 0.7f), "glow_bar" => Mats.Glow("ffb060", 2.2f), "glow_candle" => Mats.Glow("ff8a2e", 1.8f), "glow_neon" => Mats.Glow("ff4f8a", 2.2f), "glow_jazz" => Mats.Glow("ffa04a", 0.8f),
         "hull_pale" => Clad("a9a596", 0.1f), "hull_slate" => Clad("4a5056", 0.16f), "hull_navy" => Clad("17263c", 0.08f), "hull_trim" => Clad("23282c", 0.08f), "hull_gold" => S("steel", 4f, "b98a3e", ("rough_add", 0.12f)), "hull_back" => Plain("08090a", 0, 1), "pad_deck" => Paint("3b3f42", 0.16f, 0.9f, ("size", 5f)), "hazard_big" => Paint("b48a2c", 0.35f, 0.8f, ("stripes", 0.3f)), "line_big" => Paint("c4bfae", 0.5f, 0.6f),
         "win_warm" => Mats.Glow("ffcf8a", 2.4f), "win_cool" => Mats.Glow("bfe0ff", 1.7f), "win_dark" => Plain("0a0e12", 0.4f, 0.1f), "win_lantern" => Mats.Glow("ffdc9c", 4f),
+        "leaf" => Leaf("3d5a2a"), "leaf_dark" => Leaf("24401f"), "leaf_pale" => Leaf("7a8f4a"), "soil" => S("rubber", 0.5f, "3a2a1c", ("rough_add", 0.3f), ("bump", 1.4f)),
         "void" => Plain("030303", 0, 1), "port" or "glass_dark" => Plain("06090b", 0.3f, 0.08f), "glow_amber" => Mats.Glow("ff9a2e", 1.6f), "glow_green" => Mats.Glow("58e08a", 1.4f), "glow_dial" => Mats.Glow("cfe0c0", 0.16f), "glow_under" => Mats.Glow("ff8a3a", 1.1f),
         _ => Plain("ff00ff", 0, 1)
     };

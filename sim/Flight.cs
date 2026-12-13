@@ -33,7 +33,7 @@ public partial class World
             var r = s.Pos - BodyNext[i]; double R = Sys.Bodies[i].R, l = r.Length; var v = s.Vel - Sys.BodyVel(i, Now); double sp = v.Length; if (sp < 1 || l - R > sp * 60) continue; double b = r.Dot(v) / sp, q = b * b - (l * l - R * R); if (b >= 0 || q < 0) continue;
             double dist = Math.Max(0, -b - Math.Sqrt(q)); if (dist < sp * 60 && (best == null || dist / sp < best.Time)) best = new(Sys.Bodies[i].Name, dist, sp, dist / sp);
         }
-        if (near == null || Now < _launchGrace) return best; var (pos, vel) = SiteNext[near.Id]; var rel = s.Vel - vel; double c = rel.Length; if (c < (s.Cleared ? 6 : 3)) return best;
+        if (near == null || Now < s.Grace) return best; var (pos, vel) = SiteNext[near.Id]; var rel = s.Vel - vel; double c = rel.Length; if (c < (s.Cleared ? 6 : 3)) return best;
         double see = c * c / (2 * AccBack) * 1.5 + c * 3; var def = DefOf(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400 + see) return best;
         // step along the path by the gap to the nearest surface, which can never jump past one
         var inv = SiteRot(near).Inv(); var p = inv * rp; var dir = inv * rel / c; var lq = inv * s.Rot; var boxes = def.Exterior.Count > 0 ? def.Exterior : def.Solids; var hull = HullSpheres.Select(h => (p: lq * h.p, h.r)).ToArray();
@@ -67,17 +67,11 @@ public partial class World
     }
     /// <summary>How far from its target supercruise ends, and how near a ship must be before a station will deal with it.</summary>
     public const double DropOut = 12000, DockRange = 15000;
-    public void RequestDock(Ship s)
-    {
-        var st = Site(s.Target); if (st?.Def != "station") st = Nearest(s.Pos, DockRange); if (st?.Def != "station") { Say(s, "No station in range"); return; }
-        if ((SiteNow[st.Id].pos - s.Pos).Length > DockRange) { Say(s, $"Too far from {st.Name}. Clearance is given within {DockRange / 1000:0} km"); return; }
-        if (!s.Cleared) Say(s, $"{st.Name} control: cleared for pad one. Set down gently."); s.Cleared = true;
-    }
     public void Launch(Ship s)
     {
         if (s.Dock != DockState.Docked) return; if (Debt.Missed >= 3) { Say(s, $"Docking clamps locked. {Debt.Lender} has impounded this ship until the arrears are paid"); return; }
         if (!s.D("flight").Powered) { Say(s, "Flight controls have no power"); return; }
-        s.DoorOpen[4] = false; foreach (var p in Players.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0;
+        s.ToStore = false; s.DoorOpen[4] = false; foreach (var p in Players.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0;
     }
     void Drop(Ship s, bool hard)
     {
@@ -123,7 +117,7 @@ public partial class World
         if (!_grav.TryGetValue(s.Id, out var g0)) g0 = Sys.Gravity(s.Pos, BodyNow); var th = s.Rot * acc;
         s.Pos += s.Vel * dt + (g0 + th) * (0.5 * dt * dt); var g1 = Sys.Gravity(s.Pos, BodyNext); _grav[s.Id] = g1; s.Vel += (g0 + g1) * (0.5 * dt) + th * dt;
         s.RefVel = near != null ? SiteNext[near.Id].vel : s.RefVel + (g0 + g1) * (0.5 * dt);
-        Collide(s, near, dt); if (_scan % 6 == 0) s.Warn = s.Dock == DockState.Free && !s.Destroyed ? Ahead(s, near) : null;
+        Collide(s, near, dt); if (s.Dock == DockState.Free) Bump(s, near); if (_scan % 6 == 0) s.Warn = s.Dock == DockState.Free && !s.Destroyed ? Ahead(s, near) : null;
     }
 
     void Cruise(Ship s, double thr, double dt)
@@ -175,35 +169,38 @@ public partial class World
             s.ApNote = "Aligning"; if (off < 0.1 && s.Super == Sc.Off) { if (s.ScReady) ToggleSuper(s); else { s.Autopilot = 0; Say(s, "Autopilot: supercruise drive unavailable"); } } else if (s.Super == Sc.Charging) s.ApNote = "Drive charging"; return;
         }
         if (s.Super != Sc.Off) { ToggleSuper(s); return; }
-        var rot = SiteRot(t); var (sp, clear) = Standoff(t); var center = DefOf(t).Rocks.Count > 0 ? D3.Zero : DefOf(t).Envelope.Center; var lp = rot.Inv() * (s.Pos - tp); var goal = sp; bool dock = s.Autopilot == 2;
-        var flat = new D3(lp.X, 0, lp.Z); bool column = dock && flat.Length < 4 && lp.Y < 205 && lp.Y > 14;
-        if (column) goal = new(0, StructureDef.PadY + StructureDef.Berth.Y, 0);
+        var rot = SiteRot(t); var (sp, clear) = Standoff(t); if (s.Autopilot == 2 && !s.Cleared) RequestDock(s); var center = DefOf(t).Rocks.Count > 0 ? D3.Zero : DefOf(t).Envelope.Center; var lp = rot.Inv() * (s.Pos - tp); var goal = sp; bool dock = s.Autopilot == 2 && s.Cleared, wait = s.Autopilot == 2 && !s.Cleared; var bay = dock ? DefOf(t).Berths[s.Bay] : null; var pad = bay?.Pad ?? D3.Zero; if (bay != null) goal = sp = new(pad.X, sp.Y, pad.Z); if (wait) goal = sp += new D3(-60, 70 + 45 * Queue(t.Id).IndexOf(s), 0);
+        var flat = new D3(lp.X - pad.X, 0, lp.Z - pad.Z); double depth = lp.Y - pad.Y; bool column = dock && flat.Length < 4 && depth < 190 && depth > -2.5;
+        if (column) goal = pad;
         else
         {   // go round the structure, not through it
             var d = goal - lp; double tt = Math.Clamp((center - lp).Dot(d) / Math.Max(1, d.LengthSq), 0, 1); if ((lp + d * tt - center).Length < clear * 0.97) { var a = (lp - center).Norm(); var b = (goal - center).Norm(); var m = a + b * 0.55; if (m.Length < 0.2) m = a + a.Perp(); goal = center + m.Norm() * clear * 1.25; if ((lp - center).Length < clear) goal = center + a * clear * 1.3; }
         }
         var left = goal - lp; double ld = left.Length; double v = Math.Min(column ? 12 : 200, Math.Sqrt(2 * 5 * ld) * 0.85); if (column) v = Math.Min(v, 0.8 + ld * 0.28); else if (ld < 8) v = ld * 0.5;
-        var vl = left.Norm() * v; if (column) { vl = new D3(-lp.X, 0, -lp.Z) * 0.8; vl.Y = flat.Length < 1.5 ? -v : 0; } _apVel = rot * vl;
-        if (dock && (flat.Length < 60 || column)) Turn(rot); else if (ld > 150) Turn(Quat.Look(rot * left, rot * D3.Up)); else Turn(Quat.Look(tp + rot * center - s.Pos, rot * D3.Up));
-        s.ApNote = column ? "Descending to pad" : dock ? "Docking approach" : "Approaching";
-        if (dock && !s.Cleared) RequestDock(s);
-        if (!dock && ld < 4 && (s.Vel - s.RefVel).Length < 1.5 && goal.Equals(sp)) { s.Autopilot = 3; Say(s, $"On station at {t.Name}. Holding."); }
+        var vl = left.Norm() * v; if (column) { vl = flat * -0.8; vl.Y = flat.Length < 1.5 ? -v : 0; } _apVel = rot * vl;
+        if (dock && (flat.Length < 60 || column)) Turn(rot * bay!.Rot); else if (ld > 150) Turn(Quat.Look(rot * left, rot * D3.Up)); else Turn(Quat.Look(tp + rot * center - s.Pos, rot * D3.Up));
+        s.ApNote = column ? "Descending to pad" : dock ? "Docking approach" : wait ? $"Number {Queue(t.Id).IndexOf(s) + 1} in the queue" : "Approaching";
+        if (!dock && !wait && ld < 4 && (s.Vel - s.RefVel).Length < 1.5 && goal.Equals(sp)) { s.Autopilot = 3; Say(s, $"On station at {t.Name}. Holding."); }
     }
 
     // ------------------------------------------------------------------ docking
     void Docking(Ship s, double dt)
     {
-        var st = Site(s.DockedAt)!; var (pos, vel) = SiteNext[st.Id]; var pad = new D3(0, StructureDef.PadY, 0) + StructureDef.Berth; s.DockT += dt; s.Vel = s.RefVel = vel; s.AngVel = s.Felt = D3.Zero; s.Ref = st.Name; s.D("flight").Work = 0;
-        double E(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+        var st = Site(s.DockedAt)!; var (pos, vel) = SiteNext[st.Id]; s.DockT += dt; s.Vel = s.RefVel = vel; s.AngVel = s.Felt = D3.Zero; s.Ref = st.Name; s.D("flight").Work = 0; if (s.Dock == DockState.Stored) { s.Pos = pos; return; }
+        var b = BayOf(s); if (s.Dock != DockState.Settling) s.Rot = b.Rot;
         switch (s.Dock)
         {
-            case DockState.Settling: { var f = E(s.DockT / 2.5); s.Pos = pos + D3.Lerp(s.DockFrom, pad, f); s.Rot = Quat.Slerp(s.DockRot, Quat.Identity, f); if (f >= 1) { s.Dock = DockState.Lowering; s.DockT = 0; } break; }
-            case DockState.Lowering: { var f = E(s.DockT / 14); s.Rot = Quat.Identity; s.Pos = pos + StructureDef.Berth + D3.Up * (StructureDef.ShaftDrop * (1 - f)); if (f >= 1) { s.Dock = DockState.Docked; Arrive(s, st); } break; }
-            case DockState.Docked: s.Pos = pos + StructureDef.Berth; s.Rot = Quat.Identity; break;
-            case DockState.Raising: { var f = E(s.DockT / 12); s.Pos = pos + StructureDef.Berth + D3.Up * (StructureDef.ShaftDrop * f); if (f >= 1) { s.Dock = DockState.Free; s.Vel = vel + D3.Up * 6; s.Pos += D3.Up * 0.5; s.Throttle = 0; s.Autopilot = 0; s.Cleared = false; _launchGrace = Now + 6; _grav.Remove(s.Id); if (s.Target == st.Id) s.Target = ""; Say(s, $"{st.Name} control: clamps released. Safe flying."); } break; }
+            case DockState.Settling: { var f = Ease(s.DockT / 2.5); s.Pos = pos + D3.Lerp(s.DockFrom, b.Pad, f); s.Rot = Quat.Slerp(s.DockRot, b.Rot, f); if (f >= 1) { s.Dock = DockState.Lowering; s.DockT = 0; } break; }
+            case DockState.Recall: s.Pos = pos + b.Pad; if (s.DockT > 25) { s.Dock = DockState.Lowering; s.DockT = 0; } break;
+            case DockState.Lowering: { var f = Ease(s.DockT / LowerTime); s.Pos = pos + b.Ship + D3.Up * (StructureDef.ShaftDrop * (1 - f)); if (f >= 1) { s.Dock = DockState.Docked; s.SeenAt = Now; Arrive(s, st); } break; }
+            case DockState.Docked: s.Pos = pos + b.Ship; break;
+            case DockState.Raising:
+                {
+                    var f = Ease(s.DockT / RaiseTime); s.Pos = pos + b.Ship + D3.Up * (StructureDef.ShaftDrop * f); if (f < 1) break; if (s.ToStore) { s.ToStore = false; s.Dock = DockState.Stored; s.Bay = -1; break; }
+                    s.Dock = DockState.Free; s.Vel = vel + D3.Up * 6; s.Pos += D3.Up * 0.5; s.Throttle = 0; s.Autopilot = 0; s.Cleared = false; s.Grace = Now + 6; _grav.Remove(s.Id); if (s.Target == st.Id) s.Target = ""; Say(s, $"{st.Name} control: clamps released. Safe flying."); break;
+                }
         }
     }
-    double _launchGrace;
 
     void Collide(Ship s, SiteDef? near, double dt)
     {
@@ -211,10 +208,10 @@ public partial class World
         if (near == null) return; var def = DefOf(near); var (pos, vel) = SiteNext[near.Id]; var rot = SiteRot(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400) return;
         var lp = rot.Inv() * rp; var lq = rot.Inv() * s.Rot; var lv = rot.Inv() * (s.Vel - vel);
         // landing on the pad
-        if (near.Def == "station" && Now > _launchGrace)
+        if (near.Def == "station" && s.Cleared && s.ClearedBy == near.Id && Now > s.Grace)
         {
-            var d = lp - (new D3(0, StructureDef.PadY, 0) + StructureDef.Berth);
-            if (s.Cleared && Math.Abs(d.X) < 5 && Math.Abs(d.Z) < 5 && d.Y is > -1.5 and < 2.5 && lv.Length < 6 && (lq * D3.Up).Y > 0.92 && (lq * D3.Forward).Z < -0.8)
+            var b = def.Berths[s.Bay]; var d = lp - b.Pad; var nose = b.InDir(lq * D3.Forward);
+            if (Math.Abs(d.X) < 5 && Math.Abs(d.Z) < 5 && d.Y is > -1.5 and < 2.5 && lv.Length < 6 && (lq * D3.Up).Y > 0.92 && nose.Z < -0.8)
             { s.Dock = DockState.Settling; s.DockT = 0; s.DockedAt = near.Id; s.DockFrom = lp; s.DockRot = lq; s.Autopilot = 0; s.CpuControl = false; s.Throttle = 0; s.Super = Sc.Off; s.Cleared = false; return; }
         }
         if (def.Rocks.Count > 0 && lv.Length > 60 && _r.Unit() < (lv.Length - 60) * 0.0012 * dt) s.Impact(lq * D3.Zero + new D3(_r.Range(-2, 2), 1, _r.Range(-9, 11)), 0.22, $"debris strike at {lv.Length:0} m/s inside a rock cluster", Now, ref _r);

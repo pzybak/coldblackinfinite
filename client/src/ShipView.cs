@@ -98,6 +98,13 @@ public partial class ShipView : Node3D
     }
     static Vector3 PlugPos(int i) => new(-2.35f, 0.95f - (i / 7) * 0.3f, 3.5f + (6 - i % 7) * 0.4f);
 
+    /// <summary>The cockpit seen from outside on a ship nobody here can enter: dark glass in its frame.</summary>
+    public static void Canopy(Node3D n)
+    {
+        var k = new Kit(); var inside = new Vector3(0, 1.1f, -7.5f); var glass = Models.Mat("port"); var bar = Models.Mat("hull_d"); foreach (bool right in new[] { true, false })
+        { Vector3 S(Vector3 v) => right ? v : Mir(v); for (int i = 0; i < 2; i++) { k.Poly(new[] { S(Low_[i]), S(Low_[i + 1]), S(High_[i + 1]), S(High_[i]) }, glass, inside, true); k.Cyl(S(Low_[i]), S(Low_[i + 1]), 0.05f, bar); k.Cyl(S(High_[i]), S(High_[i + 1]), 0.05f, bar); k.Cyl(S(Low_[i + 1]), S(High_[i + 1]), 0.045f, bar); } }
+        k.Poly(new[] { Low_[2], Mir(Low_[2]), Mir(High_[2]), High_[2] }, glass, inside, true); k.Poly(new[] { High_[1], High_[2], Mir(High_[2]), Mir(High_[1]) }, glass, inside, true); k.Cyl(Low_[2], Mir(Low_[2]), 0.05f, bar); k.Cyl(High_[2], Mir(High_[2]), 0.05f, bar); k.Cyl(High_[1], Mir(High_[1]), 0.05f, bar); k.B(-1.4f, 1.4f, 2.32f, 2.5f, -7.75f, -6.2f, Models.Mat("hull_b")); k.B(-1.85f, 1.85f, 0.4f, 0.63f, -8.5f, -6.2f, Models.Mat("hull_d")); foreach (var s in new[] { -1f, 1f }) k.B(Math.Min(s * 1.36f, s * 1.85f), Math.Max(s * 1.36f, s * 1.85f), 0.62f, 2.5f, -6.5f, -6.1f, Models.Mat("hull_d")); k.Build(n);
+    }
     void Exterior()
     {
         _hull = Models.Make("hull", this); _gear = Models.Make("gear", this);

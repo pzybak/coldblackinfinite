@@ -4,7 +4,10 @@ namespace ColdBlack.Sim;
 
 public class SaveData
 {
-    public const int Current = 2; public int Version = Current; public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new(); public Loan Debt = new();
+    public const int Current = 2; public int Version = Current;
+    /// <summary>Which floor plans the save was made with. Older ones have their people and ships moved to the same place in the new plan.</summary>
+    public const int Plan = 1; public int Layout;
+    public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new(); public Loan Debt = new();
     public Dictionary<string, int> Mined = new(); public List<Drop> Drops = new(); public List<Contract> Active = new(); public int NextDrop = 1, NextShip = 2; public double TutorialDone; public Dictionary<string, Bulletin> Prices = new(); public HashSet<string> Charted = new();
 }
 
@@ -31,7 +34,7 @@ public partial class World
 
     public static World Create(ulong seed, string playerName, bool permadeath, bool debug = false)
     {
-        var w = new World(seed) { Permadeath = permadeath, Debug = debug }; w.Econ = Economy.Create(w.Sys); for (int i = 0; i < 600; i++) w.Econ.Tick(w.Sys, i * 60 - 36000); w.Econ.NextTick = 0; foreach (var t in w.Econ.Traders) t.Eta = Math.Max(0, t.Eta);
+        var w = new World(seed) { Permadeath = permadeath, Debug = debug }; w.Econ = Economy.Create(w.Sys); for (int i = 0; i < 600; i++) w.Econ.Tick(w.Sys, i * 60 - 36000); w.Econ.NextTick = 0; foreach (var t in w.Econ.Traders) t.Eta = Math.Max(0, t.Eta); w.Traffic(true);
         var home = w.Site(w.Sys.Ref("st0"))!; w.Debt.Lender = home.Companies[0]; w.Debt.Station = home.Id; if (debug) w.Debt.Debt = 0;
         foreach (var s in w.Sys.Sites.Where(s => s.Def == "wreck")) w.Wrecks.Add(w.NewWreck(s));
         var ship = Ship.New("ship1", "Kestrel"); ship.Owner = "p1"; w.Ships.Add(ship); var (pos, vel) = w.SiteNow[home.Id]; ship.Pos = pos + new D3(900, 1700, 3600); ship.Vel = ship.RefVel = vel; ship.Rot = Quat.Look(pos - ship.Pos, D3.Up) * Quat.Axis(D3.Up, 0.5); ship.Target = home.Id;
@@ -65,8 +68,8 @@ public partial class World
         // from here on everything is at the end of the tick: ships, bodies and sites agree on the time
         BodyNow = BodyNext; SiteNow = SiteNext;
         foreach (var k in Wrecks) if (Players.Any(p => p.Frame == k.Id)) RunCpu(k.Computer, true, new WreckBus(k, k.Computer));
-        foreach (var p in Players) { Interact(p, Dt); Move(p, Dt); Live(p, Dt); if (!p.Pos.Finite) { p.Pos = new(0, 1, 2); p.Vel = D3.Zero; } }
-        Now += Dt; Slow(); Scan(); if (_scan % 6 == 0) Tidy(); if (Players.Count > 0 && Players.All(p => p.Asleep)) SkipNight();
+        foreach (var p in Players) { Interact(p, Dt); Move(p, Dt); ClearPlate(p); Live(p, Dt); if (!p.Pos.Finite) { p.Pos = new(0, 1, 2); p.Vel = D3.Zero; } }
+        Now += Dt; Slow(); Scan(); Traffic(); if (_scan % 60 == 0) Harbour(); if (_scan % 6 == 0) Tidy(); if (Players.Count > 0 && Players.All(p => p.Asleep)) SkipNight();
     }
     void RunCpu(Computer_ c, bool power, IBus bus) { if (!power) { c.Running = false; return; } if (!c.Running) { c.Running = true; c.Cpu.Reset(); } c.Cpu.Bus = bus; c.Cpu.Clock = Now; c.Cpu.Run(Dt); }
     void Slow()
@@ -89,7 +92,7 @@ public partial class World
             s.RefVel = s.Vel; _grav.Remove(s.Id);
         }
         Now += skip; Clockwork(); Slow(); foreach (var p in Players) { p.Asleep = false; p.Stamina = p.MaxStamina; Event("wake", p.Id, hours); }
-        foreach (var s in Ships) if (s.Dock == DockState.Docked) { s.Pos = SiteNow[s.DockedAt].pos + StructureDef.Berth; }
+        foreach (var s in Ships) if (s.Dock != DockState.Free) Seat(s); Traffic(true);
     }
     string? CantSleep(Player p)
     {
@@ -112,7 +115,6 @@ public partial class World
         Say(s, $"Docked at {st.Name}. Air and shore power connected."); Event("docked", s.Id, 1); int jobs = Active.Count(c => c.To == st.Id && c.Kind == "haul"); if (jobs > 0) Say(s, $"{(jobs == 1 ? "A delivery is" : $"{jobs} deliveries are")} due here. Hand over at the contracts desk"); foreach (var r in s.Rooms) if (r.Gas < 0.5) r.Gas += 0.5; if (s.PatchTaken) { s.PatchTaken = false; Say(s, "Emergency hull patch replaced in the airlock locker"); }
         if (Debt.Missed >= 3) Say(s, $"{Debt.Lender} has locked the docking clamps. Settle the arrears at a credit office to leave.");
     }
-    public Ship? ShipAt(Player p) { var st = StationOf(p); return st == null ? null : Berthed(st); }
     static void AddCargo(Ship s, string id, int n) { var v = s.Cargo.GetValueOrDefault(id) + n; if (v <= 0) s.Cargo.Remove(id); else s.Cargo[id] = v; }
 
     public const int FuelPrice = 9, RescueFee = 2500, NewShipFee = 12000;
@@ -121,8 +123,8 @@ public partial class World
     void Trade(Player p, CTrade t)
     {
         if (t.What == "quit") { if (Active.FirstOrDefault(x => x.Id == t.Id) is { } qc) Quit(p, qc, ""); return; }
-        var sid = StationOf(p); if (sid == null) return; var st = Econ.St(sid); var ship = Berthed(sid); int n = Math.Clamp(t.N, 1, 999);
-        if (Refused && t.What is not ("pay" or "heal" or "rescue" or "newship" or "deliver" or "quit")) { Tell(p, $"Service refused. {Debt.Lender} has flagged this account"); return; }
+        var sid = StationOf(p); if (sid == null) return; var st = Econ.St(sid); var ship = ShipAt(p); int n = Math.Clamp(t.N, 1, 999);
+        if (Refused && t.What is not ("recall" or "pay" or "heal" or "rescue" or "newship" or "deliver" or "quit")) { Tell(p, $"Service refused. {Debt.Lender} has flagged this account"); return; }
         bool Pay(int c) { if (p.Credits < c) { Tell(p, $"Not enough credits ({c} needed)"); return false; } p.Credits -= c; Event("cash", p.Id, 1); return true; }
         switch (t.What)
         {
@@ -160,22 +162,22 @@ public partial class World
                     Tell(p, Debt.Debt <= 0 ? "The ship is yours. Nobody owns you." : $"{Debt.Lender}: received {amt} cr. Balance {Debt.Debt:0} cr"); break;
                 }
             case "heal": { int c = (int)(600 - p.Head - p.Torso - p.ArmL - p.ArmR - p.LegL - p.LegR) / 4; if (Pay(Math.Min(c, p.Credits))) { p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; p.Warmth = 100; } break; }
-            case "rescue": { var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Dock == DockState.Free); if (s == null || Berthed(sid) != null) return; Debt.Debt += RescueFee; Moor(s, sid); Tell(p, $"Ansel Freight towed your ship in. {RescueFee} cr added to your debt"); break; }
-            case "newship": { if (Ships.Any(x => x.Owner == p.Id && !x.Destroyed) || Berthed(sid) != null) return; Ships.RemoveAll(x => x.Owner == p.Id); Debt.Debt += NewShipFee; var s = Ship.New($"ship{_nextShip++}", "Kestrel"); s.Owner = p.Id; s.Target = sid; Ships.Add(s); Moor(s, sid); Tell(p, $"Replacement hull issued. {NewShipFee} cr added to your debt"); break; }
+            case "recall": CallUp(p, sid); break;
+            case "rescue": { var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Dock == DockState.Free); if (s == null) return; Debt.Debt += RescueFee; Moor(s, sid); Tell(p, $"Ansel Freight towed your ship in. {RescueFee} cr added to your debt"); break; }
+            case "newship": { if (Ships.Any(x => x.Owner == p.Id && !x.Destroyed)) return; Ships.RemoveAll(x => x.Owner == p.Id); Debt.Debt += NewShipFee; var s = Ship.New($"ship{_nextShip++}", "Kestrel"); s.Owner = p.Id; s.Target = sid; Ships.Add(s); Moor(s, sid); Tell(p, $"Replacement hull issued. {NewShipFee} cr added to your debt"); break; }
         }
     }
-    void Moor(Ship s, string sid) { s.Dock = DockState.Docked; s.DockedAt = sid; s.Super = Sc.Off; s.Autopilot = 0; s.Cleared = false; s.Pos = SiteNow[sid].pos + StructureDef.Berth; s.Rot = Quat.Identity; s.AngVel = D3.Zero; s.Vel = SiteNow[sid].vel; foreach (var b in s.Breakers) b.Closed = true; }
 
     void Respawn(Player p)
     {
-        if (!p.Dead || Permadeath) return; var bay = Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed && s.Slots.Any(x => x.Module == "medbay") && s.P(0) > 0.4);
+        if (!p.Dead || Permadeath) return; var bay = Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed && s.Slots.Any(x => x.Module == "medbay") && s.P(0) > 0.4 && s.Dock is DockState.Free or DockState.Docked);
         p.Dead = false; p.Oxygen = p.Warmth = p.Stamina = p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; p.Food = p.Water = 80; p.SuitO2 = p.SuitBattery = p.SuitHull = 100; p.Vel = D3.Zero; p.Up = D3.Up; p.Walking = true; p.Pitch = 0; p.Crouched = false;
-        if (bay != null) { bool a = bay.Slots[0].Module == "medbay"; p.Frame = bay.Id; p.Pos = a ? new(1.35, 0.05, 2.2) : new(0.8, 0.05, 8.3); if (bay.Dock == DockState.Docked) { p.Frame = bay.DockedAt; p.Pos += StructureDef.Berth; } p.Rot = Quat.Identity; return; }
+        if (bay != null) { bool a = bay.Slots[0].Module == "medbay"; PutAboard(p, bay, a ? new(1.35, 0.05, 2.2) : new(0.8, 0.05, 8.3)); return; }
         var near = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - (Ships.FirstOrDefault(x => x.Owner == p.Id)?.Pos ?? D3.Zero)).Length)!; p.Frame = near.Id; var at = DefOf(near); p.Pos = at.Clinic; p.Rot = Quat.Axis(D3.Up, at.ClinicYaw); Tell(p, $"Saint Clair clinic, {near.Name}. Clothes: complimentary.");
     }
 
     // ================================================================== commands
-    public Computer_? Comp(Player p, int i) { if (Ship_(p.Frame) is { } s || (s = Berthed(p.Frame)) != null) return i >= 0 && i < s.Computers.Length ? s.Computers[i] : null; return null; }
+    public Computer_? Comp(Player p, int i) { if (Ship_(p.Frame) is { } s || (s = RoomOf(p).ship ?? Beside(p)) != null) return i >= 0 && i < s.Computers.Length ? s.Computers[i] : null; return null; }
     public Computer_? TermOf(Player p) => !p.AtTerminal ? null : Wrecks.FirstOrDefault(w => w.Id == p.TermAt)?.Computer ?? Ship_(p.TermAt)?.Computers[p.TermIdx];
     void Handle(Player p, Cmd cmd)
     {
@@ -190,10 +192,10 @@ public partial class World
             case CShip c when ship != null && (p.Seated || c.What is "tow" or "target"):
                 switch (c.What)
                 {
-                    case "stand": p.Seated = false; p.Pos = (p.Frame == ship.Id ? D3.Zero : StructureDef.Berth) + new D3(0.75, 0.05, -7.2); p.Vel = D3.Zero; ship.Strafe = ship.Rates = D3.Zero; break;
+                    case "stand": p.Seated = false; p.Vel = D3.Zero; { var f = ship.Dock == DockState.Docked; PutAboard(p, ship, new(0.75, 0.05, -7.2)); } ship.Strafe = ship.Rates = D3.Zero; break;
                     case "assist": ship.Assist = !ship.Assist; break; case "super": ship.CpuControl = false; if (ship.Autopilot > 0) ship.Autopilot = 0; ToggleSuper(ship); break; case "dock": RequestDock(ship); break; case "launch": Launch(ship); break;
                     case "auto": if (ship.Dock == DockState.Free) { if (ship.D("flight").Powered) SetAutopilot(ship, (int)c.V); else Say(ship, "Flight controls have no power"); } break; case "target": if (Targets().Any(t => t.id == c.S)) { ship.Target = c.S; ship.Cleared = false; if (ship.Autopilot == 2) ship.Autopilot = 0; } break;
-                    case "tow": if (ship.Dock == DockState.Free && ship.Super == Sc.Off) { var st = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - ship.Pos).Length)!; Debt.Debt += RescueFee; var off = Players.Where(q => q.Frame == ship.Id).ToList(); Moor(ship, st.Id); foreach (var q in off) { q.Frame = st.Id; q.Pos += StructureDef.Berth; } Say(ship, $"Ansel Freight tow: delivered to {st.Name}. {RescueFee} cr added to your debt"); } break;
+                    case "tow": if (ship.Dock == DockState.Free && ship.Super == Sc.Off) { var st = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - ship.Pos).Length)!; Debt.Debt += RescueFee; Moor(ship, st.Id); Say(ship, $"Ansel Freight tow: delivered to {st.Name}. {RescueFee} cr added to your debt"); } break;
                 } break;
             case CItem c: ItemCmd(p, c, ship); Tidy(); break;
             case CSlot c: SlotCmd(p, c); break;
@@ -241,13 +243,13 @@ public partial class World
 
     // ================================================================== saving: the seed, the clock, and what changed
     public static readonly JsonSerializerOptions Json = new() { IncludeFields = true, IgnoreReadOnlyProperties = true, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
-    public string Save() => JsonSerializer.Serialize(new SaveData { Seed = Seed, Now = Now, Permadeath = Permadeath, Debug = Debug, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Econ, Debt = Debt, Mined = Mined, Drops = Drops, Active = Active, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip }, Json);
+    public string Save() => JsonSerializer.Serialize(new SaveData { Layout = SaveData.Plan, Seed = Seed, Now = Now, Permadeath = Permadeath, Debug = Debug, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Econ, Debt = Debt, Mined = Mined, Drops = Drops, Active = Active, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip }, Json);
     public static World Load(string json)
     {
         var d = SaveUpgrade.Read(json);
         var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Debt = d.Debt, Mined = d.Mined, Drops = d.Drops, Active = d.Active, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand }; w.Clockwork(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; }
         foreach (var s in w.Ships) foreach (var f in s.Faults) f.Pos = s.Def.Repairable(f.Room, f.Pos, f.Kind == "breach");  // saves from before damage was kept in reach
-        foreach (var p in w.Players) w.Unstick(p);
+        if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.SiteNow[s.DockedAt].pos + w.BayOf(s).Ship; foreach (var p in w.Players) w.Unstick(p);
         w.Tidy(); if (w.Prices.Count == 0) w.News(); return w;
     }
 

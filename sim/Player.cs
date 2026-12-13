@@ -5,7 +5,7 @@ public class Player
 {
     public string Id = "", Name = ""; public string Frame = "";          // structure this position is measured in
     public D3 Pos, Vel; public Quat Rot = Quat.Identity; public double Pitch; // walking: Pos is the feet. Floating: Pos is the body's centre.
-    public bool God; /* debug mode: takes no damage and has no needs */ public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; public D3 Up = D3.Up;
+    [JsonIgnore] public bool Online = true; public bool God; /* debug mode: takes no damage and has no needs */ public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; public D3 Up = D3.Up;
     public double Oxygen = 100, Food = 82, Water = 74, Warmth = 100, Stamina = 100; public double Head = 100, Torso = 100, ArmL = 100, ArmR = 100, LegL = 100, LegR = 100, StimT, Blackout;
     public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; public int Credits = 900; public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
     public string Cause = ""; public double DeadAt; public int Deaths;
@@ -28,33 +28,35 @@ public partial class World
     public StructureDef FrameDef(string id) => id.StartsWith("ship") ? Ship_(id)!.Def : DefOf(Site(id)!);
     public (D3 pos, D3 vel, Quat rot, D3 ang) FramePose(string id) { if (Ship_(id) is { } s) return (s.Pos, s.Vel, s.Rot, s.AngVel); var d = Site(id)!; var n = SiteNow[id]; return (n.pos, n.vel, SiteRot(d), D3.Zero); }
     public Ship? Ship_(string id) => Ships.FirstOrDefault(s => s.Id == id);
-    public Ship? Berthed(string station) => Ships.FirstOrDefault(s => s.Dock == DockState.Docked && s.DockedAt == station && !s.Destroyed);
     static bool InEnv(D3 p) => StructureDef.Kestrel.Envelope.Grow(0.02).Has(p);
-    public bool InShipEnvelope(Player p) { var q = p.Pos + p.Up * (p.Walking ? 0.5 : 0); if (p.Frame.StartsWith("ship")) return InEnv(q); return Berthed(p.Frame) != null && InEnv(q - StructureDef.Berth); }
-    void ToShipFrame(Player p, Ship s) { p.Frame = s.Id; p.Pos -= StructureDef.Berth; }
+    public bool InShipEnvelope(Player p) { var q = p.Pos + p.Up * (p.Walking ? 0.5 : 0); if (p.Frame.StartsWith("ship")) return InEnv(q); return Beside(p) is { } s && InEnv(BayOf(s).In(q)); }
     IEnumerable<Player> Aboard(Ship s) => Players.Where(p => !p.Dead && p.Frame == s.Id && InShipEnvelope(p));
     /// <summary>The ship the player is standing in, and where in it.</summary>
     public (Ship? ship, int room) RoomOf(Player p)
     {
-        var q = p.Pos + p.Up * (p.Walking ? 0.6 : 0); if (Ship_(p.Frame) is { } s) return (s, s.Def.RoomAt(q)); if (Berthed(p.Frame) is { } b && b.Def.RoomAt(q - StructureDef.Berth) is >= 0 and var r) return (b, r); return (null, -1);
+        var q = p.Pos + p.Up * (p.Walking ? 0.6 : 0); if (Ship_(p.Frame) is { } s) return (s, s.Def.RoomAt(q)); if (Beside(p) is { } b && b.Def.RoomAt(BayOf(b).In(q)) is >= 0 and var r) return (b, r); return (null, -1);
     }
     bool DoorIsOpen(string frame, int i) => Ship_(frame) is { } s ? s.DoorOpen[i] : FrameDef(frame).Doors[i].Hole || Wrecks.FirstOrDefault(w => w.Id == frame) is { VaultOpen: true };
 
     readonly List<Box> _near = new();
-    void Gather(string frame, D3 at, double r, D3 shift, bool clear)
+    /// <summary>Everything solid near a point. A docked ship is gathered through the berth it stands in, so its boxes come out in the station's axes.</summary>
+    void Gather(string frame, D3 at, double r, BerthDef? via, bool clear)
     {
-        if (clear) _near.Clear(); var def = FrameDef(frame); var q = Box.At(at - shift, r * 2, r * 2, r * 2); bool inside = def.Exterior.Count == 0 || def.Envelope.Grow(0.5).Has(at - shift);
-        foreach (var b in inside ? def.Solids : def.Exterior) if (b.Box.Hits(q)) _near.Add(b.Box.Shift(shift)); if (!inside) return;
-        if (Ship_(frame) is { Crates.Count: > 0 } cs) { var me = Players.Select(x => (x.Frame, b: (x.Walking ? Body(x.Pos, x.Up, 1.75) : Box.At(x.Pos, 0.7, 0.7, 0.7)).Shift(x.Frame == frame ? D3.Zero : D3.Zero - shift))).ToList(); foreach (var k in cs.Crates) if (k.Box.Shift(shift).Hits(q.Shift(shift)) && !me.Any(m => m.b.Grow(-1e-4).Hits(k.Box))) _near.Add(k.Box.Shift(shift)); }  // cargo loaded onto somebody lets them walk out of it
-        foreach (var b in def.Glass) if (b.Box.Hits(q)) _near.Add(b.Box.Shift(shift));
-        for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i) && def.Doors[i].Box.Hits(q)) _near.Add(def.Doors[i].Box.Shift(shift));
+        if (clear) _near.Clear(); var def = FrameDef(frame); if (via != null) at = via.In(at); var q = Box.At(at, r * 2, r * 2, r * 2); bool inside = def.Exterior.Count == 0 || def.Envelope.Grow(0.5).Has(at); void Add(in Box b) { if (b.Hits(q)) _near.Add(via?.Out(b) ?? b); }
+        foreach (var b in inside ? def.Solids : def.Exterior) Add(b.Box); if (!inside) return;
+        if (Ship_(frame) is { Crates.Count: > 0 } cs) { var me = Players.Where(x => x.Frame == frame || via != null && x.Frame == cs.DockedAt).Select(x => (x.Walking ? Body(x.Pos, x.Up, 1.75) : Box.At(x.Pos, 0.7, 0.7, 0.7)) is var b && x.Frame == frame ? b : via!.In(b)).ToList(); foreach (var k in cs.Crates) if (!me.Any(m => m.Grow(-1e-4).Hits(k.Box))) Add(k.Box); }  // cargo loaded onto somebody lets them walk out of it
+        foreach (var b in def.Glass) Add(b.Box);
+        for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i)) Add(def.Doors[i].Box);
     }
-    void GatherAll(Player p, double r) { Gather(p.Frame, p.Pos, r, D3.Zero, true); if (Berthed(p.Frame) is { } s) Gather(s.Id, p.Pos, r, StructureDef.Berth, false); foreach (var b in Pinching(p)) _near.Remove(b); }
+    void GatherAt(string frame, D3 at, double r) { Gather(frame, at, r, null, true); if (Beside(frame, at) is { } s) Gather(s.Id, at, r, BayOf(s), false); else if (Site(frame) is { Def: "station" } st) Guests(st, at, r); }
+    /// <summary>Traders' ships are shut to visitors: just their outlines, on their landing legs.</summary>
+    void Guests(SiteDef st, D3 at, double r) { var q = Box.At(at, r * 2, r * 2, r * 2); foreach (var t in Econ.Traders) if (t.Port == st.Id && t.Call == Visit.Berthed && DefOf(st).Berths[t.Bay] is var b && (b.Ship - at).Length < 20) foreach (var x in StructureDef.Outline[t.Hull]) if (b.Out(x) is var o && o.Hits(q)) _near.Add(o); }
+    void GatherAll(Player p, double r) { GatherAt(p.Frame, p.Pos, r); foreach (var b in Pinching(p)) _near.Remove(b); }
     /// <summary>Shut doors with the player standing in them.</summary>
     List<Box> Pinching(Player p)
     {
-        var me = (p.Walking ? Body(p.Pos, p.Up, p.Height) : Box.At(p.Pos, 0.7, 0.7, 0.7)).Grow(-1e-3); var l = new List<Box>(); void In(string frame, D3 shift) { var def = FrameDef(frame); for (int i = 0; i < def.Doors.Count; i++) if (def.Doors[i].Box.Shift(shift) is var b && b.Hits(me) && !DoorIsOpen(frame, i)) l.Add(b); }
-        In(p.Frame, D3.Zero); if (Berthed(p.Frame) is { } s) In(s.Id, StructureDef.Berth); return l;
+        var me = (p.Walking ? Body(p.Pos, p.Up, p.Height) : Box.At(p.Pos, 0.7, 0.7, 0.7)).Grow(-1e-3); var l = new List<Box>(); void In(string frame, BerthDef? via) { var def = FrameDef(frame); for (int i = 0; i < def.Doors.Count; i++) if ((via?.Out(def.Doors[i].Box) ?? def.Doors[i].Box) is var b && b.Hits(me) && !DoorIsOpen(frame, i)) l.Add(b); }
+        In(p.Frame, null); if (Beside(p) is { } s) In(s.Id, BayOf(s)); return l;
     }
     /// <summary>A door closing on somebody pushes them out to the side they are nearer.</summary>
     void Nudge(Player p, double dt)
@@ -70,8 +72,8 @@ public partial class World
     /// <summary>The same for a station whose layout has changed since: the nearest clear floor, or the clinic if where they stood is no longer a room.</summary>
     void Rehouse(Player p, StructureDef d)
     {
-        bool Clear(D3 q) { Gather(p.Frame, q, 2.5, D3.Zero, true); if (Berthed(p.Frame) is { } s) Gather(s.Id, q, 2.5, StructureDef.Berth, false); return !Blocked(Body(q, D3.Up, 1.75).Grow(-0.03)); }
-        bool Aboard(D3 q) => Berthed(p.Frame) is { } b && b.Def.RoomAt(q - StructureDef.Berth + new D3(0, 0.5, 0)) >= 0;
+        bool Clear(D3 q) { GatherAt(p.Frame, q, 2.5); return !Blocked(Body(q, D3.Up, 1.75).Grow(-0.03)); }
+        bool Aboard(D3 q) => Beside(p.Frame, q) is { } b && b.Def.RoomAt(BayOf(b).In(q) + new D3(0, 0.5, 0)) >= 0;
         bool Floor(D3 q) => Blocked(Box.At(q - new D3(0, 0.15, 0), 0.3, 0.3, 0.3)); bool In(D3 q) => d.RoomAt(q + new D3(0, 0.5, 0)) >= 0;
         if (!d.Envelope.Has(p.Pos) || !p.Walking || Aboard(p.Pos)) return; if (In(p.Pos) && Clear(p.Pos)) return;
         for (double r = 0.25; In(p.Pos) && r < 8; r += 0.25) for (int i = 0; i < 24; i++) { double a = Math.Tau * i / 24; var q = p.Pos + new D3(Math.Cos(a) * r, 0, Math.Sin(a) * r); if (In(q) && !Aboard(q) && Clear(q) && Floor(q)) { p.Pos = q; p.Vel = D3.Zero; return; } }
@@ -144,7 +146,7 @@ public partial class World
         bool run = i.Sprint && !p.Crouched && p.Stamina > 2 && p.Legs > 0.5 && i.Z < 0; double sp = (p.Crawling ? 0.6 : p.Crouched ? 1.5 : run ? 5 : 3) * (0.45 + 0.55 * p.Legs) * (grav ? 1 : 0.6);
         var want = p.Rot * new D3(i.X, 0, i.Z).ClampLen(1) * sp + (p.Wind - p.Up * p.Wind.Dot(p.Up)) * (p.Boots && p.SuitOn ? 0.03 : 0.3); double vu = p.Vel.Dot(p.Up); var lat = p.Vel - p.Up * vu; lat += (want - lat) * Math.Min(1, (p.Grounded > 0 ? 12 : 3) * dt); if (run && lat.Length > 2) p.Stamina = Math.Max(0, p.Stamina - 7 * dt);
         vu -= (grav ? 9.81 : 6) * dt; if (i.Jump && p.Grounded > 0 && p.Stamina > 5 && !p.Crouched && p.Legs > 0.3) { if (!grav) { p.Boots = false; p.Vel = lat + p.Up * 1.6; return; } vu = 4.1; p.Stamina -= 5; p.Grounded = 0; }
-        p.Vel = lat + p.Up * vu; var mv = p.Vel * dt; if (p.Grounded > 0) p.Grounded--;
+        p.Vel = lat + p.Up * vu; var mv = p.Vel * dt; if (p.Grounded > 0 && grav) foreach (var b in FrameDef(p.Frame).Belts) if (b.Box.Has(p.Pos)) { mv += b.Vel * dt; break; } if (p.Grounded > 0) p.Grounded--;
         for (int ax = 0; ax < 3; ax++)
         {
             double d = mv[ax]; if (d == 0) continue; var to = p.Pos.With(ax, p.Pos[ax] + d); bool vertical = p.Up[ax] != 0;
@@ -187,10 +189,8 @@ public partial class World
     /// <summary>Keep the player attached to whichever structure they are nearest, carrying velocity across.</summary>
     void Reframe(Player p)
     {
-        if (Berthed(p.Frame) != null || Ship_(p.Frame) is { Dock: not DockState.Free } sh)
-        {
-            if (Ship_(p.Frame) is { Dock: DockState.Docked } ds && !InShipEnvelope(p)) { p.Frame = ds.DockedAt; p.Pos += StructureDef.Berth; } return;
-        }
+        if (Ship_(p.Frame) is { Dock: not DockState.Free } sh) { if (sh.Dock == DockState.Docked && !InShipEnvelope(p)) ToStationFrame(p, sh); return; }
+        if (InStation(p)) return;
         if (Ship_(p.Frame) != null && InShipEnvelope(p)) return; var (fp, fv, fr, fa) = FramePose(p.Frame); var wp = fp + fr * p.Pos; string best = p.Frame; double cur = Gap(p.Frame, wp) * 0.8 - 2, bd = cur;
         foreach (var s in Ships) if (s.Id != p.Frame && !s.Destroyed && s.Dock == DockState.Free && (s.Pos - wp).Length < 3000 && Gap(s.Id, wp) is var g && g < bd) { bd = g; best = s.Id; }
         foreach (var s in Sys.Sites) if (s.Id != p.Frame && (SiteNow[s.Id].pos - wp).Length < 3000 && Gap(s.Id, wp) is var g && g < bd) { bd = g; best = s.Id; }
@@ -211,7 +211,7 @@ public partial class World
         double feels = temp; if (p.SuitOn && p.SuitBattery > 0 && (temp < 12 || temp > 35)) { feels = 20; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 14400); }
         double dw = feels < 10 ? (feels - 10) * 0.010 : feels > 45 ? -(feels - 45) * 0.03 : 1.2; if (pr < 0.1 && feels < 0) dw *= 0.45; p.Warmth = Math.Clamp(p.Warmth + dw * dt, 0, 100);
         p.Stamina = Math.Min(p.MaxStamina, p.Stamina + (p.Vel.Length < 3.6 ? 11 : 0) * (p.Food < 15 || p.Water < 15 ? 0.4 : 1) * dt); p.StimT = Math.Max(0, p.StimT - dt);
-        p.Charging = false; if (p.SuitOn && ship != null && room == 4 && (p.Pos - new D3(0, 0, 0)).Length < 1e9) { var c = ship.Def.Fix("charger").Box.Center + (p.Frame == ship.Id ? D3.Zero : StructureDef.Berth); if ((c - p.Pos).Length < 2.4) { p.Charging = p.SuitBattery < 100; if (ship.D("charger").Powered) p.SuitBattery = Math.Min(100, p.SuitBattery + 1.6 * dt); if (ship.Air > 5 && p.SuitO2 < 100 && ship.P(4) > 0.3) { p.SuitO2 = Math.Min(100, p.SuitO2 + 3 * dt); ship.Air -= 0.05 * dt; } } }
+        p.Charging = false; if (p.SuitOn && ship != null && room == 4 && true) { var c = ship.Def.Fix("charger").Box.Center; if (p.Frame != ship.Id) c = BayOf(ship).Out(c); if ((c - p.Pos).Length < 2.4) { p.Charging = p.SuitBattery < 100; if (ship.D("charger").Powered) p.SuitBattery = Math.Min(100, p.SuitBattery + 1.6 * dt); if (ship.Air > 5 && p.SuitO2 < 100 && ship.P(4) > 0.3) { p.SuitO2 = Math.Min(100, p.SuitO2 + 3 * dt); ship.Air -= 0.05 * dt; } } }
         if (ship != null && room >= 0 && ship.Rooms[room].Fire > 0.15) { var f = ship.Rooms[room].Fire * (p.SuitOn ? 0.35 : 1); Hurt(p, "armr", 2 * f * dt, "fire"); Hurt(p, "legl", 2 * f * dt, "fire"); Hurt(p, "torso", 1.6 * f * dt, "fire"); }
         if (p.Head < 30 && p.StimT <= 0 && p.Blackout <= 0 && _r.Unit() < 0.02 * dt) p.Blackout = 3;
         if (p.Oxygen <= 0) Kill(p, pr < 0.1 ? "ran out of oxygen in vacuum" : "suffocated"); else if (p.Water <= 0) Kill(p, "died of thirst"); else if (p.Food <= 0) Kill(p, "starved"); else if (p.Warmth <= 0) Kill(p, temp > 45 ? "died of heat" : "froze to death");
