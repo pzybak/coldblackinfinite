@@ -27,7 +27,7 @@ void fragment() {
 		vec3 p = tint; if (stripes > 0.0) p = mix(tint, tint2, smoothstep(0.48, 0.5, abs(fract((UV.x + UV.y) / (stripes * 2.83)) - 0.5) * 2.0));
 		p *= mix(0.86, 1.1, part) * mix(0.84, 1.08, n1); p = mix(p, p * vec3(1.02, 0.97, 0.86), n2 * 0.5);
 		if (print > 0.0) { vec2 q = UV / print; float row = floor(q.y); float word = fract(sin(floor(q.x * 1.7 + row * 3.3) * 91.7 + row * 17.3) * 4375.5); p = mix(p, vec3(0.03), step(0.35, fract(q.y)) * step(fract(q.y), 0.78) * step(0.28, word) * step(0.18, fract(q.x * 1.7 + row * 3.3)) * (0.6 + 0.4 * step(0.4, fract(q.x * 9.0)))); }
-		float k = smoothstep(0.35, 0.65, o.b) * smoothstep(1.0 - chips, 1.15 - chips, n1 * 0.7 + n2 * 0.4);
+		float k = smoothstep(0.35, 0.65, o.b) * smoothstep(1.25 - chips * 0.9, 1.35 - chips * 0.9, n1 * 0.7 + n2 * 0.4);
 		k = max(k, smoothstep(0.42, 0.62, COLOR.r * (0.25 + 0.75 * n2 + 0.3 * n1)) * edges);
 		a = mix(p, vec3(0.36, 0.35, 0.335) * mix(0.7, 1.1, n2), k); m = k * 0.95; r = mix(0.42 + 0.22 * n1 + 0.1 * n2, 0.42 + 0.2 * n2, k);
 	} else { if (recolor) c = vec3(clamp(0.75 + (dot(c, vec3(0.333)) - 0.012) * 6.0, 0.55, 1.3)); a = c * tint * mix(0.88, 1.08, part); m = o.b * metal_mul; r = clamp(o.g * rough_mul + rough_add + (n1 - 0.5) * 0.16, 0.06, 1.0); a *= mix(0.86, 1.06, n1); }

@@ -10,6 +10,8 @@ public partial class Tester : Node
         try { await Go(); } catch (Exception e) { GD.PrintErr(e); } GetTree().Quit();
     }
     async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+    /// <summary>Turns a ship so the sun falls on it from the given side.</summary>
+    static void Lit(World w, Ship s, D3 from) { s.Pos = w.SiteNow["home/st0"].pos + new D3(40, 900, 260); var sun = (w.BodyNow[0] - s.Pos).Norm(); var a = Quat.Look(sun, D3.Up); var b = Quat.Look(from.Norm(), D3.Up); s.Rot = (a * b.Inv()).Norm(); }
     async Task Shot(string name, Action<World, Player, Ship> set, int frames = 40, ulong seed = 7, Action? after = null)
     {
         if (Only != "" && !name.Contains(Only)) return; var w = World.Create(seed, "Tester", false); var s = w.Ships[0]; foreach (var f in s.Faults.ToList()) s.Repair(f); s.D("heater").Circuit = 1; s.Breakers[2].Closed = true; s.Rooms[7].Valve = 1; s.Rooms[7].Gas = 60; for (int i = 0; i < 400; i++) w.Tick(); In = default; set(w, w.Players[0], s); for (int i = 0; i < 20; i++) w.Tick(); M.Start(w, ""); var sw = System.Diagnostics.Stopwatch.StartNew(); await Frames(frames); var vr = GetViewport().GetViewportRid(); RenderingServer.ViewportSetMeasureRenderTime(vr, true); await Frames(4); double gpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(vr), cpu = RenderingServer.ViewportGetMeasuredRenderTimeCpu(vr), proc = Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000; if (after != null) { after(); await Frames(40); }
@@ -83,6 +85,25 @@ public partial class Tester : Node
         await Shot("standing", (w, p, s) => { s.Target = "home/st2"; s.Rot = Quat.Look(w.TargetPos(s) - s.Pos, D3.Up); Stand(p, 0.75, -6.6); Aim2(p, new(0, 1.15, -8.4)); }, 40);
         await Shot("look-corridor", (w, p, s) => { Stand(p, 0, -0.75); Aim2(p, new(0, 1.35, 3)); }); await Shot("look-aft", (w, p, s) => { Stand(p, 0.3, 2.7); Aim2(p, new(-0.4, 1.2, -1)); s.DoorOpen[2] = true; }); await Shot("look-wall", (w, p, s) => { Stand(p, 0.35, 2.3); Aim2(p, new(-0.7, 0.9, 2.3)); });
         await Shot("look-cockpit", (w, p, s) => { s.Dock = DockState.Free; Stand(p, 0.35, -6.35); Aim2(p, new(-0.1, 0.9, -8.6)); }); await Shot("look-dark", (w, p, s) => { s.Breakers[2].Closed = false; Stand(p, 0, -0.75); Aim2(p, new(0, 1.35, 3)); }); await Shot("look-sticker", (w, p, s) => { Stand(p, 0.6, -7.2); Aim2(p, new(1.0, 1.9, -6.2)); }); await Shot("look-seat", (w, p, s) => { p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.25; s.Target = "home/st0"; }); await Shot("look-rear", (w, p, s) => { Stand(p, 0.8, -7.3); Aim2(p, new(-0.7, 1.1, -6.2)); });
+        await Shot("room-cabin1", (w, p, s) => { Stand(p, 1.0, -1.7); Aim2(p, new(-1.8, 0.9, -5)); });
+        await Shot("room-cabin2", (w, p, s) => { Stand(p, -0.9, -5.2); Aim2(p, new(2.2, 1.0, -3.6)); });
+        await Shot("room-cabin3", (w, p, s) => { Stand(p, -0.6, -4.4); Aim2(p, new(-2.2, 1.2, -1.6)); });
+        await Shot("room-galley", (w, p, s) => { Stand(p, 0.9, -4.6); Aim2(p, new(2.2, 1.1, -5.3)); });
+        await Shot("room-life1", (w, p, s) => { Stand(p, -1.25, 2.1); Aim2(p, new(-2.3, 1.0, -0.4)); });
+        await Shot("room-life2", (w, p, s) => { Stand(p, -1.25, -0.4); Aim2(p, new(-2.1, 0.8, 2.6)); });
+        await Shot("room-lock1", (w, p, s) => { Stand(p, 2.0, 0.75); Aim2(p, new(1.4, 1.1, -0.9)); });
+        await Shot("room-lock2", (w, p, s) => { Stand(p, 1.3, -0.35); Aim2(p, new(2.3, 1.2, 0.9)); });
+        await Shot("room-shop1", (w, p, s) => { s.Slots[0].Module = "fabricator"; Stand(p, 1.25, 2.6); Aim2(p, new(1.8, 1.1, 1.4)); });
+        await Shot("room-shop2", (w, p, s) => { Stand(p, 1.25, 1.75); Aim2(p, new(1.7, 1.1, 3)); });
+        await Shot("room-eng1", (w, p, s) => { Stand(p, -0.2, 3.6); Aim2(p, new(-2.4, 1.35, 5.2)); });
+        await Shot("room-eng2", (w, p, s) => { Stand(p, -1.2, 4.2); Aim2(p, new(1.6, 0.9, 5.2)); });
+        await Shot("room-eng3", (w, p, s) => { Stand(p, 0.3, 4.6); Aim2(p, new(-1.4, 0.6, 7)); });
+        await Shot("room-brk", (w, p, s) => { Stand(p, -1.65, 4.7); Aim2(p, new(-2.4, 1.6, 4.9)); s.Breakers[4].Closed = false; });
+        await Shot("room-hold1", (w, p, s) => { s.Slots[1].Module = "refinery"; Stand(p, -1.6, 7.6); Aim2(p, new(1.0, 1.0, 11)); });
+        await Shot("room-hold2", (w, p, s) => { s.Slots[1].Module = "medbay"; Stand(p, -0.7, 10); Aim2(p, new(1.9, 1.0, 8)); });
+        await Shot("room-hold3", (w, p, s) => { Stand(p, 0.8, 8.2); Aim2(p, new(-2.4, 1.1, 10.4)); });
+        await Shot("hull-front", (w, p, s) => { Float(p, w, s.Id, new(6, 3.5, -15), new(0.5, 1, -2)); Lit(w, s, new(0.6, 0.5, -0.7)); }); await Shot("hull-rear", (w, p, s) => { Float(p, w, s.Id, new(-9, 5, 19), new(0, 1, 6)); Lit(w, s, new(-0.8, 0.5, 0.6)); }); await Shot("hull-door", (w, p, s) => { Float(p, w, s.Id, new(6.2, 1.6, -1.8), new(2.9, 1.2, 0.4)); Lit(w, s, new(1, 0.5, -0.4)); });
+        await Shot("hull-open", (w, p, s) => { s.Computers[1].Cpu.Paused = true; foreach (var r in s.Rooms) r.Gas = 0; p.SuitOn = true; Stand(p, 1.2, 0.1); Aim2(p, new(2.9, 1.3, 0.1)); s.DoorOpen[4] = true; Lit(w, s, new(0.8, 0.6, 0.4)); }, 60); await Shot("hull-window", (w, p, s) => { Float(p, w, s.Id, new(-5.2, 1.9, -5), new(-2.5, 1.3, -3.6)); Lit(w, s, new(-0.6, 0.5, 0.6)); });
         await Shot("warn", (w, p, s) => { p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; var (c, v) = w.SiteNow["home/wk0"]; s.Pos = c + new D3(20, 25, 125); s.Vel = s.RefVel = v; s.Rot = Quat.Look(c - s.Pos, D3.Up); s.Vel += (c - s.Pos).Norm() * 34; s.Assist = false; s.Target = "home/wk0"; }, 12);
         await Shot("landing", (w, p, s) => { p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; s.Pos = w.SiteNow["home/st0"].pos + new D3(1.5, 34, 5); s.Vel = s.RefVel = w.SiteNow["home/st0"].vel; s.Rot = Quat.Identity; s.Target = "home/st0"; s.Cleared = true; }); await Shot("drops", (w, p, s) => { Stand(p, 0, 8); Aim2(p, new(0, 0, 10)); int i = 900; foreach (var g in new[] { "medkit", "steel", "drill", "spirits", "patch", "chem" }) w.Drops.Add(new() { Id = i, Frame = p.Frame, Pos = new(-1.2 + (i++ - 900) * 0.5, 0.2, 10), Items = new() { [g] = 1 }, Expires = 1e12 }); p.Tracked.Add("steel"); p.Tracked.Add("electronics"); });
         await Shot("hullside", (w, p, s) => { Docked(w, s, p); p.Walking = true; p.Up = D3.Up; p.Pos = new(13.8, 0.02, 3.4); Aim2(p, new(0, 2.9, 3.4)); }); await Shot("baywall", (w, p, s) => { Docked(w, s, p); Stand(p, 8, 8); s.Dock = DockState.Free; s.Pos += new D3(9000, 0, 0); Aim2(p, new(-1, 5, -16)); }); await Shot("hall", (w, p, s) => { Docked(w, s, p); Stand(p, 27, 5); Aim2(p, new(26, 1.9, -8)); });

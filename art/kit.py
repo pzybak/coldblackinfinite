@@ -119,7 +119,7 @@ class Set:
     def screw(s, x, y, z, r=0.004, mat="steel"): return s.lathe((x, y, z), (0, 0, 1), [(0, r), (r * 0.25, r * 0.95), (r * 0.5, r * 0.55)], mat, 8)
     def plate(s, x0, x1, y0, y1, z0, z1, mat, r=0.03, bevel=0.005, bolts=None, inset=0.03, bolt=0.0075, bmat="steel", **k):
         """A round-cornered panel with fixings near its edge."""
-        s.prism(rrect(x0, x1, y0, y1, r), z0, z1, mat, bevel, **k)
+        s.prism(rrect(x0, x1, y0, y1, r, getattr(s, "round", 4)), z0, z1, mat, bevel, **k)
         if bolts:
             for i in range(bolts[0]):
                 for j in range(bolts[1]):
@@ -159,8 +159,20 @@ class Set:
                     out["f"].append([x[0] for x in q]); out["mat"].append(m); out["rnd"].append(rn)
                     for x in q: out["n"].append(x[1]); out["uv"].append(x[2]); out["wear"].append(x[3])
             c.update(out)
+    def check(s, solids, slack=0.13):
+        """Names every place where the model stands well clear of anything solid, so a player could walk into it. The eye stays 0.28 m from solids."""
+        bad = {}; inside = lambda p: any(b[0] - slack <= p.x <= b[3] + slack and b[1] - slack <= p.y <= b[4] + slack and b[2] - slack <= p.z <= b[5] + slack for b in solids); c = s.nodes["body"]
+        for f, m in zip(c["f"], c["mat"]):
+            p = sum((c["v"][i] for i in f), V((0, 0, 0))) / len(f)
+            if 0.12 < p.y < 1.85 and not inside(p): bad.setdefault(tuple(round(v * 5) for v in p), []).append((p, m))
+        while bad:
+            todo, got = [next(iter(bad))], []
+            while todo:
+                k = todo.pop()
+                if k in bad: got += bad.pop(k); todo += [(k[0] + i, k[1] + j, k[2] + l) for i in (-1, 0, 1) for j in (-1, 0, 1) for l in (-1, 0, 1)]
+            lo, hi = [[g(p[i] for p, _ in got) for i in range(3)] for g in (min, max)]; print("  no collision: " + ", ".join(f"{'xyz'[i]} {lo[i]:.2f}..{hi[i]:.2f}" for i in range(3)) + "  " + " ".join(sorted({m for _, m in got})))
     def save(s, folder, reach=0.45, rays=28):
-        s.split(); body = s.nodes["body"]; trees = {}
+        s.split(getattr(s, "limit", 0.35)); body = s.nodes["body"]; trees = {}
         for n, c in s.nodes.items():
             vs, fs = list(c["v"]), list(c["f"])
             if n == "body":
@@ -191,6 +203,7 @@ class Set:
                     buf += [c["wear"][k], cache[key], rn, 1.0]; k += 1
             col.data.foreach_set("color", buf); me.color_attributes.active_color = col; me.normals_split_custom_set([(q.x, -q.z, q.y) for q in c["n"]]); ob = bpy.data.objects.new(n, me); ob.location = (c["o"].x, -c["o"].z, c["o"].y); bpy.context.scene.collection.objects.link(ob); me.calc_loop_triangles(); tris += len(me.loop_triangles)
         path = os.path.join(folder, s.name + ".glb"); bpy.ops.export_scene.gltf(filepath=path, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_tangents=False, export_animations=False, export_yup=True)
+        if os.environ.get("COUNT"): k = {}; [k.__setitem__(m, k.get(m, 0) + len(f) - 2) for c in s.nodes.values() for f, m in zip(c["f"], c["mat"])]; print("  triangles by material:", sorted(k.items(), key=lambda x: -x[1]))
         print(f"{s.name}: {tris} triangles, {len(mats)} materials, {os.path.getsize(path) // 1024} KB")
 
 def rrect(x0, x1, y0, y1, r, n=4):

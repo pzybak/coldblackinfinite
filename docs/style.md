@@ -1,6 +1,6 @@
 # Visual style: worn industrial realism
 
-Everything should look as if a company built it to a budget, and people have worked in it for twenty years. The Kestrel's corridor and cockpit are the benchmark. New work should hold up beside them.
+Everything should look as if a company built it to a budget, and people have worked in it for twenty years. The Kestrel, inside and out, is the benchmark. New work should hold up beside them.
 
 ## Rules
 
@@ -16,6 +16,8 @@ Everything should look as if a company built it to a budget, and people have wor
 
 Cream panels and padding, dark grey structure, faded orange rails, ochre doors with hazard bands, checker plate and gratings underfoot.
 
+Each room has an accent: cream and padding in the cabin, sage green in life support, white in the airlock, blue in the workshop, bare grey in engineering, corrugated steel in the hold. Outside: one pale base colour with an orange band, never a patchwork.
+
 ## Stations
 
 Each type gets its own layout and finish. The controlling faction adds signs, materials and how much security is on show.
@@ -29,6 +31,6 @@ Each type gets its own layout and finish. The controlling faction adds signs, ma
 
 ## How a model gets into the game
 
-1. A script in `art/` builds it with the shapes in `art/kit.py`, in the game's own coordinates, staying within a few centimetres of the collision boxes in `sim/Structures.cs`.
+1. A script in `art/` builds it with the shapes in `art/kit.py`, in the game's own coordinates. Anything that stands out from a wall also needs a solid in `sim/Structures.cs`; `art/build.sh` prints `no collision` for every part a player could walk into.
 2. Faces only name a material. `client/src/Models.cs` gives the name its surface, so one change restyles everything.
 3. `art/build.sh` writes `client/models/*.glb`. `tools/shots.sh OUTDIR look-` renders the benchmark views.

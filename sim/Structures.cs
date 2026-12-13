@@ -102,7 +102,7 @@ public partial class StructureDef
 
         // cockpit
         d.Prop("seat", Fx.PilotSeat, Box.Of(-0.35, 0.35, 0, 1.1, -7.7, -7.0), PZ, "Pilot seat", 0);
-        d.Solids.Add(new(Box.Of(-1.6, 1.6, 0, 0.84, -9, -8.0), "prop")); foreach (var s in new[] { -1, 1 }) d.Solids.Add(new(Box.Of(Math.Min(s * 0.62, s * 1.6), Math.Max(s * 0.62, s * 1.6), 0, 0.6, -8.0, -7.6), "prop"));
+        d.Solids.Add(new(Box.Of(-1.6, 1.6, 0, 1.0, -9, -8.0), "prop")); foreach (var s in new[] { -1, 1 }) d.Solids.Add(new(Box.Of(Math.Min(s * 0.62, s * 1.6), Math.Max(s * 0.62, s * 1.6), 0, 0.6, -8.0, -7.6), "prop"));
         // cabin
         d.Prop("bunk", Fx.Bunk, Box.Of(-2.4, -1.5, 0, 0.6, -5.9, -3.9), PX, "Bunk", 1);
         d.Prop("galley", Fx.Galley, Box.Of(1.75, 2.4, 0, 1.3, -5.9, -4.5), NX, "Galley", 1);
@@ -133,7 +133,13 @@ public partial class StructureDef
         // hold
         d.Stow = Box.Of(-1.1, 1.1, 0, 1.8, 10.6, 12); d.Prop("hold", Fx.Hold, Box.Of(-2.4, -2.2, 1.0, 1.6, 7.6, 8.4), PX, "Cargo manifest", 7, 0, false);
         d.Prop("slot1", Fx.Slot, Box.Of(1.5, 2.4, 0, 1.7, 7.4, 9.2), NX, "Module slot B", 7, 1);
-        d.Clutter.AddRange(new[] { Box.Of(-2.4, -1.5, 1.55, 2.05, -5.9, -4.4), Box.Of(2.05, 2.4, 1.4, 2.05, -5.9, -4.5), Box.Of(-2.4, -2.33, 0.46, 2.15, 3.28, 6.17), Box.Of(-2.4, -2.2, 0.9, 2.0, 0.2, 1.95), Box.Of(-2.4, -1.78, 0, 2.4, -0.9, 0.1), Box.Of(-2.4, -0.7, 0, 1.2, 6.5, 7), Box.Of(-2.2, -2.0, 1.2, 2.4, 2.2, 2.4) });
+        d.Clutter.AddRange(new[] { Box.Of(-2.4, -1.5, 1.55, 2.05, -5.9, -4.4), Box.Of(2.05, 2.4, 1.4, 2.05, -5.9, -4.5), Box.Of(-2.4, -2.33, 0.46, 2.15, 3.28, 6.17), Box.Of(-2.4, -2.2, 0.9, 2.0, 0.2, 1.95), Box.Of(-2.4, -1.78, 0, 2.4, -0.9, 0.1), Box.Of(-2.4, -0.7, 0, 1.2, 6.5, 7), Box.Of(-2.2, -0.95, 0.9, 2.4, 2.85, 3) });
+        // everything that stands out from a wall is solid too. art/build.sh reports models that outgrow these.
+        void Wall(double x0, double x1, double y0, double y1, double z0, double z1) => d.Solids.Add(new(Box.Of(x0, x1, y0, y1, z0, z1), "prop"));
+        foreach (var s in new[] { -1, 1 }) { void Side(double a, double b, double y0, double y1, double z0, double z1) => Wall(Math.Min(s * a, s * b), Math.Max(s * a, s * b), y0, y1, z0, z1); Side(1.45, 1.6, 0, 0.64, -7.6, -6.2); Side(1.36, 1.6, 0.64, 2.3, -6.5, -6.2); Side(0.28, 0.45, 0, 0.56, -7.8, -7.2); Side(1.09, 1.15, 0, 1.8, 10.5, 12); Side(0.78, 1.02, 0.55, 0.98, -8, -7.56); }
+        Wall(-0.2, 0.2, 1.1, 1.36, -7.15, -6.98); Wall(0.7, 1.36, 0, 0.62, -6.34, -6.2);
+        Wall(-2.4, -1.76, 0, 2.1, -1.74, -1.2); Wall(-2.4, -2.0, 1.52, 2.06, -5.94, -4.32); Wall(-2.4, -1.5, 0, 1.5, -6, -5.93); Wall(2.05, 2.4, 1.42, 2.06, -5.94, -4.5); Wall(1.28, 1.64, 0, 0.49, -3.18, -2.82);
+        Wall(-2.4, -2.28, 0.95, 2.05, 0.1, 2.0); Wall(-2.4, -2.06, 1.2, 2.2, 2.05, 2.9); Wall(-2.4, -2.0, 1.6, 2.2, -0.9, 0.1); Wall(1.9, 2.35, 0.55, 1.5, -1, -0.88); Wall(0.96, 1.75, 1.1, 1.9, 2.9, 3); Wall(-2.4, -2.22, 0.5, 1.0, 9.72, 9.88);
         for (int i = 0; i < d.Doors.Count; i++)
         {   // a control pad each side of every door
             var b = d.Doors[i].Box; bool alongX = b.Size.X > b.Size.Z && i != 4; var c = b.Center;

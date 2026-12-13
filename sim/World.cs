@@ -247,6 +247,7 @@ public partial class World
         var d = SaveUpgrade.Read(json);
         var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Debt = d.Debt, Mined = d.Mined, Drops = d.Drops, Active = d.Active, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand }; w.Clockwork(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; }
         foreach (var s in w.Ships) foreach (var f in s.Faults) f.Pos = s.Def.Repairable(f.Room, f.Pos, f.Kind == "breach");  // saves from before damage was kept in reach
+        foreach (var p in w.Players) w.Unstick(p);
         w.Tidy(); if (w.Prices.Count == 0) w.News(); return w;
     }
 

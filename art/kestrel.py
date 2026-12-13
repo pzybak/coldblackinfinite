@@ -1,8 +1,7 @@
-"""The Kestrel's doors, corridor and cockpit. Run through art/build.sh. Sizes follow sim/Structures.cs: visible parts stay within a few centimetres of the collision walls."""
+"""The Kestrel's doors, corridor and cockpit, and the wall, ceiling and deck parts every room shares. Sizes follow sim/Structures.cs: visible parts stay within a few centimetres of the collision walls."""
 import sys, os, math
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../client/models")
 
 # ---------------------------------------------------------------- doors
 def door(name, W, H=2.05):
@@ -57,60 +56,99 @@ def pads(s, u0, u1, y0, y1, mat="vinyl", cell=0.21):
         for x in (a + 0.012, b - 0.012):
             for k in range(4): s.lathe((x, y0 + 0.05 + (y1 - y0 - 0.1) * k / 3, 0.011), (0, 0, 1), [(0, 0.008), (0.002, 0.0078), (0.004, 0.005)], "steel", 12)
 
-def wall(s, u0, u1, kind=0):
-    """One stretch of corridor wall: kick board, service panels, rail, padding."""
-    L = u1 - u0; s.box(u0, u1, 0, 2.2, -0.004, 0.004, "iron", 0); s.bar([(0.004, 0), (0.05, 0), (0.05, 0.1), (0.024, 0.155), (0.004, 0.155)], u0, u1, "paint_dark", 0.006)
+def wall(s, u0, u1, kind=0, upper="pads", rail=True, paint="paint_cream", top=2.2):
+    """One stretch of wall: kick board, service panels, rail, then padding, pressed metal, a flat sheet for posters, or nothing above."""
+    L = u1 - u0; s.box(u0, u1, 0, top, -0.004, 0.004, "iron", 0); s.bar([(0.004, 0), (0.05, 0), (0.05, 0.1), (0.024, 0.155), (0.004, 0.155)], u0, u1, "paint_dark", 0.006)
     for i in range(max(2, int(L / 0.3))): s.bolt(u0 + 0.06 + i * (L - 0.12) / max(1, int(L / 0.3) - 1), 0.05, 0.05, 0.006)
     n = max(1, round(L / 0.66)); w = L / n
     for i in range(n):
-        a, b = u0 + i * w + 0.007, u0 + (i + 1) * w - 0.007; s.plate(a, b, 0.172, 0.905, 0.004, 0.024, "paint_cream", 0.035, 0.006, (3 if b - a > 0.45 else 2, 3), 0.032); m = (a + b) / 2; hw = min(0.2, (b - a) / 2 - 0.075); k = (i + kind) % 3
+        a, b = u0 + i * w + 0.007, u0 + (i + 1) * w - 0.007; s.plate(a, b, 0.172, 0.905, 0.004, 0.024, paint, 0.035, 0.006, (3 if b - a > 0.45 else 2, 3), 0.032); m = (a + b) / 2; hw = min(0.2, (b - a) / 2 - 0.075); k = (i + kind) % 3
         if k == 0 and hw > 0.1:   # vent
-            s.louvres(m - hw, m + hw, 0.26, 0.5, 0.024, "paint_dark"); s.plate(m - hw, m + hw, 0.62, 0.8, 0.024, 0.029, "paint_cream", 0.02, 0.003); s.plate(m - 0.06, m + 0.06, 0.68, 0.74, 0.029, 0.031, "label", 0.005, 0.0008)
+            s.louvres(m - hw, m + hw, 0.26, 0.5, 0.024, "paint_dark"); s.plate(m - hw, m + hw, 0.62, 0.8, 0.024, 0.029, paint, 0.02, 0.003); s.plate(m - 0.06, m + 0.06, 0.68, 0.74, 0.029, 0.031, "label", 0.005, 0.0008)
         elif k == 1 and hw > 0.1:   # hatch with quarter-turn catches
-            s.plate(m - hw - 0.012, m + hw + 0.012, 0.258, 0.832, 0.0235, 0.0255, "void", 0.03, 0); s.plate(m - hw, m + hw, 0.27, 0.82, 0.0245, 0.036, "paint_cream", 0.025, 0.005); s.tube([(m - 0.07, 0.72, 0.034), (m - 0.07, 0.72, 0.062), (m + 0.07, 0.72, 0.062), (m + 0.07, 0.72, 0.034)], 0.0065, "steel", 8, 0.015)
+            s.plate(m - hw - 0.012, m + hw + 0.012, 0.258, 0.832, 0.0235, 0.0255, "void", 0.03, 0); s.plate(m - hw, m + hw, 0.27, 0.82, 0.0245, 0.036, paint, 0.025, 0.005); s.tube([(m - 0.07, 0.72, 0.034), (m - 0.07, 0.72, 0.062), (m + 0.07, 0.72, 0.062), (m + 0.07, 0.72, 0.034)], 0.0065, "steel", 8, 0.015)
             for x in (m - hw + 0.035, m + hw - 0.035):
                 for y in (0.32, 0.77): s.lathe((x, y, 0.036), (0, 0, 1), [(0, 0.015), (0.003, 0.015), (0.0045, 0.0125)], "steel", 18); s.box(x - 0.01, x + 0.01, y - 0.0018, y + 0.0018, 0.04, 0.0425, "iron", 0.0005)
             s.plate(m - 0.085, m + 0.085, 0.4, 0.5, 0.036, 0.0375, "hazard", 0.008, 0.0006)
         else:   # pressed stiffeners
-            for j in range(4): s.prism(rrect(a + 0.075, b - 0.075, 0.28 + j * 0.145, 0.35 + j * 0.145, 0.03), 0.022, 0.032, "paint_cream", 0.007)
-    s.bar([(0.004, 0.92), (0.032, 0.925), (0.032, 1.04), (0.004, 1.045)], u0, u1, "paint_orange", 0.004); s.tube([(u0 + 0.03, 0.982, 0.02), (u0 + 0.03, 0.982, 0.082), (u1 - 0.03, 0.982, 0.082), (u1 - 0.03, 0.982, 0.02)], 0.0145, "steel", 12, 0.04)
-    if L > 0.8:
+            for j in range(4): s.prism(rrect(a + 0.075, b - 0.075, 0.28 + j * 0.145, 0.35 + j * 0.145, 0.03), 0.022, 0.032, paint, 0.007)
+    s.bar([(0.004, 0.92), (0.032, 0.925), (0.032, 1.04), (0.004, 1.045)], u0, u1, "paint_orange" if rail else "paint_dark", 0.004)
+    if rail: s.tube([(u0 + 0.03, 0.982, 0.02), (u0 + 0.03, 0.982, 0.082), (u1 - 0.03, 0.982, 0.082), (u1 - 0.03, 0.982, 0.02)], 0.0145, "steel", 12, 0.04)
+    if rail and L > 0.8:
         for i in range(1, round(L / 0.5)): x = u0 + i * L / round(L / 0.5); s.tube([(x, 0.982, 0.03), (x, 0.982, 0.08)], 0.008, "steel", 8); s.lathe((x, 0.982, 0.032), (0, 0, 1), [(0, 0.022), (0.004, 0.022), (0.006, 0.018)], "iron", 14)
-    for x in (u0 + 0.03, u1 - 0.03): s.lathe((x, 0.982, 0.032), (0, 0, 1), [(0, 0.026), (0.004, 0.026), (0.006, 0.02)], "iron", 14)
-    pads(s, u0, u1, 1.06, 1.94); s.box(u0, u1, 1.955, 2.03, 0.004, 0.02, "steel", 0.004)
+    for x in (u0 + 0.03, u1 - 0.03) if rail else (): s.lathe((x, 0.982, 0.032), (0, 0, 1), [(0, 0.026), (0.004, 0.026), (0.006, 0.02)], "iron", 14)
+    if upper == "pads": pads(s, u0, u1, 1.06, 1.94)
+    elif upper == "metal":
+        for i in range(n):
+            a, b = u0 + i * w + 0.007, u0 + (i + 1) * w - 0.007; s.plate(a, b, 1.06, 1.94, 0.004, 0.02, paint, 0.03, 0.005, (2, 3), 0.028, 0.0065)
+            for j in range(5 if (i + kind) % 2 else 0): s.prism(rrect(a + 0.07, b - 0.07, 1.16 + j * 0.14, 1.23 + j * 0.14, 0.028), 0.018, 0.028, paint, 0.007)
+    elif upper == "flat": s.plate(u0 + 0.007, u1 - 0.007, 1.06, 1.94, 0.004, 0.02, paint, 0.03, 0.005, (max(2, round(L / 0.5)), 3), 0.028, 0.0065)
+    if upper is None: return
+    s.box(u0, u1, 1.955, 2.03, 0.004, 0.02, "steel", 0.004)
     for i in range(max(1, int(L / 0.45))): x = u0 + 0.12 + i * 0.45; s.plate(x, min(u1 - 0.03, x + 0.13), 1.972, 2.013, 0.02, 0.0215, "label", 0.005, 0.0008)
+
+def strip(s, u0, u1, y0=0.0, y1=2.2):
+    """Flat steel where a door pad or a sign is fixed."""
+    s.box(u0, u1, y0, y1, -0.004, 0.012, "paint_dark", 0.004); [s.bolt((u0 + u1) / 2, y, 0.012, 0.006) for y in (0.15, 0.85, 1.6, 1.98) if y0 < y < y1 and abs(y - 1.2) > 0.15]
+def header(s):
+    """The plate above a door in an end wall, where its sign hangs."""
+    s.box(-0.56, 0.56, 2.11, 2.4, -0.004, 0.014, "paint_cream", 0.004); [s.bolt(x, 2.37, 0.014, 0.006) for x in (-0.4, 0, 0.4)]
+PIPES = ([(0.075, 2.128, 0.021, "pipe"), (0.122, 2.134, 0.015, "copper"), (0.157, 2.137, 0.0115, "steel")], [(0.08, 2.124, 0.026, "paint_orange"), (0.13, 2.136, 0.013, "pipe")])
+def soffit(s, U0, U1, kind=0, paint="paint_dark"):
+    """The boxed-in run of services along the top of a side wall."""
+    s.bar([(0, 2.16), (0.205, 2.16), (0.24, 2.19), (0.24, 2.4), (0, 2.4)], U0, U1, paint, 0.008); n = max(2, int((U1 - U0) / 0.5))
+    for j in range(n): u = U0 + 0.2 + j * (U1 - U0 - 0.4) / (n - 1); s.bolt(u, 2.375, 0.24, 0.006); s.bolt(u + 0.1, 2.21, 0.24, 0.005)
+    for w, y, r, mt in PIPES[kind % 2]:
+        s.tube([(U0, y, w), (U1, y, w)], r, mt, 14); m = max(2, int((U1 - U0) / 0.9))
+        for j in range(m): u = U0 + 0.1 + j * (U1 - U0 - 0.2) / (m - 1); s.lathe((u, y, w), (1, 0, 0), [(0, r + 0.001), (0.001, r + 0.005), (0.022, r + 0.005), (0.023, r + 0.001)], "iron", 14)
+    wb = 0.176 if kind % 2 == 0 else 0.162; k = max(4, int((U1 - U0) * 4))
+    for c in range(5): s.tube([(U0 + (U1 - U0) * t / k, 2.145 - 0.006 * (c % 2) - 0.006 * math.sin(t * 1.57 + c * 0.3) ** 2, wb + c * 0.009) for t in range(k + 1)], 0.0048, ("rubber", "rubber", "red", "rubber", "white")[c], 6, 0)
+    for j in range(max(2, int((U1 - U0) / 0.47))): u = U0 + 0.1 + j * (U1 - U0 - 0.2) / max(1, int((U1 - U0) / 0.47) - 1); s.box(u - 0.006, u + 0.006, 2.115, 2.162, wb - 0.006, wb + 0.043, "iron", 0.002)
+def troffer(s, x, z, L, alongz=True):
+    """The housing of a ceiling light; the game draws the tube itself."""
+    keep = s.at; s.at = Matrix.Translation((x, 0, z)) @ (Matrix.Identity(4) if alongz else Matrix.Rotation(math.pi / 2, 4, 'Y'))
+    for q in (-1, 1): s.box(*sorted((q * 0.105, q * 0.155)), 2.35, 2.388, -L / 2 - 0.05, L / 2 + 0.05, "iron", 0.006)
+    for e in (-1, 1): s.box(-0.155, 0.155, 2.346, 2.388, *sorted((e * (L / 2), e * (L / 2 + 0.06))), "iron", 0.006)
+    for i in range(int(L / 0.07)): y = -L / 2 + 0.035 + i * 0.07; s.box(-0.106, 0.106, 2.349, 2.366, y - 0.0012, y + 0.0012, "steel", 0)
+    s.at = keep
+def vent(s, x, z, w, d):
+    keep = s.at; s.at = facing((x, 2.385, z), (0, -1, 0), (0, 0, 1)); s.louvres(-w / 2, w / 2, -d / 2, d / 2, 0, "paint_dark", 0.03, 0.018, 0.02); [s.bolt(a, b, 0.02, 0.006) for a in (-w / 2 + 0.01, w / 2 - 0.01) for b in (-d / 2 + 0.01, d / 2 - 0.01)]; s.at = keep
+def ceiling(s, x0, x1, z0, z1, ribs=(), lamps=(), vents=(), paint="paint_cream"):
+    s.at = Matrix.Identity(4); s.box(x0, x1, 2.385, 2.4, z0, z1, paint, 0); cuts = [z0, *ribs, z1]
+    for a, b in zip(cuts, cuts[1:]):   # sheets between the ribs, with a dark joint
+        n = max(1, round((x1 - x0) / 1.1))
+        for i in range(n): xa, xb = x0 + (x1 - x0) * i / n + 0.006, x0 + (x1 - x0) * (i + 1) / n - 0.006; s.box(xa, xb, 2.378, 2.386, a + 0.05, b - 0.05, paint, 0.003)
+    for z in ribs: s.box(x0, x1, 2.325, 2.39, z - 0.045, z + 0.045, "paint_dark", 0.008); [s.prism([(e, 2.33), (e + d, 2.33), (e, 2.23)], z - 0.03, z + 0.03, "paint_dark", 0.005) for e, d in ((x0, 0.1), (x1, -0.1))]
+    for q in lamps: troffer(s, *q)
+    for q in vents: vent(s, *q)
+def deck(s, x0, x1, z0, z1, nx, nz, mat="dplate", fix=True):
+    s.at = Matrix.Identity(4); s.box(x0, x1, -0.06, -0.034, z0, z1, "iron", 0)
+    for i in range(nx):
+        for j in range(nz):
+            a, b, c, d = x0 + (x1 - x0) * i / nx + 0.002, x0 + (x1 - x0) * (i + 1) / nx - 0.002, z0 + (z1 - z0) * j / nz + 0.002, z0 + (z1 - z0) * (j + 1) / nz - 0.002; s.box(a, b, -0.034, 0, c, d, mat, 0.003)
+            if fix:
+                for x in (a + 0.045, b - 0.045):
+                    for z in (c + 0.045, d - 0.045): s.at = facing((x, 0, z), (0, 1, 0), (0, 0, -1)); s.screw(0, 0, 0, 0.0075)
+                s.at = Matrix.Identity(4)
+def wl(x, z=0.0): return frame((x, 0, z), (0, 0, -1), (1, 0, 0))     # wall on the left (low x), u = z - Z
+def wr(x, z=0.0): return frame((x, 0, z), (0, 0, 1), (-1, 0, 0))     # wall on the right, u = Z - z
+def wf(z, x=0.0): return frame((x, 0, z), (1, 0, 0), (0, 0, 1))      # wall at the low-z end, u = X - x
+def wb(z, x=0.0): return frame((x, 0, z), (-1, 0, 0), (0, 0, -1))    # wall at the high-z end, u = x - X
 
 def corridor():
     s = Set("corridor", 11); s.ghost = [(-0.72, 0.72, 2.41, 2.5, -1, 3), (-0.9, -0.7, 0, 2.4, -1, 0.5), (-0.9, -0.7, 0, 2.4, 1.5, 3), (0.7, 0.9, 0, 2.4, -1, -0.4), (0.7, 0.9, 0, 2.4, 0.6, 1.7), (0.7, 0.9, 0, 2.4, 2.7, 3)]
     left = lambda z: frame((-0.7, 0, z), (0, 0, -1), (1, 0, 0)); right = lambda z: frame((0.7, 0, z), (0, 0, 1), (-1, 0, 0)); fore = frame((0, 0, -1), (1, 0, 0), (0, 0, 1)); aft = frame((0, 0, 3), (-1, 0, 0), (0, 0, -1))
     for m in (left(1.0), right(0.1), right(2.2), fore, aft): s.at = m; portal(s, 1.0)
     # walls between the doors, with a flat strip where each door pad is fixed
-    def strip(u0, u1, y0=0.0, y1=2.2): s.box(u0, u1, y0, y1, -0.004, 0.012, "paint_dark", 0.004); [s.bolt((u0 + u1) / 2, y, 0.012, 0.006) for y in (0.15, 0.85, 1.6, 1.98) if y0 < y < y1 and abs(y - 1.2) > 0.15]
-    s.at = left(3.0); wall(s, 0.0, 1.3, 0); strip(1.3, 1.442); s.at = left(0.0); wall(s, -0.442, 1.0, 1)
-    s.at = right(0.0); wall(s, -1.0, -0.458, 2); strip(0.658, 0.8); wall(s, 0.8, 1.642, 1); strip(2.758, 3.0)
+    s.at = left(3.0); wall(s, 0.0, 1.3, 0); strip(s, 1.3, 1.442); s.at = left(0.0); wall(s, -0.442, 1.0, 1)
+    s.at = right(0.0); wall(s, -1.0, -0.458, 2); strip(s, 0.658, 0.8); wall(s, 0.8, 1.642, 1); strip(s, 2.758, 3.0)
     for m in (fore, aft):
         s.at = m
-        for q in (-1, 1): strip(*sorted((q * 0.558, q * 0.7)))
-        s.box(-0.56, 0.56, 2.11, 2.4, -0.004, 0.014, "paint_cream", 0.004); [s.bolt(x, 2.37, 0.014, 0.006) for x in (-0.4, 0, 0.4)]
+        for q in (-1, 1): strip(s, *sorted((q * 0.558, q * 0.7)))
+        header(s)
     # overhead: soffits carrying the services, ribs, lights
-    for q, m in ((-1, left(1.0)), (1, right(1.0))):
-        s.at = m; U0, U1 = -2, 2; s.bar([(0, 2.16), (0.205, 2.16), (0.24, 2.19), (0.24, 2.4), (0, 2.4)], U0, U1, "paint_dark", 0.008); s.box(-0.5, 0.5, 2.06, 2.16, 0, 0.004, "iron", 0)
-        for j in range(8): u = U0 + 0.25 + j * 0.5; s.bolt(u, 2.375, 0.24, 0.006); s.bolt(u + 0.1, 2.21, 0.24, 0.005)
-        lines = [(0.075, 2.128, 0.021, "pipe"), (0.122, 2.134, 0.015, "copper"), (0.157, 2.137, 0.0115, "steel")] if q < 0 else [(0.08, 2.124, 0.026, "paint_orange"), (0.13, 2.136, 0.013, "pipe")]
-        for w, y, r, mt in lines:
-            s.tube([(U0, y, w), (U1, y, w)], r, mt, 14)
-            for j in range(5): u = U0 + 0.1 + j * 0.95; s.lathe((u, y, w), (1, 0, 0), [(0, r + 0.001), (0.001, r + 0.005), (0.022, r + 0.005), (0.023, r + 0.001)], "iron", 14)
-        for c in range(5): s.tube([(U0 + (U1 - U0) * t / 16, 2.145 - 0.006 * (c % 2) - 0.006 * math.sin(t * 1.57 + c * 0.3) ** 2, 0.176 + c * 0.009 if q < 0 else 0.162 + c * 0.0095) for t in range(17)], 0.0048, ("rubber", "rubber", "red", "rubber", "white")[c], 6, 0)
-        for j in range(9): u = U0 + 0.1 + j * 0.475; s.box(u - 0.006, u + 0.006, 2.115, 2.162, (0.17 if q < 0 else 0.156), (0.219 if q < 0 else 0.207), "iron", 0.002)
-    s.at = Matrix.Identity(4); s.box(-0.47, 0.47, 2.385, 2.4, -1, 3, "paint_cream", 0)
-    for z in (-0.55, 0.70, 1.66, 2.80):
-        s.box(-0.47, 0.47, 2.325, 2.39, z - 0.045, z + 0.045, "paint_dark", 0.008)
-        for q in (-1, 1): s.prism([(q * 0.46, 2.33), (q * 0.36, 2.33), (q * 0.46, 2.23)], z - 0.03, z + 0.03, "paint_dark", 0.005)
-    def troffer(z, L):
-        for q in (-1, 1): s.box(*sorted((q * 0.105, q * 0.155)), 2.35, 2.388, z - L / 2 - 0.05, z + L / 2 + 0.05, "iron", 0.006)
-        for e in (-1, 1): s.box(-0.155, 0.155, 2.346, 2.388, *sorted((z + e * (L / 2), z + e * (L / 2 + 0.06))), "iron", 0.006)
-        for i in range(int(L / 0.07)): y = z - L / 2 + 0.035 + i * 0.07; s.box(-0.106, 0.106, 2.349, 2.366, y - 0.0012, y + 0.0012, "steel", 0)
-    troffer(0.075, 0.9); troffer(2.23, 0.8); s.at = facing((0, 2.385, 1.18), (0, -1, 0), (0, 0, 1)); s.louvres(-0.2, 0.2, -0.3, 0.3, 0, "paint_dark", 0.03, 0.018, 0.02); [s.bolt(x, y, 0.02, 0.006) for x in (-0.19, 0.19) for y in (-0.29, 0.29)]
+    for q, m in ((0, left(1.0)), (1, right(1.0))): s.at = m; soffit(s, -2, 2, q); s.box(-0.5, 0.5, 2.06, 2.16, 0, 0.004, "iron", 0)
+    ceiling(s, -0.47, 0.47, -1, 3, (-0.55, 0.70, 1.66, 2.80), ((0, 0.075, 0.9), (0, 2.23, 0.8)), ((0, 1.18, 0.4, 0.6),))
     for x in (-0.33, 0.33): s.at = Matrix.Identity(4); s.tube([(x, 2.37, -1), (x, 2.37, 3)], 0.011, "pipe", 10)
     # deck: gratings over the bilge, checker plate either side
     s.at = Matrix.Identity(4); s.box(-0.7, 0.7, -0.1, -0.092, -1, 3, "iron", 0)
@@ -255,7 +293,3 @@ def cockpit():
     s.node("stick", (0.36, 0.54, -7.6)); s.cyl((0.36, 0.56, -7.6), (0.36, 0.64, -7.6), 0.011, "steel", 14); s.at = Matrix.Translation((0.36, 0.64, -7.6)) @ Matrix.Rotation(math.radians(-8), 4, 'X'); s.soft(-0.021, 0.021, -0.01, 0.125, -0.027, 0.023, "rubber", 0.02, 0.003, 8); s.soft(-0.027, 0.027, 0.11, 0.165, -0.04, 0.024, "plastic", 0.016, 0.002, 6); s.lathe((-0.008, 0.16, -0.012), (0, 1, 0), [(0, 0.008), (0.006, 0.008), (0.008, 0.006)], "red", 14); s.lathe((0.013, 0.16, -0.02), (0, 1, 0), [(0, 0.0055), (0.005, 0.0055), (0.01, 0.0075), (0.013, 0.006)], "iron", 12); s.box(-0.007, 0.007, 0.075, 0.108, -0.047, -0.03, "iron", 0.004); s.lathe((0, -0.012, 0), (0, 1, 0), [(0, 0.034), (0.006, 0.036), (0.012, 0.03)], "plastic", 20); s.at = I
     s.node("lever", (-0.36, 0.5, -7.5)); s.box(-0.366, -0.354, 0.49, 0.63, -7.509, -7.491, "steel", 0.003); s.soft(-0.4, -0.32, 0.615, 0.668, -7.53, -7.47, "plastic", 0.022, 0.003, 8); s.box(-0.385, -0.335, 0.655, 0.671, -7.512, -7.488, "hazard", 0.004)
     return s
-
-os.makedirs(OUT, exist_ok=True); want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-for n, f in {"door100": lambda: door("door100", 1.0), "door120": lambda: door("door120", 1.2), "doorpad": pad, "corridor": corridor, "cockpit": cockpit}.items():
-    if not want or n in want: f().save(OUT)

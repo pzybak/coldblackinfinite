@@ -1,5 +1,9 @@
 using ColdBlack.Sim; using ColdBlack.Sim.Computer; using System.Diagnostics;
 // A plain console runner: no packages, no network. `dotnet run --project tests [filter]`
+if (args.Length == 2 && args[0] == "--solids")
+{   // for art/build.sh, which checks the models against what a player can bump into
+    var k = StructureDef.Kestrel; File.WriteAllText(args[1], "[" + string.Join(",", k.Solids.Where(s => s.Mat != "canopy").Select(s => s.Box).Concat(k.Glass.Select(g => g.Box)).Concat(k.Doors.Select(d => d.Box)).Select(b => FormattableString.Invariant($"[{b.Min.X},{b.Min.Y},{b.Min.Z},{b.Max.X},{b.Max.Y},{b.Max.Z}]"))) + "]"); return 0;
+}
 int bad = 0, ok = 0; var filter = args.FirstOrDefault() ?? "";
 void T(string name, Action f) { if (!name.Contains(filter)) return; var sw = Stopwatch.StartNew(); try { f(); ok++; Console.WriteLine($"  ok    {name}  ({sw.ElapsedMilliseconds} ms)"); } catch (Exception e) { bad++; Console.WriteLine($"  FAIL  {name}\n        {e.Message}\n{(e is Check ? "" : e.StackTrace)}"); } }
 void Is(bool c, string m) { if (!c) throw new Check(m); }
@@ -205,6 +209,7 @@ T("all damage on the ship can be reached and repaired", () =>
     }
     Is(n > 300, "faults " + n);
 });
+T("an old save with somebody standing where furniture now is sets them free", () => { foreach (var at in new D3[] { new(-2.0, 0.02, -1.5), new(1.45, 0.02, -3), new(1.5, 0.02, -7) }) { var w = New(); Quiet(w); var p = w.Players[0]; p.Frame = w.Ships[0].Id; p.Walking = true; p.Seated = false; p.Up = D3.Up; p.Pos = at; var v = World.Load(w.Save()); var q = v.Players[0]; Is(v.Ships[0].Def.Standing(v.Ships[0].Def.RoomAt(at + new D3(0, 0.5, 0))).Any(s => (s - q.Pos).Length < 0.05), $"still in it at {q.Pos}"); } });
 T("an old save with a leak behind equipment is moved into reach", () => { var w = New(); Quiet(w); var s = w.Ships[0]; s.AddFault("breach", "", 6, new(2.4, 1, 6.2), 0.5, "t", 0); s.Faults[0].Pos = new(2.4, 0.6, 6.2); var v = World.Load(w.Save()); Is(v.Ships[0].Def.CanReach(6, v.Ships[0].Faults[0].Pos), "still hidden"); });
 T("inventory squares: move, split, merge, swap, transfer, and never lose an item", () =>
 {
