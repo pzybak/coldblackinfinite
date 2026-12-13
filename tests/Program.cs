@@ -2,7 +2,8 @@ using ColdBlack.Sim; using ColdBlack.Sim.Computer; using System.Diagnostics;
 // A plain console runner: no packages, no network. `dotnet run --project tests [filter]`
 if (args.Length == 2 && args[0] == "--solids")
 {   // for art/build.sh, which checks the models against what a player can bump into
-    var k = StructureDef.Kestrel; File.WriteAllText(args[1], "[" + string.Join(",", k.Solids.Where(s => s.Mat != "canopy").Select(s => s.Box).Concat(k.Glass.Select(g => g.Box)).Concat(k.Doors.Select(d => d.Box)).Select(b => FormattableString.Invariant($"[{b.Min.X},{b.Min.Y},{b.Min.Z},{b.Max.X},{b.Max.Y},{b.Max.Z}]"))) + "]"); return 0;
+    foreach (var (n, k) in new[] { ("kestrel", StructureDef.Kestrel), ("exchange", StructureDef.Exchange) }) File.WriteAllText(Path.Combine(args[1], n + ".json"), "[" + string.Join(",", k.Solids.Where(s => s.Mat != "canopy").Select(s => s.Box).Concat(k.Glass.Select(g => g.Box)).Concat(k.Doors.Select(d => d.Box)).Select(b => FormattableString.Invariant($"[{b.Min.X},{b.Min.Y},{b.Min.Z},{b.Max.X},{b.Max.Y},{b.Max.Z}]"))) + "]");
+    return 0;
 }
 int bad = 0, ok = 0; var filter = args.FirstOrDefault() ?? "";
 void T(string name, Action f) { if (!name.Contains(filter)) return; var sw = Stopwatch.StartNew(); try { f(); ok++; Console.WriteLine($"  ok    {name}  ({sw.ElapsedMilliseconds} ms)"); } catch (Exception e) { bad++; Console.WriteLine($"  FAIL  {name}\n        {e.Message}\n{(e is Check ? "" : e.StackTrace)}"); } }
@@ -224,6 +225,25 @@ T("price bulletins arrive hourly by radio, live when docked", () => { var w = Ne
 Console.WriteLine("economy");
 T("four weeks of trade stays alive", () => { for (ulong sd = 1; sd < 6; sd++) { var sys = StarSystem.Generate(sd); var e = Economy.Create(sys); int moves = 0; for (int i = 0; i < 60 * 24 * 28; i++) { e.Tick(sys, i * 60); moves += e.Traders.Count(t => t.Qty > 0); } foreach (var s in e.Stations) foreach (var (g, v) in s.Stock) Is(double.IsFinite(v) && v >= 0 && s.Ratio(g) < 8, $"{s.Id} {g} {v}"); double starved = e.Stations.Average(s => s.Used.Keys.Count(g => s.Ratio(g) < 0.05) / (double)s.Used.Count); Console.WriteLine($"        seed {sd}: {starved:P0} of inputs starved: {string.Join(" ", e.Stations.SelectMany(s => s.Used.Keys.Where(g => s.Ratio(g) < 0.05).Select(g => s.Id + "/" + g)))}"); Is(starved < 0.12, $"seed {sd}: {starved:P0} of inputs starved"); Is(moves > 1000, "nobody is trading"); } });
 T("buying raises the price; no instant round trip profit", () => { var w = New(); var st = w.Econ.St("home/st0"); foreach (var g in st.Target.Keys) Is(st.Ask(g) >= st.Bid(g), g); var a = st.Ask("polymer"); st.Stock["polymer"] *= 0.5; Is(st.Ask("polymer") > a, "price"); });
+T("the Exchange: every counter, the stairs, the gallery and the rooms off it, on foot", () => {
+    var (w, p, s, c) = Docked(); var d = StructureDef.Exchange; const string f = "home/st0"; Is(w.DefOf(w.Site(f)!) == d && w.DefOf(w.Site("home/st1")!) != d, "layout by type"); p.Frame = f; p.Walking = true; p.Seated = false; p.Pos = new(12, 0.05, 0); p.Vel = D3.Zero;
+    void Go(double x, double z) => Is(Walk(w, p, x, z, 12), $"stuck at {p.Pos} on the way to {x}, {z}"); void Ui(string key, string ui) { w.Events.Clear(); Use(w, p, key, f); Is(w.Events.Any(e => e.Text == ui), $"{key} from {p.Pos}"); }
+    Go(20, 0); Go(30.5, 0); Go(32.2, 0); Ui("market", "market"); Go(31, 5); Go(29.8, 10.4); Ui("yard", "shipyard"); Go(34, 5.5); Go(42, 10); Go(42, 15.2); Go(42.8, 16.5); FaceTo(w, p, new(42.8, 1.6, 18.15)); Is(w.Look(p)?.Key == "npc2", "bartender " + w.Look(p)); Go(42, 15.2); Go(42, 10); Go(38.6, 5); Go(38.6, -5); Go(33.5, -6); Go(30.5, -10); Go(30.5, -13.2); Go(32.6, -14.8); Go(32.6, -16.9); Ui("clinic", "clinic"); Go(32.6, -14); Go(30.5, -13.2); Go(30.5, -10); Go(32, -5); Go(39, -4); Go(39.5, 0);
+    Go(49.5, 0); Is(Math.Abs(p.Pos.Y - StructureDef.GalY) < 0.1, "top of the stairs " + p.Pos); Go(55.9, 0); Ui("finance", "finance"); Go(50, 0); foreach (var (x, z) in new[] { (50.4, 10.2), (26.4, 10.2), (26.4, -10.2), (50.4, -10.2), (50.4, 0) }) { Go(x, z); Is(Math.Abs(p.Pos.Y - StructureDef.GalY) < 0.1, "fell off the gallery " + p.Pos); }
+    Go(38.5, 0); Is(p.Pos.Y < 0.1, "down again " + p.Pos); Is(w.Breathable(p, out _, out _), "air");
+});
+T("docking at the Exchange from every side, round its tower and ring", () => {
+    foreach (var d in new D3[] { new(0, -1, 0), new(1, 0.1, 0), new(-1, -0.4, 0), new(0.1, -0.3, 1), new(0.2, -1, -0.4), new(1, 1, 0) })
+    {
+        var w = New(); Quiet(w); var s = w.Ships[0]; var (c, v) = w.SiteNow["home/st0"]; s.Pos = c + d.Norm() * 900; s.Vel = v; s.Target = "home/st0"; w.SetAutopilot(s, 2); double t = 0; while (s.Dock != DockState.Docked && t < 300) { Run(w, 1); t++; } Is(s.Dock == DockState.Docked && s.Hull == 100, $"from {d}: {s.Dock} {s.ApNote} hull {s.Hull}");
+    }
+});
+T("a save from before a station was rebuilt puts people on clear floor", () => {
+    foreach (var at in new D3[] { new(24.7, 0, 0.13), new(35, 0.02, 0), new(49, 0.05, -4), new(48, 0.02, 3), new(29.5, 0.02, 12.6), new(43, 0.02, 0), new(8, 0.02, 8) })
+    {
+        var (w, p, s, c) = Docked(); p.Frame = "home/st0"; p.Walking = true; p.Seated = false; p.Pos = at; var v = World.Load(w.Save()); var q = v.Players[0]; var d = StructureDef.Exchange; Run(v, 1); Is(d.RoomAt(q.Pos + new D3(0, 0.5, 0)) >= 0 && q.Grounded > 0, $"{at} became {q.Pos}"); var was = q.Pos; foreach (var dir in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) Walk(v, q, was.X + dir.Item1, was.Z + dir.Item2, 1); Is((q.Pos - was).Length > 0.02 || Walk(v, q, was.X + 0.5, was.Z, 1), $"cannot move from {q.Pos}");
+    }
+});
 T("missed payments escalate and paying clears them", () => { var w = New(); w.Now = 86400 * 2 + 10; Run(w, 0.1); Is(w.Debt.Missed == 2 && w.Refused, "missed " + w.Debt.Missed); var p = w.Players[0]; p.Frame = "home/st0"; p.Pos = new(48, 0, 3); p.Credits = 10000; w.Submit("p1", new CTrade("pay", "", (int)w.Debt.Arrears)); Run(w, 0.1); Is(w.Debt.Missed == 0, "cleared"); });
 
 Console.WriteLine("whole game");
@@ -242,11 +262,11 @@ T("first hour, played through the same inputs a person has", () =>
     Is(Walk(w, p, 0, 1) && Walk(w, p, 0, -3), "cabin"); s.DoorOpen[0] = true; Is(Walk(w, p, 0, -6.6) && Walk(w, p, 0.8, -6.8), "cockpit " + p.Pos); Use(w, p, "seat", s.Id); Is(p.Seated, "seated");
     w.Submit("p1", new CShip("auto", 2)); double t = 0; while (s.Dock != DockState.Docked && t < 400) { Run(w, 1); t++; } Is(s.Dock == DockState.Docked, $"docked? {s.ApNote} rel {s.Pos - w.SiteNow["home/st0"].pos} hull {s.Hull}"); Is(s.Hull == 100, "clean docking, hull " + s.Hull); Console.WriteLine($"        docked after {t} s");
     w.Submit("p1", new CShip("stand")); Run(w, 0.2); s.DoorOpen[3] = s.DoorOpen[4] = true; Is(Walk(w, p, 0, -6.6) && Walk(w, p, 0, 0.1), "corridor " + p.Pos); Is(Walk(w, p, 4.5, 0.1), "dock platform " + p.Pos + p.Frame); Is(p.Frame == "home/st0", "frame " + p.Frame);
-    Is(Walk(w, p, 12, 0) && p.Pos.Y < 0.2, "down the steps " + p.Pos); Is(Walk(w, p, 27.5, 0, 20) && Walk(w, p, 27.5, -5.8), "board"); Use(w, p, "board", "home/st0"); Is(w.Events.Any(e => e.Text == "board"), "board ui");
+    Is(Walk(w, p, 12, 0) && p.Pos.Y < 0.2, "down the steps " + p.Pos); Is(Walk(w, p, 30.5, 0, 20) && Walk(w, p, 35.5, -4.5) && Walk(w, p, 42.2, -10.3), "board " + p.Pos); Use(w, p, "board", "home/st0"); Is(w.Events.Any(e => e.Text == "board"), "board ui");
     var c = w.Econ.St("home/st0").Board.FirstOrDefault(c => c.Kind == "haul"); if (c != null) { w.Submit("p1", new CTrade("accept", c.Id)); Run(w, 0.1); Is(w.Active.Count == 1, "accepted"); }
     Is(w.Refused == false, "ok"); p.Credits = 5000; w.Submit("p1", new CTrade("pay", "", w.Debt.Payment)); Run(w, 0.1); Is(w.Debt.NextDue > 90000, "paid");
     // and fly the cargo to another station
-    Is(Walk(w, p, 12, 0, 20) && Walk(w, p, 4.5, 0.1) && Walk(w, p, 0.2, 0.1) && Walk(w, p, 0, -3) && Walk(w, p, 0, -6.6) && Walk(w, p, 0.8, -6.8), "back aboard " + p.Pos); Use(w, p, "seat", s.Id); s.DoorOpen[3] = false; w.Submit("p1", new CShip("launch")); Run(w, 14); Is(s.Dock == DockState.Free, "launched " + s.Dock);
+    Is(Walk(w, p, 35.5, -4.5) && Walk(w, p, 30.5, 0) && Walk(w, p, 12, 0, 20) && Walk(w, p, 4.5, 0.1) && Walk(w, p, 0.2, 0.1) && Walk(w, p, 0, -3) && Walk(w, p, 0, -6.6) && Walk(w, p, 0.8, -6.8), "back aboard " + p.Pos); Use(w, p, "seat", s.Id); s.DoorOpen[3] = false; w.Submit("p1", new CShip("launch")); Run(w, 14); Is(s.Dock == DockState.Free, "launched " + s.Dock);
     foreach (var dest in new[] { c?.To ?? "home/st1", "home/wk0" }) { bool dock = w.Site(dest)!.Def == "station"; w.Submit("p1", new CShip("target", 0, dest)); w.Submit("p1", new CShip("auto", 1)); t = 0; while (t < 1500 && (dock ? s.Dock != DockState.Docked : s.Autopilot != 3) && !p.Dead) { p.Food = p.Water = 100; if (dock && s.Autopilot == 3) w.Submit("p1", new CShip("auto", 2)); Run(w, 1); t++; } Is(dock ? s.Dock == DockState.Docked : s.Autopilot == 3, $"{dest}: {s.ApNote} sc {s.Super} {s.ScSpeed} dist {(w.TargetPos(s) - s.Pos).Length} fuel {s.Fuel} ap {s.Autopilot} dead {p.Cause}\n{string.Join("\n", s.Log.TakeLast(6))}"); Console.WriteLine($"        {w.Site(dest)!.Name} after {t} s, fuel {s.Fuel:0}, hull {s.Hull:0}"); Is(s.Hull == 100, "hull"); if (dock) { int cr = p.Credits; if (c != null) { w.Submit("p1", new CTrade("deliver", c.Id)); Run(w, 0.1); Is(p.Credits > cr, "paid for haul"); } w.Submit("p1", new CTrade("fuel")); w.Submit("p1", new CShip("launch")); Run(w, 14); } }
     // spacewalk to the derelict
     w.Submit("p1", new CShip("stand")); p.SuitOn = true; p.SuitO2 = p.SuitBattery = 100; Run(w, 0.2); p.Pos = new(1.6, 0.05, 0.1); p.Crouched = false; s.AirlockPump = 0; s.Rooms[4].Gas = 0; s.Rooms[4].Valve = 0; Run(w, 0.5); s.DoorOpen[4] = true; Run(w, 0.2);

@@ -6,6 +6,7 @@ import os, subprocess, sys, urllib.request, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "../client/textures"); CACHE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, ".cache")
 SETS = {  # name in the game: scan, resolution
     "paint": ("PaintedMetal004", 2), "chipped": ("PaintedMetal012", 2), "steel": ("Metal009", 1), "iron": ("Metal046B", 1), "dplate": ("DiamondPlate008C", 2),
+    "terrazzo": ("Terrazzo005", 2), "marble": ("Marble006", 2), "stone": ("Travertine009", 2), "walnut": ("Wood026", 2), "carpet": ("Carpet013", 1), "tile": ("Tiles107", 1),
     "rubber": ("Rubber004", 1), "leather": ("Leather026", 1), "fabric": ("Fabric030", 1), "plastic": ("Plastic018A", 1), "grime": ("Metal049A", 1),
 }
 IMPORT = """[remap]
@@ -38,6 +39,7 @@ for name, (scan, k) in SETS.items():
     subprocess.run(["magick", nrm, "-resize", size, "-quality", "92", f"{OUT}/{name}_nrm.jpg"], check=True)
     chan = lambda p, grey: (["(", p, "-colorspace", "Gray", "-resize", size, ")"] if p else ["(", "-size", size[:-1], f"xc:gray({grey}%)", ")"])
     subprocess.run(["magick", *chan(disp, 50), *chan(rough, 50), *chan(metal, 0), "-set", "colorspace", "sRGB", "-combine", "-quality", "92", f"{OUT}/{name}_orm.jpg"], check=True)
-    for s in ("col", "nrm", "orm"): open(f"{OUT}/{name}_{s}.jpg.import", "w").write(IMPORT.format(f=f"{name}_{s}.jpg", n=1 if s == "nrm" else 2))
+    for s in ("col", "nrm", "orm"):
+        if not os.path.exists(f"{OUT}/{name}_{s}.jpg.import"): open(f"{OUT}/{name}_{s}.jpg.import", "w").write(IMPORT.format(f=f"{name}_{s}.jpg", n=1 if s == "nrm" else 2))
     print(name, scan)
 open(f"{OUT}/CREDITS.txt", "w").write("Scanned materials from ambientCG (https://ambientcg.com), released under CC0 1.0.\n" + "".join(f"{n}: {s}\n" for n, (s, _) in SETS.items()))

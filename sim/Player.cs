@@ -64,18 +64,29 @@ public partial class World
     /// <summary>Moves somebody out of furniture that was not there when they saved.</summary>
     void Unstick(Player p)
     {
-        if (p.Seated || p.Dead || Ship_(p.Frame) is not { } s) return; GatherAll(p, 2.5); if (!Blocked((p.Walking ? Body(p.Pos, p.Up, p.Height) : Box.At(p.Pos, 0.5, 0.5, 0.5)).Grow(-0.03))) return;
+        if (p.Seated || p.Dead) return; if (Site(p.Frame) is { Def: "station" } st0) { Rehouse(p, DefOf(st0)); return; } if (Ship_(p.Frame) is not { } s) return; GatherAll(p, 2.5); if (!Blocked((p.Walking ? Body(p.Pos, p.Up, p.Height) : Box.At(p.Pos, 0.5, 0.5, 0.5)).Grow(-0.03))) return;
         int room = s.Def.RoomAt(p.Pos + new D3(0, p.Walking ? 0.5 : 0, 0)); if (room < 0 || s.Def.Standing(room) is not { Count: > 0 } st) return; var at = st.MinBy(q => (q - p.Pos).With(1, 0).LengthSq); p.Pos = at + new D3(0, p.Walking ? 0.02 : 1.0, 0); p.Vel = D3.Zero;
+    }
+    /// <summary>The same for a station whose layout has changed since: the nearest clear floor, or the clinic if where they stood is no longer a room.</summary>
+    void Rehouse(Player p, StructureDef d)
+    {
+        bool Clear(D3 q) { Gather(p.Frame, q, 2.5, D3.Zero, true); if (Berthed(p.Frame) is { } s) Gather(s.Id, q, 2.5, StructureDef.Berth, false); return !Blocked(Body(q, D3.Up, 1.75).Grow(-0.03)); }
+        bool Aboard(D3 q) => Berthed(p.Frame) is { } b && b.Def.RoomAt(q - StructureDef.Berth + new D3(0, 0.5, 0)) >= 0;
+        bool Floor(D3 q) => Blocked(Box.At(q - new D3(0, 0.15, 0), 0.3, 0.3, 0.3)); bool In(D3 q) => d.RoomAt(q + new D3(0, 0.5, 0)) >= 0;
+        if (!d.Envelope.Has(p.Pos) || !p.Walking || Aboard(p.Pos)) return; if (In(p.Pos) && Clear(p.Pos)) return;
+        for (double r = 0.25; In(p.Pos) && r < 8; r += 0.25) for (int i = 0; i < 24; i++) { double a = Math.Tau * i / 24; var q = p.Pos + new D3(Math.Cos(a) * r, 0, Math.Sin(a) * r); if (In(q) && !Aboard(q) && Clear(q) && Floor(q)) { p.Pos = q; p.Vel = D3.Zero; return; } }
+        p.Pos = d.Clinic; p.Vel = D3.Zero; p.Rot = Quat.Axis(D3.Up, d.ClinicYaw); p.Pitch = 0;
     }
     static Box Body(D3 feet, D3 up, double h) { const double w = 0.28; var a = feet + up * 0.02; var b = feet + up * h; var side = new D3(up.X != 0 ? 0 : w, up.Y != 0 ? 0 : w, up.Z != 0 ? 0 : w); return new(new D3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z)) - side, new D3(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z)) + side); }
     bool Blocked(in Box b) { foreach (var n in _near) if (n.Hits(b)) return true; return false; }
 
+    bool InStation(Player p) => Site(p.Frame) is { Def: "station" } s && DefOf(s).Envelope.Has(p.Pos);
     public bool SuitWorks(Player p) => p.SuitOn && p.SuitHull > 0;
     /// <summary>True if the spot has breathable pressure. Fills in ambient temperature.</summary>
     public bool Breathable(Player p, out double pressure, out double temp)
     {
         var (s, room) = RoomOf(p); if (s != null && room >= 0) { pressure = s.P(room); temp = s.Rooms[room].Temp; return pressure > 0.45; }
-        if (Site(p.Frame)?.Def == "station" && StructureDef.Station.Envelope.Has(p.Pos)) { pressure = 1; temp = 19; return true; }
+        if (InStation(p)) { pressure = 1; temp = 19; return true; }
         pressure = 0; temp = -120; return false;
     }
 
@@ -96,7 +107,7 @@ public partial class World
         p.Wind = p.Dead || p.Seated ? D3.Zero : Draught(p); double pull = p.Wind.Length; p.Swept = Math.Max(0, p.Swept - dt); if (pull > 2) p.Asleep = false;
         if (pull > (p.Boots && p.SuitOn ? 30 : 7)) { p.Swept = 0.5; p.AtTerminal = false; }  // a person can brace against a little; magnetic boots hold against an airlock, not against a whole ship
         p.Thrusting = false; var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
-        var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.GravityOn && room >= 0 : Site(p.Frame)?.Def == "station" && StructureDef.Station.Envelope.Has(p.Pos);
+        var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.GravityOn && room >= 0 : InStation(p);
         if (p.Seated)
         {
             p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.2, 1.2); p.Walking = true; return;

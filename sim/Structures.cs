@@ -23,6 +23,8 @@ public partial class StructureDef
     public List<Solid> Solids = new(), Exterior = new();
     public List<Solid> Glass = new(); public List<Rock> Rocks = new();
     public Box Envelope; public bool Gravity, Air;
+    /// <summary>Stations: where the clinic discharges people, and which way they face.</summary>
+    public D3 Clinic; public double ClinicYaw;
 
     public int RoomAt(D3 p) { for (int i = 0; i < Rooms.Count; i++) if (Rooms[i].Box.Grow(0.11).Has(p)) return i; for (int i = 0; i < Doors.Count; i++) if (Doors[i].Box.Has(p)) return Math.Max(Doors[i].A, Doors[i].B); return -1; }
     public Fixture Fix(string id) => Fixtures.First(f => f.Id == id);
@@ -163,7 +165,7 @@ public partial class StructureDef
     // =================================================================== stations
     static StructureDef MakeStation()
     {
-        var d = new StructureDef { Id = "station", Gravity = true, Air = true, Envelope = Box.Of(-12.2, 52.2, -0.2, 11.2, -16.2, 16.2) };
+        var d = new StructureDef { Id = "station", Gravity = true, Air = true, Clinic = new(49, 0.05, -4), ClinicYaw = Math.PI / 2, Envelope = Box.Of(-12.2, 52.2, -0.2, 11.2, -16.2, 16.2) };
         d.Room("Docking bay", -12, 16, 0, 11, -16, 16);
         d.Room("Concourse", 16.4, 44, 0, 5, -8, 8);
         d.Room("Clinic", 44.4, 52, 0, 3.2, -8, -0.2);

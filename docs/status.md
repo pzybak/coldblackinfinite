@@ -20,6 +20,7 @@
 - **Decompression:** `Draught` in `sim/Player.cs` pulls people along with the air that actually moves through each doorway (`Ship.Flow`). Magnetic boots hold against the airlock alone. The door interlock normally shuts the inner door in time.
 - **Haulage:** `sim/Hauling.cs`. Client cargo is sealed, stands in the hold as crates, and can be given up for a fee or a penalty. Rush jobs run on a clock from pickup. The objective line follows the most urgent job.
 - **Docking lift:** a plate that goes down the shaft with the ship; the station stays visible throughout (`tools/shots.sh OUTDIR lift`).
+- **Exchange station:** `sim/Exchange.cs` and `client/src/ExchangeView.cs`. Customs, trading hall with a gallery, clinic, bar and credit office. The price boards, ticker, ship movements and security screens show live data; the cameras follow the player. Saves made in the old layout put people on the nearest clear floor (`Rehouse` in `sim/Player.cs`).
 - **Star system:** generated from a seed; four stations with interiors, derelicts, asteroid mining, 24 NPC traders, supply chains, contracts, the loan.
 
 ## Not built
@@ -42,6 +43,7 @@
 | Prices | Local only, driven by stock against target. The map shows each station's last broadcast, which can be up to an hour old | `StationState` in `sim/Economy.cs` |
 
 ## Still open
+- **Visual pass.** The Kestrel and the Exchange are done. Smelter, Gardens, Works, wrecks and characters still have their first models.
 - **License.** The document says MIT or Apache-2.0. No LICENSE file has been added, so for now nobody else has permission to reuse the code.
 - **Balance.** Numbers are checked by tests for sanity, not tuned by people playing.
 - **Determinism.** Generation mixes integer hashing with floating-point math, so identical results across different CPUs are likely but not guaranteed as the document asks.

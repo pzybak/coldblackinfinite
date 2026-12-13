@@ -13,7 +13,7 @@ public partial class World
     public D3 TargetPos(Ship s) => s.Target == "" ? s.Pos : PosOf(s.Target);
     /// <summary>Attitude of a site. Stations hold still; wrecks drift at whatever angle they were left at.</summary>
     public Quat SiteRot(SiteDef s) { if (s.Def == "station") return Quat.Identity; var r = new Rng(s.Seed); return Quat.FromVec(new(r.Int(-90, 90) / 100.0, r.Int(-150, 150) / 100.0, r.Int(-60, 60) / 100.0)); }
-    public StructureDef DefOf(SiteDef s) => s.Def switch { "station" => StructureDef.Station, "wreck" => StructureDef.Wreck, _ => Fields.TryGetValue(s.Id, out var f) ? f : Fields[s.Id] = StructureDef.Field(s.Seed) };
+    public StructureDef DefOf(SiteDef s) => s.Def switch { "station" => StructureDef.StationOf(s.Type), "wreck" => StructureDef.Wreck, _ => Fields.TryGetValue(s.Id, out var f) ? f : Fields[s.Id] = StructureDef.Field(s.Seed) };
 
     public SiteDef? Nearest(D3 p, double within) { SiteDef? best = null; foreach (var s in Sys.Sites) { var d = (SiteNow[s.Id].pos - p).Length; if (d < within) { within = d; best = s; } } return best; }
 

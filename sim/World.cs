@@ -110,7 +110,7 @@ public partial class World
     void Arrive(Ship s, SiteDef st)
     {
         Say(s, $"Docked at {st.Name}. Air and shore power connected."); Event("docked", s.Id, 1); int jobs = Active.Count(c => c.To == st.Id && c.Kind == "haul"); if (jobs > 0) Say(s, $"{(jobs == 1 ? "A delivery is" : $"{jobs} deliveries are")} due here. Hand over at the contracts desk"); foreach (var r in s.Rooms) if (r.Gas < 0.5) r.Gas += 0.5; if (s.PatchTaken) { s.PatchTaken = false; Say(s, "Emergency hull patch replaced in the airlock locker"); }
-        if (Debt.Missed >= 3) Say(s, $"{Debt.Lender} has locked the docking clamps. Settle the arrears at a finance office to leave.");
+        if (Debt.Missed >= 3) Say(s, $"{Debt.Lender} has locked the docking clamps. Settle the arrears at a credit office to leave.");
     }
     public Ship? ShipAt(Player p) { var st = StationOf(p); return st == null ? null : Berthed(st); }
     static void AddCargo(Ship s, string id, int n) { var v = s.Cargo.GetValueOrDefault(id) + n; if (v <= 0) s.Cargo.Remove(id); else s.Cargo[id] = v; }
@@ -171,7 +171,7 @@ public partial class World
         if (!p.Dead || Permadeath) return; var bay = Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed && s.Slots.Any(x => x.Module == "medbay") && s.P(0) > 0.4);
         p.Dead = false; p.Oxygen = p.Warmth = p.Stamina = p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; p.Food = p.Water = 80; p.SuitO2 = p.SuitBattery = p.SuitHull = 100; p.Vel = D3.Zero; p.Up = D3.Up; p.Walking = true; p.Pitch = 0; p.Crouched = false;
         if (bay != null) { bool a = bay.Slots[0].Module == "medbay"; p.Frame = bay.Id; p.Pos = a ? new(1.35, 0.05, 2.2) : new(0.8, 0.05, 8.3); if (bay.Dock == DockState.Docked) { p.Frame = bay.DockedAt; p.Pos += StructureDef.Berth; } p.Rot = Quat.Identity; return; }
-        var near = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - (Ships.FirstOrDefault(x => x.Owner == p.Id)?.Pos ?? D3.Zero)).Length)!; p.Frame = near.Id; p.Pos = new(49, 0.05, -4); p.Rot = Quat.Axis(D3.Up, Math.PI / 2); Tell(p, $"Saint Clair clinic, {near.Name}. Clothes: complimentary.");
+        var near = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - (Ships.FirstOrDefault(x => x.Owner == p.Id)?.Pos ?? D3.Zero)).Length)!; p.Frame = near.Id; var at = DefOf(near); p.Pos = at.Clinic; p.Rot = Quat.Axis(D3.Up, at.ClinicYaw); Tell(p, $"Saint Clair clinic, {near.Name}. Clothes: complimentary.");
     }
 
     // ================================================================== commands
@@ -259,7 +259,7 @@ public partial class World
         if (s.Faults.FirstOrDefault(f => f.Kind == "breach") is { } b) return $"{s.Def.Rooms[b.Room].Name} is leaking. Find the hiss and hold E to patch it. Open its air valve in Life support afterwards.";
         if (s.Dock != DockState.Docked && Now < 4 * 3600 && Debt.NextDue <= Loan.Period) return $"Sit in the pilot seat and dock at {Site(Debt.Station)!.Name}. {((SiteNow[Debt.Station].pos - s.Pos).Length > DockRange ? "T opens the map; 1 flies there." : "T opens the map; 2 docks for you.")}";
         if (Job(p) is { } job && (p.Credits < Debt.Payment || Debt.NextDue - Now > 4 * 3600)) return job;
-        if (Debt.Debt > 0 && Debt.NextDue <= Loan.Period) return $"Pay {Debt.Lender} {Debt.Payment} cr at a finance office within {Math.Max(0, (Debt.NextDue - Now) / 3600):0} h. The contract board pays; so do ore, salvage and cargo.";
+        if (Debt.Debt > 0 && Debt.NextDue <= Loan.Period) return $"Pay {Debt.Lender} {Debt.Payment} cr at a credit office within {Math.Max(0, (Debt.NextDue - Now) / 3600):0} h. The contract board pays; so do ore, salvage and cargo.";
         return "";
     }
 }

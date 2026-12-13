@@ -3,8 +3,10 @@ uniform mat3 to_space;
 uniform float seed = 1.0;
 uniform float bright = 1.0;
 float h31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
-float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y), mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }
+// Whole numbers only: neighbouring cells must agree exactly on a shared corner, or the cloud shows a straight seam.
+float hi(ivec3 p) { uvec3 q = uvec3(p) * uvec3(1597334673u, 3812015801u, 2798796415u); uint n = (q.x ^ q.y ^ q.z) * 1597334673u; n = (n ^ (n >> 15u)) * 2246822519u; n ^= n >> 13u; return float(n >> 8u) / 16777215.0; }
+float n3(vec3 p) { ivec3 i = ivec3(floor(p)); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hi(i), hi(i + ivec3(1,0,0)), f.x), mix(hi(i + ivec3(0,1,0)), hi(i + ivec3(1,1,0)), f.x), f.y), mix(mix(hi(i + ivec3(0,0,1)), hi(i + ivec3(1,0,1)), f.x), mix(hi(i + ivec3(0,1,1)), hi(i + ivec3(1,1,1)), f.x), f.y), f.z); }
 float fb(vec3 p) { return n3(p) * 0.5 + n3(p * 2.03 + 1.7) * 0.25 + n3(p * 4.1 + 9.2) * 0.14 + n3(p * 8.3) * 0.08; }
 vec3 stars(vec3 d, float scale, float cut, float size) {
 	vec3 p = d * scale; vec3 i = floor(p); vec3 c = vec3(0.0);

@@ -4,6 +4,12 @@ chipped: PaintedMetal012
 steel: Metal009
 iron: Metal046B
 dplate: DiamondPlate008C
+terrazzo: Terrazzo005
+marble: Marble006
+stone: Travertine009
+walnut: Wood026
+carpet: Carpet013
+tile: Tiles107
 rubber: Rubber004
 leather: Leather026
 fabric: Fabric030

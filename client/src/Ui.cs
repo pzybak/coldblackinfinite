@@ -62,7 +62,7 @@ public partial class Ui : Control
     // ---- station services ----
     public void Service(string id, int v)
     {
-        if (id == "hold") { HoldUi(); return; } if (id == "loot") { Loot(v); return; } if (id == "machine") { Machine(v); return; } if (W.Refused && id is "market" or "shipyard" && W.Refused) { Show("refused", "Service refused", 560, 200, () => { Para(_body, $"{W.Debt.Lender} has flagged your account. Pay the arrears of {Cr(W.Debt.Arrears)} at the finance office.", Ink); Done(); }); return; }
+        if (id == "hold") { HoldUi(); return; } if (id == "loot") { Loot(v); return; } if (id == "machine") { Machine(v); return; } if (W.Refused && id is "market" or "shipyard" && W.Refused) { Show("refused", "Service refused", 560, 200, () => { Para(_body, $"{W.Debt.Lender} has flagged your account. Pay the arrears of {Cr(W.Debt.Arrears)} at the credit office.", Ink); Done(); }); return; }
         switch (id) { case "market": Market(false); break; case "board": Board(); break; case "finance": Finance(); break; case "shipyard": Yard(); break; case "clinic": Show("clinic", "Clinic", 560, 260, () => { int c = (int)(600 - P.Head - P.Torso - P.ArmL - P.ArmR - P.LegL - P.LegR) / 4; Para(_body, c <= 0 ? "You are in one piece. We are as surprised as you are." : $"Full treatment: {Cr(Math.Min(c, P.Credits))}.", Ink); B(_body, "Treat everything", () => M.Send(new CTrade("heal")), c > 0); Done(); }, Bag, "Saint Clair Biomedical"); break; }
     }
     string Sid => W.StationOf(P) ?? W.Debt.Station;
@@ -116,7 +116,7 @@ public partial class Ui : Control
             }
             Sep();
         }
-        if (W.Refused) { Para(_body, $"{W.Debt.Lender} has flagged your account: no new contracts until the arrears of {Cr(W.Debt.Arrears)} are paid at the finance office. You can still hand in work.", Red, 15); Done(); return; }
+        if (W.Refused) { Para(_body, $"{W.Debt.Lender} has flagged your account: no new contracts until the arrears of {Cr(W.Debt.Arrears)} are paid at the credit office. You can still hand in work.", Red, 15); Done(); return; }
         Head("Open"); foreach (var c in W.Econ.St(Sid).Board.OrderBy(c => c.Kind switch { "haul" => 0, "supply" => 1, _ => 2 }).ThenByDescending(c => c.Pay).ToList())
         {
             double size = c.Good == "" ? 0 : Items.Get(c.Good).Bulk * c.Qty; bool fits = c.Kind != "haul" || ship != null && size <= free + 1e-6; var r = Line(c, c.Kind switch { "haul" => $"{Way(c.To)} away. Takes {size:0} space{(ship != null && !fits ? ", which does not fit" : "")}{(c.Limit > 0 ? ". The clock starts at pickup" : "")}", "supply" => $"Bring your own. Buying it here costs {Cr(W.Econ.St(Sid).Ask(c.Good) * c.Qty)}", _ => $"{Way(c.Site)} away. Needs a suit" }, ship != null && !fits ? Red : null);

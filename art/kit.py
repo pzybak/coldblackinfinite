@@ -171,8 +171,8 @@ class Set:
                 k = todo.pop()
                 if k in bad: got += bad.pop(k); todo += [(k[0] + i, k[1] + j, k[2] + l) for i in (-1, 0, 1) for j in (-1, 0, 1) for l in (-1, 0, 1)]
             lo, hi = [[g(p[i] for p, _ in got) for i in range(3)] for g in (min, max)]; print("  no collision: " + ", ".join(f"{'xyz'[i]} {lo[i]:.2f}..{hi[i]:.2f}" for i in range(3)) + "  " + " ".join(sorted({m for _, m in got})))
-    def save(s, folder, reach=0.45, rays=28):
-        s.split(getattr(s, "limit", 0.35)); body = s.nodes["body"]; trees = {}
+    def save(s, folder, rays=28):
+        s.split(getattr(s, "limit", 0.35)); reach = getattr(s, "reach", 0.45); body = s.nodes["body"]; trees = {}
         for n, c in s.nodes.items():
             vs, fs = list(c["v"]), list(c["f"])
             if n == "body":
