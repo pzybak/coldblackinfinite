@@ -250,7 +250,7 @@ public partial class World
         var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Debt = d.Debt, Mined = d.Mined, Drops = d.Drops, Active = d.Active, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand }; w.Clockwork(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; }
         foreach (var s in w.Ships) foreach (var f in s.Faults) f.Pos = s.Def.Repairable(f.Room, f.Pos, f.Kind == "breach");  // saves from before damage was kept in reach
         if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.SiteNow[s.DockedAt].pos + w.BayOf(s).Ship; foreach (var p in w.Players) w.Unstick(p);
-        w.Tidy(); if (w.Prices.Count == 0) w.News(); return w;
+        foreach (var s in w.Sys.Sites) if (s.Def == "station" && w.Econ.Stations.All(x => x.Id != s.Id)) w.Econ.Open(s); w.Tidy(); if (w.Prices.Count == 0) w.News(); return w;
     }
 
     /// <summary>The current step of the opening, read from state, so nothing can be done in the wrong order.</summary>

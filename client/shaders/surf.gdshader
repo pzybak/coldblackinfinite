@@ -17,8 +17,13 @@ uniform float bump = 1.0;
 uniform float stripes = 0.0;     // hazard stripe width in metres
 uniform float metal_mul = 1.0;
 uniform float print = 0.0;       // rows of small print, this far apart in metres
+uniform float wet = 0.0;         // standing water in the low places, 0 to 1
 uniform bool recolor = false;    // keep only the light and dark of the scan and colour it with the tint
 
+float hsh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float lump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1, 0)), f.x), mix(hsh(i + vec2(0, 1)), hsh(i + vec2(1, 1)), f.x), f.y); }
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
 void fragment() {
 	vec2 uv = UV / size; vec3 c = texture(col, uv).rgb; vec3 o = texture(orm, uv).rgb; float part = COLOR.b;
 	float g1 = texture(grime, UV / 1.35 + part).r, g2 = texture(grime, UV.yx / 0.31 + part * 3.0).r; float n1 = clamp((g1 - 0.62) * 3.2, 0.0, 1.0), n2 = clamp((g2 - 0.62) * 3.2, 0.0, 1.0);
@@ -33,5 +38,6 @@ void fragment() {
 	} else { if (recolor) c = vec3(clamp(0.75 + (dot(c, vec3(0.333)) - 0.012) * 6.0, 0.55, 1.3)); a = c * tint * mix(0.88, 1.08, part); m = o.b * metal_mul; r = clamp(o.g * rough_mul + rough_add + (n1 - 0.5) * 0.16, 0.06, 1.0); a *= mix(0.86, 1.06, n1); }
 	float open = COLOR.g; float d = smoothstep(0.86, 0.3, open + (n2 - 0.5) * 0.35 + (n1 - 0.5) * 0.25) * dirt; d = max(d, smoothstep(0.62, 1.0, 1.0 - n1) * 0.18 * dirt);
 	a = mix(a, vec3(0.028, 0.022, 0.016), d * 0.85); m *= 1.0 - d * 0.85; r = mix(r, 0.88, d);
-	ALBEDO = a; METALLIC = m; ROUGHNESS = r; NORMAL_MAP = texture(nrm, uv).rgb; NORMAL_MAP_DEPTH = bump; AO = mix(1.0, open, 0.75); AO_LIGHT_AFFECT = 0.25; SPECULAR = 0.5;
+	float pool = 0.0; if (wet > 0.0) { float w1 = lump(lp.xz / 1.7 + 53.1) * 0.55 + lump(lp.xz / 0.62 + 79.7) * 0.28 + lump(lp.xz / 0.21 + 150.0) * 0.08 + o.r * 0.09 - wet; pool = smoothstep(0.02, -0.02, w1); float damp = smoothstep(0.16, -0.02, w1); a *= mix(1.0, 0.42, damp); r = mix(mix(r, 0.22, damp), 0.035, pool); m *= 1.0 - damp; }
+	ALBEDO = a; METALLIC = m; ROUGHNESS = r; NORMAL_MAP = texture(nrm, uv).rgb; NORMAL_MAP_DEPTH = bump * (1.0 - pool); AO = mix(1.0, open, 0.75); AO_LIGHT_AFFECT = 0.25; SPECULAR = 0.5;
 }

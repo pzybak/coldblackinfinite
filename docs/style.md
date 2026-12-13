@@ -28,8 +28,9 @@ Each type gets its own layout and finish. The controlling faction adds signs, ma
 | Smelter | Catwalks round a furnace | Soot, heat, heavy steel |
 | Gardens | Ring of planted halls | Humid, pale, overgrown |
 | Works | Long assembly line | Cranes, half-built hulls |
+| Warren | Alleys and lanes round a light well | Housing past every limit, neon, wet floors |
 
-All four are built. Each has several docking bays (six to eight), so many players can use one station at once.
+All five are built. Each has several docking bays (six to eight), so many players can use one station at once.
 
 ### Exchange palette (Concord Authority)
 
@@ -46,6 +47,10 @@ White steel and glass, pale green, terracotta and wet stone. Plants are the colo
 ### Works palette
 
 Pale steel, dark slate, signal orange on anything that moves or keeps you from falling. Hulls under construction are in green zinc primer. Cold daylight from a saw-toothed roof.
+
+### Warren palette
+
+A home to every hand that built it: tile in jade, bone and pink, distempered concrete, tin sheet, caged windows, no two flats alike (`homes` in `art/warren.py` draws them). The lighting is whatever the shops hung out: pink, teal and amber neon, backlit plastic, sodium lamps, and floors that never dry to mirror it. Shop signs give the trade in Chinese and then in English, set in Noto Sans TC cut down to the characters used; add new ones to `client/fonts/NotoSansTC-Signs.otf` with `pyftsubset`. The oldest module of the station is the shrine in the court. From outside, rooms burst through the yellow frame the housing was meant to fit inside.
 
 ### Adding a station type
 

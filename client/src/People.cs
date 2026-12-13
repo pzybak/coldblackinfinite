@@ -8,7 +8,7 @@ public partial class Person : Node3D
     /// <summary>What somebody with this job wears.</summary>
     public static string Wears(string job, string station) => job switch
     {
-        "Dockhand" or "Porter" => "docker", "Berth clerk" or "Draughtsman" => "clerk", "Shipping agent" or "Clerk on a break" => "agent", "Broker" or "Ore buyer" or "Buyer with a clipboard" => "broker", "Security" => "guard", "Loan officer" => "banker", "Nurse" => "nurse", "Medic" => "medic",
+        "Dockhand" or "Porter" => "docker", "Berth clerk" or "Draughtsman" => "clerk", "Shipping agent" or "Clerk on a break" => "agent", "Broker" or "Ore buyer" or "Buyer with a clipboard" => "broker", "Security" or "Block warden" => "guard", "Dentist" => "medic", "Repairer" => "fitter", "Stallkeeper" or "Scrap sorter" => "hauler", "Shrine keeper" => "visitor", "Man asleep on his feet" => "sleeper", "Water carrier" => "grower", "Loan officer" => "banker", "Nurse" => "nurse", "Medic" => "medic",
         "Cook" or "Bartender" or "Tea keeper" => "cook", "Furnace hand" or "Caster" or "Charger" => "furnace", "Grower" or "Picker" or "Herbalist" or "Nurseryman" or "Seed keeper" => "grower", "Fitter" or "Plater" => "fitter", "Line foreman" => "foreman", "Painter" => "painter",
         "Drunk" or "Man asleep on his feet" => "sleeper", "Off-shift hauler" or "Furnace hand, off shift" => "hauler", "Visitor" => "visitor", _ => "traveller"
     };

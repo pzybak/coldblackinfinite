@@ -73,6 +73,7 @@ public class Economy
         ["Refinery"] = new[] { ("steel", 20.0), ("wire", 13), ("chem", 14), ("rareearth", 3), ("ferrite", 18), ("cuprite", 12) },
         ["Agri-ring"] = new[] { ("organics", 16.0), ("textile", 11), ("ration", 38), ("water", 50), ("feast", 2), ("medkit", 3), ("bandage", 8), ("stim", 2), ("splint", 3), ("trauma", 0.5) },
         ["Foundry"] = new[] { ("machine", 6.5), ("electronics", 5), ("arms", 1.6), ("parts", 9), ("patch", 6), ("cable", 7), ("sealant", 6), ("drill", 0.4), ("suit", 0.3) },
+        ["Habitat"] = new[] { ("scrap", 9.0), ("textile", 7), ("parts", 5), ("feast", 4), ("spirits", 2), ("stim", 4), ("splint", 2), ("cell", 3) },
     };
     static readonly Dictionary<string, (string g, double perHour)[]> Use = new()
     {
@@ -80,25 +81,28 @@ public class Economy
         ["Refinery"] = new[] { ("ferrite", 26.0), ("cuprite", 17), ("ration", 7), ("water", 9), ("machine", 1.6), ("parts", 2), ("spirits", 0.4), ("medkit", 0.5), ("scrap", 3), ("polymer", 1) },
         ["Agri-ring"] = new[] { ("chem", 5.0), ("polymer", 2), ("machine", 1.1), ("electronics", 0.6), ("spirits", 0.2), ("parts", 1.5), ("steel", 1) },
         ["Foundry"] = new[] { ("steel", 11.0), ("wire", 8), ("rareearth", 3.4), ("polymer", 3), ("ration", 8), ("water", 10), ("medkit", 0.5), ("electronics", 1.2), ("textile", 3), ("chem", 1.5), ("bandage", 2) },
+        ["Habitat"] = new[] { ("ration", 22.0), ("water", 30), ("organics", 8), ("polymer", 3), ("chem", 2), ("electronics", 1.1), ("medkit", 1.2), ("bandage", 4), ("patch", 2), ("sealant", 3), ("wire", 2), ("steel", 2) },
     };
     static readonly string[] Stocked = { "ration", "water", "feast", "bandage", "splint", "medkit", "patch", "cable", "sealant", "parts", "o2can", "cell", "suit", "drill", "ferrite", "cuprite", "rareearth", "scrap", "steel", "wire", "polymer", "chem", "organics", "textile", "electronics", "machine", "spirits" };
 
     public static Economy Create(StarSystem sys)
     {
         var e = new Economy { R = new(Rng.Hash(sys.Seed, "economy")) };
-        foreach (var s in sys.Sites.Where(s => s.Def == "station"))
-        {
+        foreach (var s in sys.Sites.Where(s => s.Def == "station")) e.Open(s);
+        string[] names = { "Margin Call", "Second Wind", "Dry Tonnage", "Ketterick", "Long Haul Lucy", "Ansel 114", "Ansel 120", "Ansel 131", "Blue Ledger", "Orrery", "Tin Psalm", "Halfway Debt", "Nadir", "Wren", "Small Mercy", "Ansel 207", "Ansel 212", "Ansel 218", "Parson's Tare", "Kite", "Old Tom Ballast", "Third Notice", "Ansel 231", "Lark of Vex", "Two Kettles", "Ansel 240", "Marrow", "Plain Dealing", "Ansel 244", "Sixpence" };
+        foreach (var n in names) { var at = e.R.Pick(e.Stations).Id; e.Traders.Add(new() { Name = n, Company = n.StartsWith("Ansel") ? "Ansel Freight" : "Independent", From = at, To = at, Hold = (int)e.R.Int(70, 190), Credits = e.R.Int(15000, 50000) }); }
+        return e;
+    }
+    /// <summary>Starts the books of a station, for a new game or for one that was not there when the game was saved.</summary>
+    public void Open(SiteDef s)
+    {
             var st = new StationState { Id = s.Id }; foreach (var (g, n) in Make[s.Type]) st.Made[g] = n; foreach (var (g, n) in Use[s.Type]) st.Used[g] = n;
             foreach (var g in Stocked.Concat(st.Made.Keys).Concat(st.Used.Keys).Distinct())
             {
                 double flow = Math.Max(st.Made.GetValueOrDefault(g), st.Used.GetValueOrDefault(g)); st.Target[g] = Math.Max(8, Math.Round(flow * 12));
-                st.Stock[g] = Math.Round(st.Target[g] * (st.Made.ContainsKey(g) ? e.R.Int(120, 240) : e.R.Int(35, 90)) / 100.0);
+                st.Stock[g] = Math.Round(st.Target[g] * (st.Made.ContainsKey(g) ? R.Int(120, 240) : R.Int(35, 90)) / 100.0);
             }
-            e.Stations.Add(st);
-        }
-        string[] names = { "Margin Call", "Second Wind", "Dry Tonnage", "Ketterick", "Long Haul Lucy", "Ansel 114", "Ansel 120", "Ansel 131", "Blue Ledger", "Orrery", "Tin Psalm", "Halfway Debt", "Nadir", "Wren", "Small Mercy", "Ansel 207", "Ansel 212", "Ansel 218", "Parson's Tare", "Kite", "Old Tom Ballast", "Third Notice", "Ansel 231", "Lark of Vex" };
-        foreach (var n in names) { var at = e.R.Pick(e.Stations).Id; e.Traders.Add(new() { Name = n, Company = n.StartsWith("Ansel") ? "Ansel Freight" : "Independent", From = at, To = at, Hold = (int)e.R.Int(70, 190), Credits = e.R.Int(15000, 50000) }); }
-        return e;
+            Stations.Add(st);
     }
     public StationState St(string id) => Stations.First(s => s.Id == id);
 

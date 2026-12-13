@@ -71,6 +71,8 @@ public class StarSystem
         string[] ships = { "Patient Margin", "Ninth Invoice", "Low Tithe", "Saint of Ballast", "Quiet Collateral", "Iron Remittance" };
         for (int i = 0; i < 3; i++) { var b = i == 0 ? home : r.Pick(planets); s.Sites.Add(Site(ref r, s.Ref($"wk{i}"), $"Derelict: {ships[(i * 2 + (int)r.Int(0, 1)) % 6]}", "Derelict", "wreck", b, r.Int(24, 33) / 10.0)); }
         for (int i = 0; i < 3; i++) { var b = i == 0 ? home : r.Pick(planets); s.Sites.Add(Site(ref r, s.Ref($"fd{i}"), $"Rock cluster {Word(ref r)}-{r.Int(10, 99)}", "Asteroids", "field", b, r.Int(36, 45) / 10.0)); }
+        // the Warren has a roll of its own, so systems made before there was one keep everything else where it was
+        { var q = new Rng(Rng.Hash(seed, "warren")); var b = order[^1]; var st = Site(ref q, s.Ref("st4"), $"{Word(ref q)} Warren", "Habitat", "station", b, q.Int(14, 22) / 10.0); double gap = Math.Abs((st.Sma - s.Sites.Where(x => x.Body == b.Id).Select(x => x.Sma).DefaultIfEmpty(0).MinBy(x => Math.Abs(x - st.Sma))) / b.R); if (gap < 0.02) st.Sma += b.R * 0.05; st.Faction = factions[2]; st.Companies = new[] { comp[3], comp[6], comp[9] }; s.Sites.Insert(4, st); }
         return s;
     }
     static SiteDef Site(ref Rng r, string id, string name, string type, string def, Body b, double radii) => new() { Id = id, Name = name, Type = type, Def = def, Body = b.Id, Sma = b.R * radii, Incl = r.Int(-250, 250) / 1000.0, Lan = r.Int(0, 6283) / 1000.0, M0 = r.Int(0, 6283) / 1000.0, Seed = r.Next() };
