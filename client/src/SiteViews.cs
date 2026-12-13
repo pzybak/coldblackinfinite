@@ -50,22 +50,6 @@ public abstract partial class StationView : SiteView
     protected abstract void Busy(float dt, Player p, bool near);
 }
 
-public partial class WreckView : SiteView
-{
-    readonly StructureDef D = StructureDef.Wreck; Node3D _door = null!, _rec = null!; TermDraw _t = null!; OmniLight3D _spark = null!, _tl = null!; float _o; readonly Dictionary<string, Node3D> _lids = new();
-    public override void _Ready()
-    {
-        var k = new Kit(); foreach (var s in D.Solids) if (s.Mat != "prop") k.Box(s.Box, s.Mat); foreach (var r in D.Rooms) { var a = r.Box.Min.V(); var b = r.Box.Max.V(); for (float z = a.Z + 1; z < b.Z; z += 1.8f) foreach (var x in new[] { a.X + 0.05f, b.X - 0.05f }) k.Box(new(x, (a.Y + b.Y) / 2, z), new(0.1f, b.Y - a.Y, 0.14f), "trim"); k.Cyl(new(a.X + 0.2f, b.Y - 0.15f, a.Z), new(a.X + 0.2f, b.Y - 0.15f, b.Z), 0.07f, "pipe"); k.Cyl(new(b.X - 0.2f, b.Y - 0.12f, a.Z), new(b.X - 0.2f, b.Y - 0.12f, b.Z), 0.05f, "copper"); }
-        var rr = new Rng(Site.Seed); for (int i = 0; i < 26; i++) { float a = i / 26f * Mathf.Tau, y = 2 + Mathf.Sin(a) * 1.45f, z = 6 + Mathf.Cos(a) * 2.05f, l = (float)rr.Range(0.2, 0.9); k.Cyl(new(4.6f, y, z), new(4.8f + l, y + Mathf.Sin(a) * l * 0.3f, z + Mathf.Cos(a) * l * 0.3f), 0.09f, "rust", 5, 0.01f); } for (int i = 0; i < 5; i++) k.Cable(new(4.4f, 3.3f, 4.4f + i * 0.8f), new(5.8f + i * 0.2f, 2.8f - i * 0.3f, 4 + i), Vector3.Zero, 0.4f, 0.025f, Mats.Get("rubber"));
-        foreach (var s in new[] { -1f, 1f }) { k.Cyl(new(s * 6.2f, 2, 4.5f), new(s * 6.2f, 2, 11), 1.1f, "rust", 20); k.Cyl(new(s * 6.2f, 2, 11), new(s * 6.2f, 2, 12.3f), 0.8f, "dark", 20, 1.2f); k.B(s > 0 ? 5 : -6.2f, s > 0 ? 6.2f : -5, 1.6f, 2.4f, 9, 10.4f, "rust"); } k.B(-2.5f, 2.5f, 4.6f, 5.6f, 1, 3.4f, "rust"); k.Cyl(new(-1, 5.6f, 2), new(-1.8f, 8.4f, 1.6f), 0.05f, "steel");
-        k.B(-0.8f, 0.8f, 0, 0.8f, -10.9f, -10.2f, "case"); k.B(-0.75f, 0.75f, 0.8f, 1.5f, -10.9f, -10.45f, "dark"); k.B(1.3f, 2.3f, 0, 0.6f, -6.1f, -5.6f, "case"); k.B(2.6f, 4.5f, 0, 0.45f, -6.1f, -5.2f, "case"); k.B(2.65f, 4.45f, 0.45f, 0.58f, -6.05f, -5.25f, "cushion");
-        foreach (var f in D.Fixtures) if (f.Kind == Fx.Container) { var b = f.Box; k.Box(new Box(b.Min, new(b.Max.X, b.Max.Y - 0.08, b.Max.Z)), f.Idx is 3 or 4 ? "dark" : "crate"); var n = new Node3D { Position = new((float)b.Center.X, (float)b.Max.Y - 0.04f, (float)b.Center.Z) }; var lk = new Kit(); lk.Box(Vector3.Zero, new((float)b.Size.X + 0.04f, 0.08f, (float)b.Size.Z + 0.04f), "trim"); lk.Build(n); AddChild(n); _lids["box" + f.Idx] = n; } else if (f.Kind == Fx.Log) { k.Box(f.Box, "dark"); k.Box(f.Box.Center.V() + new Vector3(0, 0.063f, 0), new(0.26f, 0.005f, 0.2f), Mats.Glow("46c8d8", 1.8f)); AddChild(new OmniLight3D { Position = f.Box.Center.V() + new Vector3(0, 0.3f, 0), LightColor = new("46c8d8"), LightEnergy = 0.35f, OmniRange = 1.6f }); }
-        Art.Put(this, Art.Bake("wk" + Site.Name, 1600, 260, p => { var n = Site.Name.Replace("Derelict: ", "").ToUpper(); p.T(Type.Stencil, n, 800, 200, Pen.Fit(Type.Stencil, n, 1560, 200), new("d8cdb4"), 0); }), new(-5.02f, 1.5f, -3.2f), -Mathf.Pi / 2, 4.6f, 0.75f, 1); k.Build(this); _rec = new Node3D(); AddChild(_rec); var rk = new Kit(); rk.Box(D.Fix("recorder").Box, Mats.Get("hazard") is var hz ? "hazard" : ""); rk.Build(_rec);
-        _door = new Node3D(); AddChild(_door); var dk = new Kit(); dk.Box(D.Doors[2].Box, "door"); dk.Build(_door); (_, _t, _) = TermDraw.Make(this, new(0, 1.16f, -10.43f), Vector3.Back, 1.1f, 0.62f, 0, W.Wrecks.First(x => x.Id == Site.Id).Computer.Term, false); _t.Pal = (Color[])_t.Pal.Clone(); _t.Pal[0] = new("ffb347");
-        _tl = new OmniLight3D { Position = new(0, 1.3f, -9.8f), LightColor = new("ffb347"), LightEnergy = 0.7f, OmniRange = 4 }; AddChild(_tl); _spark = new OmniLight3D { Position = new(-0.6f, 2.3f, -2), LightColor = new("9fd0ff"), OmniRange = 5 }; AddChild(_spark); AddChild(new OmniLight3D { Position = new(-2.8f, 2.2f, -3.8f), LightColor = new("ff3b1e"), LightEnergy = 0.5f, OmniRange = 4 });
-    }
-    public override void Sync(World w, float dt, Player p) { T += dt; var k = w.Wrecks.First(x => x.Id == Site.Id); _o = Mathf.MoveToward(_o, k.VaultOpen ? 1 : 0, dt); _door.Position = new(0, 0, _o * 1.25f); _rec.Visible = !k.RecorderTaken; _t.Poll(); float s = Mathf.PosMod(T, 5.3f); _spark.LightEnergy = s < 0.5f && Mathf.Sin(T * 90) > 0.2f ? 3 : 0; foreach (var (id, n) in _lids) { bool open = k.Loot.GetValueOrDefault(id) is not { Count: > 0 }; n.Rotation = new(0, 0, open ? 0.5f : 0); } }
-}
 
 public partial class FieldView : SiteView
 {

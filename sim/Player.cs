@@ -66,7 +66,7 @@ public partial class World
     /// <summary>Moves somebody out of furniture that was not there when they saved.</summary>
     void Unstick(Player p)
     {
-        if (p.Seated || p.Dead) return; if (Site(p.Frame) is { Def: "station" } st0) { Rehouse(p, DefOf(st0)); return; } if (Ship_(p.Frame) is not { } s) return; GatherAll(p, 2.5); if (!Blocked((p.Walking ? Body(p.Pos, p.Up, p.Height) : Box.At(p.Pos, 0.5, 0.5, 0.5)).Grow(-0.03))) return;
+        if (p.Seated || p.Dead) return; if (Site(p.Frame) is { Def: "station" } st0) { Rehouse(p, DefOf(st0)); return; } if (Site(p.Frame) is { Def: "wreck" }) { if (Blocked(Box.At(p.Pos, 0.5, 0.5, 0.5))) p.Pos = new(14, 2, 6); return; } if (Ship_(p.Frame) is not { } s) return; GatherAll(p, 2.5); if (!Blocked((p.Walking ? Body(p.Pos, p.Up, p.Height) : Box.At(p.Pos, 0.5, 0.5, 0.5)).Grow(-0.03))) return;
         int room = s.Def.RoomAt(p.Pos + new D3(0, p.Walking ? 0.5 : 0, 0)); if (room < 0 || s.Def.Standing(room) is not { Count: > 0 } st) return; var at = st.MinBy(q => (q - p.Pos).With(1, 0).LengthSq); p.Pos = at + new D3(0, p.Walking ? 0.02 : 1.0, 0); p.Vel = D3.Zero;
     }
     /// <summary>The same for a station whose layout has changed since: the nearest clear floor, or the clinic if where they stood is no longer a room.</summary>

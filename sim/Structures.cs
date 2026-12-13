@@ -57,9 +57,8 @@ public partial class StructureDef
     public const double PadY = 15, ShaftDrop = 15;
     public static readonly string[] Circuits = { "BRIDGE", "LIFE", "HAB", "DRIVE", "AUX", "SPARE" };
 
-    static StructureDef? _kestrel, _wreck;
+    static StructureDef? _kestrel;
     public static StructureDef Kestrel => _kestrel ??= MakeKestrel();
-    public static StructureDef Wreck => _wreck ??= MakeWreck();
 
     static StructureDef MakeKestrel()
     {
@@ -161,30 +160,6 @@ public partial class StructureDef
 
     // =================================================================== stations
 
-    // =================================================================== derelicts
-    static StructureDef MakeWreck()
-    {
-        var d = new StructureDef { Id = "wreck", Envelope = Box.Of(-5.2, 5.2, -0.7, 5, -11.8, 10.8) };
-        d.Room("Hold", -4, 4, 0, 4, 0, 10); d.Room("Spine", -1, 1, 0, 2.6, -6.2, -0.2); d.Room("Vault", -4.6, -1.2, 0, 2.6, -6.2, -1.4); d.Room("Bridge", -3, 3, 0, 2.6, -11, -6.4); d.Room("Crew bunks", 1.2, 4.6, 0, 2.6, -6.2, -1.4);
-        d.Doors.Add(new("Torn hull", 0, -1, Box.Of(4, 5.2, 0.6, 3.4, 4, 8), true));
-        d.Doors.Add(new("Spine hatch", 0, 1, Box.Of(-0.6, 0.6, 0, 2.1, -0.2, 0), true));
-        d.Doors.Add(new("Vault", 1, 2, Box.Of(-1.2, -1, 0, 2.1, -4.4, -3.2)));
-        d.Doors.Add(new("Bridge hatch", 1, 3, Box.Of(-0.6, 0.6, 0, 2.1, -6.4, -6.2), true));
-        d.Doors.Add(new("Bunk hatch", 1, 4, Box.Of(1, 1.2, 0, 2.1, -4.4, -3.2), true));
-        var cuts = d.Doors.Select(x => x.Box).Append(Box.Of(-2, 2, 1, 2.2, -11.8, -11)).ToList();
-        d.Shell(0.1, cuts, "rust");
-        foreach (var b in new[] { Box.Of(-5, 5, -0.6, -0.1, -0.2, 10.6), Box.Of(-5, 5, 4.1, 4.6, -0.2, 10.6), Box.Of(-5, -4.1, -0.1, 4.1, -0.2, 10.6), Box.Of(4.1, 5, -0.1, 4.1, -0.2, 10.6), Box.Of(-4.1, 4.1, -0.1, 4.1, 10.1, 10.6),
-            Box.Of(-5, 5, -0.6, -0.1, -6.3, -0.2), Box.Of(-5, 5, 2.7, 3.2, -6.3, -0.1), Box.Of(-5, -4.7, -0.1, 2.7, -6.3, -0.2), Box.Of(4.7, 5, -0.1, 2.7, -6.3, -0.2), Box.Of(-3.6, 3.6, -0.6, -0.1, -11.6, -6.3), Box.Of(-3.6, 3.6, 2.7, 3.2, -11.6, -6.3), Box.Of(-3.6, -3.1, -0.1, 2.7, -11.6, -6.3), Box.Of(3.1, 3.6, -0.1, 2.7, -11.6, -6.3), Box.Of(-3.1, 3.1, -0.1, 2.7, -11.6, -11.1) })
-            Cut(d.Solids, b, cuts, "rust");
-        d.Prop("box0", Fx.Container, Box.Of(-3.8, -2.4, 0, 1.1, 7.8, 9.6), PX, "Cargo crate", 0, 0); d.Prop("box1", Fx.Container, Box.Of(-3.8, -2.6, 0, 1, 1, 2.4), PX, "Cargo crate", 0, 1);
-        d.Prop("box2", Fx.Container, Box.Of(1.2, 2.6, 0, 1.1, 8.4, 9.8), NZ, "Cargo crate", 0, 2); d.Prop("box3", Fx.Container, Box.Of(-4.5, -3.6, 0, 1.6, -5.9, -4.6), PX, "Strongbox", 2, 3);
-        d.Prop("box4", Fx.Container, Box.Of(-4.5, -3.6, 0, 1.2, -3, -1.6), PX, "Armoured case", 2, 4); d.Prop("box5", Fx.Container, Box.Of(3.8, 4.5, 0, 1.8, -3, -1.6), NX, "Crew locker", 4, 5);
-        d.Prop("term0", Fx.Terminal, Box.Of(-0.8, 0.8, 0, 1.5, -10.9, -10.2), PZ, "Vault control terminal", 3, 0);
-        d.Prop("recorder", Fx.Recorder, Box.Of(2.2, 2.9, 0.6, 1.1, -10.4, -9.6), NX, "Flight recorder", 3, 0);
-        d.Prop("log0", Fx.Log, Box.Of(1.4, 1.75, 0.0, 0.12, -5.4, -5.05), PY, "Datapad", 4, 0, false); d.Prop("log1", Fx.Log, Box.Of(-2.6, -2.25, 0, 0.12, -9, -8.65), PY, "Datapad", 3, 1, false); d.Prop("log2", Fx.Log, Box.Of(0.2, 0.55, 0, 0.12, 3, 3.35), PY, "Datapad", 0, 2, false);
-        d.Solids.Add(new(Box.Of(1.3, 2.3, 0, 0.6, -6.1, -5.6), "prop")); d.Solids.Add(new(Box.Of(2.6, 4.5, 0, 0.6, -6.1, -5.2), "prop"));
-        return d;
-    }
 
     /// <summary>A drifting cluster of rocks with ore seams on them, all from one seed.</summary>
     public static StructureDef Field(ulong seed)

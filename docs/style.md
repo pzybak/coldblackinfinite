@@ -29,18 +29,30 @@ Each type gets its own layout and finish. The controlling faction adds signs, ma
 | Gardens | Ring of planted halls | Humid, pale, overgrown |
 | Works | Long assembly line | Cranes, half-built hulls |
 
-Built so far: the Exchange. The others still share the old layout (`StructureDef.Station`) until their turn.
+All four are built. Each has several docking bays (six to eight), so many players can use one station at once.
 
 ### Exchange palette (Concord Authority)
 
 Travertine walls, black marble bases and columns, white terrazzo with navy inlay, walnut, brass. Navy is the official colour. The working side (the docking bay) is plain painted steel in the same navy. Each room off the hall belongs to someone and looks it: white tile and green for the clinic, dark wood, red leather and neon for the bar, green carpet and filing drawers for the credit office. From outside it is a stepped office tower over a lit ring.
 
+### Smelter palette
+
+Raw concrete, black iron, soot and ochre paint. The furnace is the main light and it flickers, so lamps stay warm and few. Signs are stencilled straight on the sheeting.
+
+### Gardens palette
+
+White steel and glass, pale green, terracotta and wet stone. Plants are the colour. Bright, humid and slightly overgrown; serif lettering on the walls.
+
+### Works palette
+
+Pale steel, dark slate, signal orange on anything that moves or keeps you from falling. Hulls under construction are in green zinc primer. Cold daylight from a saw-toothed roof.
+
 ### Adding a station type
 
-Solids, rooms, doors and fixtures go in `sim/` (see `sim/Exchange.cs`), returned by `StructureDef.StationOf`. Shared parts such as rails, panels, benches, columns and cameras are in `art/station.py`; the type's own rooms get their own script. The client side is a subclass of `StationView` chosen in `StationView.Of`. Add a walking test that reaches every counter.
+Solids, rooms, doors and fixtures go in `sim/` (see `sim/Exchange.cs`), returned by `StructureDef.StationOf`. Shared parts such as rails, panels, benches, columns and cameras are in `art/station.py`; the type's own rooms get their own script. The client side is a subclass of `HallView` (doors, boards, cameras, signs, light) chosen in `StationView.Of`; `art/harbour.py` makes its docking bays. Add a walking test that reaches every counter.
 
 ## How a model gets into the game
 
-1. A script in `art/` builds it with the shapes in `art/kit.py`, in the game's own coordinates. Anything that stands out from a wall also needs a solid in `sim/Structures.cs` (or the station's own file); `art/build.sh` prints `no collision` for every part a player could walk into.
+1. A script in `art/` builds it with the shapes in `art/kit.py`, in the game's own coordinates. Anything that stands out from a wall also needs a solid in `sim/Structures.cs` (or the place's own file); `art/build.sh` prints `no collision` for every part a player could walk into.
 2. Faces only name a material. `client/src/Models.cs` gives the name its surface, so one change restyles everything.
 3. `art/build.sh` writes `client/models/*.glb`. `tools/shots.sh OUTDIR look-` renders the benchmark views.

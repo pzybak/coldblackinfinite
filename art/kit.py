@@ -200,7 +200,7 @@ class Set:
                             w = d.dot(nn)
                             if w < 0: d, w = -d, -w
                             t = tree.ray_cast(o, d, reach)[3]; tot += w; hit += w * (1 - t / reach) if t is not None else 0
-                        cache[key] = 1 - hit / tot
+                        cache[key] = 1 - hit / tot if tot else 1
                     buf += [c["wear"][k], cache[key], rn, 1.0]; k += 1
             col.data.foreach_set("color", buf); me.color_attributes.active_color = col; me.normals_split_custom_set([(q.x, -q.z, q.y) for q in c["n"]]); ob = bpy.data.objects.new(n, me); ob.location = (c["o"].x, -c["o"].z, c["o"].y); bpy.context.scene.collection.objects.link(ob); me.calc_loop_triangles(); tris += len(me.loop_triangles)
         path = os.path.join(folder, s.name + ".glb"); bpy.ops.export_scene.gltf(filepath=path, export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_tangents=False, export_animations=False, export_yup=True)
