@@ -57,9 +57,8 @@ public partial class StructureDef
     public const double PadY = 15, ShaftDrop = 15;
     public static readonly string[] Circuits = { "BRIDGE", "LIFE", "HAB", "DRIVE", "AUX", "SPARE" };
 
-    static StructureDef? _kestrel, _station, _wreck;
+    static StructureDef? _kestrel, _wreck;
     public static StructureDef Kestrel => _kestrel ??= MakeKestrel();
-    public static StructureDef Station => _station ??= MakeStation();
     public static StructureDef Wreck => _wreck ??= MakeWreck();
 
     static StructureDef MakeKestrel()
@@ -161,43 +160,6 @@ public partial class StructureDef
     };
 
     // =================================================================== stations
-    static StructureDef MakeStation()
-    {
-        var d = new StructureDef { Id = "station", Gravity = true, Air = true, Clinic = new(49, 0.05, -4), ClinicYaw = Math.PI / 2, Envelope = Box.Of(-12.2, 52.2, -0.2, 11.2, -16.2, 16.2) }; d.Berths.Add(new("Bay 1", D3.Zero, 0, 0));
-        d.Room("Docking bay", -12, 16, 0, 11, -16, 16);
-        d.Room("Concourse", 16.4, 44, 0, 5, -8, 8);
-        d.Room("Clinic", 44.4, 52, 0, 3.2, -8, -0.2);
-        d.Room("Finance office", 44.4, 52, 0, 3.2, 0.2, 8);
-        d.Room("Bar", 22, 38, 0, 3.4, 8.4, 16);
-        d.Doors.Add(new("Bay", 0, 1, Box.Of(16, 16.4, 0, 3.2, -2, 2), true));
-        d.Doors.Add(new("Clinic", 1, 2, Box.Of(44, 44.4, 0, 2.5, -5, -3), true));
-        d.Doors.Add(new("Finance", 1, 3, Box.Of(44, 44.4, 0, 2.5, 3, 5), true));
-        d.Doors.Add(new("Bar", 1, 4, Box.Of(28, 31, 0, 2.6, 8, 8.4), true));
-        var shaft = Box.Of(-9, 9, 11, 11.4, -13, 15);
-        d.Shell(0.2, d.Doors.Select(x => x.Box).Append(shaft).ToList(), "station");
-        d.Solids.Add(new(Box.Of(-9.4, 9.4, 11.2, 11.4, -13.4, 15.4), "shaft"));
-        d.Solids.Add(new(Box.Of(3, 6, 0, 1.3, -2, 2), "grate"));
-        for (int i = 0; i < 4; i++) d.Solids.Add(new(Box.Of(6 + i * 0.4, 6.4 + i * 0.4, 0, 1.3 - 0.325 * (i + 1) + 0.0001, -1.2, 1.2), "grate"));
-        void Crate(double x, double z, double s, double h) => d.Solids.Add(new(Box.Of(x - s / 2, x + s / 2, 0, h, z - s / 2, z + s / 2), "crate"));
-        Crate(12, -12, 2.4, 2.4); Crate(14.2, -12.2, 1.6, 1.4); Crate(12.4, -9.4, 1.8, 1.8); Crate(13.5, 12.5, 2.6, 2.4); Crate(10.6, 13.4, 1.8, 1.2); Crate(-10, -13, 2.6, 2.2); Crate(-10.4, 12, 2.2, 3);
-        // concourse terminals
-        d.Prop("market", Fx.Market, Box.Of(20, 23, 0, 2.3, -8, -7.2), PZ, "Commodity market", 1);
-        d.Prop("board", Fx.Board, Box.Of(26, 29, 0, 2.3, -8, -7.2), PZ, "Contract board", 1);
-        d.Prop("yard", Fx.Shipyard, Box.Of(32, 35, 0, 2.3, -8, -7.2), PZ, "Shipyard & services", 1);
-        d.Prop("finance", Fx.Finance, Box.Of(47, 50, 0, 1.2, 5.2, 6), NZ, "Loan officer", 3);
-        d.Prop("clinic", Fx.Clinic, Box.Of(50.6, 51.8, 0, 1.4, -5.4, -3.2), NX, "Medical bay", 2);
-        d.Solids.Add(new(Box.Of(45, 46.2, 0, 0.7, -7.8, -5.6), "prop")); d.Solids.Add(new(Box.Of(47, 48.2, 0, 0.7, -7.8, -5.6), "prop"));
-        d.Solids.Add(new(Box.Of(24, 35, 0, 1.15, 13.2, 14), "prop"));
-        foreach (var x in new[] { 24.0, 33, 36 }) d.Solids.Add(new(Box.Of(x, x + 1.1, 0, 0.8, 10, 11.1), "prop"));
-        foreach (var x in new[] { 22.0, 30, 38 }) foreach (var z in new[] { -2.6, 2.6 }) d.Solids.Add(new(Box.Of(x - 0.35, x + 0.35, 0, 5, z - 0.35, z + 0.35), "pillar"));
-        void Npc(int i, double x, double z, D3 f, int room, string n) => d.Prop($"npc{i}", Fx.Npc, Box.Of(x - 0.3, x + 0.3, 0, 1.8, z - 0.3, z + 0.3), f, n, room, i);
-        Npc(0, 10, 4.6, NX, 0, "Dockhand"); Npc(1, 25, 2.2, NX, 1, "Off-shift hauler"); Npc(2, 29.5, 14.6, NZ, 4, "Bartender"); Npc(3, 36.2, -4.5, NX, 1, "Security"); Npc(4, 26.5, 12.6, PZ, 4, "Drunk"); Npc(5, 48.4, 6.9, NZ, 3, "Loan officer");
-        // what the outside looks like, and what ships hit
-        void Ext(double x0, double x1, double y0, double y1, double z0, double z1) => d.Exterior.Add(new(Box.Of(x0, x1, y0, y1, z0, z1), "station_hull"));
-        Ext(-34, 74, -22, 14.9, -34, 34); Ext(-14, 14, 14.9, 15, -18, 20); Ext(44, 66, 14.9, 70, -16, 16); Ext(50, 60, 70, 112, -5, 5); Ext(74, 130, -10, 4, -12, 12);
-        Ext(-50, -34, -14, 8, -22, 22); Ext(0, 48, -70, -22, -18, 18); Ext(12, 36, -130, -70, -9, 9); Ext(130, 140, -50, 44, -26, 26); Ext(20, 30, 14.9, 24, -34, -12); Ext(20, 36, 14.9, 21, 16, 34);
-        return d;
-    }
 
     // =================================================================== derelicts
     static StructureDef MakeWreck()
