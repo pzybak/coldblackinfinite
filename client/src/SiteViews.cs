@@ -8,7 +8,7 @@ public abstract partial class StationView : SiteView
     /// <summary>The view for a kind of station.</summary>
     public static StationView Of(SiteDef s) => s.Type switch { "Refinery" => new SmelterView(), "Agri-ring" => new GardensView(), "Foundry" => new WorksView(), _ => new ExchangeView() };
     public static Action<string, float>? Sound;
-    protected StructureDef D = null!; protected Node3D _in = null!, _out = null!; readonly List<(Node3D n, float ph)> _npc = new(); protected readonly List<MeshInstance3D> _blink = new(); protected World _w = null!; public virtual float Haze => 0.012f; protected readonly List<BayView> Bays = new(); protected double Clock_; protected Vector3 Eye_;
+    protected StructureDef D = null!; protected Node3D _in = null!, _out = null!; readonly List<(Person n, int room)> _npc = new(); protected readonly List<MeshInstance3D> _blink = new(); protected World _w = null!; public virtual float Haze => 0.012f; protected readonly List<BayView> Bays = new(); protected double Clock_; protected Vector3 Eye_;
     protected string Tint => Site.Type switch { "Refinery" => "ff9a4a", "Agri-ring" => "9fe07a", "Foundry" => "ffb070", _ => "8fd0ff" };
     public override void _Ready() { D = W.DefOf(Site); _w = W; _in = new(); _out = new(); AddChild(_in); AddChild(_out); Interior(); Outside(); var st = Docks(); for (int i = 0; i < D.Berths.Count; i++) { var b = new BayView { B = D.Berths[i], I = i, At = this, Style = st }; AddChild(b); Bays.Add(b); } People(Home); }
     /// <summary>How this station's bays look.</summary>
@@ -17,17 +17,8 @@ public abstract partial class StationView : SiteView
     protected virtual Node3D Home(int room) => Bays.FirstOrDefault(b => b.B.Room == room)?.Flat ?? _in;
     /// <summary>Which bays somebody standing inside could see into from here.</summary>
     protected virtual bool BaySeen(BayView b, Vector3 eye, int room) => room == b.B.Room || (eye - b.B.At.V()).Length() < 45;
+    void People(Func<int, Node3D> home) { foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.Npc)) { var n = Person.Make(Person.Wears(f.Name, Site.Type), Rng.Hash(Site.Seed, f.Id), f.Name); n.Position = f.Box.Center.V() with { Y = (float)f.Box.Min.Y }; n.Basis = Basis.LookingAt(f.Face.V(), Vector3.Up).Scaled(n.Scale); home(f.Room).AddChild(n); _npc.Add((n, f.Room)); } }
     protected abstract void Interior();
-    protected void People(Func<int, Node3D> home) { var r = new Rng(Site.Seed); foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.Npc)) { var n = Person(f.Idx, ref r); n.Position = f.Box.Center.V() with { Y = (float)f.Box.Min.Y }; n.Basis = Basis.LookingAt(f.Face.V(), Vector3.Up); home(f.Room).AddChild(n); _npc.Add((n, f.Idx * 1.7f)); } }
-    /// <summary>Station people: heavy workwear, hoods and masks. Nobody here shows much skin.</summary>
-    static Node3D Person(int i, ref Rng r)
-    {
-        var n = new Node3D(); var k = new Kit(); var coat = new StandardMaterial3D { AlbedoColor = new Color(new[] { "8a5a1e", "3a4a42", "4a1f2a", "23282c", "4a4230", "2a2a3a" }[i % 6]), Roughness = 0.9f }; var pants = Mats.Get("rubber"); var skin = Mats.Get("skin"); float fw = -1;
-        foreach (var s in new[] { -1f, 1f }) { k.Cyl(new(s * 0.1f, 0.1f, 0), new(s * 0.1f, 0.5f, 0.01f), 0.065f, pants, 12, 0.085f); k.Cyl(new(s * 0.1f, 0.5f, 0.01f), new(s * 0.09f, 0.92f, 0), 0.085f, pants, 12, 0.105f); k.B(s * 0.1f - 0.06f, s * 0.1f + 0.06f, 0, 0.11f, -0.17f, 0.09f, "dark"); k.Cyl(new(s * 0.23f, 1.42f, 0), new(s * 0.27f, 1.13f, 0.02f), 0.068f, coat, 12, 0.058f); k.Cyl(new(s * 0.27f, 1.13f, 0.02f), new(s * 0.22f, 0.9f, fw * 0.14f), 0.058f, coat, 12, 0.048f); k.Cyl(new(s * 0.22f, 0.9f, fw * 0.14f), new(s * 0.2f, 0.85f, fw * 0.2f), 0.045f, "rubber", 10, 0.035f); }
-        k.Cyl(new(0, 0.84f, 0), new(0, 1.18f, 0), 0.185f, coat, 18, 0.16f); k.Cyl(new(0, 1.18f, 0), new(0, 1.43f, 0), 0.16f, coat, 18, 0.215f); k.Cyl(new(0, 1.43f, 0), new(0, 1.5f, 0), 0.215f, coat, 18, 0.1f); k.Ring(new(0, 0.95f, 0), Vector3.Up, 0.185f, 0.018f, Mats.Get("dark"), 18); k.Cyl(new(0, 1.48f, 0), new(0, 1.56f, 0), 0.055f, skin); k.Cyl(new(0, 1.54f, -0.01f), new(0, 1.68f, 0), 0.075f, skin, 16, 0.092f); k.Cyl(new(0, 1.68f, 0), new(0, 1.75f, 0.01f), 0.092f, skin, 16, 0.055f);
-        k.Cyl(new(0, 1.5f, 0.025f), new(0, 1.69f, 0.03f), 0.12f, coat, 16, 0.115f, false); k.Cyl(new(0, 1.69f, 0.03f), new(0, 1.79f, 0.035f), 0.115f, coat, 16, 0.05f); if (i % 3 != 1) { k.B(-0.065f, 0.065f, 1.62f, 1.665f, -0.115f, -0.08f, Mats.Glow(i == 3 ? "ff3b1e" : "46c8d8", 1.4f)); } k.B(-0.05f, 0.05f, 1.53f, 1.6f, -0.12f, -0.07f, "dark"); if (i == 3) { k.B(-0.17f, 0.17f, 1.12f, 1.4f, -0.22f, -0.15f, "dark"); foreach (var s in new[] { -1f, 1f }) k.B(s * 0.24f - 0.07f, s * 0.24f + 0.07f, 1.38f, 1.48f, -0.08f, 0.08f, "dark"); } if (i == 0) { k.B(-0.12f, 0.12f, 1.0f, 1.4f, 0.15f, 0.28f, "hazard"); }
-        k.Build(n); return n;
-    }
     protected Texture2D Poster(int i) => Art.Poster((int)((Site.Seed + (ulong)i * 3) % 8));
     protected static Texture2D Neon() => Art.Bake("neon", 1400, 420, p => { var pk = new Color("ff4f8a"); var am = new Color("ffc46a"); for (int i = 5; i >= 0; i--) { float a = i == 0 ? 1 : 0.035f; p.Ring(210, 210, 160, new Color(pk, a), 9 + i * 9); var f = Type.Neon; float w = Pen.Len(f, "The Low Tithe", 158); if (i > 0) p.DrawStringOutline(f, new(430, 265), "The Low Tithe", HorizontalAlignment.Left, -1, 158, i * 9, new Color(pk, a)); else p.DrawString(f, new(430, 265), "The Low Tithe", HorizontalAlignment.Left, -1, 158, new("ffd9e6")); } p.Ic("glass", 112, 112, 200, am); p.R(432, 322, 900, 7, am); });
     // ---- public displays, fed from the live economy
@@ -43,7 +34,7 @@ public abstract partial class StationView : SiteView
     }
     void Folk(float dt, Player p, bool near)
     {
-        foreach (var (n, ph) in _npc) { n.Scale = new(1, 1 + 0.004f * Mathf.Sin(T * 1.6f + ph), 1); n.Rotation = new(0, n.Rotation.Y, 0.012f * Mathf.Sin(T * 0.5f + ph * 2)); if (near && (n.Position - p.Pos.V()).Length() < 3) { var to = p.Pos.V() - n.Position; float y = Mathf.Atan2(-to.X, -to.Z); n.Rotation = new(0, Mathf.LerpAngle(n.Rotation.Y, y, dt * 3), n.Rotation.Z); } }
+        if (Inside) foreach (var (n, _) in _npc) if (n.IsVisibleInTree()) n.Move(dt, near ? Eye_ : null);
         foreach (var m in _blink) m.Visible = Mathf.PosMod(T, 2) < 0.4f;
     }
     /// <summary>What goes on inside, each frame.</summary>
