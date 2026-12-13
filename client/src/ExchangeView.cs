@@ -11,8 +11,8 @@ public partial class ExchangeView : HallView
 
     // ---------------------------------------------------------------- inside
     protected override void Furnish() { Lights(); Displays(); Signs(); foreach (var (i, leaf) in new[] { (2, "exch_leaf_clinic"), (3, "exch_leaf"), (4, "exch_leaf") }) Door(i, leaf); Cameras(); }
-    protected override float Boost(int room) => room switch { Bar => 2.1f, Office => 2, _ => 1 };
-    protected override float Gloss(int room) => room switch { Office => 0.12f, Bar => 0.03f, _ => 0 };
+    protected override float Boost(int room) => room switch { Bar => 2.8f, Office => 2, _ => 1 };
+    protected override float Gloss(int room) => room switch { Office => 0.12f, _ => 0 };
     /// <summary>What the polished surfaces reflect.</summary>
     protected override (string, float, Vector3) Bounce(int i) { var c = D.Rooms[i].Box.Center.V(); var (tint, e, y) = i switch { Dock => ("ead9bb", 0.34f, 2.2f), Customs => ("e8d8bd", 0.26f, 1.7f), Hall => ("ead9bb", 0.34f, 3.2f), Clinic => ("dcefe8", 0.34f, 1.7f), Bar => ("ff9a58", 0.16f, 1.7f), _ => ("ffd9a8", 0.28f, Gal + 1.7f) }; return (tint, e, new(i == Hall ? 30 : c.X, y, i == Hall ? 4 : c.Z + 0.4f)); }
     void Lights()
