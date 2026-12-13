@@ -21,6 +21,7 @@
 - **Haulage:** `sim/Hauling.cs`. Client cargo is sealed, stands in the hold as crates, and can be given up for a fee or a penalty. Rush jobs run on a clock from pickup. The objective line follows the most urgent job.
 - **Docking lift:** a plate that goes down the shaft with the ship; the station stays visible throughout (`tools/shots.sh OUTDIR lift`).
 - **People:** `art/people.py` and `client/src/People.cs`. 18 figures, one per trade; `Person.Wears` picks one from the job name. Clothes are distance fields turned into meshes, gear is kit shapes. They breathe, look about, and turn their heads to whoever is within 3.6 m. Scenes `pp-` (line-up) and `pn0-` to `pn3-` (everybody at their post).
+- **Rock clusters:** `sim/Rocks.cs` gives each asteroid an outline (`Surface`) that the collision and the mesh in `client/src/FieldView.cs` both use. Ore seams are models (`art/ores.py`) that lose a lump per piece drilled; veins on the rock show where they are. `client/src/Drill.cs` is the drill in first person. Scenes `rock-`.
 - **Exchange station:** `sim/Exchange.cs` and `client/src/ExchangeView.cs`. Customs, trading hall with a gallery, clinic, bar and credit office. The price boards, ticker, ship movements and security screens show live data; the cameras follow the player. Saves made in the old layout put people on the nearest clear floor (`Rehouse` in `sim/Player.cs`).
 - **Smelter, Gardens and Works:** `sim/Smelter.cs`, `sim/Gardens.cs`, `sim/Works.cs`, their models in `art/` under the same names and a view each in `client/src/`. Render them with `tools/shots.sh OUTDIR sm-`, `gd-` and `wk-`.
 - **Derelicts:** `sim/Wrecks.cs`, `art/wrecks.py`, `client/src/WreckView.cs`. A looted hauler, a liner with a broken back and a burned tanker, each with its own layout but the same things to find. Render them with `tools/shots.sh OUTDIR wr`.
@@ -46,7 +47,7 @@
 | Prices | Local only, driven by stock against target. The map shows each station's last broadcast, which can be up to an hour old | `StationState` in `sim/Economy.cs` |
 
 ## Still open
-- **Visual pass.** The Kestrel, all four stations, the three derelicts and the people are done. Asteroid fields still have their first models.
+- **Visual pass.** The Kestrel, all four stations, the three derelicts and the people are done. Asteroid fields and the hand drill are done too. What is left: the small item models in the pack (`client/src/ItemArt.cs`).
 - **License.** The document says MIT or Apache-2.0. No LICENSE file has been added, so for now nobody else has permission to reuse the code.
 - **Balance.** Numbers are checked by tests for sanity, not tuned by people playing.
 - **Determinism.** Generation mixes integer hashing with floating-point math, so identical results across different CPUs are likely but not guaranteed as the document asks.

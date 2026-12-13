@@ -225,7 +225,7 @@ public partial class World
                 if (b.Box.Has(c)) { var bc = b.Box; double best = 1e9; D3 n = D3.Up; for (int k = 0; k < 3; k++) { var lo = c[k] - bc.Min[k]; var hi = bc.Max[k] - c[k]; if (lo < best) { best = lo; n = D3.Zero.With(k, -1); } if (hi < best) { best = hi; n = D3.Zero.With(k, 1); } } if (best + hr > deepest) { deepest = best + hr; wn = n; wp = hp; } }
                 else Hit(b.Box.Closest(c), 0);
             }
-            foreach (var k in def.Rocks) Hit(k.Pos, k.R);
+            foreach (var k in def.Rocks) if ((c - k.Pos).Length < k.R + hr) { var (gap, n) = k.Touch(c); if (hr - gap > deepest) { deepest = hr - gap; wn = n; wp = hp; } }
         }
         if (deepest <= 0) return; worst = -lv.Dot(wn); s.Pos += rot * (wn * deepest);
         if (worst > 0)

@@ -41,22 +41,3 @@ public abstract partial class StationView : SiteView
     protected abstract void Busy(float dt, Player p, bool near);
 }
 
-
-public partial class FieldView : SiteView
-{
-    readonly Dictionary<string, Node3D> _ore = new(); StructureDef D = null!;
-    public override void _Ready()
-    {
-        D = W.DefOf(Site); var mat = new ShaderMaterial { Shader = Mats.Sh("rock") };
-        foreach (var r in D.Rocks)
-        {   // the collision shape is the sphere; bumps stay close to it
-            var noise = new FastNoiseLite { Seed = r.Seed, Frequency = 0.9f, FractalOctaves = 4 }; var src = new SphereMesh { Radius = 1, Height = 2, RadialSegments = 72, Rings = 40 }.GetMeshArrays(); var v = src[(int)Mesh.ArrayType.Vertex].AsVector3Array(); for (int i = 0; i < v.Length; i++) { var d = v[i].Normalized(); float q = noise.GetNoise3Dv(d * 1.4f); v[i] = d * ((float)r.R * (1 + q * 0.07f)); } src[(int)Mesh.ArrayType.Vertex] = v; var am = new ArrayMesh(); am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, src); var st = new SurfaceTool(); st.CreateFrom(am, 0); st.GenerateNormals(); AddChild(new MeshInstance3D { Mesh = st.Commit(), Position = r.Pos.V(), MaterialOverride = mat });
-        }
-        foreach (var f in D.Fixtures)
-        {
-            var n = new Node3D { Position = f.Box.Center.V() }; AddChild(n); var k = new Kit(); var rg = new Rng(Rng.Hash((ulong)f.Idx, f.Id)); var (col, e) = f.Idx switch { 0 => ("d0662e", 0.9f), 1 => ("2fd0a0", 1.4f), _ => ("a56cff", 2.2f) }; var m = new StandardMaterial3D { AlbedoColor = new(col), Metallic = 0.6f, Roughness = 0.25f, EmissionEnabled = true, Emission = new(col), EmissionEnergyMultiplier = e }; var up = f.Face.V(); var x = f.Face.Perp().V(); var y = up.Cross(x);
-            for (int i = 0; i < 11; i++) { var o = x * (float)rg.Range(-0.7, 0.7) + y * (float)rg.Range(-0.7, 0.7); var d = (up + x * (float)rg.Range(-0.5, 0.5) + y * (float)rg.Range(-0.5, 0.5)).Normalized(); k.Cyl(o - up * 0.9f, o + d * (float)rg.Range(0.35, 0.95), (float)rg.Range(0.09, 0.2), m, 6, 0.02f); } k.Build(n); n.AddChild(new OmniLight3D { LightColor = new(col), LightEnergy = e, OmniRange = 5, Position = up * 0.9f }); _ore[f.Id] = n;
-        }
-    }
-    public override void Sync(World w, float dt, Player p) { if (Engine.GetProcessFrames() % 10 == 0) foreach (var f in D.Fixtures) { int left = World.OreMax(f) - w.Mined.GetValueOrDefault(Site.Id + f.Id); _ore[f.Id].Visible = left > 0; _ore[f.Id].Scale = Vector3.One * (0.5f + 0.5f * left / World.OreMax(f)); } }
-}

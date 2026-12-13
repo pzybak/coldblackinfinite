@@ -21,3 +21,5 @@ corrugated: CorrugatedSteel005
 rust: Metal053C
 soil: Ground048
 planks: Planks023A
+rock: Rock030
+slab: Rock058

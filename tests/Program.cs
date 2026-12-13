@@ -314,6 +314,20 @@ T("traders call, stay a while and leave, and give way to players", () => {
     var w = New(); Quiet(w); var ships = w.Ships[0]; Is(w.Econ.Traders.Any(t => t.Call == Visit.Berthed), "nobody in port at the start"); var seen = new HashSet<Visit>(); double sum = 0; int n = 0; for (int i = 0; i < 3600; i++) { w.Now += 1; w.Tick(); if (i % 60 == 0) foreach (var st in w.Sys.Sites.Where(s => s.Def == "station")) { var c = w.Econ.Traders.Where(t => t.Port == st.Id && t.Call != Visit.Away).ToList(); Is(c.Select(t => t.Bay).Distinct().Count() == c.Count, "two traders in one bay"); Is(w.DefOf(st).Berths.Count == 1 || w.FreeBays(st.Id).Any(), "no room left for players"); if (st.Id == "home/st0") { sum += c.Count; n++; } } foreach (var t in w.Econ.Traders) seen.Add(t.Call); }
     Is(seen.Count == 6, "phases seen: " + string.Join(" ", seen)); Console.WriteLine($"        {sum / n:0.0} traders at the Exchange on average"); foreach (var t in w.Econ.Traders.Where(t => t.Call != Visit.Away)) foreach (var at in new[] { 0.0, 5, 20, 44 }) { var was = t.CallT; t.CallT = w.Now - at; var (q, r) = w.CallerPose(t, w.Now); Is(double.IsFinite(q.Length), "pose"); t.CallT = was; }
 });
+T("rocks are solid where they are drawn, and every seam on them can be drilled", () =>
+{
+    var w = New(); int seen = 0; foreach (var site in w.Sys.Sites.Where(s => s.Def == "field"))
+    {
+        var d = w.DefOf(site); var p = w.Players[0]; p.Frame = site.Id; p.Walking = false; p.Seated = false; p.SuitOn = true; p.Give("drill");
+        foreach (var r in d.Rocks) for (int i = 0; i < 300; i++) { var g = new Rng((ulong)(i * 7919 + r.Seed)); var dir = new D3(g.Range(-1, 1), g.Range(-1, 1), g.Range(-1, 1)).Norm(); double a = r.Surface(dir); Is(a <= r.R && a > r.R * 0.3, $"rock of {r.R} reaches {a}"); var (gap, n) = r.Touch(r.Pos + dir * a); Is(Math.Abs(gap) < 1e-6 && n.Dot(dir) > 0.1, $"surface at {gap}, {n.Dot(dir)}"); }
+        foreach (var f in d.Fixtures)
+        {
+            var r = d.Rocks[f.Room]; p.Pos = f.Box.Center + f.Face * 5; p.Vel = f.Face * -2; for (int i = 0; i < 600; i++) { p.Rot = Quat.Look(f.Box.Center - p.Pos, D3.Up); w.Submit("p1", new CInput(new MoveInput())); w.Tick(); p.Frame = site.Id; p.SuitO2 = 100; p.Oxygen = 100; }
+            double gap = r.Touch(p.Pos).gap; Is(gap > 0.3 && gap < 2, $"{site.Id} {f.Id}: came to rest {gap:0.00} m from the rock"); var aim = w.Look(p); Is(aim != null && aim.Key.StartsWith("ore"), $"{site.Id} {f.Id}: sees {aim?.Key ?? "nothing"}"); seen++;
+        }
+    }
+    Is(seen > 20, "seams " + seen);
+});
 T("a save from before a station was rebuilt puts people on clear floor", () => {
     foreach (var at in new D3[] { new(24.7, 0, 0.13), new(35, 0.02, 0), new(49, 0.05, -4), new(48, 0.02, 3), new(29.5, 0.02, 12.6), new(43, 0.02, 0), new(8, 0.02, 8) })
     {

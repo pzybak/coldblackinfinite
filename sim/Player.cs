@@ -167,7 +167,7 @@ public partial class World
     void Float(Player p, MoveInput i, double dt, Ship? ship, int room)
     {
         p.Rot = (p.Rot * Quat.Axis(D3.Up, i.LookX) * Quat.Axis(D3.Right, i.LookY) * Quat.Axis(D3.Forward, i.Roll * 1.4 * dt)).Norm(); p.Pitch = 0; const double R = 0.4;
-        var wish = new D3(i.X, i.Y, i.Z).ClampLen(1); double wall = 9; foreach (var b in _near) wall = Math.Min(wall, (p.Pos - b.Closest(p.Pos)).Length); var def = FrameDef(p.Frame); foreach (var k in def.Rocks) wall = Math.Min(wall, (p.Pos - k.Pos).Length - k.R); p.Near = wall < 1.1;
+        var wish = new D3(i.X, i.Y, i.Z).ClampLen(1); double wall = 9; foreach (var b in _near) wall = Math.Min(wall, (p.Pos - b.Closest(p.Pos)).Length); var def = FrameDef(p.Frame); foreach (var k in def.Rocks) if ((p.Pos - k.Pos).Length < k.R + 2) wall = Math.Min(wall, k.Touch(p.Pos).gap); p.Near = wall < 1.1;
         p.Thrusting = false;
         if (wish.Length > 0.05)
         {
@@ -182,7 +182,7 @@ public partial class World
         }
         p.Vel = p.Vel.ClampLen(60); p.Pos += p.Vel * dt; double hit = 0;
         void Push(D3 q) { var d = p.Pos - q; var l = d.Length; if (l >= R) return; var n = l < 1e-6 ? D3.Up : d / l; p.Pos = q + n * R; var v = p.Vel.Dot(n); if (v < 0) { hit = Math.Max(hit, -v); p.Vel -= n * (v * 1.15); } }
-        for (int k = 0; k < 2; k++) foreach (var b in _near) Push(b.Closest(p.Pos)); foreach (var k in def.Rocks) { var d = p.Pos - k.Pos; if (d.Length < k.R + R) Push(k.Pos + d.Norm() * k.R); }
+        for (int k = 0; k < 2; k++) foreach (var b in _near) Push(b.Closest(p.Pos)); foreach (var k in def.Rocks) if ((p.Pos - k.Pos).Length < k.R + R) { var (gap, n) = k.Touch(p.Pos); if (gap < R) { p.Pos += n * (R - gap); var v = p.Vel.Dot(n); if (v < 0) { hit = Math.Max(hit, -v); p.Vel -= n * (v * 1.15); } } }
         if (hit > 6) { Hurt(p, "torso", (hit - 6) * 6, "hitting a wall in zero-g"); Hurt(p, "head", (hit - 6) * 4, "hitting a wall in zero-g"); if (p.SuitOn) p.SuitHull = Math.Max(0, p.SuitHull - (hit - 6) * 5); }
     }
 
@@ -197,7 +197,7 @@ public partial class World
         if (best == p.Frame) return; var (np, nv, nr, na) = FramePose(best); var wv = fv + fr * (p.Vel + fa.Cross(p.Pos)); var inv = nr.Inv(); if (p.Walking) { p.Pos += p.Up * 0.9; wp += fr * (p.Up * 0.9); p.Rot = p.View; p.Pitch = 0; p.Walking = false; }
         p.Pos = inv * (wp - np); p.Vel = inv * (wv - nv) - na.Cross(p.Pos); p.Rot = (inv * fr * p.Rot).Norm(); p.Frame = best;
     }
-    double Gap(string f, D3 wp) { var (fp, _, fr, _) = FramePose(f); var l = fr.Inv() * (wp - fp); var d = FrameDef(f); if (d.Rocks.Count > 0) return d.Rocks.Min(k => (l - k.Pos).Length - k.R); return (l - d.Envelope.Closest(l)).Length; }
+    double Gap(string f, D3 wp) { var (fp, _, fr, _) = FramePose(f); var l = fr.Inv() * (wp - fp); var d = FrameDef(f); if (d.Rocks.Count > 0) return d.Rocks.Min(k => (l - k.Pos).Length is var q && q > k.R + 4 ? q - k.R : k.Touch(l).gap); return (l - d.Envelope.Closest(l)).Length; }
 
     // ------------------------------------------------------------------ the body
     void Live(Player p, double dt)

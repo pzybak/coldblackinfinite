@@ -3,6 +3,7 @@ namespace ColdBlack.Client;
 
 public partial class Hud : Control
 {
+    public Aim? Aimed;
     public Main M = null!; public Camera3D Cam = null!; public Quat Inv = Quat.Identity; public D3 EyeW; readonly List<(string t, double at, bool ship)> _msg = new(); string _say = ""; double _sayAt; double _now; static Font F => Type.Text; double _fl = -9; int _fi; public void Flash(int i) { _fi = i; _fl = _now; }
     static readonly Color Ink = new("d8d2c0"), Dim = new(0.85f, 0.82f, 0.75f, 0.45f), Amber = new("f2a33a"), Red = new("ff4a2c"), Cyan = new("6fc7d8");
     public override void _Ready() { SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; }
@@ -23,7 +24,7 @@ public partial class Hud : Control
         if (p.AtTerminal) { Mid(H - 24, p.TermAt.StartsWith("ship") ? "ESC leave    F2 workbench: write, assemble, debug" : "ESC leave", 13, Dim); return; }
         var (ship, room) = w.RoomOf(p); if (p.Seated && ship != null) { if (Math.Min(Math.Min(p.Oxygen, p.Water), Math.Min(p.Food, p.Warmth)) < 30 || p.SuitOn) Vitals(p, H, ship, room); return; } Vitals(p, H, ship, room);
         Hotbar(p, W, H);
-        var c = new Vector2(W, H) / 2; var aim = w.Look(p); DrawCircle(c, aim != null ? 3 : 1.8f, aim != null ? Amber : new Color(Ink, 0.6f));
+        var c = new Vector2(W, H) / 2; var aim = w.Look(p); Aimed = aim; DrawCircle(c, aim != null ? 3 : 1.8f, aim != null ? Amber : new Color(Ink, 0.6f));
         if (aim != null)
         {
             Mid(H / 2 + 46, aim.Name, 16, Ink); var verb = aim.Use == "" ? "" : aim.Use.StartsWith("hold") ? "E " + aim.Use : aim.Hold > 0 ? "hold E  " + aim.Use : "E  " + aim.Use; if (verb != "") Mid(H / 2 + 68, verb, 14, Amber); if (aim.Alt != "") Mid(H / 2 + (verb == "" ? 68 : 88), aim.Alt, 13, Dim);

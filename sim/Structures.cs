@@ -13,7 +13,6 @@ public record RoomDef(string Name, Box Box);
 /// <summary>Door between two rooms (-1 = outside). Hole doors have no leaf and cannot be closed.</summary>
 public record DoorDef(string Name, int A, int B, Box Box, bool Hole = false);
 public record Solid(Box Box, string Mat);
-public record Rock(D3 Pos, double R, int Seed);
 
 public partial class StructureDef
 {
@@ -168,12 +167,13 @@ public partial class StructureDef
         for (int i = 0; i < 9; i++)
         {
             var dir = new D3(r.Int(-100, 100), r.Int(-45, 45), r.Int(-100, 100)).Norm(); if (dir.Length < 0.5) dir = D3.Right;
-            double R = r.Int(14, 46); var p = i == 0 ? D3.Zero : dir * r.Int(160, 900); d.Rocks.Add(new(p, R, (int)r.Int(0, 99999))); ext = Math.Max(ext, p.Length + R);
+            double R = r.Int(14, 46); var p = i == 0 ? D3.Zero : dir * r.Int(160, 900); var rock = new Rock(p, R, (int)r.Int(0, 99999)); d.Rocks.Add(rock); ext = Math.Max(ext, p.Length + R);
             int n = (int)r.Int(3, 6);
             for (int k = 0; k < n; k++)
             {
                 var nd = new D3(r.Int(-100, 100), r.Int(-100, 100), r.Int(-100, 100)).Norm(); if (nd.Length < 0.5) nd = D3.Up;
-                d.Fixtures.Add(new($"ore{i}_{k}", Fx.Ore, r.Chance(22) ? 2 : r.Chance(40) ? 1 : 0, Box.At(p + nd * R, 1.7, 1.7, 1.7), nd, "", i));
+                int kind = r.Chance(22) ? 2 : r.Chance(40) ? 1 : 0; if (rock.Seams.Any(s => (s - nd).Length * R < 5)) continue; rock.Seam(nd);      // two seams in one place would be one seam
+                var out_ = rock.Normal(nd); d.Fixtures.Add(new($"ore{i}_{k}", Fx.Ore, kind, Box.At(p + nd * rock.Surface(nd) + out_ * 0.25, 1.7, 1.7, 1.7), out_, "", i));
             }
         }
         d.Envelope = Box.At(D3.Zero, ext * 2, ext * 2, ext * 2); return d;
