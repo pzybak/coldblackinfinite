@@ -6,7 +6,9 @@ public static class Type
 {
     static readonly Dictionary<string, Font> C = new();
     static Font F(string n) { if (C.TryGetValue(n, out var f)) return f; return C[n] = new FontFile { Data = Godot.FileAccess.GetFileAsBytes($"res://fonts/{n}.ttf"), Antialiasing = TextServer.FontAntialiasing.Gray, GenerateMipmaps = true }; }
-    public static Font Bold => F("BarlowCondensed-Bold"); public static Font Text => F("BarlowCondensed-Medium"); public static Font Mono => F("IBMPlexMono-Medium"); public static Font Wide => F("Michroma-Regular"); public static Font Block => F("BebasNeue-Regular"); public static Font Stencil => F("SairaStencilOne-Regular"); public static Font Fat => F("AbrilFatface-Regular"); public static Font Grid => F("MajorMonoDisplay-Regular"); public static Font Round => F("Righteous-Regular"); public static Font Neon => F("TiltNeon"); public static Font Slab => F("Staatliches-Regular"); public static Font Serif => F("CormorantGaramond");
+    public static Font Bold => F("BarlowCondensed-Bold"); public static Font Text => F("BarlowCondensed-Medium"); public static Font Mono => F("IBMPlexMono-Medium"); /// <summary>Menus. One variable font at two weights.</summary>
+    public static Font Menu => W("IBMPlexSans", 400); public static Font MenuHead => W("IBMPlexSans", 500); static Font W(string n, int wght) { if (C.TryGetValue(n + wght, out var f)) return f; return C[n + wght] = new FontVariation { BaseFont = F(n), VariationOpentype = new Godot.Collections.Dictionary { [TextServerManager.GetPrimaryInterface().NameToTag("wght")] = wght } }; }
+    public static Font Wide => F("Michroma-Regular"); public static Font Block => F("BebasNeue-Regular"); public static Font Stencil => F("SairaStencilOne-Regular"); public static Font Fat => F("AbrilFatface-Regular"); public static Font Grid => F("MajorMonoDisplay-Regular"); public static Font Round => F("Righteous-Regular"); public static Font Neon => F("TiltNeon"); public static Font Slab => F("Staatliches-Regular"); public static Font Serif => F("CormorantGaramond");
 }
 
 /// <summary>A canvas with the handful of drawing verbs the artwork needs.</summary>

@@ -64,6 +64,21 @@ T("airlock empties, stays empty, opens, and fills again from its own panel", () 
     Use(w, p, "lockpanel", s.Id); Run(w, 6); Is(s.P(4) < 0.01, $"pumped out, {s.P(4):0.00} atm"); Run(w, 30); Is(s.P(4) < 0.01, $"stays empty, {s.P(4):0.00} atm"); Is(s.P(2) > 0.95, "corridor untouched");
     s.DoorOpen[4] = true; Run(w, 10); double air = s.Air; s.D("o2gen").On = false; Run(w, 10); Is(Math.Abs(s.Air - air) < 1e-6, "an open outer door does not drain the tank"); s.DoorOpen[4] = false; Run(w, 1); Use(w, p, "lockpanel", s.Id); Run(w, 6); Is(s.P(4) > 0.95, $"filled, {s.P(4):0.00} atm"); s.DoorOpen[3] = true; Run(w, 2); Is(s.DoorOpen[3] && s.P(4) > 0.9, "inner door opens onto air");
 });
+T("a forced door stays open long enough to use", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.SuitOn = true; p.Walking = true; p.Up = D3.Up; p.Pos = new(1.5, 0.05, 0.1); Run(w, 0.3); FaceTo(w, p, new(2.4, 1.2, 0.1)); Is(w.Look(p)?.Use == "force open", "" + w.Look(p));
+    w.Submit("p1", new CInput(new() { Use = true })); Run(w, 2.7); w.Submit("p1", new CInput(default)); Run(w, 2); Is(s.DoorOpen[4], "shut again at once"); Is(s.P(2) > 0.95, "inner door held");
+});
+T("the airlock can be worked from outside, even with the inner door open", () =>
+{
+    foreach (bool inner in new[] { false, true })
+    {
+        var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.SuitOn = true; p.SuitO2 = p.SuitBattery = 100; s.DoorOpen[3] = inner; p.Walking = false; p.Pos = new(3.6, 1.3, 0.1); p.Vel = D3.Zero; p.Pitch = 0; p.Rot = Quat.Look(new(-1, 0, 0), D3.Up); w.Tick();
+        Is(w.Look(p)?.Use == "cycle airlock", "" + w.Look(p)); w.Submit("p1", new CInput(new() { Use = true })); Run(w, 0.1); w.Submit("p1", new CInput(default)); for (int i = 0; i < 600 && !s.DoorOpen[4]; i++) { p.Vel = D3.Zero; w.Tick(); }
+        Is(s.DoorOpen[4] && !s.DoorOpen[3] && s.P(4) < 0.05, "opened onto vacuum"); Run(w, 5); Is(s.DoorOpen[4], "stays open"); Is(s.P(2) > 0.9, "corridor kept its air");
+        for (int i = 0; i < 600 && p.Pos.X > 1.7; i++) { w.Submit("p1", new CInput(new() { Z = -0.5 })); w.Tick(); } w.Submit("p1", new CInput(default)); Run(w, 1); Is(w.RoomOf(p).room == 4, "inside " + p.Pos); s.DoorOpen[4] = false; Run(w, 0.5); Use(w, p, "lockpanel", s.Id); Run(w, 5); Is(s.P(4) > 0.95, "filled"); s.DoorOpen[3] = true; Run(w, 1); Is(s.DoorOpen[3], "inner door opens");
+    }
+});
 T("vacuum without a suit kills in about a minute", () => { var w = New(); var p = w.Players[0]; foreach (var r in w.Ships[0].Rooms) { r.Gas = 0; r.Valve = 0; } int s = 0; while (!p.Dead && s < 200) { Run(w, 1); s++; } Is(s is > 50 and < 100, "seconds " + s); Is(p.Cause.Contains("oxygen"), p.Cause); });
 T("suit battery matches the design numbers", () => { var w = New(); var p = w.Players[0]; w.Submit("p1", new CInput(default)); p.SuitOn = true; foreach (var r in w.Ships[0].Rooms) { r.Gas = 0; r.Valve = 0; r.Temp = -80; } Run(w, 60); Is(Math.Abs(100 - p.SuitBattery - 100 * 60 / 14400.0) < 0.05, "heat " + p.SuitBattery); });
 T("limbs never kill, torso does", () => { var w = New(); var p = w.Players[0]; foreach (var l in new[] { "legl", "legr", "arml", "armr" }) w.Hurt(p, l, 500, "x"); Is(!p.Dead && p.Crawling, "limbs"); w.Hurt(p, "torso", 500, "x"); Is(p.Dead, "torso"); });

@@ -67,7 +67,7 @@ public class ShipBus(World w, Ship s, Computer_ c) : IBus
             case "mfd": s.Mfd.Out(r, v); break;
             case "power": if (r < 6) { s.Breakers[r].Closed = v != 0; } break;
             case "life": if (r is >= 48 and < 56) s.Rooms[r - 48].Valve = v != 0 ? 1 : 0; else if (r == 3) s.D("heater").On = v != 0; else if (r == 4) s.D("o2gen").On = v != 0; break;
-            case "doors": if (!s.D("doors").Powered) break; if (r < 8) s.DoorOpen[r] = v != 0; else if (r == 24) s.AirlockPump = v == 1 ? 1 : v == 2 && !s.DoorOpen[3] && !s.DoorOpen[4] ? -1 : 0; break;
+            case "doors": if (!s.D("doors").Powered) break; if (r < 8) { if (v != 0 || r != s.ForcedDoor) s.DoorOpen[r] = v != 0; } else if (r == 24) s.AirlockPump = v == 1 ? 1 : v == 2 && !s.DoorOpen[3] && !s.DoorOpen[4] ? -1 : 0; break;
             case "nav": if (r == 18) { var l = w.Targets(); if (v < l.Count) s.Target = l[v].id; } break;
             case "flight":
                 if (!s.D("flight").Powered) break;

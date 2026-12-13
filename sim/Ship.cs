@@ -52,7 +52,11 @@ public class Ship
 {
     public string Id = "", Name = "", Owner = ""; public D3 Pos, Vel, RefVel, AngVel; public Quat Rot = Quat.Identity;
     public RoomState[] Rooms = Array.Empty<RoomState>(); public bool[] DoorOpen = Array.Empty<bool>(); public Breaker[] Breakers = Array.Empty<Breaker>(); public Dev[] Devs = Array.Empty<Dev>(); public List<Fault> Faults = new(); public int NextFault = 1;
-    public double Hull = 100, Fuel = 70, Air = 380, Water = 85, Battery = 2400, Reactor = 100, AirlockPump; /* set while the airlock is meant to be empty: its supply valve is held shut */ public bool LockVented; public const double AirMax = 500, BatteryMax = 3000, ReactorMax = 36;
+    public double Hull = 100, Fuel = 70, Air = 380, Water = 85, Battery = 2400, Reactor = 100, AirlockPump; /* set while the airlock is meant to be empty: its supply valve is held shut */ public bool LockVented;
+    /// <summary>Asked for from outside: open the outer door once the airlock is empty.</summary>
+    public bool LockCycle;
+    /// <summary>A door someone has just cranked open by hand. Its motor cannot shut it until they let go.</summary>
+    [JsonIgnore] public int ForcedDoor = -1; [JsonIgnore] public double ForcedT; public const double ForcedHold = 4; public const double AirMax = 500, BatteryMax = 3000, ReactorMax = 36;
     public Computer_[] Computers = Array.Empty<Computer_>(); public SlotState[] Slots = { new(), new() }; public Dictionary<string, int> Cargo = new(); public Layout Grid = new(); public const double HoldMax = 160;
     public Terminal Mfd = new(); public int LightLevel = 100; public bool LockerEmpty, Buzzer, Destroyed, BusUp = true;
     // flight
@@ -121,6 +125,7 @@ public class Ship
         // --- life support
         if (D("o2gen").Powered && D("o2gen").Work > 0) { Air = Math.Min(AirMax, Air + 0.5 * dt); Water = Math.Max(0, Water - 0.006 * dt); }
         if (D("recycler").Powered) Water = Math.Min(100, Water + 0.0045 * dt);
+        if (ForcedT > 0 && (ForcedT -= dt) <= 0) ForcedDoor = -1; if (AirlockPump >= 0) LockCycle = false;
         if (AirlockPump < 0) LockVented = true; else if (AirlockPump > 0 || DoorOpen[3]) LockVented = false; bool lockShut = LockVented || DoorOpen[4] && ExtP < 0.5;
         for (int i = 0; i < Rooms.Length; i++)
         {
@@ -148,7 +153,7 @@ public class Ship
         if (AirlockPump != 0)
         {
             var r = Rooms[4]; double f = 3.2 * dt;
-            if (AirlockPump < 0) { f = Math.Min(f, r.Gas); r.Gas -= f; Air = Math.Min(AirMax, Air + f); if (r.Gas < 0.05) { r.Gas = 0; AirlockPump = 0; } }
+            if (AirlockPump < 0) { f = Math.Min(f, r.Gas); r.Gas -= f; Air = Math.Min(AirMax, Air + f); if (r.Gas < 0.05) { r.Gas = 0; AirlockPump = 0; if (LockCycle) DoorOpen[4] = true; LockCycle = false; } }
             else { f = Math.Min(Math.Min(f, Air), Math.Max(0, V(4) - r.Gas)); r.Gas += f; Air -= f; if (P(4) > 0.99 || Air <= 0) AirlockPump = 0; }
         }
         // --- modules
