@@ -31,7 +31,7 @@ public partial class Hud : Control
             if (aim.Hold is > 0 and < 50 && p.Hold > 0 && p.HoldId == aim.Key) DrawArc(c, 17, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (float)Math.Min(1, p.Hold / aim.Hold), 40, Amber, 3, true);
         }
         if (!p.Walking) { var v = p.Vel.Length; Mid(H - 88, p.SuitOn ? $"ZERO-G  {v:0.0} m/s    W A S D move   SPACE / CTRL up, down   Q / R roll   SHIFT brake   X boots {(p.Boots ? "ON" : "off")}" : "ZERO-G    push off and grab: W A S D, SPACE / CTRL up and down, Q / R roll", 13, Dim); }
-        if (p.CarriedPlug != "") Mid(H / 2 - 40, "cable in hand: plug it into a circuit socket", 13, Cyan);
+        if (p.Load is { } ld) Mid(112, $"Carrying: {World.NameOf(ld)}    F put down", 14, Amber); if (p.CarriedPlug != "") Mid(H / 2 - 40, "cable in hand: plug it into a circuit socket", 13, Cyan);
         if (ship == null && p.Env < 0.1) { foreach (var s in w.Ships) if (!s.Destroyed && (s.Pos - EyeW).Length < 20000) Mark(s.Pos, s.Name, Amber, true); foreach (var s in w.Sys.Sites) if ((w.SiteNow[s.Id].pos - EyeW).Length < 5000) Mark(w.SiteNow[s.Id].pos, s.Name, Cyan, true); }
         if (p.StimT > 0) T(new(28, H - 190), $"STIMS {p.StimT:0} s", 13, Cyan);
     }

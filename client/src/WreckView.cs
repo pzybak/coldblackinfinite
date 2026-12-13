@@ -12,7 +12,7 @@ public partial class WreckView : SiteView
         {   // a low box has a lid, hinged at the back; a tall one has a door, hinged at its near side
             bool tall = f.Box.Size.Y >= 1.19; var face = f.Face.V(); const float a = 1.5f; _lids.Add((Models.Part(_model, f.Id), tall ? new(0, face.X * a, 0) : Mathf.Abs(face.X) > 0.5f ? new(0, 0, face.X * 1.2f) : new(-face.Z * 1.2f, 0, 0), f.Id));
         }
-        var r = new Rng(Site.Seed); for (int i = 0; _model.FindChild("drift" + i, true, false) is Node3D n; i++) _drift.Add((n, n.Position, new Vector3((float)r.Range(-1, 1), (float)r.Range(-1, 1), (float)r.Range(-1, 1.01)).Normalized(), (float)r.Range(0.02, 0.09)));
+        Salvage(); var r = new Rng(Site.Seed); for (int i = 0; _model.FindChild("drift" + i, true, false) is Node3D n; i++) _drift.Add((n, n.Position, new Vector3((float)r.Range(-1, 1), (float)r.Range(-1, 1), (float)r.Range(-1, 1.01)).Normalized(), (float)r.Range(0.02, 0.09)));
         var name = Art.Bake("wk" + Site.Name, 1600, 260, p => { var n = Site.Name.Replace("Derelict: ", "").ToUpper(); var f = kind == 1 ? Type.Serif : Type.Stencil; p.T(f, n, 800, 200, Pen.Fit(f, n, 1560, 200), new(kind switch { 1 => "c9a45c", 2 => "2c2420", _ => "2a2118" }), 0, kind == 1 ? 10 : 0); });
         foreach (var (x, y, z, w) in kind switch { 1 => new[] { (5.45f, 5.1f, -9.5f, 7f), (-5.45f, 5.1f, -9.5f, 7f) }, 2 => new[] { (3.44f, 2.5f, -11.5f, 6f), (-3.44f, 2.5f, -11.5f, 6f) }, _ => new[] { (5.05f, 1.9f, -3.2f, 4.6f), (-5.05f, 1.9f, -3.2f, 4.6f) } }) Art.Put(_model, name, new(x, y, z), x > 0 ? Mathf.Pi / 2 : -Mathf.Pi / 2, w, w * 0.1625f, 0.8f);
         // the terminal, still running off something
@@ -29,7 +29,7 @@ public partial class WreckView : SiteView
     OmniLight3D Light(Vector3 at, string c, float e, float r) { var l = new OmniLight3D { Position = at, LightColor = new(c), LightEnergy = e, OmniRange = r, OmniAttenuation = 1.3f }; AddChild(l); return l; }
     public override void Sync(World w, float dt, Player p)
     {
-        T += dt; var k = w.Wrecks.First(x => x.Id == Site.Id); _o = Mathf.MoveToward(_o, k.VaultOpen ? 1 : 0, dt); _door.Position = _shut + D.Slide.V() * Mathf.SmoothStep(0, 1, _o); _rec.Visible = !k.RecorderTaken; _t.Poll();
+        Cutting(w, dt, p); T += dt; var k = w.Wrecks.First(x => x.Id == Site.Id); _o = Mathf.MoveToward(_o, k.VaultOpen ? 1 : 0, dt); _door.Position = _shut + D.Slide.V() * Mathf.SmoothStep(0, 1, _o); _rec.Visible = !k.RecorderTaken; _t.Poll();
         float s = Mathf.PosMod(T, 5.3f); _spark.LightEnergy = s < 0.5f && Mathf.Sin(T * 90) > 0.2f ? 4 : 0; if (s < 0.1f && !_arc.Emitting) _arc.Restart(); float f = Mathf.Sin(T * 2.1f) + Mathf.Sin(T * 5.3f + 1); _lamp.LightEnergy = f > 1.1f ? 0.15f : 0.9f;
         foreach (var (n, open, box) in _lids) { var to = k.Loot.GetValueOrDefault(box) is not { Count: > 0 } ? open : Vector3.Zero; n.Rotation = n.Rotation.MoveToward(to, dt * 2); }
         foreach (var (n, at, axis, v) in _drift) { n.Basis = new Basis(axis, T * v * 3); n.Position = at + new Vector3(Mathf.Sin(T * v + at.X * 9), Mathf.Sin(T * v * 0.8f + at.Y * 7), Mathf.Sin(T * v * 0.9f + at.Z * 5)) * 0.18f; }

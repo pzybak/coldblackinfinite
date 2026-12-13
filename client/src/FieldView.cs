@@ -68,14 +68,14 @@ public partial class FieldView : SiteView
     }
     public override void Sync(World w, float dt, Player p)
     {
-        foreach (var (n, a, v) in _turn) n.Rotate(a, v * dt);
+        foreach (var (n, a, v) in _turn) n.Rotate(a, v * dt); Machines(w, dt, p);
         foreach (var (id, s) in _ore)
         {
             int left = Left(w, s.F); if (left == s.Left) continue; if (left > s.Left || s.Left - left > 1) for (int i = 0; i < 12; i++) s.Lump[i].Visible = i < left;
             else { var l = s.Lump[left]; var t = CreateTween().SetParallel(); var to = s.N.Transform.AffineInverse() * (p.Frame == Site.Id ? p.Eye.V() : s.N.Position); t.TweenProperty(l, "position", l.Position.Lerp(to, 0.75f), 0.5).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In); t.TweenProperty(l, "scale", Vector3.One * 0.15f, 0.5).SetEase(Tween.EaseType.In); t.TweenProperty(l, "rotation", new Vector3(2, 1, 1.4f), 0.5); t.Chain().TweenCallback(Callable.From(() => l.Visible = false)); }
             s.Left = left;
         }
-        bool on = p.Hold > 0 && p.HoldId.StartsWith("ore") && p.Frame == Site.Id && _ore.ContainsKey(p.HoldId); _on = Mathf.MoveToward(_on, on ? 1 : 0, dt * 4);
+        bool on = p.Hold > 0 && p.Load == null && p.HoldId.StartsWith("ore") && p.Frame == Site.Id && _ore.ContainsKey(p.HoldId); _on = Mathf.MoveToward(_on, on ? 1 : 0, dt * 4);
         if (on) { var s = _ore[p.HoldId]; var o = p.Eye; var d = p.View * D3.Forward; double c = d.Dot(s.F.Face), q = Math.Abs(c) < 0.1 ? 1.5 : (s.F.Box.Center - o).Dot(s.F.Face) / c; var at = (o + d * Math.Clamp(q, 0.6, Player.Reach)).V(); var b = Basis.LookingAt(-s.F.Face.V(), s.F.Face.Perp().V()) * new Basis(Vector3.Right, -Mathf.Pi / 2); foreach (var x in new Node3D[] { _chips, _dust }) x.Transform = new(b, at); _spark.Position = at + s.F.Face.V() * 0.15f; if (_kind != s.F.Idx) { _kind = s.F.Idx; ((BoxMesh)_chips.DrawPass1).Material = _bits[_kind]; } }
         _chips.Emitting = on; _dust.Emitting = on; _spark.LightEnergy = _on * (0.25f + 0.5f * GD.Randf());
     }
