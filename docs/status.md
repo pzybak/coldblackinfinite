@@ -54,6 +54,14 @@
 | Names of places | Every station, wreck, rock cluster, planet and contract is addressed as `system/place` (`home/st0`), ready for more than one system. Ships belong to no system. Saves from before this are converted when loaded | `StarSystem.Ref`, `sim/SaveUpgrade.cs` |
 | Prices | Local only, driven by stock against target. The map shows each station's last broadcast, which can be up to an hour old | `StationState` in `sim/Economy.cs` |
 
+## Needs a playtest
+Built and covered by automated checks, but not yet played by hand. Take a line out once it has been.
+- **The Warren** (`goto st4`): finding the way round, crowding, frame rate.
+- **Hand drill and extractors** (`give extractor`, `give icell`, `goto fd0`): anchoring, digging times, whether the trip back is worth it.
+- **Salvage** (`give torch`, `goto wk0`): cutting times, whether the isolators are noticed before something bursts.
+- **Carrying big things:** through doors and airlocks, in zero-g, into the hold.
+- **Prices** of everything above.
+
 ## Still open
 - **Visual pass.** The Kestrel, all five stations, the three derelicts and the people are done. Asteroid fields and the hand drill are done too. So are extractors, salvage and the 41 items (`art/items.py`); each inventory icon is a photograph of the item's own model.
 - **License.** The document says MIT or Apache-2.0. No LICENSE file has been added, so for now nobody else has permission to reuse the code.
