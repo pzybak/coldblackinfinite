@@ -54,13 +54,13 @@ public partial class SmelterView : HallView
     /// <summary>Two columns of prices, for a wide low board.</summary>
     void Board2(Pen p)
     {
-        Head(p, "PRICES", "PAY / ASK"); var s = St; int i = 0; foreach (var g in s.Target.Keys.Where(x => Items.Get(x).Bulk >= 3).OrderBy(x => Items.Get(x).Name).Take(14))
+        Head(p, "PRICES", "PAY / ASK"); var s = St; int i = 0; foreach (var g in s.Target.Keys.Where(x => Items.Get(x).Freight).OrderBy(x => Items.Get(x).Name).Take(14))
         { float x = i % 2 * p.W / 2, y = 104 + i / 2 * 69; i++; double r = s.Mid(g) / Items.Get(g).Price; var c = r > 1.15 ? Up : r < 0.85 ? Down : Amber; if (i / 2 % 2 == 0) p.R(x, y, p.W / 2, 69, new Color(1, 1, 1, 0.025f)); p.Tex(ItemArt.Icon(g), x + 14, y + 4, 60, 60); p.T(Type.Bold, Items.Get(g).Name, x + 88, y + 50, Pen.Fit(Type.Bold, Items.Get(g).Name, 300, 44), Cream); p.T(Type.Bold, $"{s.Bid(g)}", x + 520, y + 52, 50, c, 1); p.T(Type.Bold, $"{s.Ask(g)}", x + 660, y + 52, 50, new Color(c, 0.7f), 1); }
     }
     /// <summary>What the furnace eats and what it makes, as bars against what the yard would like to hold.</summary>
     void Tonnage(Pen p)
     {
-        Head(p, "YARD STOCK", Clock()); var s = St; int i = 0; foreach (var g in s.Target.Keys.Where(x => Items.Get(x).Bulk >= 3).OrderByDescending(x => s.Target[x]).Take(8)) { float y = 116 + i++ * 86; float f = Mathf.Clamp((float)s.Ratio(g), 0, 2) / 2; bool made = s.Made.ContainsKey(g); p.Tex(ItemArt.Icon(g), 30, y + 4, 72, 72); p.T(Type.Bold, Items.Get(g).Name, 120, y + 56, Pen.Fit(Type.Bold, Items.Get(g).Name, 330, 50), Cream); p.R(480, y + 18, 900, 44, new(1, 1, 1, 0.06f)); p.R(480, y + 18, 900 * f, 44, made ? Amber : Sky); p.R(928, y + 10, 4, 60, new Color(Cream, 0.6f)); p.T(Type.Bold, $"{s.Stock.GetValueOrDefault(g):0}", p.W - 40, y + 58, 54, Cream, 1); }
+        Head(p, "YARD STOCK", Clock()); var s = St; int i = 0; foreach (var g in s.Target.Keys.Where(x => Items.Get(x).Freight).OrderByDescending(x => s.Target[x]).Take(8)) { float y = 116 + i++ * 86; float f = Mathf.Clamp((float)s.Ratio(g), 0, 2) / 2; bool made = s.Made.ContainsKey(g); p.Tex(ItemArt.Icon(g), 30, y + 4, 72, 72); p.T(Type.Bold, Items.Get(g).Name, 120, y + 56, Pen.Fit(Type.Bold, Items.Get(g).Name, 330, 50), Cream); p.R(480, y + 18, 900, 44, new(1, 1, 1, 0.06f)); p.R(480, y + 18, 900 * f, 44, made ? Amber : Sky); p.R(928, y + 10, 4, 60, new Color(Cream, 0.6f)); p.T(Type.Bold, $"{s.Stock.GetValueOrDefault(g):0}", p.W - 40, y + 58, 54, Cream, 1); }
     }
     static Texture2D Stencil(string t, int w, int h, string col) => Art.Bake($"smst{t}{w}{h}{col}", w, h, p => { int s = Pen.Fit(Type.Block, t, w - 30, (int)(h * 0.9f), 6); p.T(Type.Block, t, w / 2f, h / 2f + s * 0.34f, s, new(col), 0, 6); });
     void Over(string t, float x, float z, float yaw, string bg, string fg, float w = 3.3f) { var d = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw)); Set(Hall, Art.Plate(t, bg, fg, null, 720, 120), x, 2.6f, z, yaw, w * 0.9f, w * 0.15f, 0.25f, 0.7f); }

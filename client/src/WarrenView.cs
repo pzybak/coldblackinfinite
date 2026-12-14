@@ -123,7 +123,7 @@ public partial class WarrenView : HallView
     void Frame(int room, float x, float y, float z, float w, float h) { var k = new Kit(); k.Box(new(x, y, z + 0.12f), new(w + 0.3f, h + 0.3f, 0.2f), Models.Mat("plate")); foreach (var q in new[] { -w * 0.4f, w * 0.4f }) { k.Cyl(new(x + q, y + h / 2, z + 0.1f), new(x + q, y + h / 2 + 0.9f, 12), 0.04f, Models.Mat("iron")); k.Cyl(new(x + q, y - h / 2, z + 0.1f), new(x + q, y - h / 2, 12), 0.04f, Models.Mat("iron")); } k.Build(_room[room]); Glow(Well, x, y - 0.4f, z - 1.6f, "ffb0a0", 1.6f, 6); }
     void Prices(Pen p)
     {
-        p.R(0, 0, p.W, p.H, Night); var s = St; int i = 0; foreach (var g in s.Target.Keys.Where(x => Items.Get(x).Bulk >= 3).OrderBy(x => Items.Get(x).Name).Take(14))
+        p.R(0, 0, p.W, p.H, Night); var s = St; int i = 0; foreach (var g in s.Target.Keys.Where(x => Items.Get(x).Freight).OrderBy(x => Items.Get(x).Name).Take(14))
         { float x = i % 2 * p.W / 2, y = 8 + i / 2 * 72; i++; double r = s.Mid(g) / Items.Get(g).Price; var c = r > 1.15 ? Up : r < 0.85 ? Down : Amber; if (i / 2 % 2 == 0) p.R(x, y, p.W / 2, 70, new Color(1, 1, 1, 0.03f)); p.Tex(ItemArt.Icon(g), x + 14, y + 4, 62, 62); p.T(Type.Bold, Items.Get(g).Name, x + 88, y + 52, Pen.Fit(Type.Bold, Items.Get(g).Name, 300, 46), Cream); p.T(Type.Bold, $"{s.Bid(g)}", x + 520, y + 54, 52, c, 1); p.T(Type.Bold, $"{s.Ask(g)}", x + 660, y + 54, 52, new Color(c, 0.7f), 1); }
     }
 

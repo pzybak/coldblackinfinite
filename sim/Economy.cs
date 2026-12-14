@@ -1,14 +1,14 @@
 namespace ColdBlack.Sim;
 
 /// <summary>One registry for everything that can be carried, sold or used. Bulk = space it takes.</summary>
-public record Item(string Id, string Name, double Bulk, int Price, string Use = "", string Info = "") { /* too big for a pack: carried in both hands, or in a hold */ public bool Heavy => Bulk >= 12; }
+public record Item(string Id, string Name, double Bulk, int Price, string Use = "", string Info = "") { /* too big for a pack: carried in both hands, or in a hold */ public bool Heavy => Bulk >= 12; /* traded by the load: on the price boards, in contracts and bought into the hold */ public bool Freight => Bulk >= 3 || Id is "ferrite" or "cuprite" or "rareearth"; }
 public record Recipe(string Id, string Machine, (string id, int n)[] In, string Out, int Count, double Seconds, bool Known = false);
 
 public static class Items
 {
     public static readonly Item[] List =
     {
-        new("ferrite", "Ferrite ore", 4, 14, "", "Raw. Refine into steel plate."), new("cuprite", "Cuprite ore", 4, 22, "", "Raw. Refine into copper wire."), new("rareearth", "Rare-earth ore", 4, 70, "", "Raw. Needed for electronics."),
+        new("ferrite", "Ferrite ore", 2, 14, "", "Raw. Refine into steel plate."), new("cuprite", "Cuprite ore", 2, 22, "", "Raw. Refine into copper wire."), new("rareearth", "Rare-earth ore", 2, 50, "", "Raw. Needed for electronics."),
         new("steel", "Steel plate", 4, 46), new("wire", "Copper wire", 3, 58), new("polymer", "Polymer stock", 4, 38), new("chem", "Industrial chemicals", 4, 44), new("organics", "Organics", 4, 26),
         new("textile", "Textiles", 3, 30), new("electronics", "Electronics", 3, 210), new("machine", "Machine parts", 5, 165), new("arms", "Small arms (sealed)", 5, 390), new("spirits", "Spirits", 3, 120), new("scrap", "Hull scrap", 4, 18),
         new("ration", "Ration pack", 1, 9, "eat", "Restores food."), new("water", "Water flask", 1, 4, "drink", "Restores water."), new("feast", "Real meal", 1, 45, "eat2", "Fills you up completely."),
@@ -171,7 +171,7 @@ public class Economy
         }
         else
         {
-            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id).ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Bulk >= 3).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), Ship.HoldMax / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill the hold
+            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id).ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Freight).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), Ship.HoldMax / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill the hold
             c.Pay = (int)(700 + c.Qty * (30 + Items.Get(c.Good).Price * 0.22) + R.Int(0, 400)); if (R.Chance(5)) { c.Limit = R.Int(20, 35) * 60; c.Pay = (int)(c.Pay * 1.5); } c.Title = $"{(c.Limit > 0 ? "Rush" : "Haul")} {c.Qty}x {Items.Get(c.Good).Name} to {d.Name}";
         }
         return c;
