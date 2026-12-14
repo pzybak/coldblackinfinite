@@ -17,13 +17,19 @@ public partial class ShipView : Node3D
     public override void _Ready() { for (int i = 0; i < 8; i++) { AddChild(_rooms[i] = new Node3D()); _seen[i] = true; if (RoomModel[i] != "") Models.Make(RoomModel[i], _rooms[i]); } Shell(); Dress(); Fixtures(); Cockpit(); Signs(); Exterior(); }
 
     /// <summary>Rooms nobody can see into are not drawn. Sight passes through open doors, the cockpit glass and the cabin window.</summary>
+    float _owed; int _turn; bool _away;
+    /// <summary>A ship some way off needs no interior and no close attention. Returns the time to catch up on, or nothing for now.</summary>
+    public float Due(float dt, bool aboard)
+    {
+        _owed += dt; _turn++; var cam = GetViewport().GetCamera3D(); float d = cam == null || aboard ? 0 : GlobalPosition.DistanceTo(cam.GlobalPosition); _away = d > (_away ? 55 : 60); if (_turn > 1 && (_turn + GetIndex()) % (d < 60 ? 1 : d < 400 ? 6 : 15) != 0) return 0; var t = _owed; _owed = 0; return t;
+    }
     void Look()
     {
-        var cam = GetViewport().GetCamera3D(); if (cam == null) return; var at = ToLocal(cam.GlobalPosition); int room = D.RoomAt(new(at.X, at.Y, at.Z)); var see = new bool[8]; var q = new Queue<int>(); void Add(int r) { if (r >= 0 && !see[r]) { see[r] = true; q.Enqueue(r); } }
+        var cam = GetViewport().GetCamera3D(); if (cam == null) return; var at = ToLocal(cam.GlobalPosition); int room = D.RoomAt(new(at.X, at.Y, at.Z)); var see = new bool[8]; var q = new Queue<int>(); void Add(int r) { if (!_away && r >= 0 && !see[r]) { see[r] = true; q.Enqueue(r); } }
         if (room >= 0) Add(room); else { Add(0); if (at.X < -2.4f) Add(1); if (_doorT[4] > 0) Add(4); }
         for (int i = 0; i < _doors.Count; i++) { var b = D.Doors[i].Box.Grow(0.12); if (b.Has(new(at.X, at.Y, at.Z))) { Add(D.Doors[i].A); Add(D.Doors[i].B); } }
         while (q.TryDequeue(out int r)) for (int i = 0; i < _doors.Count; i++) if (_doorT[i] > 0) { if (D.Doors[i].A == r) Add(D.Doors[i].B); else if (D.Doors[i].B == r) Add(D.Doors[i].A); }
-        _hull.Visible = room < 0 || see[0] || see[4] && _doorT[4] > 0;
+        _hull.Visible = _away || room < 0 || see[0] || see[4] && _doorT[4] > 0;
         for (int i = 0; i < 8; i++) if (_seen[i] != see[i]) { _seen[i] = see[i]; _rooms[i].Visible = see[i]; }
     }
 

@@ -46,11 +46,12 @@ public partial class Main
         foreach (var (id, a) in _people.ToList())
         {
             if (!IsInstanceValid(a)) { _people.Remove(id); continue; } if (w.Who(id) is not { Online: true } p || p != a.P) { a.QueueFree(); _people.Remove(id); continue; }
-            a.Sync(w, dt, _ships.TryGetValue(p.Frame, out var s) ? s : _sites.TryGetValue(p.Frame, out var v) ? v : null); if (a.Visible) a.Peek(w, P, _seconds);
+            int turn = ++_turnOf; if (a.Due(dt, _cam, _frameNo + turn) is not (> 0 and var owed)) { if (a.Visible) a.Peek(w, P, _seconds + turn % 8 * 0.03); continue; }
+            a.Sync(w, owed, _ships.TryGetValue(p.Frame, out var s) ? s : _sites.TryGetValue(p.Frame, out var v) ? v : null); if (a.Visible) a.Peek(w, P, _seconds);
         }
-        _seconds += dt;
+        _seconds += dt; _frameNo++; _turnOf = 0;
     }
-    double _seconds; public IEnumerable<Avatar> Seen => _people.Values.Where(a => IsInstanceValid(a) && a.Visible);
+    int _frameNo, _turnOf; double _seconds; public IEnumerable<Avatar> Seen => _people.Values.Where(a => IsInstanceValid(a) && a.Visible);
 }
 /// <summary>A server somebody has played on.</summary>
 public class KnownServer { public string Address = "", Name = "", Key = ""; }

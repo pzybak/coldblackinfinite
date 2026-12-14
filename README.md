@@ -28,6 +28,10 @@ The objective line at the top left follows these steps. `H` shows all controls.
 
 In the pilot seat, flight data is on the ship's displays; hold the right mouse button or `ALT` to look around. `TAB` opens the pack: drag items between squares, and use the first nine with `1` to `9`. `M` opens the map, which also shows what every station pays for a chosen good.
 
+## If it runs slowly
+
+*Settings* has *Graphics* (Low, Medium, High) and *3D resolution*. High is how the game is meant to look. On an RTX 2070 Super, Medium takes about 60% of High's time per frame and Low about half. Lowering the 3D resolution keeps the text and displays sharp.
+
 ## Playing with others
 
 - **Let people into your game:** load it, press `ESC`, choose *Open to other players*. On the same network they find it under *Multiplayer* by themselves. For people elsewhere, forward UDP port 27415 to your computer and give them your public address.

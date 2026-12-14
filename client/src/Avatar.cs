@@ -8,24 +8,36 @@ public partial class Avatar : Node3D
     sealed class Body
     {
         public Node3D Root, Hips, Head; public Node3D[] Arm = new Node3D[2], Fore = new Node3D[2], Thigh = new Node3D[2], Shin = new Node3D[2];
-        public Body(string model, Node3D parent, Material band)
+        public Body(string model, Node3D parent, Material band, Material farBand)
         {
             Root = new(); parent.AddChild(Root); Hips = new() { Position = new(0, Hip, 0) }; Root.AddChild(Hips); var m = Models.Make(model); foreach (var g in m.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()) for (int i = 0; i < g.Mesh.GetSurfaceCount(); i++) if (g.Mesh.SurfaceGetMaterial(i).ResourceName == "crew_band") g.SetSurfaceOverrideMaterial(i, band);
-            Node3D Hang(string n, Node3D on, Vector3 from) { var p = Models.Part(m, n); var at = p.Position; p.Owner = null; p.GetParent().RemoveChild(p); on.AddChild(p); p.Position = at - from; return p; }
+            Node3D Hang(string n, Node3D on, Vector3 from) { var p = Models.Part(m, n); var at = p.Position; p.Owner = null; p.GetParent().RemoveChild(p); var h = new Node3D { Position = at - from }; on.AddChild(h); h.AddChild(p); p.Position = Vector3.Zero; return h; }
             var hip = new Vector3(0, Hip, 0); var at = new Dictionary<string, Vector3>(); foreach (var n in new[] { "arm_l", "arm_r", "thigh_l", "thigh_r" }) at[n] = Models.Part(m, n).Position; Hang("body", Hips, hip); Head = Hang("head", Hips, hip);
             for (int i = 0; i < 2; i++) { var q = i == 0 ? "l" : "r"; Arm[i] = Hang("arm_" + q, Hips, hip); Fore[i] = Hang("fore_" + q, Arm[i], at["arm_" + q]); Thigh[i] = Hang("thigh_" + q, Hips, hip); Shin[i] = Hang("shin_" + q, Thigh[i], at["thigh_" + q]); } m.Free();
+            // a simple version of every limb casts the shadows, and is all there is to see from further off
+            var far = Models.Make(model + "_far"); foreach (var f in far.GetChildren().OfType<MeshInstance3D>().ToList()) { var near = (MeshInstance3D)Root.FindChild(f.Name, true, false); far.RemoveChild(f); near.GetParent().AddChild(f); f.Transform = Transform3D.Identity; f.CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly; near.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; for (int i = 0; i < f.Mesh.GetSurfaceCount(); i++) if (f.Mesh.SurfaceGetMaterial(i).ResourceName == "crew_band_far") f.SetSurfaceOverrideMaterial(i, farBand); _limbs.Add((near, f)); } far.Free();
         }
+        readonly List<(MeshInstance3D near, MeshInstance3D far)> _limbs = new(); bool _far;
+        public void Far(bool on) { if (on == _far) return; _far = on; foreach (var (n, f) in _limbs) { n.Visible = !on; f.CastShadow = on ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.ShadowsOnly; } }
     }
     const float Hip = 0.93f, Up = 0.43f, Low = 0.405f, Sole = 0.095f, Eye = 1.65f;
     static readonly string[] Colours = { "c4511f", "2f7f9e", "c79a1e", "5f8f3a", "9a3f7a", "d8d2c0", "3f59a8", "a52a2a", "2f9a80", "7a5fb0" };
-    public Player P = null!; Body? _suit, _plain; Material _band = null!; SpotLight3D _lamp = null!; Node3D? _tool, _load; Drop? _held; OmniLight3D _arc = null!; float _t, _walk, _lie, _float, _sit, _low, _work, _type, _hold; string _frame = ""; bool _seen; double _look; Vector3 _at; Quaternion _turn = Quaternion.Identity; public bool Clear; public Vector3 Tag => GlobalTransform * new Vector3(0, _tall + (P.Walking ? 0.16f : 0.3f) , 0); float _tall = 1.8f;
+    public Player P = null!; Body? _suit, _plain; Material _band = null!, _farBand = null!; SpotLight3D _lamp = null!; Node3D? _tool, _load; Drop? _held; OmniLight3D _arc = null!; float _t, _walk, _lie, _float, _sit, _low, _work, _type, _hold; string _frame = ""; bool _seen; double _look; Vector3 _at; Quaternion _turn = Quaternion.Identity; public bool Clear; public Vector3 Tag => GlobalTransform * new Vector3(0, _tall + (P.Walking ? 0.16f : 0.3f) , 0); float _tall = 1.8f;
     readonly float[] _j = new float[8];   // thigh, shin, arm, forearm; left then right
     public static Color Colour(string id) { int n = 0; foreach (var c in id) if (char.IsAsciiDigit(c)) n = n * 10 + c - 48; return new(Colours[n % Colours.Length]); }
     public override void _Ready()
     {
-        var b = (ShaderMaterial)Models.Mat("crew_band").Duplicate(); b.SetShaderParameter("tint", Colour(P.Id)); _band = b; _lamp = new SpotLight3D { SpotRange = 22, SpotAngle = 36, SpotAngleAttenuation = 1.1f, LightEnergy = 4, LightColor = new("f2f0e4"), ShadowEnabled = false, Visible = false, Position = new(0.13f, 0.23f, -0.2f) }; _arc = new OmniLight3D { LightColor = new("9fc4ff"), OmniRange = 4, Visible = false }; AddChild(_arc); Visible = false;
+        var b = (ShaderMaterial)Models.Mat("crew_band").Duplicate(); b.SetShaderParameter("tint", Colour(P.Id)); _band = b; _farBand = new StandardMaterial3D { AlbedoColor = Colour(P.Id), Roughness = 0.85f }; _lamp = new SpotLight3D { SpotRange = 22, SpotAngle = 36, SpotAngleAttenuation = 1.1f, LightEnergy = 4, LightColor = new("f2f0e4"), ShadowEnabled = false, Visible = false, Position = new(0.13f, 0.23f, -0.2f) }; _arc = new OmniLight3D { LightColor = new("9fc4ff"), OmniRange = 4, Visible = false }; AddChild(_arc); Visible = false;
     }
     static float Ease(float a, float b, float dt, float k) => a + (b - a) * (1 - Mathf.Exp(-dt * k));
+    /// <summary>How closely somebody has to be followed: everybody in front of the camera, every frame; the rest less often. Returns the time to catch up on, or nothing for now.</summary>
+    public float Due(float dt, Camera3D cam, int turn)
+    {
+        _owed += dt; float d = GlobalPosition.DistanceTo(cam.GlobalPosition); bool seen = Visible && cam.IsPositionInFrustum(GlobalPosition + Vector3.Up * 0.9f) || d < 4; int every = !Visible ? 1 : seen ? d < 14 ? 1 : d < 30 ? 2 : 4 : d < 14 ? 3 : 8;
+        bool far = ForceFar || (_isFar ? d > 16 : d > 18); _isFar = far; _suit?.Far(far); _plain?.Far(far); _lamp.ShadowEnabled = d < 10; if (turn % every != 0) return 0; var t = _owed; _owed = 0; return t;
+    }
+    /// <summary>For the test pictures.</summary>
+    public static bool ForceFar; float _owed; bool _isFar;
     public void Sync(World w, float dt, Node3D? on)
     {
         if (on == null || P.Frame == "") { Visible = false; _seen = false; return; } if (GetParent() != on) Reparent(on, false); _t += dt; var p = P;
@@ -47,7 +59,7 @@ public partial class Avatar : Node3D
         // the hips are as high as the longer leg allows
         float stand = Sole + Mathf.Max(Up * Mathf.Cos(_j[0]) + Low * Mathf.Cos(_j[0] + _j[1]), Up * Mathf.Cos(_j[4]) + Low * Mathf.Cos(_j[4] + _j[5])), hips = Mathf.Lerp(Mathf.Lerp(stand, 0.46f, _sit), Hip, Mathf.Max(_float, _lie)), lean = 0.34f * _low + (sp > 3.6f ? 0.16f : 0.04f) * step + 0.12f * _work - 0.04f * _hold; lean = Mathf.Lerp(lean, 0.12f, _float) * (1 - _lie); _tall = Mathf.Lerp(hips + 0.86f, 0.5f, _lie); float nod = Mathf.Clamp((float)p.Pitch, -1.1f, 1.1f) * 0.75f * (1 - _lie);
         tip = _lie * Mathf.Pi / 2; var basis = new Basis(_turn * new Quaternion(Vector3.Right, (float)(p.Walking ? 0 : p.Pitch))); var down = basis * new Vector3(0, -Eye * _float, 0); Transform = new Transform3D(basis, _at + down);
-        bool suit = p.SuitOn; var b = suit ? _suit ??= new Body("crew_suit", this, _band) : _plain ??= new Body("crew_plain", this, _band); if (_suit != null) _suit.Root.Visible = suit; if (_plain != null) _plain.Root.Visible = !suit;
+        bool suit = p.SuitOn; var b = suit ? _suit ??= new Body("crew_suit", this, _band, _farBand) : _plain ??= new Body("crew_plain", this, _band, _farBand); if (_suit != null) _suit.Root.Visible = suit; if (_plain != null) _plain.Root.Visible = !suit;
         b.Root.Transform = new Transform3D(new Basis(Vector3.Right, tip), new Vector3(0, 0.15f * _lie, -0.9f * _lie)); b.Hips.Position = new(0, hips + 0.018f * step * Mathf.Abs(Mathf.Sin(_walk)), 0); b.Hips.Rotation = new(-lean, 0.07f * step * Mathf.Sin(_walk), 0); b.Head.Rotation = new(nod + lean + (p.Walking ? 0 : 0.15f) * (1 - _lie), 0, 0);
         for (int i = 0; i < 2; i++) { float q = i == 0 ? -1 : 1, spread = 0.06f + 0.14f * _float + 0.1f * _low; int o = i * 4; b.Thigh[i].Rotation = new(_j[o] + lean, 0, q * (0.03f + 0.07f * _float + 0.12f * _sit + 0.16f * _low)); b.Shin[i].Rotation = new(_j[o + 1], 0, 0); b.Arm[i].Rotation = new(_j[o + 2] + lean * 0.6f, -q * 0.22f * Mathf.Max(_work, _type), q * (spread - 0.2f * _hold)); b.Fore[i].Rotation = new(_j[o + 3], q * 0.25f * Mathf.Max(_type, _work), 0); }
         if (_lamp.GetParent() != b.Head) { if (_lamp.GetParent() is { } old) old.RemoveChild(_lamp); b.Head.AddChild(_lamp); } _lamp.Visible = p.Lamp && !p.Dead;

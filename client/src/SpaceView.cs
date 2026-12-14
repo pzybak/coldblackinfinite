@@ -29,10 +29,11 @@ public partial class SpaceView : Node3D
     static GradientTexture2D Corona() => new() { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new(0.5f, 0.5f), FillTo = new(0.5f, 0), Width = 256, Height = 256, Gradient = new Gradient { Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 0.35f), new Color(1, 1, 1, 0.06f), new Color(1, 1, 1, 0) }, Offsets = new[] { 0f, 0.14f, 0.4f, 1f } } };
     public static Color StarCol(double t) => t < 4200 ? new("ffb98a") : t < 5200 ? new("ffd9b0") : t < 6300 ? new("fff2e0") : new("dfe8ff");
 
+    public static int Detail = 2;
     /// <param name="inv">rotation from system space into the frame everything is drawn in</param>
     public void Sync(World w, D3 eye, Quat inv, Vector3 cam, Ship? ship, float dt)
     {
-        var order = Enumerable.Range(0, _b.Count).OrderBy(i => (w.BodyNow[i] - eye).Length).ToList(); var sunDir = (inv * (w.BodyNow[0] - eye).Norm()).V(); Sun.LookAtFromPosition(Vector3.Zero, -sunDir, Mathf.Abs(sunDir.Y) > 0.95f ? Vector3.Right : Vector3.Up);
+        if (Env.SsilEnabled != (Detail == 2)) Env.SsilEnabled = Detail == 2; if (Env.SsaoEnabled != (Detail > 0)) Env.SsaoEnabled = Detail > 0; var order = Enumerable.Range(0, _b.Count).OrderBy(i => (w.BodyNow[i] - eye).Length).ToList(); var sunDir = (inv * (w.BodyNow[0] - eye).Norm()).V(); Sun.LookAtFromPosition(Vector3.Zero, -sunDir, Mathf.Abs(sunDir.Y) > 0.95f ? Vector3.Right : Vector3.Up);
         bool eclipse = false; for (int k = 0; k < order.Count; k++)
         {
             int i = order[k]; var b = w.Sys.Bodies[i]; var d = w.BodyNow[i] - eye; double dist = d.Length, at = 26000 + k * 9000, s = at / dist; _b[i].Position = cam + (inv * d * s).V(); float R = (float)Math.Max(b.R * s, i == 0 ? 60 : 4); _b[i].Scale = Vector3.One * R; _b[i].Visible = R < at;
