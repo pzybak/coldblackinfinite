@@ -8,7 +8,7 @@ public partial class World
         ("money N", "add N credits"), ("debt N", "set the debt; 0 clears it"), ("give ITEM [N]", "put items in your pack, or in the hold if the pack is full"), ("items", "list every item"),
         ("goto [PLACE]", "move the ship and you to a place; no name means the current target"), ("dock [PLACE]", "put the ship in a station's bay; no name means the nearest"), ("places", "list every place"), ("board", "put you in your ship's cockpit"), ("newship", "replace your ship, free"),
         ("god", "switch damage to you and your ship on or off"), ("heal", "restore your body, needs and suit"), ("fix", "repair the ship, refill its rooms and close its breakers"), ("fill", "fill fuel, air, water and battery"),
-        ("leak [ROOM]", "open a breach"), ("fire [ROOM]", "start a fire"), ("time HOURS", "move the clock forward, up to 240 hours"),
+        ("leak [ROOM]", "open a breach"), ("fire [ROOM]", "start a fire"), ("test NAME", "go straight to something worth trying; no name lists them"), ("time HOURS", "move the clock forward, up to 240 hours"),
     };
     void Cheat(Player p, string line)
     {
@@ -55,6 +55,7 @@ public partial class World
                     if (NoShip()) break; int r = rest == "" ? RoomOf(p) is var (rs, ri) && rs == ship && ri >= 0 ? ri : 7 : ship!.Def.Rooms.FindIndex(x => x.Name.ToLowerInvariant().StartsWith(rest)); if (r < 0) { Out("Rooms: " + string.Join(", ", ship!.Def.Rooms.Select(x => x.Name))); break; }
                     var room = ship!.Def.Rooms[r]; if (a[0] == "fire") ship.Rooms[r].Fire = 0.5; else ship.AddFault("breach", "", r, new(room.Box.Max.X, 1.2, room.Box.Center.Z), 0.4, "debug command", Now); Out($"{(a[0] == "fire" ? "Fire" : "Leak")} in {room.Name}"); break;
                 }
+            case "test": RunTest(p, rest); break;
             case "time": if (!Num(1, out var h) || h is < 1 or > 240) { Out("time HOURS, from 1 to 240"); break; } if (Ships.Any(s => !s.Destroyed && (s.Super != Sc.Off || s.Dock is not (DockState.Free or DockState.Docked)))) { Out("Not during supercruise or docking"); break; } SkipNight(h); Out($"{h} hours later"); break;
             default: Out($"Unknown command {a[0]}. Use help"); break;
         }

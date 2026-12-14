@@ -9,6 +9,7 @@ if [ ! -x "$G" ]; then
   (cd $D/dl && grep " ${N}_x86_64.zip\$" SHA512-SUMS.txt | sha512sum -c -)
   unzip -q "$D/dl/${N}_x86_64.zip" -d $D/dl; mv $D/dl/${N}_x86_64/* $D/; rm -r $D/dl
 fi
+if head -c 40 client/models/drover.glb | grep -q git-lfs; then echo "The models and textures are missing. Install Git LFS, then run: git lfs install && git lfs pull"; exit 1; fi
 dotnet build client -v q
 # models and textures are converted once, and again after they change
 if [ ! -e client/.godot/assets-ready ] || [ -n "$(find client/models client/textures -newer client/.godot/assets-ready)" ]; then "$G" --headless --path client --import; touch client/.godot/assets-ready; fi

@@ -1,0 +1,44 @@
+namespace ColdBlack.Sim;
+
+/// <summary>Debug mode: puts a player straight into a situation worth trying, with everything it needs. `test NAME` in the console, or the Playtest page.</summary>
+public partial class World
+{
+    public record Playtest(string Id, string Title, string Look);
+    public static readonly Playtest[] Playtests =
+    {
+        new("warren", "The Warren", "Docked, with money to spend. Find the noodle bar, the dentist and the bunkhouse, then get back to your ship. Do you get lost? Does the picture stutter anywhere?"),
+        new("drill", "Hand drill", "In front of a seam with a drill. Is digging by hand satisfying, and is it too quick or too slow?"),
+        new("extractor", "Setting up an extractor", "Extractor in your hands, power cell in your pack. Anchor it on the seam and start it. Is it clear what to do?"),
+        new("harvest", "Emptying an extractor", "One of yours has been running for hours. Take the canisters to your ship and stow them. Is the carrying worth it, or just tedious?"),
+        new("salvage", "Cutting a machine loose", "At a live machine in a wreck, with a torch. Do you notice the isolator before something bursts? Are the cutting times right?"),
+        new("carry", "Big things through airlocks", "Aboard, beside a wreck, with big machines in the hold. Carry one outside and bring it back in. Does it catch on anything?"),
+        new("sell", "What it all sells for", "Docked with ore and salvage in the hold. Do the prices feel right for the work?"),
+        new("dock", "Flying in by hand", "In the seat, 12 km out and moving. Ask for clearance and dock without the autopilot. In a shared game: does the ship answer at once?"),
+        new("together", "Two aboard", "Everybody playing is brought aboard your ship and made crew. One flies hard while another walks about, then swap. Does anybody slide, jump or fall through?"),
+    };
+    void RunTest(Player p, string name)
+    {
+        void Out(string t) => Event("cheat", p.Id, 1, t); var t = Playtests.FirstOrDefault(x => x.Id == name); if (t == null) { Out("test NAME, one of: " + string.Join(", ", Playtests.Select(x => x.Id))); return; }
+        var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) { Cheat(p, "newship"); s = Ships.First(x => x.Owner == p.Id && !x.Destroyed); }
+        p.Load = null; p.HoldId = ""; p.Hold = 0; p.CarriedPlug = ""; Restore(p); Cheat(p, "fix"); Cheat(p, "fill"); void Have(string id) { if (!p.Has(id)) p.Give(id); } void Stow(string id, int n) { int k = Math.Min(n - s.Cargo.GetValueOrDefault(id), (int)((Ship.HoldMax - s.CargoBulk()) / Items.Get(id).Bulk)); if (k > 0) AddCargo(s, id, k); }
+        string Near(bool wreck) => Sys.Sites.First(x => x.Def != "station" && x.Def == "wreck" == wreck).Id; Fixture Seam(string at) => DefOf(Site(at)!).Fixtures.First(f => f.Kind == Fx.Ore && RigOn(at, f.Id) == null && TopLeft(at, f) > 0 && DeepLeft(at, f) > 20);
+        void FloatAt(string at, D3 pos, D3 look, D3? up = null) { p.Seated = p.AtTerminal = p.Asleep = p.Crouched = p.Boots = p.Walking = false; p.SuitOn = true; p.Frame = at; p.Pos = pos; p.Vel = D3.Zero; p.Pitch = 0; var d = look - pos; p.Rot = Quat.Look(d, up ?? (Math.Abs(d.Norm().Y) > 0.95 ? D3.Forward : D3.Up)); p.Up = D3.Up; }
+        void AtSeam(string at, Fixture f, double far) { var (o, x, y, z) = Stand(f); FloatAt(at, o + y * 1.6 + z * far, o + y * 0.5, y); } static Drop Whole(string id) => new() { Big = id, Items = new() { [id] = 1 } };
+        switch (name)
+        {
+            case "warren": p.Credits = Math.Max(p.Credits, 3000); Cheat(p, "dock st4"); break;
+            case "drill": { var at = Near(false); Jump(p, s, at); Have("drill"); AtSeam(at, Seam(at), 1.4); break; }
+            case "extractor": { var at = Near(false); Jump(p, s, at); Have("icell"); Rigs.RemoveAll(r => r.Owner == p.Id && Rigs.Count(q => q.Owner == p.Id) >= Rules.RigsEach); _nRigs = -1; AtSeam(at, Seam(at), 2.2); p.Load = Whole("extractor"); break; }
+            case "harvest": { var at = Near(false); Jump(p, s, at); var f = Seam(at); Rigs.RemoveAll(r => r.Owner == p.Id); Rigs.Add(new() { Id = _nextRig++, Owner = p.Id, OwnerName = p.Name, Site = at, Seam = f.Id, Kind = f.Idx, At = Now - 2.5 * 3600, Power = CellLife }); _nRigs = -1; AtSeam(at, f, 2.4); break; }
+            case "salvage": { var at = Near(true); Jump(p, s, at); Have("torch"); var def = DefOf(Site(at)!); var f = def.Fixtures.FirstOrDefault(x => x.Kind == Fx.Part && !PartGone(at, x.Idx)); if (f == null) { Out("This wreck has nothing left. goto another first"); return; } var side = f.Face.Cross(D3.Up).Norm(); FloatAt(at, f.Box.Center + f.Face * 1.7 + D3.Up * 0.5 - side * 0.7, f.Box.Center); break; }
+            case "carry": { var at = Near(true); Jump(p, s, at); foreach (var id in new[] { "extractor", "pump", "thruster" }) Stow(id, 1); Board(p, s); PutAboard(p, s, new(0, 0.05, 7.4)); p.Rot = Quat.Axis(D3.Up, Math.PI); break; }
+            case "sell": { foreach (var (id, n) in new[] { ("ferrite", 12), ("cuprite", 8), ("rareearth", 3), ("pump", 1), ("avionics", 1), ("scrap", 6) }) Stow(id, n); Cheat(p, "dock st0"); break; }
+            case "dock": { var at = Sys.Ref("st0"); Jump(p, s, at); var (c, v) = SiteNow[at]; s.Pos = c + (s.Pos - c).Norm() * 12000; s.Rot = Quat.Look(c - s.Pos, D3.Up); s.RefVel = v; s.Vel = v + (c - s.Pos).Norm() * 80; s.Assist = true; s.Throttle = 0.3; _grav.Remove(s.Id); Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break; }
+            case "together":
+                {
+                    var at = Sys.Ref("st0"); Jump(p, s, at); Board(p, s); double z = -3.5; foreach (var q in People.Where(q => q != p && !q.Dead)) { p.Crew.Add(q.Id); q.Crew.Add(p.Id); q.Load = null; q.Seated = q.AtTerminal = q.Asleep = q.Crouched = false; q.Vel = D3.Zero; q.Walking = true; q.Pitch = 0; PutAboard(q, s, new(0, 0.05, z)); z += 0.9; if (z > 1) z = -3.5; Tell(q, $"{p.Name} brought you aboard for a test"); } if (People.Count() == 1) Out("Nobody else is here yet"); break;
+                }
+        }
+        Tidy(); Out($"{t.Title}. {t.Look}");
+    }
+}

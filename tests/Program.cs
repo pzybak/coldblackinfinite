@@ -493,6 +493,19 @@ T("a stranger cannot use your ship; crew can", () =>
     w.Submit("p1", new CCrew("p2", false)); w.Rules.Protect = Protection.PvP; Run(w, 0.1); Is(w.Store(b, "hold") != null, "open to all in PvP"); w.Rules.Protect = Protection.OfflineSafe; w.Connect(a, false); Is(w.Store(b, "hold") == null, "safe while the owner is away");
 });
 void Dock2(World w, Ship s, string st) { s.Dock = DockState.Docked; s.DockedAt = st; s.Bay = w.FreeBays(st).First(); s.Pos = w.SiteNow[st].pos + w.BayOf(s).Ship; s.Rot = w.BayOf(s).Rot; foreach (var q in w.Players.Where(q => q.Frame == s.Id)) { q.Pos = w.BayOf(s).Out(q.Pos); q.Frame = st; } }
+T("playtests: each one starts where it says, and nobody dies of it", () =>
+{
+    foreach (var t in World.Playtests) foreach (ulong seed in new ulong[] { 7, 21 })
+    {
+        var w = World.Create(seed, "Tester", false, true); var p = w.Players[0]; var b = w.Join("Second"); w.Connect(b, true); Run(w, 1); w.Submit("p1", new CCheat("test " + t.Id)); w.Tick(); Is(w.Events.Any(e => e.Kind == "cheat" && e.Text.StartsWith(t.Title)), t.Id + ": " + string.Join("; ", w.Events.Where(e => e.Kind == "cheat").Select(e => e.Text))); Run(w, 0.5); var aim = w.Look(p)?.Use ?? ""; var s = w.Ships[0];
+        switch (t.Id)
+        {
+            case "warren": Is(s.DockedAt == "home/st4" && w.RoomOf(p).ship == s, "warren"); break; case "drill": Is(aim.Contains("drill"), "drill: " + aim); break; case "extractor": Is(aim.Contains("anchor"), "extractor: " + w.Look(p)); break; case "harvest": Is(w.Look(p) is { Key: var k } && k.StartsWith("rig") && w.Read(w.Rigs[0]).Ore > 20, "harvest: " + w.Look(p)); break;
+            case "salvage": Is(w.Look(p) != null, "salvage sees nothing"); break; case "carry": Is(s.Cargo.GetValueOrDefault("thruster") == 1 && w.RoomOf(p) is var (rs, r) && rs == s && r == 7, "carry: room " + w.RoomOf(p).room); break; case "sell": Is(s.Dock == DockState.Docked && s.Cargo["ferrite"] >= 12, "sell"); break; case "dock": Is(p.Seated && s.Dock == DockState.Free, "dock"); break; case "together": Is(w.RoomOf(b).ship == s && w.May(b, "p1"), "together"); break;
+        }
+        Run(w, 15); Is(!p.Dead && !b.Dead && !s.Destroyed && p.Torso > 99, $"{t.Id}, seed {seed}: hurt"); _ = World.Load(w.Save());
+    }
+});
 Console.WriteLine("network");
 Player Server(Lan n, Replica r) => n.W.Who(r.Me)!;
 T("differences between versions always rebuild the new one", () =>

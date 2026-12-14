@@ -36,6 +36,10 @@ In the pilot seat, flight data is on the ship's displays; hold the right mouse b
 
 `ENTER` chats, `P` shows who is here and lets you make somebody crew: only you and your crew can fly your ship and use its hold. Your identity is the file `identity.pem` in the game's user folder. Keep a copy if you want to stay the same person on another computer, and give it to nobody. [docs/network.md](docs/network.md) has the details.
 
+## Playtesting
+
+Start a new game with debug mode on, then `ESC`, *Playtest*. Each entry puts you straight into something worth trying, with the tools for it. `F8` takes a picture and lets you write what is wrong; notes are kept in the `playtest` folder beside your saves, with a copy of the world unless you are in somebody else's game.
+
 ## Debug mode
 
 Tick **Debug mode** on the New game page to start without debt. `` ` `` or `F1` opens a console; type `help` for the commands, such as `money 5000`, `give medkit 2`, `goto st1`, `fix` and `god`.

@@ -78,7 +78,7 @@ public partial class Ui
 {
     Control _front = null!, _mid = null!; Wordmark _mark = null!; ColorRect _cursor = null!; TextureRect _scrim = null!; Theme _thFront = null!; ColorRect _dim = null!;
     /// <summary>Pages drawn straight over the picture: everything in the main menu, and the pause pages in a game.</summary>
-    bool Front => M.W == null || Current is "pause" or "options" or "help" or "death" or "host" or "hosting"; bool InGame => M.W != null; bool List => Current is "main" or "pause" or "death"; float _page, _wide;
+    bool Front => M.W == null || Current is "pause" or "options" or "help" or "death" or "host" or "hosting" or "playtest"; bool InGame => M.W != null; bool List => Current is "main" or "pause" or "death"; float _page, _wide;
     void InitFront(Control mid)
     {
         _mid = mid; _front = new Control { MouseFilter = MouseFilterEnum.Ignore, Visible = false }; AddChild(_front); MoveChild(_front, 0); _front.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);

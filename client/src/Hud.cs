@@ -10,7 +10,7 @@ public partial class Hud : Control
     public override void _Process(double d) => _now += d;
     public void Msg(string t, bool ship = false) { if (_msg.Count > 0 && _msg[^1].t == t && _now - _msg[^1].at < 3) return; _msg.Add((t, _now, ship)); if (_msg.Count > 6) _msg.RemoveAt(0); }
     readonly List<(string who, string t, double at, bool mine)> _chat = new(); /// <summary>Somebody said something: name, new line, words.</summary>
-    public void Heard(string t, bool mine) { int i = t.IndexOf('\n'); _chat.Add((i < 0 ? "" : t[..i], t[(i + 1)..], _now, mine)); if (_chat.Count > 60) _chat.RemoveAt(0); } public void Forget() { _chat.Clear(); _msg.Clear(); }
+    public void Heard(string t, bool mine) { int i = t.IndexOf('\n'); _chat.Add((i < 0 ? "" : t[..i], t[(i + 1)..], _now, mine)); if (_chat.Count > 60) _chat.RemoveAt(0); } public void Forget() { _chat.Clear(); _msg.Clear(); _taskAt = -99; }
     void Chat(float H)
     {
         bool open = M.Ui.Is("chat"); float y = H - (open ? 240 : 222); int n = 0; for (int i = _chat.Count - 1; i >= 0 && n < (open ? 12 : 6); i--)
@@ -20,6 +20,8 @@ public partial class Hud : Control
     }
     /// <summary>Names over the heads of people in plain sight.</summary>
     void Tags() { foreach (var v in M.Seen) { var at = v.Tag; float d = at.DistanceTo(Cam.GlobalPosition), a = Mathf.Clamp((26 - d) / 6, 0, 1); if (!v.Clear || a <= 0 || Cam.IsPositionBehind(at)) continue; var s = Cam.UnprojectPosition(at); int z = d < 8 ? 14 : 12; var w = F.GetStringSize(v.P.Name, HorizontalAlignment.Left, -1, Z(z)).X; T(s - new Vector2(w / 2, 0), v.P.Name, z, new Color(Ink, a * 0.85f)); } }
+    string _task = "", _what = ""; double _taskAt = -99; /// <summary>What a playtest wants looked at; on screen for half a minute.</summary>
+    public void Task(string t, string what) { _task = t; _what = what; _taskAt = _now; }
     public void Say(string t) { _say = t; _sayAt = _now; }
     void T(Vector2 p, string s, int size, Color c, HorizontalAlignment a = HorizontalAlignment.Left, float w = -1) { size = Z(size); DrawString(F, p + new Vector2(1, 1), s, a, w, size, new Color(0, 0, 0, c.A * 0.7f)); DrawString(F, p, s, a, w, size, c); }
     static int Z(int s) => (int)(s * 1.3f);
@@ -31,7 +33,7 @@ public partial class Hud : Control
         if (M.W == null || !M.Playing || Cam == null) return; var w = M.W; var p = M.P; float W = Size.X, H = Size.Y; float y = 40;
         for (int i = _msg.Count - 1, n = 0; i >= 0 && n < 5; i--, n++) { var a = (float)Math.Clamp(8 - (_now - _msg[i].at), 0, 1); if (a <= 0 || p.Seated && _msg[i].ship) continue; foreach (var line in Wrap(_msg[i].t, 52)) { var tw = F.GetStringSize(line, HorizontalAlignment.Left, -1, Z(14)).X; T(new(W - 28 - tw, y), line, 14, new Color(_msg[i].ship ? Amber : Ink, a)); y += 19; } y += 5; }
         if (_now - _sayAt < 9 && _say != "") { var ls = Wrap(_say, 76); for (int i = 0; i < ls.Count; i++) Mid(H - 190 + i * 24, ls[i], 17, Ink); }
-        if (M.Shared || M.Hosting) { if (!M.Ui.Open || M.Ui.Is("chat")) Chat(H); if (M.Silent) Mid(60, "No answer from the server", 16, Red); } if (p.Asleep && M.Shared) { var (n, of) = M.Sleepers(); Mid(H / 2, $"The night passes when everybody is asleep: {n} of {of}", 16, Ink); Mid(H / 2 + 26, "E  get up", 14, Amber); } if (p.Dead || p.Asleep) return; if (M.Ui.Open && !M.Ui.Is("chat")) return; if (!p.AtTerminal) Tags(); var obj = M.Paused ? "" : w.Objective(p); if (obj != "" && !p.AtTerminal && !p.Seated) { y = 40; foreach (var l in Wrap(obj, 46)) { T(new(28, y), l, 14, new Color(Ink, 0.8f)); y += 21; } Tracker(w, p, y + 14); } else if (!p.AtTerminal && !p.Seated) Tracker(w, p, 30);
+        if (M.Shared || M.Hosting) { if (!M.Ui.Open || M.Ui.Is("chat")) Chat(H); if (M.Silent) Mid(60, "No answer from the server", 16, Red); } if (p.Asleep && M.Shared) { var (n, of) = M.Sleepers(); Mid(H / 2, $"The night passes when everybody is asleep: {n} of {of}", 16, Ink); Mid(H / 2 + 26, "E  get up", 14, Amber); } if (p.Dead || p.Asleep) return; if (M.Ui.Open && !M.Ui.Is("chat")) return; if (!p.AtTerminal) Tags(); if (_now - _taskAt < 30) { var a = (float)Math.Clamp(30 - (_now - _taskAt), 0, 1); var wl = Wrap(_what, 70).ToList(); DrawRect(new(W / 2 - 250, 124, 500, 40 + 22 * wl.Count), new Color(0, 0, 0, 0.55f * a)); Mid(150, _task, 18, new Color(Amber, a)); int k = 0; foreach (var l in wl) Mid(176 + 22 * k++, l, 14, new Color(Ink, a)); } var obj = M.Paused ? "" : w.Objective(p); if (obj != "" && !p.AtTerminal && !p.Seated) { y = 40; foreach (var l in Wrap(obj, 46)) { T(new(28, y), l, 14, new Color(Ink, 0.8f)); y += 21; } Tracker(w, p, y + 14); } else if (!p.AtTerminal && !p.Seated) Tracker(w, p, 30);
         if (p.AtTerminal) { Mid(H - 24, p.TermAt.StartsWith("ship") ? "ESC leave    F2 workbench: write, assemble, debug" : "ESC leave", 13, Dim); return; }
         var (ship, room) = w.RoomOf(p); if (p.Seated && ship != null) { if (Math.Min(Math.Min(p.Oxygen, p.Water), Math.Min(p.Food, p.Warmth)) < 30 || p.SuitOn) Vitals(p, H, ship, room); return; } Vitals(p, H, ship, room);
         Hotbar(p, W, H);

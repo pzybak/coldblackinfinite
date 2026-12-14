@@ -68,7 +68,7 @@ public partial class Tester : Node
     static void Fill(Dictionary<string, int> c, Player p) { c["steel"] = 12; c["electronics"] = 7; c["polymer"] = 20; c["ferrite"] = 9; c["machine"] = 4; c["wire"] = 6; p.Bag["medkit"] = 2; p.Bag["water"] = 5; }
     async Task Go()
     {
-        if (Only == "play") { await Play(); return; } if (Only == "net") { await NetPlay(); return; } if (Only.StartsWith("av-")) { await Crowd(); return; } Pen.Audit = true; if (Only == "art") { await Sheets(); return; }
+        if (Only == "play") { await Play(); return; } if (Only == "kit") { await Kit(); return; } if (Only == "net") { await NetPlay(); return; } if (Only.StartsWith("av-")) { await Crowd(); return; } Pen.Audit = true; if (Only == "art") { await Sheets(); return; }
         if (Only == "" || "menu".Contains(Only)) { await Menus(); }
         await Shot("start", (w, p, s) => { s.Breakers[2].Closed = false; p.Walking = false; p.Pos = new(-0.6, 1.2, -5.2); p.Rot = Quat.Look(new D3(0.3, 0, 1), D3.Up); });
         for (int i = 0; i < 6; i++) { int n = i; await Shot("lift" + n, (w, p, s) => { var st = w.SiteNow["home/st0"]; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = n == 5 ? -0.5 : 0; s.DockedAt = "home/st0"; s.Dock = DockState.Lowering; s.DockT = new[] { 0.6, 3, 5, 7, 10, 4 }[n]; s.Pos = st.pos; }, 10); }
