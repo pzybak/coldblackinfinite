@@ -49,7 +49,7 @@ public partial class World
         if (WreckAt(site) is not { } w) return; if (w.Touched == 0) w.Touched = Now; int j = x.Kind == Fx.Clamp ? x.Idx / 4 : x.Idx; var key = "part" + j; int bits = w.Cut.GetValueOrDefault(key);
         switch (x.Kind)
         {
-            case Fx.Strip: { if (!p.Has("torch") || StripLeft(site, x) < 1) return; int n = w.Cut.GetValueOrDefault(x.Id); var id = n % 3 == 2 ? Stripped[x.Idx].each : Stripped[x.Idx].item; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow what you have in your hold"); p.HoldDone = true; return; } w.Cut[x.Id] = n + 1; p.Give(id); Event("pick", p.Id, 0.6); break; }
+            case Fx.Strip: { if (!p.Has("torch") || StripLeft(site, x) < 1) return; int n = w.Cut.GetValueOrDefault(x.Id); var id = n % 3 == 2 ? Stripped[x.Idx].each : Stripped[x.Idx].item; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow what you have in your hold"); p.HoldDone = true; return; } w.Cut[x.Id] = n + 1; p.Give(id); Event("pick", p.Id, 0.6); Showed(p, "salvage"); break; }
             case Fx.Isolator: w.Cut[key] = bits | Isolated; Event("clunk", p.Id, 0.8); break;
             case Fx.Clamp:
                 {

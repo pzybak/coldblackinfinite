@@ -433,6 +433,23 @@ T("a save from before a station was rebuilt puts people on clear floor", () => {
 });
 T("missed payments escalate and paying clears them", () => { var w = New(); w.Now = 86400 * 2 + 10; Run(w, 0.1); Is(w.Players[0].Loan.Missed == 2 && w.Refused(w.Players[0]), "missed " + w.Players[0].Loan.Missed); var p = w.Players[0]; p.Frame = "home/st0"; p.Pos = new(48, 0, 3); p.Credits = 10000; w.Submit("p1", new CTrade("pay", "", (int)w.Players[0].Loan.Arrears)); Run(w, 0.1); Is(w.Players[0].Loan.Missed == 0, "cleared"); });
 
+T("terms of the loan: each once, half the debt, then the title and a name", () =>
+{
+    var (w, p, s, c) = Docked(); var d = p.Loan; p.Jobs.Clear(); s.Cargo.Clear(); w.Debug = false; d.Shown.Clear(); d.Debt = 48000; p.Credits = 20000; s.Fuel = 50; Run(w, 1); Is(d.Shown.SetEquals(new[] { "power", "hull", "dock" }) && d.Debt == 48000 - 3 * World.Allowance, $"{string.Join(",", d.Shown)} {d.Debt}"); Is(w.Objective(p).StartsWith("Refuel"), w.Objective(p));
+    void Do(Cmd x) { w.Submit("p1", x); Run(w, 0.2); } var sid = w.StationOf(p)!; Do(new CTrade("name", "Too soon")); Is(s.Name == "Kestrel", "named before it was paid for"); Do(new CTrade("fuel")); Is(d.Shown.Contains("fuel"), "fuel"); double was = d.Debt; s.Fuel = 50; Do(new CTrade("fuel")); Is(d.Debt == was, "paid for the same thing twice");
+    Do(new CTrade("pay", "", 1600)); Is(d.Shown.Contains("pay") && d.Debt == was - 1600 - World.Allowance, "payment " + d.Debt);
+    var g = w.Econ.St(sid).Stock.First(x => x.Value > 5 && !Items.Get(x.Key).Heavy && w.Econ.St(sid).Ask(x.Key) < 300).Key; Do(new CTrade("buy", g, 2, false)); Do(new CTrade("sell", g, 1, false)); Is(!d.Shown.Contains("trade"), "sold where it was bought"); d.Bought[g] = "home/elsewhere"; Do(new CTrade("sell", g, 1, false)); Is(d.Shown.Contains("trade"), "trade");
+    var v = World.Load(w.Save()); Is(v.Players[0].Loan.Shown.SetEquals(d.Shown) && v.Players[0].Loan.Debt == d.Debt, "survives a save");
+    p.Give("textile", 4); var rc = Items.Recipes.First(r => r.Machine == "hand" && r.In.All(i => i.id == "textile")); Do(new CItem("craft", rc.Id)); Is(d.Shown.Contains("make"), "craft"); foreach (var t in World.Terms) Is(t.Name != "" && t.How.EndsWith('.'), t.Id);
+    d.Debt = 900; Is(w.Objective(p).Contains("pay off"), w.Objective(p)); w.Events.Clear(); w.Submit("p1", new CTrade("pay", "", 5000)); w.Tick(); Is(d.Debt == 0 && d.Released >= 0 && w.Events.Any(e => e.Kind == "title"), "title"); Is(w.Objective(p) == "", w.Objective(p));
+    Do(new CTrade("name", "  ")); Is(s.Name == "Kestrel", "blank name"); Do(new CTrade("name", "Second<b> Wind")); Is(s.Name == "Secondb Wind", s.Name); d.Debt = 500; w.Submit("p1", new CTrade("pay", "", 500)); w.Events.Clear(); w.Tick(); Is(!w.Events.Any(e => e.Kind == "title"), "title twice");
+});
+T("the first days pay enough: contracts on the first station's board", () =>
+{
+    var pays = new List<int>(); int afford = 0, worlds = 12; for (ulong q = 1; q <= (ulong)worlds; q++) { var w = New(q); var b = w.Econ.St("home/st0").Board; pays.AddRange(b.Where(c => c.Kind == "haul").Select(c => c.Pay)); if (b.Where(c => c.Kind == "haul").Sum(c => c.Pay) + 900 >= 1600) afford++; }
+    pays.Sort(); Console.WriteLine($"        {pays.Count / (double)worlds:0.0} hauls on the board, middle one pays {pays[pays.Count / 2]}, from {pays[0]} to {pays[^1]}; about {(48000 - World.Allowance * World.Terms.Length) / pays[pays.Count / 2]} of them pay off the rest"); Is(afford == worlds, $"only {afford} of {worlds} first boards cover the first payment");
+});
+
 Console.WriteLine("whole game");
 T("first hour, played through the same inputs a person has", () =>
 {

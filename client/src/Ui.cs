@@ -126,11 +126,6 @@ public partial class Ui : Control
         }
         Done();
     }, () => Bag() + Hold() + (int)(W.Now / 60) + W.Refused(P) + string.Join(",", P.Jobs.Select(c => c.Id)) + string.Join(",", W.Econ.St(Sid).Board.Select(c => c.Id)));
-    void Finance() => Show("finance", "Account", 640, 420, () =>
-    {
-        var d = P.Loan; if (d.Debt <= 0) { Para(_body, "Account closed. The ship is yours.", Green, 18); Done(); return; } void R(string a, string b, Color? c = null) { var r = Row(); L(r, a, Dim, 15, true); L(r, b, c, 16); } R("Outstanding", Cr(d.Debt)); R("Payment", $"{Cr(d.Payment)} every 24 h"); R("Next due in", $"{Math.Max(0, d.NextDue - W.Now) / 3600:0.0} h"); R("Arrears", Cr(d.Arrears), d.Arrears > 0 ? Red : null); R("Standing", d.Standing, d.Missed > 0 ? Red : Green); R("You have", Cr(P.Credits), Amber); Sep();
-        int due = (int)(d.Arrears > 0 ? Math.Ceiling(d.Arrears) : d.Payment); var b = Row(); B(b, d.Arrears > 0 ? $"Clear arrears ({Cr(due)})" : $"Make a payment ({Cr(due)})", () => M.Send(new CTrade("pay", "", due)), P.Credits > 0); B(b, "Pay 10,000", () => M.Send(new CTrade("pay", "", 999)), false).Visible = false; B(b, "Pay everything you have", () => Confirm("Pay it all?", $"{Cr(Math.Min(P.Credits, Math.Ceiling(d.Debt)))} goes to {d.Lender}.", () => { for (int k = 0; k < 60; k++) M.Send(new CTrade("pay", "", 999)); Finance(); }, Finance), P.Credits > 0); Para(_body, "One missed payment adds a penalty. Two, and stations refuse you service. Three, and the docking clamps stay shut.", Dim, 12); Done();
-    }, () => Bag() + (int)P.Loan.Debt + P.Loan.Missed + (int)(W.Now / 60), P.Loan.Lender);
     /// <summary>The berth desk: every bay, the queue, and your own ship.</summary>
     void Berths() => Show("berths", $"Berths, {W.Site(Sid)!.Name}", 760, 620, () =>
     {

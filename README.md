@@ -18,9 +18,10 @@ The first run downloads the official Godot 4.7.2 .NET build (checksum verified) 
 ## The first hour
 
 1. Float to Engineering. Breaker 3 (HAB) is carrying the heater as well as gravity and trips. Pull the HEATER plug, put it in LIFE or SPARE, reset the breaker.
-2. The cargo hold has a leak. Patch it, then open its valve in Life support.
+2. The cargo hold has a leak. Take the hull patch in hand, hold the left mouse button on the hole, then open its valve in Life support.
 3. Sit in the pilot seat, press `T` for the map and set a course to the station, then `2` to dock.
-4. Pay your lender 1,600 credits every 24 hours. Haul, mine, salvage or trade to get them.
+4. You owe 48,000 credits on the ship, 1,600 of them every 24 hours. The loan has ten terms, each something worth knowing how to do: refuel, complete a contract, trade, mine, salvage and so on. Doing one for the first time takes 2,400 off.
+5. When the debt is paid the ship is yours to name, and nobody tells you what to do next.
 
 What is in the chosen quick slot is in your hand: turn the mouse wheel or press `1` to `9`, and use it with the left mouse button. `E` works doors, switches, machines and whatever else is fixed in place.
 

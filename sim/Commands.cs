@@ -8,7 +8,7 @@ public record CShip(string What, double V = 0, string S = "") : Cmd;            
 public record CItem(string What, string Id = "", int N = 1) : Cmd;                   // use, suit, boots, stow, take, drop, craft, machine, stopmachine, track
 /// <summary>Move N items from square I of one container to square J of another. J = -1 puts them anywhere. To can also be "ground" or "sort".</summary>
 public record CSlot(string From, int I, string To, int J = -1, int N = 999) : Cmd;
-public record CTrade(string What, string Id = "", int N = 1, bool Hold = true) : Cmd; // buy, sell, fuel, repair, upgrade, module, accept, deliver, pay, rescue, newship, heal
+public record CTrade(string What, string Id = "", int N = 1, bool Hold = true) : Cmd; // buy, sell, fuel, repair, upgrade, module, accept, deliver, pay, rescue, newship, heal, name
 public record CKey(ushort Ch) : Cmd;
 public record CLeaveTerminal : Cmd;
 public record CFlash(int Computer, string Source, string Lang) : Cmd;                 // asm, lc, stock

@@ -1,0 +1,46 @@
+namespace ColdBlack.Sim;
+
+/// <summary>One thing the lender wants to see an operator do. How says where to go and what to press.</summary>
+public record Term(string Id, string Name, string How);
+
+/// <summary>The first hours of the game. The loan has ten terms, each a basic skill. Showing one takes something off the debt, in any order. When the debt is paid the ship is the player's, they may name it, and nobody tells them what to do any more.</summary>
+public partial class World
+{
+    public const int Allowance = 2400;
+    public static readonly Term[] Terms =
+    {
+        new("power", "Restore gravity", "In Engineering, move the HEATER plug off the HAB circuit and reset breaker 3."),
+        new("hull", "Seal a leak", "Find the hiss, take a hull patch in hand and hold the left mouse button on the hole. Open the room's air valve in Life support afterwards."),
+        new("dock", "Dock at a station", "Sit in the pilot seat. T opens the map, 1 flies to the target, 2 docks."),
+        new("fuel", "Refuel", "Fill up at the shipyard desk. It sells air and water along with the fuel."),
+        new("job", "Complete a contract", "Take one at the contracts desk. K shows your contracts from anywhere."),
+        new("pay", "Make a payment", "Pay at the credit office of any station."),
+        new("trade", "Trade between stations", "Buy goods at one station's market and sell them at another. M shows what every station pays."),
+        new("make", "Make something", "TAB lists what you can make by hand, and from what. Markets sell the materials."),
+        new("mine", "Mine ore", "Suit up and take the hand drill to a rock cluster. With the drill in hand, hold the left mouse button on a seam."),
+        new("salvage", "Salvage a derelict", "Markets sell a cutting torch. Take it to a derelict and cut away plating, cable or boards."),
+    };
+
+    /// <summary>The player has done one of the things in the terms.</summary>
+    void Showed(Player p, string id)
+    {
+        var d = p.Loan; if (d.Debt <= 0 || !d.Shown.Add(id)) return; double cut = Math.Clamp(d.Debt - d.Payment, 0, Allowance); d.Debt -= cut;  // the last payment is always made at a desk
+        Tell(p, $"{d.Lender}: {Terms.First(t => t.Id == id).Name.ToLower()}, done. {(cut > 0 ? $"{cut:#,0} cr off your debt. " : "")}{d.Shown.Count} of {Terms.Length} terms met"); Event("term", p.Id, 1);
+    }
+    /// <summary>The terms that show in the state of the ship.</summary>
+    void Inspect()
+    {
+        foreach (var p in People)
+        {
+            var d = p.Loan; if (d.Debt <= 0 || d.Shown.Contains("power") && d.Shown.Contains("hull") && d.Shown.Contains("dock")) continue; var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) continue;
+            if (s.GravityOn) Showed(p, "power"); if (!s.Faults.Any(f => f.Kind == "breach")) Showed(p, "hull"); if (s.Dock == DockState.Docked) Showed(p, "dock");
+        }
+    }
+    /// <summary>What to try next, or null when every term is met.</summary>
+    Term? Lesson(Player p) => p.Loan.Debt <= 0 ? null : Terms.FirstOrDefault(t => !p.Loan.Shown.Contains(t.Id));
+    /// <summary>The debt has just been paid off at a desk.</summary>
+    void Release(Player p) { bool first = p.Loan.Released < 0; if (first) p.Loan.Released = Now; p.Loan.Bought.Clear(); p.Loan.Missed = 0; p.Loan.Arrears = 0; Tell(p, $"{p.Loan.Lender}: paid in full. The ship is yours"); if (first) Event("title", p.Id, 1); }
+    /// <summary>Only an owner names a ship, at a station, and only with nothing owed on it.</summary>
+    public bool MayName(Player p) => p.Loan.Debt <= 0 && StationOf(p) != null && Ships.Any(s => s.Owner == p.Id && !s.Destroyed);
+    void Rename(Player p, string name) { if (!MayName(p) || string.IsNullOrWhiteSpace(name)) return; var s = Ships.First(x => x.Owner == p.Id && !x.Destroyed); var n = Clean(name); if (n == s.Name) return; s.Note(Now, $"Renamed from {s.Name} to {n}"); s.Name = n; Tell(p, $"Registered as the {n}"); }
+}
