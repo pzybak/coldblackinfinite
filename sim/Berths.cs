@@ -87,7 +87,7 @@ public partial class World
         foreach (var s in Queue(st))
         {
             int i = FirstFree(st); if (i < 0) return; s.Bay = i; s.Queued = ""; var d = DefOf(Site(st)!);
-            if (s.Dock == DockState.Stored) { s.Dock = DockState.Recall; s.DockT = 0; if (Players.FirstOrDefault(p => p.Id == s.Owner) is { } o) Tell(o, $"{s.Name} is coming up from storage to {d.Berths[i].Name.ToLower()}"); }
+            if (s.Dock == DockState.Stored) { s.Dock = DockState.Recall; s.DockT = 0; if (Who(s.Owner) is { } o) Tell(o, $"{s.Name} is coming up from storage to {d.Berths[i].Name.ToLower()}"); }
             else { s.Cleared = true; s.ClearedBy = st; s.ClearedAt = Now; Say(s, $"{Site(st)!.Name} control: cleared for {d.Berths[i].Name.ToLower()}. Set down gently."); }
         }
     }
@@ -102,7 +102,7 @@ public partial class World
                 var id = s.Cleared ? s.ClearedBy : s.Queued; if (Site(id) is not { } st || s.Super == Sc.On || s.Target != "" && s.Target != id || (SiteNow[id].pos - s.Pos).Length > DockRange * 1.2) { s.Cleared = false; s.Queued = ""; }
                 else if (s.Cleared && Now - s.ClearedAt > ClearFor) { s.Cleared = false; Say(s, $"{st.Name} control: your clearance has lapsed. Ask again when you are ready to land."); }
             }
-            if (s.Dock == DockState.Docked) { var o = Players.FirstOrDefault(p => p.Id == s.Owner); if (o is { Online: true } && StationOf(o) == s.DockedAt || Players.Any(p => p.Online && RoomOf(p).ship == s)) s.SeenAt = Now; }
+            if (s.Dock == DockState.Docked) { var o = Who(s.Owner); if (o is { Online: true } && StationOf(o) == s.DockedAt || People.Any(p => RoomOf(p).ship == s)) s.SeenAt = Now; }
         }
         foreach (var st in Sys.Sites)
         {
@@ -110,10 +110,10 @@ public partial class World
             if (Econ.Traders.Any(t => t.Port == st.Id && t.Call is Visit.Raising) || Ships.Any(s => s.DockedAt == st.Id && s.Dock == DockState.Raising)) continue;   // somebody is already leaving
             if (Econ.Traders.Where(t => t.Port == st.Id && t.Call == Visit.Berthed).MinBy(t => t.Leaves) is { } guest) { guest.Call = Visit.Raising; guest.CallT = Now; continue; }
             // a ship nobody is using goes below. One with anybody aboard is never moved.
-            var idle = Ships.Where(s => s.Dock == DockState.Docked && s.DockedAt == st.Id && Now - s.SeenAt > IdleBefore && !Players.Any(p => Beside(p) == s || p.Frame == s.Id)).MinBy(s => s.SeenAt); if (idle != null) Stow(idle);
+            var idle = Ships.Where(s => s.Dock == DockState.Docked && s.DockedAt == st.Id && Now - s.SeenAt > IdleBefore && !People.Any(p => Beside(p) == s || p.Frame == s.Id)).MinBy(s => s.SeenAt); if (idle != null) Stow(idle);
         }
     }
-    void Stow(Ship s) { s.DoorOpen[4] = false; s.Dock = DockState.Raising; s.DockT = 0; s.ToStore = true; if (Players.FirstOrDefault(p => p.Id == s.Owner) is { } o) Tell(o, $"{Site(s.DockedAt)!.Name} has moved {s.Name} to storage. Call it back from the berth desk there"); }
+    void Stow(Ship s) { s.DoorOpen[4] = false; s.Dock = DockState.Raising; s.DockT = 0; s.ToStore = true; if (Who(s.Owner) is { } o) Tell(o, $"{Site(s.DockedAt)!.Name} has moved {s.Name} to storage. Call it back from the berth desk there"); }
     /// <summary>Asks for a stored ship back.</summary>
     void CallUp(Player p, string sid) { var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Dock == DockState.Stored && x.DockedAt == sid); if (s == null || s.Queued != "") return; s.Queued = sid; s.QueuedAt = Now; Assign(sid); if (s.Dock == DockState.Stored) Tell(p, $"Every berth is taken. {s.Name} is number {Queue(sid).IndexOf(s) + 1} in the queue"); }
     /// <summary>The player's own ship at the station they are in, if it is in a bay.</summary>

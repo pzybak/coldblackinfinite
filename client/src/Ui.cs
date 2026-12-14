@@ -62,10 +62,10 @@ public partial class Ui : Control
     // ---- station services ----
     public void Service(string id, int v)
     {
-        if (id == "hold") { HoldUi(); return; } if (id == "loot") { Loot(v); return; } if (id == "machine") { Machine(v); return; } if (W.Refused && id is "market" or "shipyard" && W.Refused) { Show("refused", "Service refused", 560, 200, () => { Para(_body, $"{W.Debt.Lender} has flagged your account. Pay the arrears of {Cr(W.Debt.Arrears)} at the credit office.", Ink); Done(); }); return; }
+        if (id == "hold") { HoldUi(); return; } if (id == "loot") { Loot(v); return; } if (id == "machine") { Machine(v); return; } if (W.Refused(P) && id is "market" or "shipyard" && W.Refused(P)) { Show("refused", "Service refused", 560, 200, () => { Para(_body, $"{P.Loan.Lender} has flagged your account. Pay the arrears of {Cr(P.Loan.Arrears)} at the credit office.", Ink); Done(); }); return; }
         switch (id) { case "market": Market(false); break; case "board": Board(); break; case "finance": Finance(); break; case "shipyard": Yard(); break; case "berths": Berths(); break; case "clinic": Show("clinic", "Clinic", 560, 260, () => { int c = (int)(600 - P.Head - P.Torso - P.ArmL - P.ArmR - P.LegL - P.LegR) / 4; Para(_body, c <= 0 ? "You are in one piece. We are as surprised as you are." : $"Full treatment: {Cr(Math.Min(c, P.Credits))}.", Ink); B(_body, "Treat everything", () => M.Send(new CTrade("heal")), c > 0); Done(); }, Bag, "Saint Clair Biomedical"); break; }
     }
-    string Sid => W.StationOf(P) ?? W.Debt.Station;
+    string Sid => W.StationOf(P) ?? P.Loan.Station;
     void Market(bool pocket) => Show("market", $"Market, {W.Site(Sid)!.Name}", 1240, 780, () =>
     {
         var st = W.Econ.St(Sid); var ship = W.ShipAt(P); var top = Row(); L(top, Cr(P.Credits), Amber, 22, true); B(top, "Trade with the hold", () => Market(false), pocket); B(top, "Trade with your pack", () => Market(true), !pocket);
@@ -90,9 +90,9 @@ public partial class Ui : Control
     public void Contracts() => Show("contracts", "Contracts", 1180, 680, () =>
     {
         var ship = W.Ships.FirstOrDefault(s => s.Owner == P.Id && !s.Destroyed); string? here = W.StationOf(P); bool reach = W.RoomOf(P).ship != null || W.ShipAt(P) != null;
-        if (W.Active.Count == 0) Para(_body, "You have no contracts. Stations post work at the contracts desk on the concourse.", Dim, 16);
-        else L(_body, $"{W.Active.Count} of 5 held, {Cr(W.Active.Sum(c => c.Pay))} on delivery", Dim, 15);
-        foreach (var c in W.Active.OrderBy(c => c.Expires).ToList())
+        if (P.Jobs.Count == 0) Para(_body, "You have no contracts. Stations post work at the contracts desk on the concourse.", Dim, 16);
+        else L(_body, $"{P.Jobs.Count} of 5 held, {Cr(P.Jobs.Sum(c => c.Pay))} on delivery", Dim, 15);
+        foreach (var c in P.Jobs.OrderBy(c => c.Expires).ToList())
         {
             Sep(); bool got = c.Kind == "salvage" ? W.Have(P, "recorder") > 0 : W.Have(P, c.Good) >= c.Qty; string next = c.Kind == "salvage" && !got ? c.Site : c.To; double left = c.Expires - W.Now, away = ship == null ? 0 : (W.SiteNow[next].pos - ship.Pos).Length;
             string todo = got ? here == c.To ? "Hand in at the contracts desk here" : $"Take it to {W.Site(c.To)!.Name}" : c.Kind == "salvage" ? $"Recover the recorder from {W.Site(c.Site)!.Name}" : $"You have {W.Have(P, c.Good)} of {c.Qty}{(W.BestSeller(c.Good) is { } b ? $". {W.Site(b.id)!.Name} sells it at {b.price} cr" : "")}";
@@ -101,34 +101,34 @@ public partial class Ui : Control
             var (cost, back) = W.QuitCost(P, c); Mid(B(r, "Give up", () => Confirm("Give up this contract?", back ? $"The cargo goes back to {c.Client}. They charge {Cr(cost)}." : c.Kind == "haul" ? $"You pay {Cr(cost)} for the cargo and keep it. Back at {W.Site(c.From)!.Name} they would take it back for a small fee." : $"{c.Client} charges {Cr(cost)}.", () => { M.Send(new CTrade("quit", c.Id)); Contracts(); }, Contracts), true, 90));
         }
         Done(); Keys_("K or Esc close");
-    }, () => Bag() + Hold() + (int)(W.Now / 10) + W.Ships[0].Target + W.Ships[0].Dock + string.Join(",", W.Active.Select(c => c.Id)));
+    }, () => Bag() + Hold() + (int)(W.Now / 10) + string.Join(",", W.Ships.Where(s => s.Owner == P.Id).Select(s => s.Target + s.Dock)) + string.Join(",", P.Jobs.Select(c => c.Id)));
     void Board() => Show("board", $"Contracts, {W.Site(Sid)!.Name}", 1180, 780, () =>
     {
         var ship = W.ShipAt(P); double used = ship?.CargoBulk() ?? 0, free = Ship.HoldMax - used; var here = W.SiteNow[Sid].pos;
         if (ship != null) Draw_(_body, 1100, 26, x => { x.T(Type.Text, "Hold", 0, 18, 19, Dim); x.R(50, 8, 820, 8, new("1c2022")); x.R(50, 8, 820 * (float)Math.Min(1, used / Ship.HoldMax), 8, Amber); x.T(Type.Text, $"{free:0} of {Ship.HoldMax:0} space free", 885, 18, 19, Dim); }); else Para(_body, "Your ship is not docked here, so haulage cannot be loaded.", Red, 14);
         string Way(string id) => Far((W.SiteNow[id].pos - here).Length);
-        if (W.Active.Count > 0)
+        if (P.Jobs.Count > 0)
         {
-            Head($"Yours, {W.Active.Count} of 5"); foreach (var c in W.Active.OrderBy(c => c.To != Sid).ThenBy(c => c.Expires).ToList())
+            Head($"Yours, {P.Jobs.Count} of 5"); foreach (var c in P.Jobs.OrderBy(c => c.To != Sid).ThenBy(c => c.Expires).ToList())
             {
                 int have = c.Kind == "salvage" ? W.Have(P, "recorder") : W.Have(P, c.Good), want = c.Kind == "salvage" ? 1 : c.Qty; bool at = c.To == Sid; var r = Line(c, have >= want ? at ? "Ready to hand in" : c.Kind == "haul" ? $"Aboard, {Way(c.To)} to go" : $"Ready, hand in at {W.Site(c.To)!.Name}" : c.Kind == "salvage" ? "Recorder not recovered yet" : $"You have {have} of {want}", have >= want && at ? Green : null);
                 Cells(r, World.Left(c.Expires - W.Now), c.Expires - W.Now < 7200, c.Pay); if (at) Mid(B(r, "Hand in", () => M.Send(new CTrade("deliver", c.Id)), have >= want, 90)); var (cost, back) = W.QuitCost(P, c); Mid(B(r, "Give up", () => Confirm("Give up this contract?", back ? $"The cargo goes back to {c.Client}. They charge {Cr(cost)}." : c.Kind == "haul" ? $"You pay {Cr(cost)} for the cargo and keep it. Back at {W.Site(c.From)!.Name} they would take it back for a small fee." : $"{c.Client} charges {Cr(cost)}.", () => { M.Send(new CTrade("quit", c.Id)); Board(); }, Board), true, 90));
             }
             Sep();
         }
-        if (W.Refused) { Para(_body, $"{W.Debt.Lender} has flagged your account: no new contracts until the arrears of {Cr(W.Debt.Arrears)} are paid at the credit office. You can still hand in work.", Red, 15); Done(); return; }
+        if (W.Refused(P)) { Para(_body, $"{P.Loan.Lender} has flagged your account: no new contracts until the arrears of {Cr(P.Loan.Arrears)} are paid at the credit office. You can still hand in work.", Red, 15); Done(); return; }
         Head("Open"); foreach (var c in W.Econ.St(Sid).Board.OrderBy(c => c.Kind switch { "haul" => 0, "supply" => 1, _ => 2 }).ThenByDescending(c => c.Pay).ToList())
         {
             double size = c.Good == "" ? 0 : Items.Get(c.Good).Bulk * c.Qty; bool fits = c.Kind != "haul" || ship != null && size <= free + 1e-6; var r = Line(c, c.Kind switch { "haul" => $"{Way(c.To)} away. Takes {size:0} space{(ship != null && !fits ? ", which does not fit" : "")}{(c.Limit > 0 ? ". The clock starts at pickup" : "")}", "supply" => $"Bring your own. Buying it here costs {Cr(W.Econ.St(Sid).Ask(c.Good) * c.Qty)}", _ => $"{Way(c.Site)} away. Needs a suit" }, ship != null && !fits ? Red : null);
-            Cells(r, c.Limit > 0 ? World.Left(c.Limit) : World.Left(c.Expires - W.Now), c.Limit > 0, c.Pay); Mid(B(r, "Accept", () => M.Send(new CTrade("accept", c.Id)), W.Active.Count < 5 && fits, 90));
+            Cells(r, c.Limit > 0 ? World.Left(c.Limit) : World.Left(c.Expires - W.Now), c.Limit > 0, c.Pay); Mid(B(r, "Accept", () => M.Send(new CTrade("accept", c.Id)), P.Jobs.Count < 5 && fits, 90));
         }
         Done();
-    }, () => Bag() + Hold() + (int)(W.Now / 60) + W.Refused + string.Join(",", W.Active.Select(c => c.Id)) + string.Join(",", W.Econ.St(Sid).Board.Select(c => c.Id)));
+    }, () => Bag() + Hold() + (int)(W.Now / 60) + W.Refused(P) + string.Join(",", P.Jobs.Select(c => c.Id)) + string.Join(",", W.Econ.St(Sid).Board.Select(c => c.Id)));
     void Finance() => Show("finance", "Account", 640, 420, () =>
     {
-        var d = W.Debt; if (d.Debt <= 0) { Para(_body, "Account closed. The ship is yours.", Green, 18); Done(); return; } void R(string a, string b, Color? c = null) { var r = Row(); L(r, a, Dim, 15, true); L(r, b, c, 16); } R("Outstanding", Cr(d.Debt)); R("Payment", $"{Cr(d.Payment)} every 24 h"); R("Next due in", $"{Math.Max(0, d.NextDue - W.Now) / 3600:0.0} h"); R("Arrears", Cr(d.Arrears), d.Arrears > 0 ? Red : null); R("Standing", d.Standing, d.Missed > 0 ? Red : Green); R("You have", Cr(P.Credits), Amber); Sep();
+        var d = P.Loan; if (d.Debt <= 0) { Para(_body, "Account closed. The ship is yours.", Green, 18); Done(); return; } void R(string a, string b, Color? c = null) { var r = Row(); L(r, a, Dim, 15, true); L(r, b, c, 16); } R("Outstanding", Cr(d.Debt)); R("Payment", $"{Cr(d.Payment)} every 24 h"); R("Next due in", $"{Math.Max(0, d.NextDue - W.Now) / 3600:0.0} h"); R("Arrears", Cr(d.Arrears), d.Arrears > 0 ? Red : null); R("Standing", d.Standing, d.Missed > 0 ? Red : Green); R("You have", Cr(P.Credits), Amber); Sep();
         int due = (int)(d.Arrears > 0 ? Math.Ceiling(d.Arrears) : d.Payment); var b = Row(); B(b, d.Arrears > 0 ? $"Clear arrears ({Cr(due)})" : $"Make a payment ({Cr(due)})", () => M.Send(new CTrade("pay", "", due)), P.Credits > 0); B(b, "Pay 10,000", () => M.Send(new CTrade("pay", "", 999)), false).Visible = false; B(b, "Pay everything you have", () => Confirm("Pay it all?", $"{Cr(Math.Min(P.Credits, Math.Ceiling(d.Debt)))} goes to {d.Lender}.", () => { for (int k = 0; k < 60; k++) M.Send(new CTrade("pay", "", 999)); Finance(); }, Finance), P.Credits > 0); Para(_body, "One missed payment adds a penalty. Two, and stations refuse you service. Three, and the docking clamps stay shut.", Dim, 12); Done();
-    }, () => Bag() + (int)W.Debt.Debt + W.Debt.Missed + (int)(W.Now / 60), W.Debt.Lender);
+    }, () => Bag() + (int)P.Loan.Debt + P.Loan.Missed + (int)(W.Now / 60), P.Loan.Lender);
     /// <summary>The berth desk: every bay, the queue, and your own ship.</summary>
     void Berths() => Show("berths", $"Berths, {W.Site(Sid)!.Name}", 760, 620, () =>
     {

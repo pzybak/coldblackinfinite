@@ -22,7 +22,7 @@ public partial class World
         _targets = null;
     }
     bool Spent(SiteDef s) { if (s.Def == "wreck") return WreckAt(s.Id) is { } w && Picked(w); double all = 0, left = 0; foreach (var f in DefOf(s).Fixtures) if (f.Kind == Fx.Ore) { all += OreMax(f); left += TopLeft(s.Id, f); } return left < all * 0.12; }
-    bool InUse(SiteDef s) { if (RigsAt(s.Id).Count > 0 || Active.Any(c => c.Site == s.Id)) return true; var at = SiteNow[s.Id].pos; return Players.Any(p => p.Frame == s.Id) || Ships.Any(x => !x.Destroyed && (x.Dock == DockState.Free && (x.Pos - at).Length < Nearby)); }
+    bool InUse(SiteDef s) { if (RigsAt(s.Id).Count > 0 || Players.Any(p => p.Jobs.Any(c => c.Site == s.Id))) return true; var at = SiteNow[s.Id].pos; return People.Any(p => p.Frame == s.Id) || Ships.Any(x => !x.Destroyed && (x.Dock == DockState.Free && (x.Pos - at).Length < Nearby)); }
     void Renew()
     {
         if (Now < _nextRenew) return; _nextRenew = Now + 60; int want = SlotsWanted;

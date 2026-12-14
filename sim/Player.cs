@@ -5,9 +5,9 @@ public class Player
 {
     public string Id = "", Name = ""; public string Frame = "";          // structure this position is measured in
     public D3 Pos, Vel; public Quat Rot = Quat.Identity; public double Pitch; // walking: Pos is the feet. Floating: Pos is the body's centre.
-    [JsonIgnore] public bool Online = true; public bool God; /* debug mode: takes no damage and has no needs */ public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; public D3 Up = D3.Up;
+    [JsonIgnore] public bool Online = true; /* who may come aboard and use their things */ public HashSet<string> Crew = new(); /* proves who they are when they join a server; see net/Identity.cs */ public string Key = ""; public bool Admin; /* when they first came, and when they last left */ public double Joined, Left = -1; public bool God; /* debug mode: takes no damage and has no needs */ public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; public D3 Up = D3.Up;
     public double Oxygen = 100, Food = 82, Water = 74, Warmth = 100, Stamina = 100; public double Head = 100, Torso = 100, ArmL = 100, ArmR = 100, LegL = 100, LegR = 100, StimT, Blackout;
-    public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; public int Credits = 900; public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
+    public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; public int Credits = 900; /* what they owe on their ship */ public Loan Loan = new(); /* contracts they have taken */ public List<Contract> Jobs = new(); public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
     /// <summary>The one big thing in their hands.</summary>
     public Drop? Load;
     public string Cause = ""; public double DeadAt; public int Deaths;
@@ -32,7 +32,10 @@ public partial class World
     public Ship? Ship_(string id) => Ships.FirstOrDefault(s => s.Id == id);
     static bool InEnv(D3 p) => StructureDef.Kestrel.Envelope.Grow(0.02).Has(p);
     public bool InShipEnvelope(Player p) { var q = p.Pos + p.Up * (p.Walking ? 0.5 : 0); if (p.Frame.StartsWith("ship")) return InEnv(q); return Beside(p) is { } s && InEnv(BayOf(s).In(q)); }
-    IEnumerable<Player> Aboard(Ship s) => Players.Where(p => !p.Dead && p.Frame == s.Id && InShipEnvelope(p));
+    /// <summary>Everybody who is in the game now. People who are offline are not in the world at all: nothing sees, moves or hurts them.</summary>
+    public IEnumerable<Player> People { get { foreach (var p in Players) if (p.Online) yield return p; } }
+    public Player? Who(string id) { foreach (var p in Players) if (p.Id == id) return p; return null; }
+    IEnumerable<Player> Aboard(Ship s) => People.Where(p => !p.Dead && p.Frame == s.Id && InShipEnvelope(p));
     /// <summary>The ship the player is standing in, and where in it.</summary>
     public (Ship? ship, int room) RoomOf(Player p)
     {
@@ -46,7 +49,7 @@ public partial class World
     {
         if (clear) _near.Clear(); var def = FrameDef(frame); if (via != null) at = via.In(at); var q = Box.At(at, r * 2, r * 2, r * 2); bool inside = def.Exterior.Count == 0 || def.Envelope.Grow(0.5).Has(at); void Add(in Box b) { if (b.Hits(q)) _near.Add(via?.Out(b) ?? b); }
         foreach (var b in inside ? def.Solids : def.Exterior) Add(b.Box); if (!inside) return;
-        if (Ship_(frame) is { Crates.Count: > 0 } cs) { var me = Players.Where(x => x.Frame == frame || via != null && x.Frame == cs.DockedAt).Select(x => (x.Walking ? Body(x.Pos, x.Up, 1.75) : Box.At(x.Pos, 0.7, 0.7, 0.7)) is var b && x.Frame == frame ? b : via!.In(b)).ToList(); foreach (var k in cs.Crates) if (!me.Any(m => m.Grow(-1e-4).Hits(k.Box))) Add(k.Box); }  // cargo loaded onto somebody lets them walk out of it
+        if (Ship_(frame) is { Crates.Count: > 0 } cs) { var me = People.Where(x => x.Frame == frame || via != null && x.Frame == cs.DockedAt).Select(x => (x.Walking ? Body(x.Pos, x.Up, 1.75) : Box.At(x.Pos, 0.7, 0.7, 0.7)) is var b && x.Frame == frame ? b : via!.In(b)).ToList(); foreach (var k in cs.Crates) if (!me.Any(m => m.Grow(-1e-4).Hits(k.Box))) Add(k.Box); }  // cargo loaded onto somebody lets them walk out of it
         foreach (var b in def.Glass) Add(b.Box);
         for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i)) Add(def.Doors[i].Box);
         if (def.Parts.Count > 0) foreach (var f in def.Fixtures) if (f.Kind == Fx.Part && !PartGone(frame, f.Idx)) Add(f.Box);
@@ -54,7 +57,7 @@ public partial class World
         foreach (var d in Lying(frame)) if (d.Big != "" && BoxOf(d) is var b && b.Hits(q) && !Underfoot(frame, b, via)) Add(b);
     }
     /// <summary>Whether somebody is already inside a box, so it can be put down on them without holding them fast.</summary>
-    bool Underfoot(string frame, Box b, BerthDef? via) { foreach (var p in Players) { if (p.Frame != frame && (via == null || Beside(p)?.Id != frame)) continue; var m = p.Walking ? Body(p.Pos, p.Up, 1.75) : Box.At(p.Pos, 0.7, 0.7, 0.7); if ((p.Frame == frame ? m : via!.In(m)).Grow(-1e-4).Hits(b)) return true; } return false; }
+    bool Underfoot(string frame, Box b, BerthDef? via) { foreach (var p in People) { if (p.Frame != frame && (via == null || Beside(p)?.Id != frame)) continue; var m = p.Walking ? Body(p.Pos, p.Up, 1.75) : Box.At(p.Pos, 0.7, 0.7, 0.7); if ((p.Frame == frame ? m : via!.In(m)).Grow(-1e-4).Hits(b)) return true; } return false; }
     void GatherAt(string frame, D3 at, double r) { Gather(frame, at, r, null, true); if (Beside(frame, at) is { } s) Gather(s.Id, at, r, BayOf(s), false); else if (Site(frame) is { Def: "station" } st) Guests(st, at, r); }
     /// <summary>Traders' ships are shut to visitors: just their outlines, on their landing legs.</summary>
     void Guests(SiteDef st, D3 at, double r) { var q = Box.At(at, r * 2, r * 2, r * 2); foreach (var t in Econ.Traders) if (t.Port == st.Id && t.Call == Visit.Berthed && DefOf(st).Berths[t.Bay] is var b && (b.Ship - at).Length < 20) foreach (var x in StructureDef.Outline[t.Hull]) if (b.Out(x) is var o && o.Hits(q)) _near.Add(o); }
@@ -233,7 +236,7 @@ public partial class World
     public void Kill(Player p, string cause)
     {
         if (p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1); PutDown(p);
-        if (p.Bag.Count > 0 || p.SuitOn) { var loot = new Dictionary<string, int>(p.Bag); if (p.SuitOn) loot["suit"] = loot.GetValueOrDefault("suit") + 1; Lay(new Drop { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 : p.Pos, Items = loot, Expires = Now + 86400 }); }
+        if (p.Bag.Count > 0 || p.SuitOn) { var loot = new Dictionary<string, int>(p.Bag); if (p.SuitOn) loot["suit"] = loot.GetValueOrDefault("suit") + 1; Lay(new Drop { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 : p.Pos, Items = loot, Owner = p.Id, Expires = Now + 86400 }); }
         p.Bag.Clear(); p.SuitOn = p.Boots = false; p.CarriedPlug = "";
     }
     public bool UseItem(Player p, string id)

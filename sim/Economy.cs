@@ -54,6 +54,7 @@ public class Trader { public string Name = "", Company = "", From = "", To = "",
     /// <summary>0 a Kestrel, 1 a Drover freighter.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public int Hull => Hold > 115 ? 1 : 0;
 }
+/// <summary>A job. The station has it on its board, or a player has taken it.</summary>
 public class Contract
 {
     public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires, Limit; /* rush jobs: seconds allowed from pickup */ public bool Loaded, Warned;

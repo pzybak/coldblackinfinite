@@ -20,7 +20,7 @@ public partial class World
         {
             case "help": Out(string.Join("\n", CheatHelp.Select(h => $"{h.use,-15}{h.what}"))); break;
             case "money": if (!Num(1, out var m)) { Out("money N"); break; } p.Credits = (int)Math.Clamp((long)p.Credits + m, 0, 1_000_000_000); Out($"{p.Credits:#,0} cr"); break;
-            case "debt": if (!Num(1, out var db) || db < 0) { Out("debt N"); break; } Debt.Debt = db; Debt.Missed = 0; Debt.Arrears = 0; Debt.NextDue = Now + Loan.Period; Out(db == 0 ? "Debt cleared" : $"Debt is {db:#,0} cr"); break;
+            case "debt": if (!Num(1, out var db) || db < 0) { Out("debt N"); break; } p.Loan.Debt = db; p.Loan.Missed = 0; p.Loan.Arrears = 0; p.Loan.NextDue = Now + Loan.Period; Out(db == 0 ? "Debt cleared" : $"Debt is {db:#,0} cr"); break;
             case "items": Out(string.Join("\n", Items.List.Select(i => $"{i.Id,-15}{i.Name}"))); break;
             case "places": Out(string.Join("\n", Targets().Select(t => $"{StarSystem.Local(t.id),-15}{t.name} ({t.type})"))); break;
             case "give":
@@ -69,7 +69,7 @@ public partial class World
     /// <summary>Frees the ship from wherever it is, with the player and anyone else inside still aboard.</summary>
     void Leave(Player p, Ship s)
     {
-        if (!InShipEnvelope(p) || RoomOf(p).ship != s) Board(p, s); if (s.Dock != DockState.Free) { s.DoorOpen[4] = false; foreach (var q in Players.Where(q => q.Frame == s.DockedAt && InShipEnvelope(q))) ToShipFrame(q, s); }
+        if (!InShipEnvelope(p) || RoomOf(p).ship != s) Board(p, s); if (s.Dock != DockState.Free) { s.DoorOpen[4] = false; foreach (var q in People.Where(q => q.Frame == s.DockedAt && InShipEnvelope(q))) ToShipFrame(q, s); }
         s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.ScCharge = s.ScSpeed = 0; s.Autopilot = 0; s.CpuControl = s.Cleared = false; s.Queued = ""; s.Bay = -1; s.Throttle = 0; s.Strafe = s.Rates = s.AngVel = D3.Zero; _grav.Remove(s.Id);
     }
     void Jump(Player p, Ship s, string id)

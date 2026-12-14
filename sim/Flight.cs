@@ -69,9 +69,9 @@ public partial class World
     public const double DropOut = 12000, DockRange = 15000;
     public void Launch(Ship s)
     {
-        if (s.Dock != DockState.Docked) return; if (Debt.Missed >= 3) { Say(s, $"Docking clamps locked. {Debt.Lender} has impounded this ship until the arrears are paid"); return; }
+        if (s.Dock != DockState.Docked) return; if (Who(s.Owner)?.Loan is { Missed: >= 3 } debt) { Say(s, $"Docking clamps locked. {debt.Lender} has impounded this ship until the arrears are paid"); return; }
         if (!s.D("flight").Powered) { Say(s, "Flight controls have no power"); return; }
-        s.ToStore = false; s.DoorOpen[4] = false; foreach (var p in Players.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0;
+        s.ToStore = false; s.DoorOpen[4] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0;
     }
     void Drop(Ship s, bool hard)
     {
@@ -79,7 +79,7 @@ public partial class World
         if (near != null) s.RefVel = SiteNow[near.Id].vel;
         else
         {   // come out on a circular orbit round whatever pulls hardest here
-            int b = Enumerable.Range(0, Sys.Bodies.Count).MaxBy(i => Sys.Bodies[i].Mu / (BodyNow[i] - s.Pos).LengthSq); var r = s.Pos - BodyNow[b]; var t = f - r.Norm() * f.Dot(r.Norm()); t = t.Length < 0.05 ? r.Norm().Perp() : t.Norm(); s.RefVel = Sys.BodyVel(b, Now) + t * Math.Sqrt(Sys.Bodies[b].Mu / r.Length);
+            int b = Enumerable.Range(0, Sys.Bodies.Count).MaxBy(i => Sys.Bodies[i].Mu / (BodyNow[i] - s.Pos).LengthSq); Orbit(s, b, BodyNow[b], f);
         }
         s.Vel = s.RefVel + f * 120; s.ScSpeed = 0; _grav.Remove(s.Id);
         if (hard) { Say(s, "Emergency drop: structural stress"); s.Impact(new(_r.Range(-2.4, 2.4), 1.2, _r.Range(-6, 12)), 0.35, "emergency drop from supercruise", Now, ref _r); foreach (var p in Aboard(s)) Hurt(p, "torso", 8, "thrown around by an emergency drop"); }
@@ -236,6 +236,6 @@ public partial class World
     }
     void Destroy(Ship s, string cause)
     {
-        if (s.Destroyed || s.Safe) return; s.Destroyed = true; s.Note(Now, "Ship lost: " + cause); Event("boom", s.Id, 1); foreach (var p in Players.Where(p => p.Frame == s.Id && InShipEnvelope(p)).ToList()) Kill(p, "your ship " + cause);
+        if (s.Destroyed || s.Safe) return; s.Destroyed = true; s.Note(Now, "Ship lost: " + cause); Event("boom", s.Id, 1); foreach (var p in People.Where(p => p.Frame == s.Id && InShipEnvelope(p)).ToList()) Kill(p, "your ship " + cause);
     }
 }

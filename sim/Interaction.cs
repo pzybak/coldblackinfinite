@@ -29,6 +29,7 @@ public partial class World
 
     Aim Describe(Player p, string key, string frame)
     {
+        if (Barred(p, key, frame) is { } why) return About(p, key, frame) with { Use = "", Hold = 0, Alt = why };
         if (p.Load != null && Ship_(frame) is { } hs && (key.StartsWith("crate") || key.StartsWith("hold"))) return new(key, $"Hold  {hs.CargoBulk():0}/{Ship.HoldMax:0}", "stow " + (p.Load.Big == Canister ? "the ore" : "the " + NameOf(p.Load).ToLower()), 0.4);
         var a = About(p, key, frame); if (p.Load == null || a.Use == "" || key.StartsWith("leaf") || !key.StartsWith("drop") && !key.StartsWith("fire") && !key.StartsWith("fault") && !key.StartsWith("rig") && !HandsFull(FrameDef(frame).Fix(key).Kind) || key.EndsWith(".body") || key.EndsWith(".cell")) return a; return a with { Use = "", Hold = 0, Alt = "your hands are full" };
     }
@@ -52,7 +53,7 @@ public partial class World
             case Fx.AirlockPanel: return new(key, $"Airlock  {ship!.P(4) * 100:0}% atm{(ship.AirlockPump < 0 ? ", pumping out" : ship.AirlockPump > 0 ? ", filling" : "")}", ship.DoorOpen[3] || ship.DoorOpen[4] ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, ship.DoorOpen[3] || ship.DoorOpen[4] ? "close both doors first" : "");
             case Fx.Terminal: return frame.StartsWith("ship") && !ship!.D("computer").Powered ? new(key, name, "", 0, "no power") : new(key, name, "use");
             case Fx.Plc: return new(key, name, "", 0, "programmed from the ship computer (F2)");
-            case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5, Active.Any(c => c.Expires < Now + 8 * 3600) ? "a contract will expire before you wake" : "");
+            case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5, p.Jobs.Any(c => c.Expires < Now + 8 * 3600) ? "a contract will expire before you wake" : "");
             case Fx.PilotSeat: return new(key, name, "sit");
             case Fx.Galley: return new(key, $"{name}  water {ship!.Water:0}%", "drink", 0, "F heat a ration from the hold");
             case Fx.Locker: return new(key, name, p.SuitOn ? "hang up suit" : ship != null && !Taken(ship) ? "take suit and drill" : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "F take the emergency hull patch");
@@ -89,7 +90,7 @@ public partial class World
     void Interact(Player p, double dt)
     {
         bool alt = p.In.Alt && !p.AltWas; p.AltWas = p.In.Alt; if (alt && p.Load != null && !p.Dead && !p.Seated) { PutDown(p); return; } if (!p.In.Use && !alt) { p.Hold = 0; p.HoldId = ""; p.HoldDone = false; return; }
-        var hit = Cast(p); if (hit is not { } h) { p.Hold = 0; return; } if (alt) { AltUse(p, h.key, h.frame); return; } if (p.HoldDone) return; if (p.HoldId != h.key) { p.HoldId = h.key; p.Hold = 0; }
+        var hit = Cast(p); if (hit is not { } h) { p.Hold = 0; return; } if (alt) { if (Barred(p, h.key, h.frame) is { } no) Tell(p, char.ToUpper(no[0]) + no[1..]); else AltUse(p, h.key, h.frame); return; } if (p.HoldDone) return; if (p.HoldId != h.key) { p.HoldId = h.key; p.Hold = 0; }
         var a = Describe(p, h.key, h.frame); if (a.Use == "" || a.Use == "empty") return;
         if (h.key.StartsWith("valve")) { var r = Ship_(h.frame)!.Rooms[int.Parse(h.key[5..])]; if (p.Hold == 0) _valveDir[p.Id] = r.Valve > 0.5 ? -1 : 1; r.Valve = Math.Clamp(r.Valve + _valveDir[p.Id] * dt * 0.8, 0, 1); p.Hold += dt; if (r.Valve is 0 or 1) { p.HoldDone = true; Event("clunk", p.Id, 0.5); } return; }
         p.Hold += dt; if (p.Hold < a.Hold) return; p.Hold = 0; if (!a.Repeat) p.HoldDone = true; Do(p, h.key, h.frame);
@@ -124,7 +125,7 @@ public partial class World
             case Fx.AirlockPanel: s!.AirlockPump = PumpOut(s) ? -1 : 1; Event("pump", frame, 1); break;
             case Fx.Terminal: p.AtTerminal = true; p.TermAt = frame; p.TermIdx = i; break;
             case Fx.Bunk: if (CantSleep(p) is { } why) Tell(p, why); else p.Asleep = true; break;
-            case Fx.PilotSeat: if (Players.Any(q => q.Seated && RoomOf(q).ship == s)) break; p.Seated = true; p.Walking = true; p.Vel = D3.Zero; PutAboard(p, s!, new(0, 0, -7.35)); p.Pitch = 0; p.Crouched = false; break;
+            case Fx.PilotSeat: if (People.Any(q => q.Seated && RoomOf(q).ship == s)) break; p.Seated = true; p.Walking = true; p.Vel = D3.Zero; PutAboard(p, s!, new(0, 0, -7.35)); p.Pitch = 0; p.Crouched = false; break;
             case Fx.Galley: if (s!.Water < 1) { Tell(p, "The tank is dry"); break; } s.Water -= 1; p.Water = Math.Min(100, p.Water + 35); Event("use", p.Id, 1); break;
             case Fx.Locker: if (p.SuitOn) ToggleSuit(p); else if (!Taken(s!)) { if (!p.Fits("suit") || !p.Fits("drill")) { Tell(p, "Your pack is full"); break; } s!.LockerEmpty = true; p.Give("suit"); p.Give("drill"); ToggleSuit(p); Tell(p, "Work suit on. X toggles magnetic boots, G takes the suit off."); } break;
             case Fx.Slot: { var sl = s!.Slots[i]; if (sl.Module == "medbay") { if (!s.D("slot" + i).Powered) { Tell(p, "No power"); break; } p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; Event("use", p.Id, 1); } else if (sl.Module != "") Event("ui", p.Id, i, "machine"); break; }
@@ -134,7 +135,7 @@ public partial class World
             case Fx.Log: Event("log", p.Id, i, LogText(frame, i)); break;
             case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: DoSalvage(p, frame, fx); break;
             case Fx.Ore: { if (p.Load?.Big == "extractor") { Anchor(p, frame, fx); break; } if (TopLeft(frame, fx) < 1) break; var id = OreIds[i]; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow the ore in your hold"); p.HoldDone = true; break; } var k = frame + fx.Id; Mined[k] = Mined.GetValueOrDefault(k) + 1; p.Give(id); Event("pick", p.Id, 0.6); break; }
-            case Fx.Npc: Event("talk", p.Id, i, Rumour(frame, i)); break;
+            case Fx.Npc: Event("talk", p.Id, i, Rumour(p, frame, i)); break;
             case Fx.Berths: case Fx.Market: case Fx.Board: case Fx.Finance: case Fx.Shipyard: case Fx.Clinic: Event("ui", p.Id, 0, fx.Kind.ToString().ToLower()); break;
         }
     }
@@ -146,10 +147,10 @@ public partial class World
         _ => "CARGO TALLY\n\nCrates one to three: as manifest.\nVault: not on the manifest. Not on any manifest. Signed for by a man with no company badge and very clean shoes."
     };
     /// <summary>Station gossip is read straight off the live economy, so it is worth acting on.</summary>
-    string Rumour(string frame, int i)
+    string Rumour(Player p, string frame, int i)
     {
         var st = Econ.St(frame); var site = Site(frame)!; var r = new Rng(Rng.Hash((ulong)(Now / 600), (ulong)i, site.Seed));
-        if (i == 0) return r.Pick(Talk0); if (i == 5) return Debt.Debt <= 0 ? "Your file is closed. It happens less than you would think." : Debt.Missed > 0 ? $"You are {Debt.Missed} payment(s) behind. {Debt.Lender} has people for that, and I am the polite one." : $"{Debt.Debt:0} credits outstanding. {Debt.Payment} due in {(Debt.NextDue - Now) / 3600:0} hours. We do so value punctuality.";
+        if (i == 0) return r.Pick(Talk0); if (i == 5) return p.Loan.Debt <= 0 ? "Your file is closed. It happens less than you would think." : p.Loan.Missed > 0 ? $"You are {p.Loan.Missed} payment(s) behind. {p.Loan.Lender} has people for that, and I am the polite one." : $"{p.Loan.Debt:0} credits outstanding. {p.Loan.Payment} due in {(p.Loan.NextDue - Now) / 3600:0} hours. We do so value punctuality.";
         if (i == 3) return site.Faction == "Concord Authority" ? "Authority space. Your transponder is logged, your face is logged, this conversation is logged. Have a safe day." : $"This is {site.Faction} jurisdiction. Keep the arms trade in the crates.";
         var best = (from a in Econ.Stations from b in Econ.Stations where a != b from g in a.Stock.Keys where b.Target.ContainsKey(g) && a.Stock[g] > 8 && Items.Get(g).Bulk >= 3 let m = b.Bid(g) - a.Ask(g) where m > 0 orderby (double)m / Items.Get(g).Bulk descending select (a, b, g, m)).Take(6).ToList();
         if (best.Count > 0 && r.Chance(65)) { var x = r.Pick(best); return $"{Site(x.b.Id)!.Name} is paying {x.b.Bid(x.g)} for {Items.Get(x.g).Name.ToLower()}. They're {x.a.Ask(x.g)} at {Site(x.a.Id)!.Name}. You didn't hear it from me."; }

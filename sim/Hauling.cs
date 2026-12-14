@@ -8,14 +8,14 @@ public partial class World
 {
     const double CrateBulk = 9; const int CrateMax = 18;
     /// <summary>How much of a good belongs to clients. It can be carried about, but not sold or used up.</summary>
-    public int SealedOf(string good) => Active.Where(c => c.Kind == "haul" && c.Good == good).Sum(c => c.Qty);
+    public int SealedOf(Player p, string good) => p.Jobs.Where(c => c.Kind == "haul" && c.Good == good).Sum(c => c.Qty);
     /// <summary>How many the player may sell from the hold or the pack.</summary>
-    public int Spare(Player p, Ship? s, string good, bool hold) { int h = s?.Cargo.GetValueOrDefault(good) ?? 0, b = p.Bag.GetValueOrDefault(good); return Math.Min(hold ? h : b, Math.Max(0, h + b - SealedOf(good))); }
+    public int Spare(Player p, Ship? s, string good, bool hold) { int h = s?.Cargo.GetValueOrDefault(good) ?? 0, b = p.Bag.GetValueOrDefault(good); return Math.Min(hold ? h : b, Math.Max(0, h + b - SealedOf(p, good))); }
 
     void Load(Ship s)
     {
-        s.Sealed.Clear(); var left = new Dictionary<string, int>(s.Cargo); var l = new List<(string good, int n, string client, string to)>(); bool ours = Players.Any(p => p.Id == s.Owner);
-        if (ours) foreach (var c in Active) if (c.Kind == "haul") { int n = Math.Min(c.Qty, left.GetValueOrDefault(c.Good)); if (n < 1) continue; left[c.Good] -= n; s.Sealed[c.Good] = s.Sealed.GetValueOrDefault(c.Good) + n; l.Add((c.Good, n, c.Client, c.To)); }
+        s.Sealed.Clear(); var left = new Dictionary<string, int>(s.Cargo); var l = new List<(string good, int n, string client, string to)>(); var owner = Who(s.Owner);
+        if (owner != null) foreach (var c in owner.Jobs) if (c.Kind == "haul") { int n = Math.Min(c.Qty, left.GetValueOrDefault(c.Good)); if (n < 1) continue; left[c.Good] -= n; s.Sealed[c.Good] = s.Sealed.GetValueOrDefault(c.Good) + n; l.Add((c.Good, n, c.Client, c.To)); }
         int odds = 0; double small = 0; foreach (var (g, n) in left.OrderByDescending(x => x.Value * Items.Get(x.Key).Bulk).ThenBy(x => x.Key)) { if (n < 1) continue; if (n * Items.Get(g).Bulk < 6) { odds += n; small += n * Items.Get(g).Bulk; } else l.Add((g, n, "", "")); }
         var r = new List<Crate>(); void Put(string g, int n, double bulk, string client, string to) { for (int k = (int)Math.Ceiling(bulk / CrateBulk - 1e-6); k > 0 && r.Count < CrateMax; k--) { int i = r.Count, col = i % 3, row = i / 3 % 2, up = i / 6; r.Add(new(Box.At(new(-0.73 + col * 0.73, 0.28 + up * 0.58, row == 0 ? 11.62 : 10.94), 0.66, 0.56, 0.64), g, n, client, to)); } }
         foreach (var (g, n, client, to) in l) Put(g, n, n * Items.Get(g).Bulk, client, to); if (odds > 0) Put("", odds, small, "", "");
@@ -30,18 +30,18 @@ public partial class World
     }
     void Quit(Player p, Contract c, string why)
     {
-        var (cost, back) = why == "" ? QuitCost(p, c) : (c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200, false); Active.Remove(c);
+        var (cost, back) = why == "" ? QuitCost(p, c) : (c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200, false); p.Jobs.Remove(c);
         if (back) { var s = ShipAt(p); int a = Math.Min(c.Qty, s?.Cargo.GetValueOrDefault(c.Good) ?? 0); if (a > 0) AddCargo(s!, c.Good, -a); if (c.Qty > a) p.Give(c.Good, a - c.Qty); var st = Econ.St(c.From); st.Stock[c.Good] = st.Stock.GetValueOrDefault(c.Good) + c.Qty; }
-        int pay = Math.Min(cost, p.Credits); p.Credits -= pay; Debt.Debt += cost - pay; Tell(p, $"{(why == "" ? "Contract given up" : why)}: {c.Title}. {cost:#,0} cr charged{(cost > pay ? $", {cost - pay:#,0} of it added to your debt" : "")}{(c.Kind == "haul" && !back ? ". The cargo is yours now" : "")}"); Tidy();
+        int pay = Math.Min(cost, p.Credits); p.Credits -= pay; p.Loan.Debt += cost - pay; Tell(p, $"{(why == "" ? "Contract given up" : why)}: {c.Title}. {cost:#,0} cr charged{(cost > pay ? $", {cost - pay:#,0} of it added to your debt" : "")}{(c.Kind == "haul" && !back ? ". The cargo is yours now" : "")}"); Tidy();
     }
     public static string Left(double s) => s < 5400 ? $"{Math.Max(0, Math.Ceiling(s / 60)):0} min" : $"{s / 3600:0} h";
 
     /// <summary>The next thing to do for the most urgent job, or null without one.</summary>
     public string? Job(Player p)
     {
-        if (Active.Count == 0) return null; var here = StationOf(p); var ship = Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed); bool Ready(Contract c) => c.Kind == "salvage" ? Have(p, "recorder") > 0 : Have(p, c.Good) >= c.Qty;
-        if (Active.FirstOrDefault(c => c.To == here && Ready(c)) is { } now) return $"{(now.Kind == "salvage" ? "Hand in the flight recorder" : $"Hand in {now.Qty}x {Items.Get(now.Good).Name}")} at the contracts desk here for {now.Pay:#,0} cr.";
-        var c = Active.MinBy(c => c.Expires)!; string To(string id) => ship?.Target == id ? "" : " Set the course on the map from the pilot seat."; var left = $"{Left(c.Expires - Now)} left.";
+        if (p.Jobs.Count == 0) return null; var here = StationOf(p); var ship = Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed); bool Ready(Contract c) => c.Kind == "salvage" ? Have(p, "recorder") > 0 : Have(p, c.Good) >= c.Qty;
+        if (p.Jobs.FirstOrDefault(c => c.To == here && Ready(c)) is { } now) return $"{(now.Kind == "salvage" ? "Hand in the flight recorder" : $"Hand in {now.Qty}x {Items.Get(now.Good).Name}")} at the contracts desk here for {now.Pay:#,0} cr.";
+        var c = p.Jobs.MinBy(c => c.Expires)!; string To(string id) => ship?.Target == id ? "" : " Set the course on the map from the pilot seat."; var left = $"{Left(c.Expires - Now)} left.";
         if (Ready(c)) return $"Deliver {(c.Kind == "salvage" ? "the flight recorder" : $"{c.Qty}x {Items.Get(c.Good).Name}")} to {Site(c.To)!.Name}, {left}{To(c.To)}";
         if (c.Kind == "salvage") return $"Recover the flight recorder from {Site(c.Site)!.Name}, {left}{To(c.Site)}";
         int need = c.Qty - Have(p, c.Good); return $"Find {need} more {Items.Get(c.Good).Name} for {Site(c.To)!.Name}, {left}{(BestSeller(c.Good) is { } b ? $" {Site(b.id)!.Name} sells it at {b.price} cr." : "")}";

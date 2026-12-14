@@ -51,7 +51,7 @@ public partial class ExchangeView : HallView
     /// <summary>Customs knows who you are.</summary>
     void Logged(Pen p)
     {
-        Head(p, "CONCORD AUTHORITY", Clock()); var sh = _w.Ships.FirstOrDefault(s => s.Owner == _w.Players[0].Id && s.Dock == DockState.Docked && s.DockedAt == Site.Id); p.T(Type.Text, "Admitted", 30, 158, 40, new Color(Cream, 0.6f)); p.T(Type.Bold, _who == "" ? "Nobody" : _who, 30, 236, Pen.Fit(Type.Bold, _who == "" ? "Nobody" : _who, 620, 88), Cream); p.T(Type.Text, "Ship", 30, 300, 40, new Color(Cream, 0.6f)); p.T(Type.Bold, sh == null ? "None in berth" : sh.Name, 30, 366, 66, Amber); p.T(Type.Text, "Transponder, face and gait on file.", 30, 450, 42, new Color(Cream, 0.75f));
+        Head(p, "CONCORD AUTHORITY", Clock()); var sh = _w.Ships.FirstOrDefault(s => s.Owner == Local.Of(_w).Id && s.Dock == DockState.Docked && s.DockedAt == Site.Id); p.T(Type.Text, "Admitted", 30, 158, 40, new Color(Cream, 0.6f)); p.T(Type.Bold, _who == "" ? "Nobody" : _who, 30, 236, Pen.Fit(Type.Bold, _who == "" ? "Nobody" : _who, 620, 88), Cream); p.T(Type.Text, "Ship", 30, 300, 40, new Color(Cream, 0.6f)); p.T(Type.Bold, sh == null ? "None in berth" : sh.Name, 30, 366, 66, Amber); p.T(Type.Text, "Transponder, face and gait on file.", 30, 450, 42, new Color(Cream, 0.75f));
         float cx = 830, cy = 290; p.Ring(cx, cy, 130, new("c9974a"), 5); for (int i = 0; i < 24; i++) { float a = Mathf.Tau * i / 24; p.Ln(cx + Mathf.Cos(a) * 116, cy + Mathf.Sin(a) * 116, cx + Mathf.Cos(a) * 130, cy + Mathf.Sin(a) * 130, new("c9974a"), 4); } p.O(cx, cy - 34, 38, Sky); p.O(cx, cy + 78, 70, Sky); p.R(cx - 80, cy + 78, 160, 90, Night); p.T(Type.Text, "match 99.2%", cx, 468, 36, Up, 0);
     }
 

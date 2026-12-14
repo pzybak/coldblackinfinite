@@ -34,7 +34,7 @@ public partial class World
     public Container? Store(Player p, string name)
     {
         if (name == "pack") return new(p.Bag, p.Grid, Player.BagMax, PackSlots);
-        if (name == "hold") { var (s, room) = RoomOf(p); return s != null && room == 7 ? new(s.Cargo, s.Grid, Ship.HoldMax, HoldSlots) : null; }
+        if (name == "hold") { var (s, room) = RoomOf(p); return s != null && room == 7 && May(p, s.Owner) ? new(s.Cargo, s.Grid, Ship.HoldMax, HoldSlots) : null; }
         if (name.StartsWith("box") && Wrecks.FirstOrDefault(w => w.Id == p.Frame) is { } k && k.Loot.TryGetValue(name, out var loot) && FrameDef(p.Frame).Fixtures.FirstOrDefault(f => f.Id == name) is { } fx && (fx.Box.Closest(p.Eye) - p.Eye).Length < 3) { if (!k.Grids.TryGetValue(name, out var g)) k.Grids[name] = g = new(); return new(loot, g, 999, BoxSlots); }
         return null;
     }
@@ -64,7 +64,7 @@ public partial class World
     void News()
     {
         bool hour = Now >= _nextNews; if (hour) _nextNews = (Math.Floor(Now / 3600) + 1) * 3600; bool radio = hour && (Prices.Count == 0 || Ships.Any(s => s.Owner != "" && !s.Destroyed && s.D("sensors").Powered));
-        foreach (var st in Econ.Stations) { bool live = Players.Any(p => StationOf(p) == st.Id); if (Prices.TryGetValue(st.Id, out var o)) o.Live = live; if (!live && !radio) continue; var b = new Bulletin { At = Now, Live = live }; foreach (var g in st.Target.Keys) b.P[g] = new[] { st.Ask(g), st.Bid(g), (int)st.Stock[g] }; Prices[st.Id] = b; }
+        foreach (var st in Econ.Stations) { bool live = People.Any(p => StationOf(p) == st.Id); if (Prices.TryGetValue(st.Id, out var o)) o.Live = live; if (!live && !radio) continue; var b = new Bulletin { At = Now, Live = live }; foreach (var g in st.Target.Keys) b.P[g] = new[] { st.Ask(g), st.Bid(g), (int)st.Stock[g] }; Prices[st.Id] = b; }
     }
     void Scan() { if (++_scan % 60 != 0) return; foreach (var x in Sys.Sites) if (!Charted.Contains(x.Id) && Ships.Any(s => !s.Destroyed && (s.Pos - SiteNow[x.Id].pos).Length < 80000)) { Charted.Add(x.Id); if (x.Def == "field") { var o = Ores(x.Id); foreach (var s in Ships.Where(s => (s.Pos - SiteNow[x.Id].pos).Length < 80000)) Say(s, $"Surveyed {x.Name}: " + string.Join(", ", o.Where(k => k.Value > 0).Select(k => $"{k.Value} {Items.Get(k.Key).Name.ToLower()}"))); } } }
     /// <summary>Ore still in a rock cluster.</summary>
@@ -74,6 +74,6 @@ public partial class World
     public (string id, int price)? BestBuyer(string g) => Prices.Where(p => p.Value.Bid(g) > 0).OrderByDescending(p => p.Value.Bid(g)).Select(p => ((string, int)?)(p.Key, p.Value.Bid(g))).FirstOrDefault();
     public (string id, int price)? BestSeller(string g) => Prices.Where(p => p.Value.Stock(g) > 0).OrderBy(p => p.Value.Ask(g)).Select(p => ((string, int)?)(p.Key, p.Value.Ask(g))).FirstOrDefault();
     /// <summary>How many of a good the player's contracts still call for, and how many are on board.</summary>
-    public int Needed(string g) => Active.Where(c => c.Kind == "supply" && c.Good == g).Sum(c => c.Qty);
+    public int Needed(Player p, string g) => p.Jobs.Where(c => c.Kind == "supply" && c.Good == g).Sum(c => c.Qty);
     public int Have(Player p, string g) => p.Bag.GetValueOrDefault(g) + (Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed)?.Cargo.GetValueOrDefault(g) ?? 0);
 }

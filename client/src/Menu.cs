@@ -116,7 +116,7 @@ public partial class Ui
     (string who, string where) About(string f)
     {
         var at = System.IO.File.GetLastWriteTime(f); if (_known.TryGetValue(f, out var k) && k.at == at) return (k.who, k.where); (string, string) r;
-        try { var w = World.Load(System.IO.File.ReadAllText(f)); var p = w.Players[0]; var s = w.Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); var at_ = s == null ? "No ship" : s.Dock == DockState.Docked && w.Site(s.DockedAt) is { } d ? $"Docked at {d.Name}" : $"Aboard the {s.Name}"; r = (p.Name, $"{at_}, day {(int)(w.Now / 86400) + 1}. {(w.Debt.Debt > 0 ? $"Debt {Cr(w.Debt.Debt)}" : "No debt")}{(w.Permadeath ? ". Permadeath" : "")}{(w.Debug ? ". Debug mode" : "")}"); }
+        try { var w = World.Load(System.IO.File.ReadAllText(f)); var p = w.Players[0]; var s = w.Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); var at_ = s == null ? "No ship" : s.Dock == DockState.Docked && w.Site(s.DockedAt) is { } d ? $"Docked at {d.Name}" : $"Aboard the {s.Name}"; r = (p.Name, $"{at_}, day {(int)(w.Now / 86400) + 1}. {(p.Loan.Debt > 0 ? $"Debt {Cr(p.Loan.Debt)}" : "No debt")}{(w.Permadeath ? ". Permadeath" : "")}{(w.Debug ? ". Debug mode" : "")}"); }
         catch (Exception) { r = (System.IO.Path.GetFileNameWithoutExtension(f), "This save could not be read"); }
         _known[f] = (at, r.Item1, r.Item2); return r;
     }

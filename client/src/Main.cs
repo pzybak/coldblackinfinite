@@ -4,7 +4,7 @@ namespace ColdBlack.Client;
 /// <summary>Runs the local server, gathers input, and draws the latest state. It never changes the game except by submitting commands.</summary>
 public partial class Main : Node3D
 {
-    public World? W; public Player P => W!.Players[0]; public const string Me = "p1"; public Sfx Snd = null!; public Hud Hud = null!; public Ui Ui = null!; public Settings Set = Settings.Load();
+    public World? W; public Player P => Local.Of(W!); public static string Me => Local.Id; public Sfx Snd = null!; public Hud Hud = null!; public Ui Ui = null!; public Settings Set = Settings.Load();
     Camera3D _cam = null!; SpotLight3D _lamp = null!; readonly Drill _drill = new(); readonly Torch _torch = new(); readonly Carry _carry = new(); OmniLight3D _fill = null!; SpaceView? _space; readonly Dictionary<string, ShipView> _ships = new(); readonly Dictionary<string, SiteView> _sites = new(); Node3D _world = null!; ShaderMaterial _post = null!; ColorRect _postRect = null!;
     double _acc; Vector2 _look; public Vector2 Stick; public Vector2 Free; public double Throttle; float _sleep, _hurt, _bob, _shake, _term; string _savePath = ""; double _autosave; public bool Playing, Paused; public MenuScene? Menu; Tester? _test;
     class Snap { public string Frame = ""; public D3 Eye; public Quat View; public Dictionary<string, (D3 p, Quat r)> Rel = new(); } Snap _a = new(), _b = new();
@@ -143,6 +143,9 @@ public partial class Main : Node3D
     }
     int _bits; double _ring; bool _chg; public void Lamp(bool on) => _lamp.Visible = on;
 }
+
+/// <summary>Which of the players in the world sits at this screen.</summary>
+public static class Local { public static string Id = "p1"; public static Player Of(World w) { foreach (var p in w.Players) if (p.Id == Id) return p; return w.Players[0]; } }
 
 public class Settings
 {

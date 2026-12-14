@@ -8,9 +8,12 @@ public static class SaveUpgrade
     {
         if (JsonNode.Parse(json) is not JsonObject d) throw new InvalidDataException("empty save"); int v = (int?)d["Version"] ?? 0;
         if (v < 1 || v > SaveData.Current) throw new InvalidDataException($"save version {v} is not supported");
-        if (v < 2) Addresses(d); d["Version"] = SaveData.Current;
+        if (v < 2) Addresses(d); if (v < 3) Ledgers(d); d["Version"] = SaveData.Current;
         return d.Deserialize<SaveData>(World.Json) ?? throw new InvalidDataException("empty save");
     }
+
+    /// <summary>2 to 3: the loan and the contracts belonged to the world. Now each player has their own.</summary>
+    static void Ledgers(JsonObject d) { if ((d["Players"] as JsonArray)?.FirstOrDefault() is JsonObject p) { p["Loan"] = d["Debt"]?.DeepClone(); p["Jobs"] = d["Active"]?.DeepClone() ?? new JsonArray(); } d.Remove("Debt"); d.Remove("Active"); }
 
     /// <summary>1 to 2: places were "st0" and contracts were 12. Now both name their system: "home/st0", "home/c12". Ships ("ship1") belong to no system and keep their names.</summary>
     static void Addresses(JsonObject d)

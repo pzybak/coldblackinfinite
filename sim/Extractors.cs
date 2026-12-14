@@ -27,7 +27,7 @@ public partial class World
     public Fixture SeamOf(Rig r) => FrameDef(r.Site).Fix(r.Seam);
 
     /// <summary>Whether a player may work, empty or take something that belongs to somebody. The one place this is decided.</summary>
-    public bool May(Player p, string owner) => p.Id == owner || Rules.Protect switch { Protection.PvP => true, Protection.OfflineSafe => Players.Any(x => x.Id == owner && x.Online), _ => false };
+    public bool May(Player p, string owner) => p.Id == owner || owner == "" || Who(owner) is { } o && o.Crew.Contains(p.Id) || Rules.Protect switch { Protection.PvP => true, Protection.OfflineSafe => Awake(owner), _ => false };
     bool Awake(string owner) { foreach (var p in Players) if (p.Id == owner) return p.Online; return false; }
 
     /// <summary>What an extractor has done by now, without changing anything.</summary>
@@ -45,8 +45,6 @@ public partial class World
     }
     /// <summary>What is in each canister now, counting what has not been written down yet.</summary>
     public int InCan(Rig r, int i, RigNow n) { int more = n.Ore - r.Cans.Sum(); for (int k = 0; k < i; k++) more -= Math.Min(more, CanHolds - r.Cans[k]); return r.Cans[i] + Math.Min(more, CanHolds - r.Cans[i]); }
-    /// <summary>A player joins or leaves. Their machines stop while they are away and go on from where they were.</summary>
-    public void Connect(Player p, bool on) { if (p.Online == on) return; var mine = Rigs.Where(r => r.Owner == p.Id).ToList(); foreach (var r in mine) Settle(r); p.Online = on; foreach (var r in mine) r.At = Now; if (!on) p.In = new(); }
 
     // ---------------------------------------------------------------- where its parts are
     /// <summary>The ground under a seam and the directions an extractor on it stands by: x along the rack, y out of the rock, z to its front.</summary>
@@ -91,7 +89,7 @@ public partial class World
         foreach (var r in Rigs)
         {
             if (r.Warned || !Awake(r.Owner)) continue; var n = Read(r); if (n.State is not (RigState.Full or RigState.NoPower or RigState.WorkedOut) || n.State == RigState.NoPower && r.Power <= 0 && n.Ore == 0) continue;
-            Settle(r); r.Warned = true; if (Players.FirstOrDefault(p => p.Id == r.Owner) is { } o) Tell(o, $"Extractor at {Site(r.Site)!.Name} has stopped: {n.State switch { RigState.Full => "its rack is full", RigState.NoPower => "its power cell is flat", _ => "the seam is worked out" }}");
+            Settle(r); r.Warned = true; if (Who(r.Owner) is { } o) Tell(o, $"Extractor at {Site(r.Site)!.Name} has stopped: {n.State switch { RigState.Full => "its rack is full", RigState.NoPower => "its power cell is flat", _ => "the seam is worked out" }}");
         }
     }
 }
