@@ -34,12 +34,14 @@ public partial class World
     public void Tell(Player p, string t) => Event("msg", p.Id, 0, t);
     void Say(Ship s, string t) { if (Mirror) return; s.Note(Now, t); foreach (var p in People) if (p.Frame == s.Id || p.Frame == s.DockedAt || p.Id == s.Owner) Event("msg", p.Id, 1, t); }
 
-    public static World Create(ulong seed, string playerName, bool permadeath, bool debug = false)
+    public static World Create(ulong seed, string playerName, bool permadeath, bool debug = false) { var w = Empty(seed, permadeath, debug); w.Join(playerName).Online = true; return w; }
+    /// <summary>A world nobody has come to yet.</summary>
+    public static World Empty(ulong seed, bool permadeath, bool debug = false)
     {
         var w = new World(seed) { Permadeath = permadeath, Debug = debug }; w.Econ = Economy.Create(w.Sys); for (int i = 0; i < 600; i++) w.Econ.Tick(w.Sys, i * 60 - 36000); w.Econ.NextTick = 0; foreach (var t in w.Econ.Traders) t.Eta = Math.Max(0, t.Eta); w.Traffic(true);
         var home = w.Site(w.Sys.Ref("st0"))!; w._nextShip = 1;
         foreach (var s in w.Sys.Sites.Where(s => s.Def == "wreck")) w.Wrecks.Add(w.NewWreck(s));
-        w.Join(playerName).Online = true; return w;
+        return w;
     }
     WreckState NewWreck(SiteDef s)
     {
@@ -223,7 +225,7 @@ public partial class World
         switch (c.What)
         {
             case "track": if (!Items.Has(c.Id)) break; if (!p.Tracked.Remove(c.Id)) { p.Tracked.Add(c.Id); if (p.Tracked.Count > 6) p.Tracked.RemoveAt(0); } break;
-            case "use": UseItem(p, c.Id); break; case "suit": ToggleSuit(p); break;
+            case "use": UseItem(p, c.Id); break; case "suit": ToggleSuit(p); break; case "lamp": p.Lamp = c.N > 0; break;
             case "boots": if (p.SuitOn) { p.Boots = !p.Boots; Event("boots", p.Id, p.Boots ? 1 : 0); } else Tell(p, "Magnetic boots are part of the suit"); break;
             case "putdown": PutDown(p); break;
             case "stow": case "take":
@@ -247,14 +249,15 @@ public partial class World
     public static readonly JsonSerializerOptions Json = new() { IncludeFields = true, IgnoreReadOnlyProperties = true, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
     public string Save() => JsonSerializer.Serialize(new SaveData { Layout = SaveData.Plan, Seed = Seed, Now = Now, Permadeath = Permadeath, Debug = Debug, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Econ, Mined = Mined, Turns = Turns, Rigs = Rigs, Rules = Rules, Drops = Drops, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip, NextRig = _nextRig }, Json);
     /// <summary>With a host, the first player is in the game straight away, as in a game for one. Without, everybody is offline until they join.</summary>
-    public static World Load(string json, bool host = true)
+    /// <summary>key says who in the save is sitting here, if it is not the first player.</summary>
+    public static World Load(string json, bool host = true, string key = "")
     {
         var d = SaveUpgrade.Read(json);
         var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Mined = d.Mined, Turns = d.Turns ?? new(), Rigs = d.Rigs ?? new(), Rules = d.Rules ?? new(), _nextRig = d.NextRig, Drops = d.Drops, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand }; w.Replace(); w.Clockwork(); foreach (var k in w.Wrecks) k.Cut ??= new(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; p.Jobs ??= new(); p.Crew ??= new(); }
         foreach (var s in w.Ships) foreach (var f in s.Faults) f.Pos = s.Def.Repairable(f.Room, f.Pos, f.Kind == "breach");  // saves from before damage was kept in reach
         if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.SiteNow[s.DockedAt].pos + w.BayOf(s).Ship; foreach (var p in w.Players) w.Unstick(p);
         foreach (var s in w.Sys.Sites) if (s.Def == "station" && w.Econ.Stations.All(x => x.Id != s.Id)) w.Econ.Open(s); else if (s.Def == "station") w.Econ.Shelve(w.Econ.St(s.Id), s.Type); w.Tidy(); if (w.Prices.Count == 0) w.News();
-        foreach (var p in w.Players) if (p.Left >= 0) p.Online = false; foreach (var p in w.Players.ToList()) w.Connect(p, host && p == w.Players[0]); return w;
+        foreach (var p in w.Players) if (p.Left >= 0) p.Online = false; foreach (var p in w.Players.ToList()) w.Connect(p, host && p == ((key == "" ? null : w.Players.FirstOrDefault(q => q.Key == key)) ?? w.Players[0])); return w;
     }
 
     /// <summary>The current step of the opening, read from state, so nothing can be done in the wrong order.</summary>

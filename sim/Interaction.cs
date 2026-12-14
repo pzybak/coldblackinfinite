@@ -5,6 +5,11 @@ public partial class World
 {
     public Aim? Look(Player p) { var c = Cast(p); return c.HasValue ? Describe(p, c.Value.key, c.Value.frame) : null; }
 
+    /// <summary>Whether one player has a clear line to another's head.</summary>
+    public bool Sees(Player a, Player b)
+    {
+        if (a.Frame != b.Frame) return true; var o = a.Eye; var d = b.Eye - o; var l = d.Length; if (l < 0.3) return true; if (l > 30) return false; GatherAll(a, l + 0.5); d /= l; foreach (var x in _near) if (x.Ray(o, d) < l - 0.35) return false; return true;
+    }
     /// <summary>The first usable thing along the player's view, if no wall is in front of it.</summary>
     (string key, string frame)? Cast(Player p)
     {

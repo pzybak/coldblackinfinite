@@ -25,6 +25,14 @@ The objective line at the top left follows these steps. `H` shows all controls.
 
 In the pilot seat, flight data is on the ship's displays; hold the right mouse button or `ALT` to look around. `TAB` opens the pack: drag items between squares, and use the first nine with `1` to `9`. `M` opens the map, which also shows what every station pays for a chosen good.
 
+## Playing with others
+
+- **Let people into your game:** load it, press `ESC`, choose *Open to other players*. On the same network they find it under *Multiplayer* by themselves. For people elsewhere, forward UDP port 27415 to your computer and give them your public address.
+- **Join:** *Multiplayer* in the main menu.
+- **Run a server without a screen:** `./run-server.sh [FOLDER]`. It only needs the .NET 10 SDK. Settings are in `FOLDER/server.json` (made on the first run); type `help` for its commands.
+
+`ENTER` chats, `P` shows who is here and lets you make somebody crew: only you and your crew can fly your ship and use its hold. Your identity is the file `identity.pem` in the game's user folder. Keep a copy if you want to stay the same person on another computer, and give it to nobody. [docs/network.md](docs/network.md) has the details.
+
 ## Debug mode
 
 Tick **Debug mode** on the New game page to start without debt. `` ` `` or `F1` opens a console; type `help` for the commands, such as `money 5000`, `give medkit 2`, `goto st1`, `fix` and `god`.
@@ -38,6 +46,8 @@ The ship's terminal is a 16-bit machine running a small operating system written
 | Path | What |
 | --- | --- |
 | `sim/` | The whole game as plain C#, with no Godot dependency. Fixed 60 Hz tick, commands in, state out. |
+| `net/` | Network play in plain C#: server, the client's predicted copy of the world, connections. |
+| `server/` | The server without a screen. |
 | `client/` | Godot project: drawing, sound, input, menus. Never changes game state directly. |
 | `tests/` | `dotnet run -c Release --project tests [filter]`, including a scripted first hour. |
 | `tools/shots.sh` | `tools/shots.sh OUTDIR [scene]` renders test scenes off-screen. Scene `play` drives the client with real key and mouse events. Needs `xvfb-run`. Scene `art` prints contact sheets of signs, logos and item icons. Set `XDG_DATA_HOME` to a scratch folder to keep test saves and settings away from your own. |

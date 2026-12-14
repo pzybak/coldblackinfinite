@@ -78,7 +78,7 @@ public partial class Ui
 {
     Control _front = null!, _mid = null!; Wordmark _mark = null!; ColorRect _cursor = null!; TextureRect _scrim = null!; Theme _thFront = null!; ColorRect _dim = null!;
     /// <summary>Pages drawn straight over the picture: everything in the main menu, and the pause pages in a game.</summary>
-    bool Front => M.W == null || Current is "pause" or "options" or "help" or "death"; bool InGame => M.W != null; bool List => Current is "main" or "pause" or "death"; float _page, _wide;
+    bool Front => M.W == null || Current is "pause" or "options" or "help" or "death" or "host" or "hosting"; bool InGame => M.W != null; bool List => Current is "main" or "pause" or "death"; float _page, _wide;
     void InitFront(Control mid)
     {
         _mid = mid; _front = new Control { MouseFilter = MouseFilterEnum.Ignore, Visible = false }; AddChild(_front); MoveChild(_front, 0); _front.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -116,18 +116,18 @@ public partial class Ui
     (string who, string where) About(string f)
     {
         var at = System.IO.File.GetLastWriteTime(f); if (_known.TryGetValue(f, out var k) && k.at == at) return (k.who, k.where); (string, string) r;
-        try { var w = World.Load(System.IO.File.ReadAllText(f)); var p = w.Players[0]; var s = w.Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); var at_ = s == null ? "No ship" : s.Dock == DockState.Docked && w.Site(s.DockedAt) is { } d ? $"Docked at {d.Name}" : $"Aboard the {s.Name}"; r = (p.Name, $"{at_}, day {(int)(w.Now / 86400) + 1}. {(p.Loan.Debt > 0 ? $"Debt {Cr(p.Loan.Debt)}" : "No debt")}{(w.Permadeath ? ". Permadeath" : "")}{(w.Debug ? ". Debug mode" : "")}"); }
+        try { var w = World.Load(System.IO.File.ReadAllText(f)); var p = w.Players.FirstOrDefault(q => q.Key == M.Id.Id) ?? w.Players[0]; var s = w.Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); var at_ = s == null ? "No ship" : s.Dock == DockState.Docked && w.Site(s.DockedAt) is { } d ? $"Docked at {d.Name}" : $"Aboard the {s.Name}"; r = (p.Name, $"{at_}, day {(int)(w.Now / 86400) + 1}. {(p.Loan.Debt > 0 ? $"Debt {Cr(p.Loan.Debt)}" : "No debt")}{(w.Permadeath ? ". Permadeath" : "")}{(w.Players.Count > 1 ? $". {w.Players.Count} players" : "")}{(w.Debug ? ". Debug mode" : "")}"); }
         catch (Exception) { r = (System.IO.Path.GetFileNameWithoutExtension(f), "This save could not be read"); }
         _known[f] = (at, r.Item1, r.Item2); return r;
     }
-    void LoadSave(string f) { try { M.Start(World.Load(System.IO.File.ReadAllText(f)), f); } catch (Exception e) { GD.PushError(e.ToString()); Show("error", "This save could not be read", 760, 200, () => { Para(_body, e.Message); B((Container)_foot, "Back", MainMenu); }); } }
+    void LoadSave(string f) { try { M.Start(World.Load(System.IO.File.ReadAllText(f), true, M.Id.Id), f); } catch (Exception e) { GD.PushError(e.ToString()); Show("error", "This save could not be read", 760, 200, () => { Para(_body, e.Message); B((Container)_foot, "Back", MainMenu); }); } }
 
     public void MainMenu()
     {
         M.ShowMenu(); Show("main", "", 560, 0, () =>
         {
             var saves = Saves(); if (saves.Count > 0) { Big("Continue", () => LoadSave(saves[0])); var (who, where) = About(saves[0]); var l = L(_body, $"{who}. {where}", new("a9a596"), 14); l.CustomMinimumSize = new(0, 40); l.VerticalAlignment = VerticalAlignment.Top; }
-            Big("New game", NewGame); if (saves.Count > 0) Big("Load game", LoadGame); Big("Settings", () => Options(MainMenu)); Big("Controls", () => Help(MainMenu)); Big("Quit", () => GetTree().Quit());
+            Big("New game", NewGame); if (saves.Count > 0) Big("Load game", LoadGame); Big("Multiplayer", Multi); Big("Settings", () => Options(MainMenu)); Big("Controls", () => Help(MainMenu)); Big("Quit", () => GetTree().Quit());
         });
     }
     void LoadGame() => Show("load", "Load game", 820, 0, () =>

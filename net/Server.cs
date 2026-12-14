@@ -23,7 +23,7 @@ public sealed class NetServer
 
     // ================================================================== coming and going
     public Client Connect(IWire wire) { var c = new Client { Wire = wire, Since = Clock }; Clients.Add(c); return c; }
-    public void Disconnected(Client c, string why = "") { if (c.Gone) return; c.Gone = true; Clients.Remove(c); c.Seal?.Dispose(); if (c.Player is { } p) { W.Connect(p, false); Log($"{p.Name} left{(why == "" ? "" : $" ({why})")}"); Everyone($"{p.Name} left"); } }
+    public void Disconnected(Client c, string why = "") { if (c.Gone) return; c.Gone = true; Clients.Remove(c); c.Seal?.Dispose(); if (c.Player is { } p) { if (p.Dead && W.Permadeath) p.Key = ""; /* their next life is somebody new */ W.Connect(p, false); Log($"{p.Name} left{(why == "" ? "" : $" ({why})")}"); Everyone($"{p.Name} left"); } }
     public void Kick(Client c, string why) { if (c.Gone) return; if (c.Seal != null) { var w = new Writer(); w.Byte((byte)Msg.Kick); w.Str(why); Send(c, w.Span, true); } c.Wire.Close(why); Disconnected(c, why); }
     public Client? Of(string player) => Clients.FirstOrDefault(c => c.Player?.Id == player);
     void Everyone(string text) { foreach (var p in W.People) W.Tell(p, text); }
@@ -87,7 +87,7 @@ public sealed class NetServer
         _tick++; bool state = _tick % Protocol.StateEvery == 0, slow = _tick % Protocol.SlowEvery == 0; var live = Clients.Where(c => c.Stage == 2).ToList(); if (live.Count == 0) return; if (state) { Seats(); foreach (var (k, b) in _blobs.ToList()) if (_tick - b.Used > 1200) _blobs.Remove(k); }
         foreach (var c in live) { var near = Near(c.Player!); Events(c, near); if (state) States(c, near, slow); if (c.Ready && (_tick + c.Player!.Id.GetHashCode()) % Protocol.PoseEvery == 0) Poses(c, near); }
     }
-    void Seats() { _roster.L = W.People.Select(p => new Roster.Seat { Id = p.Id, Name = p.Name, Admin = p.Admin, Ping = (Of(p.Id)?.Ping ?? 0) / 10 * 10, Ship = W.Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed)?.Id ?? "" }).ToList(); _roster.Max = O.MaxPlayers; _roster.Server = O.Name; }
+    void Seats() { _roster.L = W.People.Select(p => new Roster.Seat { Id = p.Id, Name = p.Name, Admin = p.Admin, Ping = (Of(p.Id)?.Ping ?? 0) / 10 * 10, Ship = W.Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed)?.Id ?? "", Asleep = p.Asleep }).ToList(); _roster.Max = O.MaxPlayers; _roster.Server = O.Name; }
 
     /// <summary>What somebody could see from where they are: their surroundings are all a client is ever told about.</summary>
     sealed class View { public HashSet<string> Frames = new(); public List<Ship> Ships = new(); public List<Player> People = new(); public string? Station; public D3 At; public Ship? Aboard; }

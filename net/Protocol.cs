@@ -19,15 +19,15 @@ public interface IWire { void Send(byte[] data, bool reliable); void Close(strin
 public struct Stance
 {
     public string Frame; public D3 Pos, Vel, Up; public Quat Rot; public double Pitch, Stamina, Blackout, Swept; public int Grounded, Flags;
-    const int W = 1, C = 2, S = 4, A = 8, U = 16, B = 32, D = 64, T = 128;
+    const int W = 1, C = 2, S = 4, A = 8, U = 16, B = 32, D = 64, T = 128, L = 256;
     public static Stance Of(Player p) => new() { Frame = p.Frame, Pos = p.Pos, Vel = p.Vel, Up = p.Up, Rot = p.Rot, Pitch = p.Pitch, Stamina = p.Stamina, Blackout = p.Blackout, Swept = p.Swept, Grounded = p.Grounded, Flags = FlagsOf(p) };
-    public static int FlagsOf(Player p) => (p.Walking ? W : 0) | (p.Crouched ? C : 0) | (p.Seated ? S : 0) | (p.Asleep ? A : 0) | (p.SuitOn ? U : 0) | (p.Boots ? B : 0) | (p.Dead ? D : 0) | (p.AtTerminal ? T : 0);
-    public static void SetFlags(Player p, int f) { p.Walking = (f & W) != 0; p.Crouched = (f & C) != 0; p.Seated = (f & S) != 0; p.Asleep = (f & A) != 0; p.SuitOn = (f & U) != 0; p.Boots = (f & B) != 0; p.Dead = (f & D) != 0; p.AtTerminal = (f & T) != 0; }
+    public static int FlagsOf(Player p) => (p.Walking ? W : 0) | (p.Crouched ? C : 0) | (p.Seated ? S : 0) | (p.Asleep ? A : 0) | (p.SuitOn ? U : 0) | (p.Boots ? B : 0) | (p.Dead ? D : 0) | (p.AtTerminal ? T : 0) | (p.Lamp ? L : 0);
+    public static void SetFlags(Player p, int f) { p.Walking = (f & W) != 0; p.Crouched = (f & C) != 0; p.Seated = (f & S) != 0; p.Asleep = (f & A) != 0; p.SuitOn = (f & U) != 0; p.Boots = (f & B) != 0; p.Dead = (f & D) != 0; p.AtTerminal = (f & T) != 0; p.Lamp = (f & L) != 0; }
     public readonly void To(Player p) { p.Frame = Frame; p.Pos = Pos; p.Vel = Vel; p.Up = Up; p.Rot = Rot; p.Pitch = Pitch; p.Stamina = Stamina; p.Blackout = Blackout; p.Swept = Swept; p.Grounded = Grounded; SetFlags(p, Flags); }
     public readonly void Write(Writer w) { w.Str(Frame); w.D3(Pos); w.D3(Vel); w.D3(Up); w.Quat(Rot); w.Double(Pitch); w.Double(Stamina); w.Float(Blackout); w.Double(Swept); w.UInt((ulong)Grounded); w.UInt((ulong)Flags); }
     public static Stance Read(ref Reader r) => new() { Frame = r.Text(), Pos = r.D3(), Vel = r.D3(), Up = r.D3(), Rot = r.Quat(), Pitch = r.Double(), Stamina = r.Double(), Blackout = r.Float(), Swept = r.Double(), Grounded = (int)r.UInt(), Flags = (int)r.UInt() };
     /// <summary>Whether a prediction was as good as right.</summary>
-    public readonly bool Near(in Stance o) => Frame == o.Frame && Flags == o.Flags && (Pos - o.Pos).LengthSq < 1e-4 && (Vel - o.Vel).LengthSq < 4e-3 && Up.Equals(o.Up) && Math.Abs(Pitch - o.Pitch) < 2e-3 && Same(Rot, o.Rot);
+    public readonly bool Near(in Stance o) => Frame == o.Frame && (Flags & ~L) == (o.Flags & ~L) && (Pos - o.Pos).LengthSq < 1e-4 && (Vel - o.Vel).LengthSq < 4e-3 && Up.Equals(o.Up) && Math.Abs(Pitch - o.Pitch) < 2e-3 && Same(Rot, o.Rot);
     public static bool Same(Quat a, Quat b) => Math.Abs(a.X * b.X + a.Y * b.Y + a.Z * b.Z + a.W * b.W) > 0.999999;
 }
 
@@ -77,7 +77,7 @@ public struct Figure
     public static Figure Read(ref Reader r) { int f = (int)r.UInt(); var g = new Figure { Flags = f >> 1, Pos = V(ref r, Grain), Vel = (f & 1) != 0 ? D3.Zero : V(ref r, 0.02) }; int a = r.Byte() % 6; g.Up = D3.Zero.With(a / 2, a % 2 == 0 ? 1 : -1); g.Rot = r.Turn(); g.Pitch = r.Short() / 10000.0; return g; }
 }
 /// <summary>Everybody on the server, for the player list.</summary>
-public class Roster { public List<Seat> L = new(); public int Max; public string Server = ""; public class Seat { public string Id = "", Name = ""; public bool Admin; public int Ping; public string Ship = ""; } }
+public class Roster { public List<Seat> L = new(); public int Max; public string Server = ""; public class Seat { public string Id = "", Name = ""; public bool Admin; public int Ping; public string Ship = ""; public bool Asleep; } }
 /// <summary>What others can see of somebody near them, apart from where they are.</summary>
 public class Looks { public string Id = ""; public Drop? Load; public string Held = ""; public double Env; }
 /// <summary>What everybody shares and that hardly ever changes.</summary>

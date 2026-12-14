@@ -18,24 +18,29 @@ public partial class Main : Node3D
         var hl = new CanvasLayer { Layer = 2 }; AddChild(hl); Hud = new Hud { M = this }; hl.AddChild(Hud); Ui = new Ui { M = this }; hl.AddChild(Ui); Set.Apply(this); GetTree().AutoAcceptQuit = false;
         var args = OS.GetCmdlineUserArgs(); if (args.Length > 0 && args[0] == "--tour") { _test = new Tester { M = this, Dir = args.Length > 1 ? args[1] : "/tmp", Only = args.Length > 2 ? args[2] : "" }; AddChild(_test); return; } Ui.MainMenu();
     }
-    public override void _Notification(int what) { if (what == NotificationWMCloseRequest) { SaveNow(); GetTree().Quit(); } }
+    public override void _Notification(int what) { if (what == NotificationWMCloseRequest) { StopHosting(); SaveNow(); Drop(); GetTree().Quit(); } }
 
     /// <summary>Puts the menu scene up, unless it already is.</summary>
     public void ShowMenu() { if (Menu != null || W != null) return; Menu = new MenuScene { Cam = _cam }; _world.AddChild(Menu); Snd.Quiet(); }
-    public void Start(World w, string path)
+    public void Start(World w, string path, string me = "")
     {
+        if (me != "") Local.Id = me;
+        else
+        {   // whoever of the people in this save sits here; a permadeath game others still live in gets somebody new
+            if (w.Players.Count == 0) w.Connect(w.Join(Set.Name, Id.Id), true); Local.Id = (w.Players.FirstOrDefault(p => p.Online) ?? w.Players[0]).Id; if (w.Permadeath && w.Who(Local.Id) is { Dead: true } gone && w.Players.Count > 1) { gone.Key = ""; w.Connect(gone, false); var p = w.Join(gone.Name, Id.Id); w.Connect(p, true); Local.Id = p.Id; }
+        }
         Menu = null; _cam.Fov = Set.Fov;
-                foreach (var c in _world.GetChildren()) c.QueueFree(); _ships.Clear(); _sites.Clear(); W = w; _savePath = path; _space = new(); _world.AddChild(_space); _space.Setup(w); Playing = true; Paused = false; _acc = 0; _a = _b = Take(); Throttle = 0; Stick = Free = default; _sleep = 1; _autosave = 60; W.Events.Clear(); Ui.ResetConsole(); Ui.Current = ""; Ui.Close(); Set.Apply(this); Capture(true);
+                foreach (var c in _world.GetChildren()) c.QueueFree(); _ships.Clear(); _sites.Clear(); _people.Clear(); _fly = null; W = w; _savePath = path; _space = new(); _world.AddChild(_space); _space.Setup(w); Playing = true; Paused = false; _acc = 0; _a = _b = Take(); Throttle = 0; Stick = Free = default; _sleep = 1; _autosave = 60; W.Events.Clear(); Ui.ResetConsole(); Ui.Current = ""; Ui.Close(); Set.Apply(this); Capture(true);
         ShipView.CabinTint = new(Settings.Tints[Set.Tint].col);
     }
-    public void SaveNow() { if (W == null || _savePath == "" || !Playing) return; if (W.Permadeath && P.Dead) { System.IO.File.Delete(_savePath); return; } var t = _savePath + ".tmp"; System.IO.File.WriteAllText(t, W.Save()); System.IO.File.Move(t, _savePath, true); }
-    public void Leave() { SaveNow(); Playing = false; W = null; foreach (var c in _world.GetChildren()) c.QueueFree(); _ships.Clear(); _sites.Clear(); _space = null; Ui.MainMenu(); }
-    public void Send(Cmd c) => W?.Submit(Me, c);
+    public void SaveNow() { if (W == null || _savePath == "" || !Playing) return; if (W.Permadeath && P.Dead && W.Players.Count == 1) { System.IO.File.Delete(_savePath); return; } var t = _savePath + ".tmp"; System.IO.File.WriteAllText(t, W.Save()); System.IO.File.Move(t, _savePath, true); }
+    public void Leave() { StopHosting(); SaveNow(); Drop(); W = null; Clear(); Ui.MainMenu(); }
+    public void Send(Cmd c) { if (Remote) Join!.R!.Send(c); else W?.Submit(Me, c); }
     public void Capture(bool on) => Input.MouseMode = on && _test == null ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
 
     Snap Take()
     {
-        var s = new Snap { Frame = P.Frame, Eye = P.Eye, View = P.View }; var (fp, _, fr, _) = W!.FramePose(P.Frame); var inv = fr.Inv(); var eye = fp + fr * P.Eye;
+        var s = new Snap { Frame = P.Frame, Eye = Remote ? P.Eye + Join!.R!.Slip : P.Eye, View = P.View }; var (fp, _, fr, _) = W!.FramePose(P.Frame); var inv = fr.Inv(); var eye = fp + fr * P.Eye;
         foreach (var x in W.Ships) if (!x.Destroyed && (x.Pos - eye).Length < 60000) s.Rel[x.Id] = (inv * (x.Pos - fp), inv * x.Rot); foreach (var x in W.Sys.Sites) { var p = W.SiteNow[x.Id].pos; if ((p - eye).Length < 60000) s.Rel[x.Id] = (inv * (p - fp), inv * W.SiteRot(x)); } return s;
     }
 
@@ -47,10 +52,10 @@ public partial class Main : Node3D
         }
         if (e is not InputEventKey { Pressed: true } k) return;
         if (P.AtTerminal) { TermKey(k); GetViewport().SetInputAsHandled(); return; }
-        if (k.Echo) return; if (Ui.Open) { if (Ui.SlotKey(k.PhysicalKeycode)) return; if (k.Keycode is Key.Escape or Key.Tab || k.Keycode is Key.T or Key.M && Ui.Current == "nav" || k.Keycode == Key.K && Ui.Current == "contracts") Ui.Close(); return; } if (P.Dead) return;
+        if (k.Echo) return; if (P.Asleep && !Ui.Open && k.PhysicalKeycode == Key.E) { Send(new CItem("wake")); return; } if (Ui.Open) { if (Ui.SlotKey(k.PhysicalKeycode)) return; if (k.Keycode is Key.Escape or Key.Tab || k.Keycode is Key.T or Key.M && Ui.Current == "nav" || k.Keycode == Key.K && Ui.Current == "contracts") Ui.Close(); return; } if (P.Dead) return;
         switch (k.PhysicalKeycode)
         {
-            case Key.Escape: Ui.Pause(); break; case Key.Tab: Ui.Pack(); break; case Key.L when !P.Seated: _lamp.Visible = !_lamp.Visible; Snd.Play("click", 0.6f); break; case Key.H: Ui.Help(); break; case Key.Quoteleft or Key.F1 when W.Debug: Ui.Console(); break; case Key.M: Ui.Nav(); break; case Key.K: Ui.Contracts(); break; case >= Key.Key1 and <= Key.Key9 when !P.Seated: Quick((int)(k.PhysicalKeycode - Key.Key1)); break; case Key.F5: SaveNow(); Hud.Msg("Saved"); break; case Key.F11: Set.Full = !Set.Full; Set.Apply(this); break;
+            case Key.Escape: Ui.Pause(); break; case Key.Tab: Ui.Pack(); break; case Key.Enter or Key.KpEnter when Shared || Hosting: Ui.Chat(); break; case Key.P when Shared || Hosting: Ui.Players(); break; case Key.L when !P.Seated: _lamp.Visible = !_lamp.Visible; Send(new CItem("lamp", "", _lamp.Visible ? 1 : 0)); Snd.Play("click", 0.6f); break; case Key.H: Ui.Help(); break; case Key.Quoteleft or Key.F1 when W.Debug: Ui.Console(); break; case Key.M: Ui.Nav(); break; case Key.K: Ui.Contracts(); break; case >= Key.Key1 and <= Key.Key9 when !P.Seated: Quick((int)(k.PhysicalKeycode - Key.Key1)); break; case Key.F5: if (Remote) Hud.Msg("The server saves this game"); else { SaveNow(); Hud.Msg("Saved"); } break; case Key.F11: Set.Full = !Set.Full; Set.Apply(this); break;
             case Key.G when !P.Seated: Send(new CItem("suit")); break; case Key.X when !P.Seated: Send(new CItem("boots")); break;
             case Key.F when P.Seated: Send(new CShip("stand")); Free = Stick = default; break; case Key.T when P.Seated: Ui.Nav(); break; case Key.Z when P.Seated: Send(new CShip("assist")); Snd.Play("click"); break; case Key.J when P.Seated: Send(new CShip("super")); break; case Key.X when P.Seated: Throttle = 0; break; case Key.C when P.Seated: Send(new CShip("dock")); break;
             case Key.L when P.Seated: Send(new CShip("launch")); break; case Key.Key1 when P.Seated: Auto(1); break; case Key.Key2 when P.Seated: Auto(2); break; case Key.Key3 when P.Seated: Auto(3); break; case Key.Key0 when P.Seated: Auto(0); break; case Key.B when P.Seated: Ui.Confirm("Call for a tow?", $"Ansel Freight will deliver the ship to the nearest station. {World.RescueFee} cr is added to your debt.", () => Send(new CShip("tow"))); break;
@@ -76,14 +81,14 @@ public partial class Main : Node3D
         static float K(Key a, Key b) => (Input.IsPhysicalKeyPressed(b) ? 1 : 0) - (Input.IsPhysicalKeyPressed(a) ? 1 : 0); static float J(JoyAxis a) { var v = Input.GetJoyAxis(0, a); return Mathf.Abs(v) < 0.12f ? 0 : v; }
         bool ui = Ui.Open; var ship = W!.RoomOf(P).ship; if (!ui) { Throttle = Math.Clamp(Throttle + K(Key.S, Key.W) * dt * 0.7, ship is { Super: Sc.On } ? 0 : -0.5, 1); } Stick = Stick.MoveToward(Vector2.Zero, dt * (0.35f + Stick.Length() * 0.5f)); if (!Looking) Free = Free.Lerp(Vector2.Zero, Mathf.Min(1, dt * 6));
         static float C(float v) => Mathf.Sign(v) * v * v; float jx = J(JoyAxis.LeftX), jy = J(JoyAxis.LeftY), jr = J(JoyAxis.RightX), mx = C(Stick.X), my = C(Stick.Y), keyYaw = ui ? 0 : K(Key.D, Key.A), yaw = keyYaw, roll = 0; if (Set.MouseRoll) roll = -mx; else { yaw -= mx; roll = ui ? 0 : K(Key.Right, Key.Left); }
-        if (ship is { Autopilot: > 0 }) Throttle = 0; Send(new CFly(Throttle, ui ? 0 : K(Key.Q, Key.E), ui ? 0 : K(Key.Ctrl, Key.Space), Mathf.Clamp(-my - jy, -1, 1), Mathf.Clamp(yaw - jr, -1, 1), Mathf.Clamp(roll - jx, -1, 1)));
+        if (ship is { Autopilot: > 0 }) Throttle = 0; var f = new CFly(Throttle, ui ? 0 : K(Key.Q, Key.E), ui ? 0 : K(Key.Ctrl, Key.Space), Mathf.Clamp(-my - jy, -1, 1), Mathf.Clamp(yaw - jr, -1, 1), Mathf.Clamp(roll - jx, -1, 1)); if (Remote) _fly = f; else Send(f);
     }
 
-    public void Advance(double dt) { _acc += dt; int n = 0; while (_acc >= World.Dt && n++ < 8) { if (_test is not { Real: false }) Send(new CInput(Gather())); else _test.Input(); W!.Tick(); _acc -= World.Dt; _a = _b; _b = Take(); Events(); } if (n >= 8) _acc = 0; }
+    public void Advance(double dt) { if (Remote) { AdvanceRemote(dt); return; } _acc += dt; int n = 0; while (_acc >= World.Dt && n++ < 8) { Srv?.Before(); if (_test is not { Real: false }) Send(new CInput(Gather())); else _test.Input(); W!.Tick(); Srv?.After(); _acc -= World.Dt; _a = _b; _b = Take(); Events(); } if (n >= 8) _acc = 0; }
     public override void _Process(double delta)
     {
-        if (W == null || !Playing) { _post.SetShaderParameter("fade", Menu?.Fade ?? 0); foreach (var n in new[] { "hurt", "blur", "suffocate", "cold", "visor" }) _post.SetShaderParameter(n, 0f); Snd.Quiet(); return; } var dt = (float)Math.Min(delta, 0.1);
-        if (!Paused) { if (P.Seated && _test is not { Real: false }) FlyInput(dt); Advance(dt); } if (W == null) return; if (!Paused && (_autosave -= dt) < 0) { _autosave = 120; SaveNow(); }
+        Network((float)Math.Min(delta, 0.5)); if (W == null || !Playing) { _post.SetShaderParameter("fade", Menu?.Fade ?? 0); foreach (var n in new[] { "hurt", "blur", "suffocate", "cold", "visor" }) _post.SetShaderParameter(n, 0f); Snd.Quiet(); return; } var dt = (float)Math.Min(delta, 0.1);
+        if (!Stopped) { if (P.Seated && _test is not { Real: false }) FlyInput(dt); Advance(dt); } if (W == null) return; if (!Stopped && (_autosave -= dt) < 0) { _autosave = 120; SaveNow(); }
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw(dt); DrawMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
     }
     public double DrawMs;
@@ -95,7 +100,7 @@ public partial class Main : Node3D
             if (e.Who != Me && e.Kind is not ("crash" or "boom" or "docked" or "door" or "pump")) continue;
             switch (e.Kind)
             {
-                case "msg": Hud.Msg(e.Text, e.V > 0); if (e.V > 0 && W.RoomOf(P).ship is { } rs && _ships.TryGetValue(rs.Id, out var rv)) { if (rv.Radio.Count == 0 || rv.Radio[^1] != e.Text) rv.Radio.Add(e.Text); rv.RadioAt = W.Now; if (rv.Radio.Count > 12) rv.Radio.RemoveAt(0); } Snd.Play("msg", 0.5f, 1, true); break; case "ui": Ui.Service(e.Text, (int)e.V); break; case "log": Ui.Note(e.Text); break; case "cheat": Ui.Reply(e.Text); break; case "talk": Hud.Say(e.Text); Snd.Play("msg", 0.3f, 0.7f, true); break; case "build": Ui.BuildResult(e.Text, e.V > 0); Snd.Play(e.V > 0 ? "msg" : "deny", 0.6f, 1, true); break;
+                case "msg": Hud.Msg(e.Text, e.V > 0); if (e.V > 0 && W.RoomOf(P).ship is { } rs && _ships.TryGetValue(rs.Id, out var rv)) { if (rv.Radio.Count == 0 || rv.Radio[^1] != e.Text) rv.Radio.Add(e.Text); rv.RadioAt = W.Now; if (rv.Radio.Count > 12) rv.Radio.RemoveAt(0); } Snd.Play("msg", 0.5f, 1, true); break; case "chat": Hud.Heard(e.Text, e.V > 0); if (e.V == 0) Snd.Play("msg", 0.4f, 1.2f, true); break; case "ui": Ui.Service(e.Text, (int)e.V); break; case "log": Ui.Note(e.Text); break; case "cheat": Ui.Reply(e.Text); break; case "talk": Hud.Say(e.Text); Snd.Play("msg", 0.3f, 0.7f, true); break; case "build": Ui.BuildResult(e.Text, e.V > 0); Snd.Play(e.V > 0 ? "msg" : "deny", 0.6f, 1, true); break;
                 case "hurt": _hurt = Mathf.Max(_hurt, 0.4f + (float)e.V * 0.6f); Snd.Play("hurt", 0.9f); break; case "death": Ui.Death(); Snd.Play("hurt", 1, 0.6f); break; case "wake": _sleep = 1; Hud.Msg(e.V == 8 ? "Eight hours pass" : $"{e.V:0} hours pass"); break; case "crash": _shake = Mathf.Max(_shake, (float)e.V); Snd.Play("crash", 0.3f + 0.7f * (float)e.V); break; case "boom": _shake = 1; Snd.Play("boom"); break;
                 case "door": Snd.Play("door", 0.7f); break; case "breaker": Snd.Play("trip", 0.8f, e.V > 0 ? 1.1f : 0.85f); break; case "clunk" or "docked": Snd.Play("clunk", 0.9f); break; case "switch": Snd.Play("click", 0.9f); break; case "pump": Snd.Play("spray", 0.5f, 0.6f); break; case "pick" or "craft": Snd.Play("pick", 0.8f); break; case "use": Snd.Play("pick", 0.7f, 0.7f); break; case "cash": Snd.Play("cash", 0.7f, 1, true); break; case "suit": Snd.Play("suit", 0.8f); break; case "boots": Snd.Play("clunk", 0.7f, e.V > 0 ? 1 : 1.3f); break; case "extinguish": Snd.Play("spray"); break; case "repair": Snd.Play("repair"); break;
             }
@@ -110,11 +115,11 @@ public partial class Main : Node3D
         (D3 p, Quat r) Rel(string id) { var b = _b.Rel[id]; if (_a.Frame != _b.Frame || !_a.Rel.TryGetValue(id, out var a)) return b; return (D3.Lerp(a.p, b.p, t), Quat.Slerp(a.r, b.r, t)); }
         var (ship, room) = w.RoomOf(P); foreach (var id in _b.Rel.Keys)
         {
-            var (p, r) = Rel(id); if (w.Ship_(id) is { } s) { if (!_ships.TryGetValue(id, out var v)) { v = new ShipView { S = s }; _world.AddChild(v); _ships[id] = v; } v.Transform = new Transform3D(new Basis(r.Q()), p.V()); v.Manned = P.Seated && s == ship; v.Stick = v.Manned ? Stick : Vector2.Zero; if (s == ship) v.Order = w.Objective(P); v.Sync(w, dt, s == ship ? P.CarriedPlug : ""); }
+            var (p, r) = Rel(id); if (w.Ship_(id) is { } s) { if (!_ships.TryGetValue(id, out var v) || v.S != s) { v?.QueueFree(); v = new ShipView { S = s }; _world.AddChild(v); _ships[id] = v; } v.Transform = new Transform3D(new Basis(r.Q()), p.V()); v.Manned = P.Seated && s == ship; v.Stick = v.Manned ? Stick : Vector2.Zero; if (s == ship) v.Order = w.Objective(P); v.Sync(w, dt, s == ship ? P.CarriedPlug : ""); }
             else { var d = w.Site(id)!; if (!_sites.TryGetValue(id, out var v)) { v = d.Def switch { "station" => StationView.Of(d), "wreck" => new WreckView(), _ => new FieldView() }; v.Site = d; v.W = w; _world.AddChild(v); _sites[id] = v; } v.Transform = new Transform3D(new Basis(r.Q()), p.V()); v.Sync(w, dt, P); }
         }
         foreach (var id in _ships.Keys.Where(k => !_b.Rel.ContainsKey(k)).ToList()) { _ships[id].QueueFree(); _ships.Remove(id); } foreach (var id in _sites.Keys.Where(k => !_b.Rel.ContainsKey(k)).ToList()) { _sites[id].QueueFree(); _sites.Remove(id); }
-        Dropped(w);
+        Dropped(w); Others(w, dt);
         // --- camera: eyes, terminal close-up, cockpit head movement, shake
         _term = Mathf.MoveToward(_term, P.AtTerminal && !Ui.Is("workbench") ? 1 : P.AtTerminal ? 1 : 0, dt * 3); var cp = eye.V(); float sp = (float)P.Vel.Length; if (P.Walking && !P.Seated && P.Grounded > 0 && Set.Bob) { _bob += dt * sp * 3.6f; cp += P.Up.V() * Mathf.Sin(_bob) * 0.018f * Mathf.Min(1, sp / 3); } var q = view;
         if (P.Seated) q = view * new Quaternion(Vector3.Up, Free.X) * new Quaternion(Vector3.Right, Free.Y); if (P.Seated && ship != null) { var a = ship.Felt.V(); cp += -a * 0.0022f; float rum = Mathf.Min(0.004f, a.Length() * 0.00016f) + (ship.Super == Sc.On ? 0.0012f : ship.Super == Sc.Charging ? (float)ship.ScCharge * 0.003f : 0); cp += new Vector3(GD.Randf() - 0.5f, GD.Randf() - 0.5f, 0) * rum; }
@@ -149,7 +154,7 @@ public static class Local { public static string Id = "p1"; public static Player
 
 public class Settings
 {
-    public float Sens = 1, Vol = 0.8f, Ambience = 0.5f, Fov = 78; public bool InvertY, MouseRoll = true, Bob = true, Full, Fog = true; public int Tint; static string Path => ProjectSettings.GlobalizePath("user://settings.json");
+    public float Sens = 1, Vol = 0.8f, Ambience = 0.5f, Fov = 78; public string Name = "", HostName = "", HostPass = ""; public int HostMax = 8, HostPort = Net.Protocol.Port; public bool HostShown = true; public List<KnownServer> Servers = new(); public List<string> Banned = new(); public bool InvertY, MouseRoll = true, Bob = true, Full, Fog = true; public int Tint; static string Path => ProjectSettings.GlobalizePath("user://settings.json");
     public static readonly (string name, string col)[] Tints = { ("Sodium", "ffcf98"), ("Neutral", "fff3e2"), ("Cold", "bcd8ff"), ("Green", "c4ffcf"), ("Rose", "ffb3c6") };
     public static Settings Load() { try { return System.Text.Json.JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(Path), World.Json) ?? new(); } catch { return new(); } }
     public void Apply(Main m) { try { System.IO.File.WriteAllText(Path, System.Text.Json.JsonSerializer.Serialize(this, World.Json)); } catch (System.IO.IOException) { } AudioServer.SetBusVolumeDb(0, Mathf.LinearToDb(Mathf.Max(0.0001f, Vol))); ShipView.CabinTint = new(Tints[Math.Clamp(Tint, 0, Tints.Length - 1)].col); if (DisplayServer.GetName() != "headless") DisplayServer.WindowSetMode(Full ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed); }

@@ -18,7 +18,7 @@ public sealed class UdpHost : IDisposable
     public UdpHost(NetServer s)
     {
         _s = s; var l = new EventBasedNetListener(); _m = new NetManager(l) { ChannelsCount = 2, AutoRecycle = true, UnconnectedMessagesEnabled = true, BroadcastReceiveEnabled = s.O.Announce, DisconnectTimeout = 12000, UpdateTime = 10 };
-        l.ConnectionRequestEvent += r => { if (_m.ConnectedPeersCount < s.O.MaxPlayers + 20 && s.Clients.Count(c => c.Stage < 2 && c.Address == r.RemoteEndPoint.Address.ToString()) < 8) r.AcceptIfKey(Protocol.Tag); else r.Reject(); };
+        l.ConnectionRequestEvent += r => { if (_m.ConnectedPeersCount < s.O.MaxPlayers + 20 && s.Clients.Count(c => c.Stage < 2 && c.Address == r.RemoteEndPoint.Address.ToString()) < 24) r.AcceptIfKey(Protocol.Tag); else r.Reject(); };
         l.PeerConnectedEvent += p => _of[p.Id] = s.Connect(new UdpWire(p)); l.PeerDisconnectedEvent += (p, i) => { if (_of.Remove(p.Id, out var c)) s.Disconnected(c, i.Reason == DisconnectReason.Timeout ? "lost the connection" : ""); };
         l.NetworkReceiveEvent += (p, r, ch, how) => { if (_of.TryGetValue(p.Id, out var c)) s.Receive(c, r.GetRemainingBytesSpan(), how == DeliveryMethod.ReliableOrdered); };
         l.NetworkReceiveUnconnectedEvent += (from, r, type) =>

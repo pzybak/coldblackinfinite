@@ -1,0 +1,52 @@
+using Godot; using ColdBlack.Net; using ColdBlack.Sim;
+namespace ColdBlack.Client;
+
+/// <summary>Playing with others: letting people into this game, or being in somebody else's.</summary>
+public partial class Main
+{
+    public NetServer? Srv; UdpHost? _host; public UdpJoin? Join; public string JoinAt = ""; Identity? _id; CFly? _fly; readonly Dictionary<string, Avatar> _people = new(); int _poses; float _silent; public int Port => _host?.Port ?? 0;
+    public Identity Id => _id ??= Identity.Load(ProjectSettings.GlobalizePath("user://identity.pem")); public bool Remote => Join?.R is { Stage: Replica.Step.Playing }; public bool Hosting => Srv != null;
+    /// <summary>Others are in this game, so it cannot be paused.</summary>
+    public bool Shared => Remote || Srv != null && Srv.Clients.Any(c => c.Player != null); public bool Stopped => Paused && !Shared; public bool Silent => Remote && _silent > 2;
+    public (int asleep, int all) Sleepers() => Remote ? (Join!.R!.Roster.L.Count(s => s.Asleep), Join.R.Roster.L.Count) : (W!.People.Count(p => p.Asleep), W.People.Count());
+
+    /// <summary>Opens this game to others. Returns what went wrong, or nothing.</summary>
+    public string HostGame()
+    {
+        if (W == null || Remote) return "Load a game first"; StopHosting(); try { Srv = new NetServer(W, new() { Name = Set.HostName == "" ? $"{P.Name}'s game" : Set.HostName, Password = Set.HostPass, MaxPlayers = Math.Clamp(Set.HostMax, 2, 100), Port = Set.HostPort, Announce = Set.HostShown, Banned = Set.Banned }, Id, P) { Log = t => GD.Print(t) }; _host = new UdpHost(Srv); return ""; } catch (Exception e) { Srv?.Stop(""); Srv = null; _host = null; return e.Message; }
+    }
+    public void StopHosting() { _host?.Dispose(); _host = null; Srv = null; }
+    public void JoinGame(string address, string password, bool trust = false)
+    {
+        Drop(); JoinAt = address; _poses = 0; _silent = 0; var known = Set.Servers.FirstOrDefault(s => s.Address == address); Join = new UdpJoin(address, Id, Set.Name, password, key => trust || known == null || known.Key == "" || known.Key == key);
+    }
+    /// <summary>Ends the connection without saying anything about it.</summary>
+    public void Drop() { Join?.Dispose(); Join = null; }
+    void Remember(Replica r) { var s = Set.Servers.FirstOrDefault(x => x.Address == JoinAt); if (s == null) Set.Servers.Insert(0, s = new() { Address = JoinAt }); else { Set.Servers.Remove(s); Set.Servers.Insert(0, s); } s.Name = r.ServerName; s.Key = r.ServerKey; if (Set.Servers.Count > 20) Set.Servers.RemoveAt(20); Set.Apply(this); }
+
+    /// <summary>Every frame, in a game or not.</summary>
+    void Network(float dt)
+    {
+        _host?.Poll(); if (Join == null) return; Join.Poll(); if (Join == null) return; if (Join.Failed) { var why = Join.Why; Drop(); if (Playing) { W = null; Clear(); } Ui.Lost(why); return; } if (Join.R is not { Stage: Replica.Step.Playing } r) return;
+        if (W != r.W) { Remember(r); Start(r.W, "", r.Me); } _silent = r.Poses != _poses ? 0 : _silent + dt; _poses = r.Poses;
+    }
+    void Clear() { Playing = false; foreach (var c in _world.GetChildren()) c.QueueFree(); _ships.Clear(); _sites.Clear(); _people.Clear(); _space = null; }
+    void AdvanceRemote(double dt)
+    {
+        var r = Join!.R!; _acc += dt * r.Rate; int n = 0; while (_acc >= World.Dt && n++ < 8) { r.Tick(_test is { Real: false } ? _test.In : Gather(), P.Seated ? _fly : null); _acc -= World.Dt; _a = _b; _b = Take(); Events(); } if (n >= 8) _acc = 0;
+    }
+    /// <summary>Everybody else who is near enough to be seen.</summary>
+    void Others(World w, float dt)
+    {
+        foreach (var p in w.People) if (p != P && p.Frame != "" && !_people.ContainsKey(p.Id)) { var a = new Avatar { P = p }; _world.AddChild(a); _people[p.Id] = a; }
+        foreach (var (id, a) in _people.ToList())
+        {
+            if (!IsInstanceValid(a)) { _people.Remove(id); continue; } if (w.Who(id) is not { Online: true } p || p != a.P) { a.QueueFree(); _people.Remove(id); continue; }
+            a.Sync(w, dt, _ships.TryGetValue(p.Frame, out var s) ? s : _sites.TryGetValue(p.Frame, out var v) ? v : null); if (a.Visible) a.Peek(w, P, _seconds);
+        }
+        _seconds += dt;
+    }
+    double _seconds; public IEnumerable<Avatar> Seen => _people.Values.Where(a => IsInstanceValid(a) && a.Visible);
+}
+/// <summary>A server somebody has played on.</summary>
+public class KnownServer { public string Address = "", Name = "", Key = ""; }

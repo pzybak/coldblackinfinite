@@ -30,8 +30,10 @@
 - **Big things:** `sim/Heavy.cs`. Canisters, extractors and salvaged machines are carried in both hands, one at a time, put down with F, and stay where they are left for three days.
 - **Salvage:** `sim/Salvage.cs`, `client/src/Salvage.cs`, `art/salvage.py`. Wrecks have plating, cable, lagging and circuit boards to strip, and four machines each, held by four clamps. A machine still connected to its coolant, fuel or power bursts when it is cut loose, so its isolator has to be shut first. Every piece belongs to the wreck, so what one person takes is gone for everyone.
 - **Renewal:** `sim/Renewal.cs`. A stripped wreck or an exhausted cluster is replaced by another somewhere else once nobody is using it. The number of sites grows with the number of people online.
-- **Server rules:** `Rules` in `sim/Heavy.cs` says who may touch whose machines (only the owner, others while the owner is online, or anyone) and how many extractors a person may have. They are saved with the world; there is no menu for them yet.
+- **Server rules:** `Rules` in `sim/Heavy.cs` says who may touch whose machines (only the owner, others while the owner is online, or anyone) and how many extractors a person may have. They are saved with the world, and set on the page that opens a game to others or in `server.json`.
 - **Scenes for mining and salvage:** `ms-` in place, `md-` the models alone.
+- **Network play:** see [network.md](network.md). Host from the pause menu, join from the main menu, or run `./run-server.sh`. Own movement and the ship one flies answer at once and are corrected by the server. Chat, player list, crew, name tags. Scenes `net` (a client joining a server through the real menus) and `av-` (other players).
+- **Other players' bodies:** `art/crew.py`, `client/src/Avatar.cs`. A pressure suit and a coverall with separate limbs, posed by what the player is doing.
 - **Star system:** generated from a seed; five stations with interiors, derelicts, asteroid mining, 30 NPC traders, supply chains, contracts, the loan.
 
 ## Not built
@@ -39,10 +41,11 @@
 - Combat of every kind, weapons, armor, boarding.
 - Factions as a simulation: reputation, borders, wars, law.
 - Other star systems, gates, jump drives. The map therefore covers one system; there is no galaxy map yet.
-- Network play. The simulation already accepts commands per player and the client only sends commands, but there is no transport, prediction or join flow. Contracts and the loan still belong to the whole world, not to a player.
 - Extractors controlled from the ship computer.
 - Structural ship changes, other hulls, share trading, the wrist computer, radio links between computers.
 - The Godot fork. Stock Godot has been enough so far.
+
+- Voice chat, text channels, and a public list of servers. Servers are found on the local network or by address.
 
 ## Decisions the design document left open
 | Question | Choice here | Where |
@@ -52,6 +55,9 @@
 | Starter ship | "Kestrel", one deck, eight rooms, 160 cargo space | `sim/Structures.cs` |
 | High-level language | LC, a small C compiled to the ship CPU | `sim/Computer/Compiler.cs` |
 | Names of places | Every station, wreck, rock cluster, planet and contract is addressed as `system/place` (`home/st0`), ready for more than one system. Ships belong to no system. Saves from before this are converted when loaded | `StarSystem.Ref`, `sim/SaveUpgrade.cs` |
+| Accounts | None. Each copy of the game makes its own key, and servers know players by it | `net/Identity.cs` |
+| An empty server | Its clock stops until somebody joins | `server/Program.cs` |
+| Permadeath with others | The dead player starts over as somebody new; the world goes on | `NetServer.Disconnected` |
 | Prices | Local only, driven by stock against target. The map shows each station's last broadcast, which can be up to an hour old | `StationState` in `sim/Economy.cs` |
 
 ## Needs a playtest
@@ -61,6 +67,7 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 - **Salvage** (`give torch`, `goto wk0`): cutting times, whether the isolators are noticed before something bursts.
 - **Carrying big things:** through doors and airlocks, in zero-g, into the hold.
 - **Prices** of everything above.
+- **Network play** between two real computers, ideally over the internet: so far it has only run on one machine, with delay and loss simulated. How walking, flying and docking feel with 100 ms delay; two people aboard one ship, one flying and one walking about; docking side by side; sleeping together.
 
 ## Still open
 - **Visual pass.** The Kestrel, all five stations, the three derelicts and the people are done. Asteroid fields and the hand drill are done too. So are extractors, salvage and the 41 items (`art/items.py`); each inventory icon is a photograph of the item's own model.
