@@ -116,11 +116,11 @@ public partial class Ui
     (string who, string where) About(string f)
     {
         var at = System.IO.File.GetLastWriteTime(f); if (_known.TryGetValue(f, out var k) && k.at == at) return (k.who, k.where); (string, string) r;
-        try { var w = World.Load(System.IO.File.ReadAllText(f)); var p = w.Players.FirstOrDefault(q => q.Key == M.Id.Id) ?? w.Players[0]; var s = w.Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); var at_ = s == null ? "No ship" : s.Dock == DockState.Docked && w.Site(s.DockedAt) is { } d ? $"Docked at {d.Name}" : $"Aboard the {s.Name}"; r = (p.Name, $"{at_}, day {(int)(w.Now / 86400) + 1}. {(p.Loan.Debt > 0 ? $"Debt {Cr(p.Loan.Debt)}" : "No debt")}{(w.Permadeath ? ". Permadeath" : "")}{(w.Players.Count > 1 ? $". {w.Players.Count} players" : "")}{(w.Debug ? ". Debug mode" : "")}"); }
+        try { var w = World.Load(System.IO.File.ReadAllText(f)); var p = w.Players.FirstOrDefault(q => q.Key == M.MyKey) ?? w.Players[0]; var s = w.Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); var at_ = s == null ? "No ship" : s.Dock == DockState.Docked && w.Site(s.DockedAt) is { } d ? $"Docked at {d.Name}" : $"Aboard the {s.Name}"; r = (p.Name, $"{at_}, day {(int)(w.Now / 86400) + 1}. {(p.Loan.Debt > 0 ? $"Debt {Cr(p.Loan.Debt)}" : "No debt")}{(w.Permadeath ? ". Permadeath" : "")}{(w.Players.Count > 1 ? $". {w.Players.Count} players" : "")}{(w.Debug ? ". Debug mode" : "")}"); }
         catch (Exception) { r = (System.IO.Path.GetFileNameWithoutExtension(f), "This save could not be read"); }
         _known[f] = (at, r.Item1, r.Item2); return r;
     }
-    void LoadSave(string f) { try { M.Start(World.Load(System.IO.File.ReadAllText(f), true, M.Id.Id), f); } catch (Exception e) { GD.PushError(e.ToString()); Show("error", "This save could not be read", 760, 200, () => { Para(_body, e.Message); B((Container)_foot, "Back", MainMenu); }); } }
+    void LoadSave(string f) { try { M.Start(World.Load(System.IO.File.ReadAllText(f), true, M.MyKey), f); } catch (Exception e) { GD.PushError(e.ToString()); Show("error", "This save could not be read", 760, 200, () => { Para(_body, e.Message); B((Container)_foot, "Back", MainMenu); }); } }
 
     public void MainMenu()
     {

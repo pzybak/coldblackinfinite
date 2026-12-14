@@ -8,3 +8,4 @@ art/.cache/
 art/__pycache__/
 saves/
 server-data/
+dist/

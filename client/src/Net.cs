@@ -5,7 +5,8 @@ namespace ColdBlack.Client;
 public partial class Main
 {
     public NetServer? Srv; UdpHost? _host; public UdpJoin? Join; public string JoinAt = ""; Identity? _id; CFly? _fly; readonly Dictionary<string, Avatar> _people = new(); int _poses; float _silent; public int Port => _host?.Port ?? 0;
-    public Identity Id => _id ??= Identity.Load(ProjectSettings.GlobalizePath("user://identity.pem")); public bool Remote => Join?.R is { Stage: Replica.Step.Playing }; public bool Hosting => Srv != null;
+    public Identity Id => _id ??= Identity.Load(ProjectSettings.GlobalizePath("user://identity.pem")); /// <summary>Empty if the key cannot be read or made. That rules out playing with others, not playing.</summary>
+    public string MyKey { get { try { return Id.Id; } catch (Exception e) { if (!_noKey) GD.Print("No identity: " + e.Message); _noKey = true; return ""; } } } bool _noKey; public bool Remote => Join?.R is { Stage: Replica.Step.Playing }; public bool Hosting => Srv != null;
     /// <summary>Others are in this game, so it cannot be paused.</summary>
     public bool Shared => Remote || Srv != null && Srv.Clients.Any(c => c.Player != null); public bool Stopped => Paused && !Shared; public bool Silent => Remote && _silent > 2;
     public (int asleep, int all) Sleepers() => Remote ? (Join!.R!.Roster.L.Count(s => s.Asleep), Join.R.Roster.L.Count) : (W!.People.Count(p => p.Asleep), W.People.Count());
@@ -18,6 +19,7 @@ public partial class Main
     public void StopHosting() { _host?.Dispose(); _host = null; Srv = null; }
     public void JoinGame(string address, string password, bool trust = false)
     {
+        if (MyKey == "") { Ui.Lost("Your identity file, identity.pem in the game's user folder, cannot be read. Put back a copy, or move it away to start as somebody new"); return; }
         Drop(); _joinPass = password; JoinAt = address; _poses = 0; _silent = 0; var known = Set.Servers.FirstOrDefault(s => s.Address == address); Join = new UdpJoin(address, Id, Set.Name, password, key => trust || known == null || known.Key == "" || known.Key == key);
     }
     string _joinPass = ""; /* after a lost line: seconds left to keep trying, and until the next try */ float _again, _wait; public float Again => _again; public void GiveUp() { _again = 0; Drop(); }

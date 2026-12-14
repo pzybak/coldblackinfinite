@@ -4,6 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>ColdBlack.Net</RootNamespace>
+    <Optimize Condition="'$(Configuration)' == 'ExportRelease'">true</Optimize>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../sim/ColdBlack.Sim.csproj" /><PackageReference Include="LiteNetLib" Version="2.1.5" /></ItemGroup>
 </Project>

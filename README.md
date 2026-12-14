@@ -36,6 +36,10 @@ In the pilot seat, flight data is on the ship's displays; hold the right mouse b
 
 `ENTER` chats, `P` shows who is here and lets you make somebody crew: only you and your crew can fly your ship and use its hold. Your identity is the file `identity.pem` in the game's user folder. Keep a copy if you want to stay the same person on another computer, and give it to nobody. [docs/network.md](docs/network.md) has the details.
 
+## Giving it to somebody
+
+`tools/package.sh` makes copies for Linux and Windows in `dist/` that run without the .NET SDK or anything else installed. The first run fetches Godot's export templates (1.2 GB). Everybody in a game needs the same version; it is written in `VERSION.txt`.
+
 ## Playtesting
 
 Start a new game with debug mode on, then `ESC`, *Playtest*. Each entry puts you straight into something worth trying, with the tools for it. `F8` takes a picture and lets you write what is wrong; notes are kept in the `playtest` folder beside your saves, with a copy of the world unless you are in somebody else's game.

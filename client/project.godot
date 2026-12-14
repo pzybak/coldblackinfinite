@@ -15,6 +15,7 @@ window/stretch/aspect="expand"
 
 [dotnet]
 project/assembly_name="ColdBlackInfinite"
+project/solution_directory=".."
 
 [rendering]
 renderer/rendering_method="forward_plus"

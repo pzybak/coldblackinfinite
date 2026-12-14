@@ -6,6 +6,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>ColdBlack.Sim</RootNamespace>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <Optimize Condition="'$(Configuration)' == 'ExportRelease'">true</Optimize>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets/**/*" LogicalName="%(Filename)%(Extension)" />
