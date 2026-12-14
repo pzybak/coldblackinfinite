@@ -25,7 +25,7 @@ The first run downloads the official Godot 4.7.2 .NET build (checksum verified) 
 
 What is in the chosen quick slot is in your hand: turn the mouse wheel or press `1` to `9`, and use it with the left mouse button. `E` works doors, switches, machines and whatever else is fixed in place.
 
-To mine, take a hand drill to a rock cluster, or carry an extractor there, anchor it on a seam and fit an industrial cell; come back for the full canisters. To salvage, take a cutting torch to a derelict. Shut a machine's isolator before cutting its clamps. Big things go in both hands; `F` puts them down.
+To mine, take a hand drill to a rock cluster, or carry an extractor there, anchor it on a seam and fit an industrial cell; come back and empty its canisters into your pack. To salvage, take a cutting torch to a derelict. Shut a machine's isolator before cutting its clamps. Big things go in both hands; `F` puts them down.
 
 The objective line at the top left follows these steps. `H` shows all controls.
 

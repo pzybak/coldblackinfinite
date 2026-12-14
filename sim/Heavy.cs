@@ -5,7 +5,7 @@ public enum Protection { PvE, OfflineSafe, PvP }
 /// <summary>What the owner of a server sets.</summary>
 public class Rules { public Protection Protect = Protection.PvE; public int RigsEach = 4; }
 
-/// <summary>Things too big for a pack: ore canisters, extractors and the machinery cut out of wrecks. One person carries one, in both hands, and everyone can see it.</summary>
+/// <summary>Things too big for a pack: extractors and the machinery cut out of wrecks. One person carries one, in both hands, and everyone can see it. Ore goes in the pack; a loose canister only comes from a save made when they were carried too.</summary>
 public partial class World
 {
     public const string Canister = "canister"; public const int CanHolds = 10;
@@ -31,6 +31,8 @@ public partial class World
         if (RoomOf(p).ship is { Dock: DockState.Docked } s && p.Frame != s.Id) { var b = BayOf(s); d.Frame = s.Id; d.Pos = b.In(at); }   // it stays aboard when the ship leaves
         Lay(d); Event("clunk", p.Id, 0.5);
     }
+    /// <summary>Puts as many of something in a player's pack as fit, and says how many that was.</summary>
+    static int Pocket(Player p, string id, int n) { while (n > 0 && !p.Fits(id, n)) n--; if (n > 0) p.Give(id, n); return n; }
     /// <summary>Empties what the player carries into the hold of the ship they stand in.</summary>
     void Stow(Player p, Ship s)
     {

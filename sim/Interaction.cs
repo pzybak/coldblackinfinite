@@ -61,7 +61,7 @@ public partial class World
         if (key.StartsWith("rig")) return DescribeRig(p, key);
         if (key.StartsWith("leaf")) return Door(p, key, frame, int.Parse(key[4..]));
         if (key.StartsWith("crate")) { var l = Ship_(frame)!.Crates; int i = int.Parse(key[5..]); if (i >= l.Count) return new(key, "", ""); var k = l[i]; return new(key, k.Good == "" ? "Ship's stores" : $"{k.N}x {Items.Get(k.Good).Name}{(k.To == "" ? "" : $" for {Site(k.To)!.Name}")}", "open the hold", 0, k.To == "" ? "" : $"sealed, property of {k.Client}"); }
-        if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); return new(key, NameOf(d), d.Big == "" ? "take" : "pick up"); }
+        if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); return new(key, NameOf(d), d.Big == "" ? "take" : d.Big == Canister ? "empty into your pack" : "pick up"); }
         if (key.StartsWith("fire")) return new(key, "Fire", "fight with extinguisher", 2.5);
         var ship = Ship_(frame);
         if (key.StartsWith("fault")) { var f = ship!.Faults.First(x => x.Id.ToString() == key[5..]); bool has = p.InHand == f.Need; return new(key, f.Label, has ? "repair" : "", has ? 3 / p.Arms : 0, has ? "" : Want(p, f.Need) + (f.Need == "patch" && !p.Has("patch") && !ship.PatchTaken ? "; there is one in the airlock locker" : ""), Tool: true); }
@@ -133,7 +133,7 @@ public partial class World
     void Do(Player p, string key, string frame)
     {
         var s = Ship_(frame); if (p.Load != null && s != null && (key.StartsWith("crate") || key.StartsWith("hold"))) { Stow(p, s); return; } if (key.StartsWith("rig")) { DoRig(p, key); return; }
-        if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); if (d.Big != "") { if (p.Load == null) { Lift(d); p.Load = d; Event("pick", p.Id, 1); } return; } foreach (var (id, n) in d.Items.ToList()) { int k = n; while (k > 0 && !p.Fits(id, k)) k--; if (k == 0) continue; p.Give(id, k); if ((d.Items[id] -= k) <= 0) d.Items.Remove(id); } if (d.Items.Count == 0) Lift(d); else Tell(p, "Your pack is full"); Event("pick", p.Id, 1); return; }
+        if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); if (d.Big != "" && d.Big != Canister) { if (p.Load == null) { Lift(d); p.Load = d; Event("pick", p.Id, 1); } return; } foreach (var (id, n) in d.Items.ToList()) { int k = Pocket(p, id, n); if (k == 0) continue; if ((d.Items[id] -= k) <= 0) d.Items.Remove(id); } if (d.Items.Count == 0) Lift(d); else Tell(p, "Your pack is full"); Event("pick", p.Id, 1); return; }
         if (key.StartsWith("crate")) { Event("ui", p.Id, 0, "hold"); return; }
         if (key.StartsWith("fire")) { var r = s!.Rooms[int.Parse(key[4..])]; r.Fire = Math.Max(0, r.Fire - 0.5); if (r.Fire == 0) s.Note(Now, "Fire out"); Event("extinguish", p.Id, 1); return; }
         if (key.StartsWith("fault")) { var f = s!.Faults.First(x => "fault" + x.Id == key); if (!p.Has(f.Need)) return; p.Give(f.Need, -1); s.Repair(f); s.Note(Now, $"Repaired: {f.Label}"); Event("repair", p.Id, 1); return; }

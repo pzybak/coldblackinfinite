@@ -59,11 +59,11 @@ public partial class World
     Aim DescribeRig(Player p, string key)
     {
         var (r, part) = RigKey(key); var n = Read(r); var ore = Items.Get(OreIds[r.Kind]).Name; bool may = May(p, r.Owner), free = p.Load == null; string whose = may ? "" : $"belongs to {r.OwnerName}";
-        if (part.StartsWith("can")) { int i = part[3] - '0', c = InCan(r, i, n); return new(key, $"{ore}  {c} of {CanHolds}", may && free && c > 0 ? "take canister" : "", 0.5, whose != "" ? whose : !free ? "your hands are full" : c == 0 ? "empty" : ""); }
+        if (part.StartsWith("can")) { int i = part[3] - '0', c = InCan(r, i, n); return new(key, $"{ore}  {c} of {CanHolds}", may && free && c > 0 && p.Fits(OreIds[r.Kind]) ? "empty into your pack" : "", 0.5, whose != "" ? whose : !free ? "your hands are full" : c == 0 ? "empty" : !p.Fits(OreIds[r.Kind]) ? "your pack is full" : ""); }
         switch (part)
         {
             case "cell": { bool has = p.InHand == "icell", room = n.Power < CellLife; return new(key, $"Power cell  {(n.Power > 0 ? Hours(n.Power) + " left" : "flat")}", has && room ? "fit industrial cell" : "", 0.8, room ? has ? "" : Want(p, "icell") : "charged", Tool: true); }
-            case "base": return new(key, "Anchor", may && free && n.Ore == 0 ? "release and lift off" : "", 3, whose != "" ? whose : n.Ore > 0 ? "take the canisters first" : !free ? "your hands are full" : "");
+            case "base": return new(key, "Anchor", may && free && n.Ore == 0 ? "release and lift off" : "", 3, whose != "" ? whose : n.Ore > 0 ? "empty the canisters first" : !free ? "your hands are full" : "");
             default: return new(key, $"Extractor  {n.State switch { RigState.Running => $"{3600 / DigTime[r.Kind]:0} per hour", RigState.Off => "switched off", RigState.NoPower => "no power", RigState.Full => "rack full", RigState.WorkedOut => "seam worked out", _ => "waiting for its owner" }}  {n.Left} left below", may && n.State != RigState.WorkedOut ? r.On ? "switch off" : "switch on" : "", 0, whose);
         }
     }
@@ -71,7 +71,7 @@ public partial class World
     void DoRig(Player p, string key)
     {
         var (r, part) = RigKey(key); if (part != "cell" && !May(p, r.Owner)) return; Settle(r); r.Warned = false;
-        if (part.StartsWith("can")) { int i = part[3] - '0'; if (p.Load != null || r.Cans[i] < 1) return; p.Load = new() { Big = Canister, Items = new() { [OreIds[r.Kind]] = r.Cans[i] } }; r.Cans[i] = 0; Tell(p, "Canister in hand. Empty it into your hold, or press F to put it down"); Event("pick", p.Id, 1); }
+        if (part.StartsWith("can")) { int i = part[3] - '0'; if (p.Load != null || r.Cans[i] < 1) return; int k = Pocket(p, OreIds[r.Kind], r.Cans[i]); r.Cans[i] -= k; if (r.Cans[i] > 0) Tell(p, "Your pack is full. Stow the ore in your hold"); if (k > 0) Event("pick", p.Id, 1); }
         else if (part == "cell") { if (!p.Has("icell") || r.Power >= CellLife) return; p.Give("icell", -1); r.Power += CellLife; r.On = true; Event("clunk", p.Id, 0.8); }
         else if (part == "base") { if (p.Load != null || r.Cans.Sum() > 0) return; int cells = (int)(r.Power / CellLife + 0.05); for (; cells > 0 && p.Fits("icell"); cells--) p.Give("icell"); Rigs.Remove(r); _nRigs = -1; p.Load = new() { Big = "extractor", Items = new() { ["extractor"] = 1 } }; Event("clunk", p.Id, 1); }
         else { r.On = !r.On; Event("switch", p.Id, 1); }
