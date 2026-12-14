@@ -244,21 +244,21 @@ def cockpit():
     s.at = I; deck = [(1.6, -8.3), (1.7, -8.5), (0.94, -9.83), (-0.94, -9.83), (-1.7, -8.5), (-1.6, -8.3)]; s.at = facing((0, 0.6, 0), (0, 1, 0), (0, 0, -1)); s.prism([(x, -z) for x, z in deck], 0, 0.014, "leather", 0.004)
     for x in (-0.55, 0, 0.55): s.louvres(x - 0.2, x + 0.2, 9.5, 9.62, 0.014, "paint_dark", 0.02, 0.012)
     s.at = I; s.bar([(-8.62, 0.5), (-8.1, 0.5), (-8.3, 0.614), (-8.62, 0.614)], -1.6, 1.6, "paint_grey", 0.006)
-    # hood over the three middle screens
-    R, n = 0.985, 18; pr = [(-0.035, 0.868), (0.02, 0.892), (0.19, 0.856), (0.24, 0.62), (0.21, 0.62), (0.168, 0.84), (0.02, 0.872)]; bm = bmesh.new(); rows = []
-    for i in range(n + 1): a = -0.84 + 1.68 * i / n; rows.append([bm.verts.new((math.sin(a) * (R + r), y, EYE.z - math.cos(a) * (R + r))) for r, y in pr])
+    # hood over the three middle screens: its lip stays above their top edges, and it ends short of the outer two
+    R, n = 0.985, 18; pr = [(-0.03, 0.893), (0.02, 0.912), (0.19, 0.862), (0.24, 0.62), (0.21, 0.62), (0.168, 0.845), (0.02, 0.892)]; bm = bmesh.new(); rows = []
+    for i in range(n + 1): a = -0.85 + 1.7 * i / n; rows.append([bm.verts.new((math.sin(a) * (R + r), y, EYE.z - math.cos(a) * (R + r))) for r, y in pr])
     for i in range(n):
         for j in range(len(pr)): k = (j + 1) % len(pr); bm.faces.new((rows[i][j], rows[i][k], rows[i + 1][k], rows[i + 1][j]))
     bm.faces.new(rows[0]); bm.faces.new(rows[-1][::-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); s.add(bm, "leather", 0.004, wear=0.3)
     for i in range(5):
-        o = abs(i - 2); sg = (i > 2) - (i < 2); a = sg * (0.53 if o == 1 else 1.06 if o else 0); c = V((math.sin(a) * 0.9, 0.715 + (0.025 if o == 1 else 0.1 if o == 2 else 0), EYE.z - math.cos(a) * 0.9)); w, h = 0.44, 0.258; s.at = facing(c, EYE - c)
+        o = abs(i - 2); sg = (i > 2) - (i < 2); a = sg * 0.57 * o; c = V((math.sin(a) * 0.9, 0.715 + (0.025 if o == 1 else 0.1 if o == 2 else 0), EYE.z - math.cos(a) * 0.9)); w, h = 0.44, 0.258; s.at = facing(c, EYE - c)
         s.box(-w / 2 - 0.02, w / 2 + 0.02, -h / 2 - 0.042, h / 2 + 0.02, -0.07, -0.004, "plastic", 0.008); x0, x1, y0, y1 = -w / 2 - 0.022, w / 2 + 0.022, -h / 2 - 0.044, h / 2 + 0.022
         s.box(x0, x1, y1 - 0.02, y1, -0.02, 0.012, "plastic", 0.005); s.box(x0, x1, y0, y0 + 0.042, -0.02, 0.012, "plastic", 0.005); s.box(x0, x0 + 0.02, y0, y1, -0.02, 0.012, "plastic", 0.005); s.box(x1 - 0.02, x1, y0, y1, -0.02, 0.012, "plastic", 0.005)
         for k in range(8): x = -w / 2 + 0.05 + k * (w - 0.1) / 7; s.box(x - 0.016, x + 0.016, y0 + 0.012, y0 + 0.03, 0.01, 0.018, "rubber", 0.003)
         for x in (x0 + 0.01, x1 - 0.01): s.screw(x, y1 - 0.01, 0.012, 0.004); s.screw(x, y0 + 0.01, 0.012, 0.004)
         for x in (-0.1, 0.1): s.box(x - 0.018, x + 0.018, -0.07, 0.07, -0.09, -0.068, "iron", 0.004)
         s.tube([(0, 0, -0.08), (0, -0.03, -0.15), (0, -0.22, -0.2)], 0.022, "steel", 12, 0.06); [s.tube([(x, -h / 2 + 0.02, -0.06), (x * 1.2, -h / 2 - 0.02, -0.11), (x * 1.5, -0.28, -0.17)], 0.005, mt, 6, 0.04) for x, mt in ((-0.12, "rubber"), (-0.1, "rubber"), (0.11, "red"))]; s.at = I
-    c = V((0, 0.872, -8.3)); s.at = facing(c, EYE - V((0, 0.865, -8.3))); s.box(-0.325, 0.325, -0.048, 0.044, -0.05, -0.003, "plastic", 0.006); ring(s, -0.318, 0.318, -0.044, 0.044, 0.009, -0.01, 0.008, "iron", 0.003); s.at = I
+    c = V((0, 0.911, -8.25)); s.at = facing(c, EYE - c); s.box(-0.29, 0.29, -0.043, 0.043, -0.05, -0.003, "plastic", 0.006); ring(s, -0.285, 0.285, -0.04, 0.04, 0.008, -0.01, 0.008, "iron", 0.003)   # fits between the frames either side; s.at = I
     # sight glass: posts and the projector under it
     for q in (-1, 1): s.tube([(q * 0.5, 0.6, -8.46), (q * 0.5, 0.8, -8.42), (q * 0.5, 1.43, -8.42)], 0.0075, "iron", 10, 0.04); [s.box(*sorted((q * 0.486, q * 0.512)), y - 0.014, y + 0.014, -8.432, -8.408, "iron", 0.003) for y in (0.93, 1.41)]
     s.box(-0.5, 0.5, 0.902, 0.913, -8.428, -8.412, "iron", 0.002); s.box(-0.14, 0.14, 0.87, 0.905, -8.62, -8.45, "plastic", 0.008)
