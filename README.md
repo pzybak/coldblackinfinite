@@ -6,8 +6,11 @@ This is a playable build of the first four layers of the [design document](<cold
 
 ## Run it
 
-Linux x86-64, a Vulkan GPU, and the .NET 10 SDK.
+Linux x86-64, a Vulkan GPU, the .NET 10 SDK, and [Git LFS](https://git-lfs.com), which holds the models and textures. Install LFS before cloning.
 
+    git lfs install
+    git clone https://github.com/pzybak/coldblackinfinite.git
+    cd coldblackinfinite
     ./run.sh
 
 The first run downloads the official Godot 4.7.2 .NET build (checksum verified) into `tools/godot/`. Distribution packages of Godot often lack C# support, which is why the project brings its own.
@@ -54,3 +57,7 @@ The ship's terminal is a 16-bit machine running a small operating system written
 | `art/` | Blender scripts that build the models, and the script that fetches the scanned materials. `art/build.sh [model]` rebuilds `client/models/`; playing the game does not need Blender. |
 
 Signs and sounds are generated in code; item icons are photographs of the item models, taken when the game starts. Models come from the scripts in `art/`. Materials in `client/textures/` are scans from ambientCG under CC0 (list in `CREDITS.txt` there). The typefaces in `client/fonts/` are under the SIL Open Font License, with their licence texts beside them. See [docs/style.md](docs/style.md) for the visual style.
+
+## Licence
+
+[Apache-2.0](LICENSE). Textures and typefaces have their own free licences, listed in [NOTICE](NOTICE).
