@@ -46,6 +46,7 @@ public partial class World
     }
     public void ToggleSuper(Ship s)
     {
+        if (Mirror) return;
         if (s.Super == Sc.On) { Drop(s, s.ScSpeed > 3e6); return; }
         if (s.Super == Sc.Charging) { s.Super = Sc.Off; s.ScCharge = 0; return; }
         if (s.Dock != DockState.Free) return; if (!s.ScReady) { Say(s, "Supercruise drive has no power or fuel"); return; }
@@ -75,6 +76,7 @@ public partial class World
     }
     void Drop(Ship s, bool hard)
     {
+        if (Mirror) return;
         s.Super = Sc.Off; s.ScCharge = 0; var f = s.Rot * D3.Forward; var near = Nearest(s.Pos, 60000);
         if (near != null) s.RefVel = SiteNow[near.Id].vel;
         else
@@ -88,7 +90,7 @@ public partial class World
     readonly Dictionary<string, D3> _grav = new();
     void Fly(Ship s, double dt)
     {
-        if (s.Destroyed) return; s.Safe = Players.Any(p => p.God && p.Id == s.Owner); if (s.Dock != DockState.Free || s.Super == Sc.On) s.Warn = null;
+        if (s.Destroyed) return; s.Safe = Mirror || Who(s.Owner) is { God: true }; if (s.Dock != DockState.Free || s.Super == Sc.On) s.Warn = null;
         if (s.Dock != DockState.Free) { Docking(s, dt); return; }
         bool power = s.D("flight").Powered; if (!power) { s.Autopilot = 0; s.CpuControl = false; }
         var near = Nearest(s.Pos, 40000); s.Ref = near?.Name ?? "free-fall frame";
@@ -192,7 +194,7 @@ public partial class World
         {
             case DockState.Settling: { var f = Ease(s.DockT / 2.5); s.Pos = pos + D3.Lerp(s.DockFrom, b.Pad, f); s.Rot = Quat.Slerp(s.DockRot, b.Rot, f); if (f >= 1) { s.Dock = DockState.Lowering; s.DockT = 0; } break; }
             case DockState.Recall: s.Pos = pos + b.Pad; if (s.DockT > 25) { s.Dock = DockState.Lowering; s.DockT = 0; } break;
-            case DockState.Lowering: { var f = Ease(s.DockT / LowerTime); s.Pos = pos + b.Ship + D3.Up * (StructureDef.ShaftDrop * (1 - f)); if (f >= 1) { s.Dock = DockState.Docked; s.SeenAt = Now; Arrive(s, st); } break; }
+            case DockState.Lowering: { var f = Ease(s.DockT / LowerTime); s.Pos = pos + b.Ship + D3.Up * (StructureDef.ShaftDrop * (1 - f)); if (f >= 1) { s.Dock = DockState.Docked; s.SeenAt = Now; if (!Mirror) Arrive(s, st); } break; }
             case DockState.Docked: s.Pos = pos + b.Ship; break;
             case DockState.Raising:
                 {
@@ -236,6 +238,6 @@ public partial class World
     }
     void Destroy(Ship s, string cause)
     {
-        if (s.Destroyed || s.Safe) return; s.Destroyed = true; s.Note(Now, "Ship lost: " + cause); Event("boom", s.Id, 1); foreach (var p in People.Where(p => p.Frame == s.Id && InShipEnvelope(p)).ToList()) Kill(p, "your ship " + cause);
+        if (s.Destroyed || s.Safe || Mirror) return; s.Destroyed = true; s.Note(Now, "Ship lost: " + cause); Event("boom", s.Id, 1); foreach (var p in People.Where(p => p.Frame == s.Id && InShipEnvelope(p)).ToList()) Kill(p, "your ship " + cause);
     }
 }

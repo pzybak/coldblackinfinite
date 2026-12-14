@@ -12,7 +12,7 @@ public partial class World
     };
     void Cheat(Player p, string line)
     {
-        void Out(string t) => Event("cheat", p.Id, 1, t); if (!Debug) { Out("Debug mode is off in this game"); return; } if (p.Dead) { Out("Respawn first"); return; }
+        void Out(string t) => Event("cheat", p.Id, 1, t); if (!Debug) { Out("Debug mode is off in this game"); return; } if (Shared && !p.Admin) { Out("Only admins can use the console here"); return; } if (p.Dead) { Out("Respawn first"); return; }
         var a = line.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries); if (a.Length == 0) return; var rest = string.Join(" ", a.Skip(1)); var ship = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed);
         bool Num(int i, out int n) { n = 0; if (a.Length <= i || !double.TryParse(a[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) || !double.IsFinite(d)) return false; n = (int)Math.Clamp(d, -1e9, 1e9); return true; }
         bool NoShip() { if (ship != null) return false; Out("You have no ship. Use newship"); return true; }

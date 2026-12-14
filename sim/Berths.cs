@@ -76,6 +76,7 @@ public partial class World
     // ---------------------------------------------------------------- landing clearance
     public void RequestDock(Ship s)
     {
+        if (Mirror) return;
         var st = Site(s.Target); if (st?.Def != "station") st = Nearest(s.Pos, DockRange); if (st?.Def != "station") { Say(s, "No station in range"); return; }
         if ((SiteNow[st.Id].pos - s.Pos).Length > DockRange) { Say(s, $"Too far from {st.Name}. Clearance is given within {DockRange / 1000:0} km"); return; }
         if (s.Cleared && s.ClearedBy == st.Id) return; s.Cleared = false; if (s.Queued == st.Id) return; s.Queued = st.Id; s.QueuedAt = Now; Assign(st.Id);

@@ -43,7 +43,7 @@ public partial class World
         Unstick(p);
     }
     string NearestStation(D3 at) => Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - at).Length)!.Id;
-    void ToClinic(Player p, string station) { var d = DefOf(Site(station)!); p.Frame = station; p.Pos = d.Clinic; p.Rot = Quat.Axis(D3.Up, d.ClinicYaw); p.Pitch = 0; p.Up = D3.Up; p.Vel = D3.Zero; p.Walking = true; p.Crouched = p.Seated = false; }
+    public void ToClinic(Player p, string station) { var d = DefOf(Site(station)!); p.Frame = station; p.Pos = d.Clinic; p.Rot = Quat.Axis(D3.Up, d.ClinicYaw); p.Pitch = 0; p.Up = D3.Up; p.Vel = D3.Zero; p.Walking = true; p.Crouched = p.Seated = false; }
 
     /// <summary>A ship nobody can be looking after: its owner is offline and nobody is aboard. It is shut down and keeps its place until somebody comes.</summary>
     public bool Parked(Ship s) { if (s.Owner == "" || s.Dock is not (DockState.Free or DockState.Docked or DockState.Stored) || Who(s.Owner) is not { Online: false }) return false; foreach (var p in People) if (p.Frame == s.Id || s.Dock == DockState.Docked && p.Frame == s.DockedAt && RoomOf(p).ship == s) return false; return true; }

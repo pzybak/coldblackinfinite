@@ -1,4 +1,4 @@
-using ColdBlack.Sim; using ColdBlack.Sim.Computer; using System.Diagnostics;
+using ColdBlack.Sim; using ColdBlack.Sim.Computer; using System.Diagnostics; using ColdBlack.Net;
 // A plain console runner: no packages, no network. `dotnet run --project tests [filter]`
 if (args.Length == 2 && args[0] == "--solids")
 {   // for art/build.sh, which checks the models against what a player can bump into
@@ -492,6 +492,74 @@ T("a stranger cannot use your ship; crew can", () =>
     w.Submit("p1", new CCrew("p2", false)); w.Rules.Protect = Protection.PvP; Run(w, 0.1); Is(w.Store(b, "hold") != null, "open to all in PvP"); w.Rules.Protect = Protection.OfflineSafe; w.Connect(a, false); Is(w.Store(b, "hold") == null, "safe while the owner is away");
 });
 void Dock2(World w, Ship s, string st) { s.Dock = DockState.Docked; s.DockedAt = st; s.Bay = w.FreeBays(st).First(); s.Pos = w.SiteNow[st].pos + w.BayOf(s).Ship; s.Rot = w.BayOf(s).Rot; foreach (var q in w.Players.Where(q => q.Frame == s.Id)) { q.Pos = w.BayOf(s).Out(q.Pos); q.Frame = st; } }
+Console.WriteLine("network");
+Player Server(Lan n, Replica r) => n.W.Who(r.Me)!;
+T("differences between versions always rebuild the new one", () =>
+{
+    var r = new Rng(4); for (int k = 0; k < 4000; k++) { var a = Enumerable.Range(0, (int)r.Int(0, 80)).Select(_ => (byte)r.Int(0, 3)).ToArray(); var b = a.ToList(); for (int i = (int)r.Int(0, 4); i > 0; i--) { int at = (int)r.Int(0, b.Count); if (r.Int(0, 2) == 0 && at < b.Count) b[at] = (byte)r.Int(0, 9); else if (r.Int(0, 1) == 0) b.Insert(at, 7); else if (at < b.Count) b.RemoveAt(at); } Is(Patch.Apply(a, Patch.Make(a, b.ToArray())).SequenceEqual(b), "case " + k); }
+});
+T("ships, people and stations survive the trip", () =>
+{
+    var w = New(); Quiet(w); void Same<V>(V v, Func<V> blank) where V : class { var a = new Writer(); Codec<V>.Write(a, v); var r = new Reader(a.Span); var c = Codec<V>.Read(ref r, blank())!; Is(r.End, typeof(V).Name + " left over"); var b = new Writer(); Codec<V>.Write(b, c); Is(a.Span.SequenceEqual(b.Span), typeof(V).Name + " changed"); Console.WriteLine($"        {typeof(V).Name} {a.Length} bytes"); }
+    Same(w.Ships[0], () => Ship.New("x", "Kestrel")); Same(w.Ships[0], () => new Ship()); Same(w.Players[0], () => new Player()); Same(w.Econ.Stations[0], () => new StationState()); Same(w.Wrecks[0], () => new WreckState()); Same(w.Econ.Traders, () => new()); Same(w.Prices, () => new()); Same(w.Sys.Sites, () => new()); Same(w.Ships[0].Computers[0].Cpu, () => new Cpu());
+});
+T("every command survives the trip, and nonsense does not", () =>
+{
+    foreach (var c in new Cmd[] { new CShip("super", 2, "x"), new CItem("take", "patch", 3), new CSlot("hold", 1, "pack"), new CTrade("buy", "steel", 2), new CKey(65), new CLeaveTerminal(), new CFlash(0, "void main(){}", "lc"), new CDebug(0, "break", 4), new CRespawn(), new CCheat("god"), new CCrew("p2", true), new CSay("hello") }) { var a = new Writer(); Is(Orders.Write(a, c), c.GetType().Name + " cannot be sent"); var r = new Reader(a.Span); Is(Orders.Read(ref r).Equals(c) && r.End, c.ToString()); }
+    Is(!Orders.Write(new Writer(), new CLoad(new(0, "", "lc"), null, "")), "a client could send a finished build"); var g = new Rng(8); for (int k = 0; k < 20000; k++) { var b = Enumerable.Range(0, (int)g.Int(0, 40)).Select(_ => (byte)g.Next()).ToArray(); try { var r = new Reader(b); Orders.Read(ref r); } catch (BadMessage) { } }
+});
+T("the sealed pipe refuses anything altered or repeated", () =>
+{
+    var (a, pa) = Seal.Half(); var (b, pb) = Seal.Half(); using var c = Seal.Join(a, pb, pa, pb, false); using var s = Seal.Join(b, pa, pa, pb, true); var big = Enumerable.Range(0, 5000).Select(i => (byte)(i / 50)).ToArray(); var m = c.Close(big, 0); Is(m.Length < 1000, "not compressed"); var bent = m.ToArray(); bent[20] ^= 1; Is(s.Open(bent, 0, 1 << 20) == null, "altered"); Is(s.Open(m, 0, 1000) == null, "over the limit"); var m2 = c.Close(big, 0); Is(s.Open(m2, 0, 1 << 20)!.SequenceEqual(big), "opened"); Is(s.Open(m2, 0, 1 << 20) == null, "repeated"); Is(s.Open(c.Close(big, 1), 0, 1 << 20) == null, "wrong lane"); Is(c.Open(c.Close(big, 0), 0, 1 << 20) == null, "sent back to its sender");
+});
+T("joining: a player is known by their key, not their name", () =>
+{
+    var n = new Lan(New(), new() { Password = "sesame" }); var id = Identity.New(); var a = n.Add("Ada", 3, id: id, pass: "sesame"); var bad = n.Add("Bob", 3, pass: "guess"); var thief = n.Add("Ada", 3, pass: "sesame"); var sus = n.Add("Eve", 3, pass: "sesame", trust: _ => false); n.Run(3);
+    Is(a.Stage == Replica.Step.Playing, a.Stage + a.Error); Is(bad.Stage == Replica.Step.Failed && bad.Error == "Wrong password", bad.Error); Is(thief.Stage == Replica.Step.Playing && thief.Me != a.Me && Server(n, thief).Name == "Ada 2", "somebody took over a name"); Is(sus.Stage == Replica.Step.Failed, "trusted a different server"); Is(a.Roster.L.Count == 3 && a.W.Players.Count == 3, "roster " + a.Roster.L.Count);
+    var p = Server(n, a); int before = p.Credits; n.C[0].l.Dead = true; n.S.Disconnected(n.C[0].c); Is(!p.Online, "left"); var back = n.Add("Ada B", 3, id: id, pass: "sesame"); n.Run(3); Is(back.Me == a.Me && p.Online && p.Name == "Ada B" && n.W.Ships.Count == 3, "came back as themselves"); Is(back.P.Credits == before, "credits"); var twice = n.Add("Ada C", 3, id: id, pass: "sesame"); n.Run(3); Is(twice.Stage == Replica.Step.Playing && back.Stage == Replica.Step.Failed && n.W.People.Count() == 3, "the same person twice");
+});
+T("rubbish on the wire closes one connection and disturbs nobody else", () =>
+{
+    var n = new Lan(New()); var a = n.Add("Ada"); n.Run(1); var g = new Rng(3); for (int k = 0; k < 300; k++) { var l = new BadLink(new Rng(1), 0, 0, 0); var c = n.S.Connect(new BadLink.End(l, false)); n.S.Receive(c, Enumerable.Range(0, (int)g.Int(0, 300)).Select(_ => (byte)g.Next()).ToArray(), k % 2 == 0); Is(c.Address == "test" && l.Dead, "accepted"); } n.S.Connect(new BadLink.End(new BadLink(new Rng(1), 0, 0, 0), false)); n.Run(1); Is(a.Stage == Replica.Step.Playing && n.S.Clients.Count == 2, "Ada was disturbed");
+});
+(MoveInput, CFly?) Wander(Replica r, ref int k) { k++; return (new MoveInput(k / 50 % 3 - 1, 0, k / 90 % 2 == 0 ? 1 : -1, 0, Math.Sin(k / 37.0) * 0.03, Math.Sin(k / 61.0) * 0.004, k % 200 > 150, k % 400 > 360, k % 170 == 0, false, false), null); }
+void Aboard(Player p, Ship s, double z = -3) { p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(0, 0.05, z); p.Vel = D3.Zero; }
+T("walking on a good line is never corrected", () =>
+{
+    int k = 0; var n = new Lan(New()); var a = n.Add("Ada", 3, play: r => Wander(r, ref k)); n.Run(2); Aboard(Server(n, a), n.W.Ship_(Server(n, a).Frame)!); n.Run(3); int c = a.Corrections; n.Run(30); Console.WriteLine($"        {a.Corrections - c} corrections in {a.Poses} positions"); Is(a.Corrections - c <= 3, "corrections " + (a.Corrections - c));
+});
+T("walking on a bad line stays smooth and ends in the same place", () =>
+{
+    int k = 0; bool go = true; var n = new Lan(New()); var a = n.Add("Ada", 8, 4, 0.08, play: r => go ? Wander(r, ref k) : (default, null)); n.Run(4); Aboard(Server(n, a), n.W.Ship_(Server(n, a).Frame)!); n.Run(3); int c = a.Corrections; n.Run(30); go = false; n.Run(3); var p = Server(n, a); Console.WriteLine($"        {a.Corrections - c} corrections; {n.C[0].c.BytesOut / 37 / 1024.0:0.0} KB/s down, {n.C[0].c.BytesIn / 37 / 1024.0:0.0} KB/s up");
+    Is(a.P.Frame == p.Frame && (a.P.Pos - p.Pos).Length < 0.02, $"{a.P.Frame} {a.P.Pos} and {p.Frame} {p.Pos}"); Is(a.Corrections - c < 60, "corrections " + (a.Corrections - c));
+});
+T("flying on a bad line: the pilot's own ship answers at once and agrees with the server", () =>
+{
+    int k = 0; bool go = true; var n = new Lan(New()); var a = n.Add("Ada", 6, 3, 0.05, play: r => { k++; return (default, go ? new CFly(0.6, 0, 0, Math.Sin(k / 80.0) * 0.5, Math.Sin(k / 130.0) * 0.5, 0) : new CFly(0, 0, 0, 0, 0, 0)); }); n.Run(3); var p = Server(n, a); var s = n.W.Ship_(p.Frame)!; foreach (var f in s.Faults.ToList()) s.Repair(f); Aboard(p, s, -8.8); p.Seated = true; n.Run(2); int c = a.Corrections; n.Run(20); Is(p.Seated && a.P.Seated, "seated"); Is(s.Vel.Length > 0 && (s.Vel - s.RefVel).Length > 5, "the ship did not move"); go = false; n.Run(6);
+    var mine = a.W.Ship_(s.Id)!; var (sp, _) = n.W.SiteNow["home/st0"]; var (mp, _) = a.W.SiteNow["home/st0"]; double off = (s.Pos - sp - (mine.Pos - mp) + (mine.Vel - a.W.SiteNow["home/st0"].vel) * (a.W.Now - n.W.Now)).Length; /* the client's clock runs ahead on purpose */ Console.WriteLine($"        {a.Corrections - c} corrections, {off:0.000} m apart"); Is(off < 3, "apart " + off); Is(a.Corrections - c < 80, "corrections " + (a.Corrections - c));
+});
+T("two people see each other, and what one does reaches the other", () =>
+{
+    int k = 0; var n = new Lan(New()); var a = n.Add("Ada", 4, 2, 0.05, play: r => Wander(r, ref k)); var b = n.Add("Bob", 5, 2, 0.05); n.Run(3); var pa = Server(n, a); var pb = Server(n, b); var s = n.W.Ship_(pa.Frame)!; foreach (var f in s.Faults.ToList()) s.Repair(f); Aboard(pa, s); Aboard(pb, s, 2); pa.SuitOn = true; n.Run(3); double worst = 0; for (int i = 0; i < 20; i++) { n.Run(0.25); var seen = b.W.Who(a.Me)!; Is(seen.Frame == s.Id, "in " + seen.Frame); worst = Math.Max(worst, (seen.Pos - pa.Pos).Length); } Is(worst < 2.5, "far from the truth: " + worst); Is(b.W.Who(a.Me)!.SuitOn, "suit");
+    a.Send(new CSay("hello")); b.W.Events.Clear(); n.Run(0.5); Is(b.W.Events.Any(e => e.Kind == "chat" && e.Text == "Ada\nhello"), "chat"); pa.Pos = new(0, 0.05, -3); a.Send(new CShip("light", 0)); s.DoorOpen[0] = !s.DoorOpen[0]; s.Cargo["steel"] = 7; n.Run(1); var m = b.W.Ship_(s.Id)!; Is(m.DoorOpen[0] == s.DoorOpen[0] && m.Cargo["steel"] == 7, "ship state"); Is(Math.Abs(m.Rooms[2].Temp - s.Rooms[2].Temp) < 1, "rooms");
+    n.S.Disconnected(n.C[0].c); n.Run(1); Is(b.W.Who(a.Me) == null && b.Roster.L.Count == 2, "still there after leaving");
+});
+T("people elsewhere are nobody's business", () =>
+{
+    var n = new Lan(New()); var a = n.Add("Ada"); var b = n.Add("Bob"); n.Run(1); var s = n.W.Ship_(Server(n, b).Frame)!; s.Pos = n.W.SiteNow["home/st2"].pos + new D3(0, 3000, 0); s.Vel = s.RefVel = n.W.SiteNow["home/st2"].vel; n.Run(2); Is(a.W.Ship_(s.Id) == null && a.W.Who(b.Me)!.Frame == "" && b.W.Ship_(s.Id) != null, "told about a ship across the system"); Is(a.W.Econ.St("home/st0").Stock.Count > 0, "station here");
+});
+T("over real sockets on this machine: find it, join it, play, and be told why when it closes", () =>
+{
+    var w = New(); var s = new NetServer(w, new() { Name = "Test server", Port = 0, Password = "x" }, Identity.New()); using var h = new UdpHost(s); var at = "127.0.0.1:" + h.Port; using var f = new Finder(); using var bad = new UdpJoin(at, Identity.New(), "Bob", "no"); using var j = new UdpJoin(at, Identity.New(), "Ada", "x"); f.Ask(at);
+    void Go(double sec, Func<bool> until) { var sw = Stopwatch.StartNew(); while (sw.Elapsed.TotalSeconds < sec && !until()) { h.Poll(); s.Before(); w.Events.Clear(); w.Tick(); s.After(); j.Poll(); bad.Poll(); f.Poll(); j.R?.Tick(new MoveInput(0, 0, 1, 0, 0, 0, false, false, false, false, false), null); Thread.Sleep(8); } }
+    Go(6, () => j.R is { Stage: Replica.Step.Playing, Poses: > 30 } && bad.Failed && f.Games.Count > 0); Is(j.R?.Stage == Replica.Step.Playing, "join: " + j.R?.Stage + j.Why); Is(bad.Why == "Wrong password", "why: " + bad.Why); Is(f.Games.Count == 1 && f.Games[at] is { Name: "Test server", Password: true, Max: 100 }, "found " + string.Join(", ", f.Games.Values)); s.Kick(s.Of(j.R!.Me)!, "Testing"); Go(3, () => j.Failed); Is(j.Why == "Testing", j.Why);
+    using var none = new UdpJoin("127.0.0.1:1", Identity.New(), "Ada", ""); var sw = Stopwatch.StartNew(); while (!none.Failed && sw.Elapsed.TotalSeconds < 12) { none.Poll(); Thread.Sleep(10); } Is(none.Why == "No server answered at that address", none.Why);
+});
+T("a crowd in one station", () =>
+{
+    var w = New(); var n = new Lan(w, new() { MaxPlayers = 101 }); var st = "home/st0"; for (int i = 0; i < 100; i++) { int k = i * 37; n.Add("P" + i, 3, 1, 0.02, play: r => Wander(r, ref k)); n.Run(1 / 60.0); } n.Run(2); Is(n.C.All(c => c.r.Stage == Replica.Step.Playing), "not everybody got in: " + string.Join("; ", n.C.Where(c => c.r.Stage != Replica.Step.Playing).Select(c => $"{c.r.Stage} {c.r.Error} {c.r.Me}")) + " / " + string.Join("; ", n.Log.Where(l => !l.Contains("joined")))); foreach (var c in n.C) { var p = Server(n, c.r); w.ToClinic(p, st); } n.Run(2); long before = n.C.Sum(c => c.c.BytesOut); Array.Clear(n.S.Sent); var srv = new Stopwatch();
+    for (int t = 0; t < 600; t++) { foreach (var (r, l, c, _) in n.C) { l.Now++; foreach (var (d, rel) in l.Take(true)) n.S.Receive(c, d, rel); foreach (var _2 in l.Take(false)) { } } foreach (var (r, l, c, play) in n.C) { var (m, f) = play(r); r.Tick(m, f); } srv.Start(); n.S.Before(); w.Events.Clear(); w.Tick(); n.S.After(); srv.Stop(); } double kb = (n.C.Sum(c => c.c.BytesOut) - before) / 10.0 / 1024 / 100, ms = srv.Elapsed.TotalMilliseconds / 600; Console.WriteLine($"        {ms:0.0} ms a tick on the server, {kb:0} KB/s to each: " + string.Join(", ", Enumerable.Range(0, 16).Where(i => n.S.Sent[i] > 0).Select(i => $"{(Msg)i} {n.S.Sent[i] / 10.0 / 1024 / 100:0.0}"))); Is(ms < 14, "too slow"); Is(kb < 150, "too much traffic");
+});
 T("a tick fits easily in a frame", () => { var w = New(); Quiet(w); Run(w, 2); var sw = Stopwatch.StartNew(); Run(w, 20); var us = sw.Elapsed.TotalMicroseconds / 1200; Console.WriteLine($"        {us:0} us per tick"); Is(us < 4000, "slow"); });
 Console.WriteLine($"\n{ok} passed, {bad} failed"); return bad;
 

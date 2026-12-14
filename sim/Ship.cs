@@ -14,7 +14,7 @@ public class Fault
 }
 public class Terminal
 {
-    public const int W = 64, H = 24; public ushort[] Cells = new ushort[W * H]; public int X, Y, Attr; public Queue<ushort> Keys = new(); public int Version, Poke; public ushort[] Front = new ushort[W * H]; // last finished frame, for displays that redraw in a loop
+    public const int W = 64, H = 24; public ushort[] Cells = new ushort[W * H]; public int X, Y, Attr; [NoNet] public Queue<ushort> Keys = new(); public int Version, Poke; public ushort[] Front = new ushort[W * H]; // last finished frame, for displays that redraw in a loop
     public void Put(ushort c)
     {
         Version++;
@@ -41,7 +41,7 @@ public class Terminal
 /// <summary>A computer: a CPU, its screen, and the data cables plugged into its ports.</summary>
 public class Computer_
 {
-    public string Name = "", Device = ""; public Cpu Cpu = new(); public string[] Wiring = Array.Empty<string>(); public Terminal Term = new(); public string Source = "", Lang = "asm"; public bool Running;
+    public string Name = "", Device = ""; [NoNet] public Cpu Cpu = new(); public string[] Wiring = Array.Empty<string>(); public Terminal Term = new(); public string Source = "", Lang = "asm"; public bool Running;
 }
 public class SlotState { public string Module = "", Recipe = ""; public double Progress; public int Repeat; }
 
@@ -50,21 +50,21 @@ public enum Sc { Off, Charging, On }
 
 public class Ship
 {
-    public string Id = "", Name = "", Owner = ""; public D3 Pos, Vel, RefVel, AngVel; public Quat Rot = Quat.Identity;
+    public string Id = "", Name = "", Owner = ""; [NoNet] public D3 Pos, Vel, RefVel, AngVel; [NoNet] public Quat Rot = Quat.Identity;
     public RoomState[] Rooms = Array.Empty<RoomState>(); public bool[] DoorOpen = Array.Empty<bool>(); public Breaker[] Breakers = Array.Empty<Breaker>(); public Dev[] Devs = Array.Empty<Dev>(); public List<Fault> Faults = new(); public int NextFault = 1;
     public double Hull = 100, Fuel = 70, Air = 380, Water = 85, Battery = 2400, Reactor = 100, AirlockPump; /* set while the airlock is meant to be empty: its supply valve is held shut */ public bool LockVented;
     /// <summary>Asked for from outside: open the outer door once the airlock is empty.</summary>
     public bool LockCycle;
     /// <summary>A door someone has just cranked open by hand. Its motor cannot shut it until they let go.</summary>
-    [JsonIgnore] public int ForcedDoor = -1; [JsonIgnore] public double ForcedT; public const double ForcedHold = 4; public const double AirMax = 500, BatteryMax = 3000, ReactorMax = 36;
+    [JsonIgnore, Net] public int ForcedDoor = -1; [JsonIgnore] public double ForcedT; public const double ForcedHold = 4; public const double AirMax = 500, BatteryMax = 3000, ReactorMax = 36;
     public Computer_[] Computers = Array.Empty<Computer_>(); public SlotState[] Slots = { new(), new() }; public Dictionary<string, int> Cargo = new(); public Layout Grid = new(); public const double HoldMax = 160;
-    /* air going through each doorway right now, A to B, in room volumes (m³ at 1 atm) a second */ [JsonIgnore] public double[] Flow = new double[8]; [JsonIgnore] public Dictionary<string, int> Sealed = new(); [JsonIgnore] public List<Crate> Crates = new(); public Terminal Mfd = new(); public int LightLevel = 100; /* the spare hull patch in the airlock locker, replaced at every dock */ public bool PatchTaken; [JsonIgnore] public bool Safe; /* debug mode: nothing harms it */ [JsonIgnore] public Threat? Warn; public bool LockerEmpty, Buzzer, Destroyed, BusUp = true;
+    /* air going through each doorway right now, A to B, in room volumes (m³ at 1 atm) a second */ [JsonIgnore, Net] public double[] Flow = new double[8]; [JsonIgnore, Net] public Dictionary<string, int> Sealed = new(); [JsonIgnore, Net] public List<Crate> Crates = new(); public Terminal Mfd = new(); public int LightLevel = 100; /* the spare hull patch in the airlock locker, replaced at every dock */ public bool PatchTaken; [JsonIgnore] public bool Safe; /* debug mode: nothing harms it */ [JsonIgnore, Net] public Threat? Warn; public bool LockerEmpty, Buzzer, Destroyed, BusUp = true;
     // flight
-    public double Throttle; public D3 Strafe, Rates; public bool Assist = true, CpuControl; public int Autopilot; public string ApNote = "", Target = ""; public Sc Super; public double ScCharge, ScSpeed; public string ScFrom = "";
-    public DockState Dock; public string DockedAt = ""; public double DockT; public bool Cleared; public D3 DockFrom; public Quat DockRot;
+    [NoNet] public double Throttle; [NoNet] public D3 Strafe, Rates; [NoNet] public bool Assist = true, CpuControl; [NoNet] public int Autopilot; public string ApNote = "", Target = ""; [NoNet] public Sc Super; [NoNet] public double ScCharge, ScSpeed; public string ScFrom = "";
+    [NoNet] public DockState Dock; [NoNet] public string DockedAt = ""; [NoNet] public double DockT; public bool Cleared; public D3 DockFrom; public Quat DockRot;
     /// <summary>The berth it stands in or is cleared for, who cleared it, and its place in a queue.</summary>
-    public int Bay; public string ClearedBy = "", Queued = ""; public double ClearedAt, QueuedAt, SeenAt; public bool ToStore; [JsonIgnore] public double Grace;
-    public List<string> Log = new(); public double SysAcc; public int AlarmBits;
+    [NoNet] public int Bay; public string ClearedBy = "", Queued = ""; public double ClearedAt, QueuedAt; [NoNet] public double SeenAt; public bool ToStore; [JsonIgnore, Net] public double Grace;
+    public List<string> Log = new(); [NoNet] public double SysAcc; public int AlarmBits;
     [JsonIgnore] public D3 Felt;                        // thrust acceleration in the ship's own axes: what loose objects feel
     [JsonIgnore] public StructureDef Def => StructureDef.Kestrel;
     [JsonIgnore] public string Ref = "";                // what speed is measured against

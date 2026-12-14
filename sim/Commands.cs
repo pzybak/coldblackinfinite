@@ -12,6 +12,8 @@ public record CTrade(string What, string Id = "", int N = 1, bool Hold = true) :
 public record CKey(ushort Ch) : Cmd;
 public record CLeaveTerminal : Cmd;
 public record CFlash(int Computer, string Source, string Lang) : Cmd;                 // asm, lc, stock
+/// <summary>A program already built. Never sent by a client.</summary>
+public record CLoad(CFlash Flash, Computer.Image? Image, string Error) : Cmd;
 public record CDebug(int Computer, string What, int V = 0) : Cmd;                     // pause, step, run, reset, break, wire
 public record CRespawn : Cmd;
 /// <summary>Lets somebody use your ship and machines, or stops them.</summary>

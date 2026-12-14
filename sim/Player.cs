@@ -3,15 +3,15 @@ namespace ColdBlack.Sim;
 
 public class Player
 {
-    public string Id = "", Name = ""; public string Frame = "";          // structure this position is measured in
-    public D3 Pos, Vel; public Quat Rot = Quat.Identity; public double Pitch; // walking: Pos is the feet. Floating: Pos is the body's centre.
-    [JsonIgnore] public bool Online = true; /* who may come aboard and use their things */ public HashSet<string> Crew = new(); /* proves who they are when they join a server; see net/Identity.cs */ public string Key = ""; public bool Admin; /* when they first came, and when they last left */ public double Joined, Left = -1; public bool God; /* debug mode: takes no damage and has no needs */ public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; public D3 Up = D3.Up;
-    public double Oxygen = 100, Food = 82, Water = 74, Warmth = 100, Stamina = 100; public double Head = 100, Torso = 100, ArmL = 100, ArmR = 100, LegL = 100, LegR = 100, StimT, Blackout;
+    public string Id = "", Name = ""; [NoNet] public string Frame = "";          // structure this position is measured in
+    [NoNet] public D3 Pos, Vel; [NoNet] public Quat Rot = Quat.Identity; [NoNet] public double Pitch; // walking: Pos is the feet. Floating: Pos is the body's centre.
+    [JsonIgnore] public bool Online = true; /* who may come aboard and use their things */ public HashSet<string> Crew = new(); /* proves who they are when they join a server; see net/Identity.cs */ [NoNet] public string Key = ""; public bool Admin; /* when they first came, and when they last left */ public double Joined, Left = -1; public bool God; /* debug mode: takes no damage and has no needs */ [NoNet] public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; [NoNet] public D3 Up = D3.Up;
+    public double Oxygen = 100, Food = 82, Water = 74, Warmth = 100; [NoNet] public double Stamina = 100; public double Head = 100, Torso = 100, ArmL = 100, ArmR = 100, LegL = 100, LegR = 100, StimT; [NoNet] public double Blackout;
     public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; public int Credits = 900; /* what they owe on their ship */ public Loan Loan = new(); /* contracts they have taken */ public List<Contract> Jobs = new(); public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
     /// <summary>The one big thing in their hands.</summary>
     public Drop? Load;
     public string Cause = ""; public double DeadAt; public int Deaths;
-    [JsonIgnore] public D3 Wind; /* how hard escaping air pulls, m/s² */ [JsonIgnore] public double Swept; /* seconds until the feet find the deck again */ [JsonIgnore] public MoveInput In = new(); [JsonIgnore] public double Hold; [JsonIgnore] public string HoldId = ""; [JsonIgnore] public bool AltWas, HoldDone, Thrusting, Charging, Near; [JsonIgnore] public double Env; [JsonIgnore] public int Grounded;
+    [JsonIgnore] public D3 Wind; /* how hard escaping air pulls, m/s² */ [JsonIgnore] public double Swept; /* seconds until the feet find the deck again */ [JsonIgnore] public MoveInput In = new(); [JsonIgnore] public double Hold; [JsonIgnore] public string HoldId = ""; [JsonIgnore] public bool AltWas, HoldDone, Thrusting, Near; [JsonIgnore, Net] public bool Charging; [JsonIgnore, Net] public double Env; [JsonIgnore] public int Grounded;
     public const double BagMax = 60, Reach = 2.1;
     public double Bulk() => Bag.Sum(b => Items.Get(b.Key).Bulk * b.Value);
     public bool Has(string id, int n = 1) => Bag.GetValueOrDefault(id) >= n;
@@ -116,7 +116,7 @@ public partial class World
     }
     void Move(Player p, double dt)
     {
-        p.Wind = p.Dead || p.Seated ? D3.Zero : Draught(p); double pull = p.Wind.Length; p.Swept = Math.Max(0, p.Swept - dt); if (pull > 2) p.Asleep = false;
+        p.Wind = p.Dead || p.Seated ? D3.Zero : Draught(p); double pull = p.Wind.Length; p.Swept = Math.Max(0, p.Swept - dt); if (pull > 2 && !Mirror) p.Asleep = false;
         if (pull > (p.Boots && p.SuitOn ? 30 : 7)) { p.Swept = 0.5; p.AtTerminal = false; }  // a person can brace against a little; magnetic boots hold against an airlock, not against a whole ship
         p.Thrusting = false; var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
         var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.GravityOn && room >= 0 : InStation(p);
@@ -229,13 +229,13 @@ public partial class World
     }
     public void Hurt(Player p, string part, double n, string cause)
     {
-        if (p.Dead || p.God || n <= 0) return; if (p.SuitOn) n *= 0.9;
+        if (Mirror || p.Dead || p.God || n <= 0) return; if (p.SuitOn) n *= 0.9;
         switch (part) { case "head": p.Head = Math.Max(0, p.Head - n); break; case "torso": p.Torso = Math.Max(0, p.Torso - n); break; case "arml": p.ArmL = Math.Max(0, p.ArmL - n); break; case "armr": p.ArmR = Math.Max(0, p.ArmR - n); break; case "legl": p.LegL = Math.Max(0, p.LegL - n); break; case "legr": p.LegR = Math.Max(0, p.LegR - n); break; }
         if (n > 1) Event("hurt", p.Id, Math.Min(1, n / 30)); if (p.Head <= 0 || p.Torso <= 0) Kill(p, "killed by " + cause);
     }
     public void Kill(Player p, string cause)
     {
-        if (p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1); PutDown(p);
+        if (Mirror || p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1); PutDown(p);
         if (p.Bag.Count > 0 || p.SuitOn) { var loot = new Dictionary<string, int>(p.Bag); if (p.SuitOn) loot["suit"] = loot.GetValueOrDefault("suit") + 1; Lay(new Drop { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 : p.Pos, Items = loot, Owner = p.Id, Expires = Now + 86400 }); }
         p.Bag.Clear(); p.SuitOn = p.Boots = false; p.CarriedPlug = "";
     }

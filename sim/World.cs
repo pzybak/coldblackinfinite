@@ -27,10 +27,12 @@ public partial class World
         BodyNow = Sys.Positions(Now); BodyNext = Sys.Positions(Now + Dt); SiteNow = new(); SiteNext = new();
         foreach (var s in Sys.Sites) { SiteNow[s.Id] = (Sys.SitePos(s, Now), Sys.SiteVel(s, Now)); SiteNext[s.Id] = (Sys.SitePos(s, Now + Dt), Sys.SiteVel(s, Now + Dt)); }
     }
+    /// <summary>Set by a server: told about a command that went wrong, so one player's mistake cannot stop the game for the rest.</summary>
+    public Action<Player, Cmd, Exception>? Fault; /* more than one person can be in this game */ public bool Shared;
     public void Submit(string player, Cmd c) { if (_in.Count < 4096) _in.Enqueue((player, c)); }
-    void Event(string k, string who, double v, string t = "") { if (Events.Count < 4000) Events.Add(new(k, who, v, t)); }
+    void Event(string k, string who, double v, string t = "") { if (!Mirror && Events.Count < 4000) Events.Add(new(k, who, v, t)); }
     public void Tell(Player p, string t) => Event("msg", p.Id, 0, t);
-    void Say(Ship s, string t) { s.Note(Now, t); foreach (var p in People) if (p.Frame == s.Id || p.Frame == s.DockedAt || p.Id == s.Owner) Event("msg", p.Id, 1, t); }
+    void Say(Ship s, string t) { if (Mirror) return; s.Note(Now, t); foreach (var p in People) if (p.Frame == s.Id || p.Frame == s.DockedAt || p.Id == s.Owner) Event("msg", p.Id, 1, t); }
 
     public static World Create(ulong seed, string playerName, bool permadeath, bool debug = false)
     {
@@ -50,7 +52,7 @@ public partial class World
     // ================================================================== the server tick: fixed 60 Hz
     public void Tick()
     {
-        while (_in.TryDequeue(out var q)) { if (Who(q.Item1) is { Online: true } p) Handle(p, q.Item2); }
+        while (_in.TryDequeue(out var q)) { if (Who(q.Item1) is { Online: true } p) { if (Fault == null) Handle(p, q.Item2); else try { Handle(p, q.Item2); } catch (Exception e) { Fault(p, q.Item2, e); } } }
         BodyNext = Sys.Positions(Now + Dt); SiteNext = new(Sys.Sites.Count); foreach (var s in Sys.Sites) SiteNext[s.Id] = (Sys.SitePos(s, Now + Dt), Sys.SiteVel(s, Now + Dt));
         foreach (var s in Ships)
         {
@@ -176,9 +178,7 @@ public partial class World
         if (p.Dead || p.Asleep) { if (cmd is CSay cs) Chat(p, cs.Text); else if (cmd is CItem { What: "wake" }) p.Asleep = false; return; } var ship = RoomOf(p).ship; if (cmd is CShip { What: "target" }) ship ??= ShipAt(p);
         switch (cmd)
         {
-            case CFly f when p.Seated && ship != null:
-                if (ship.Autopilot > 0 && (Math.Abs(f.Pitch) + Math.Abs(f.Yaw) + Math.Abs(f.Roll) + Math.Abs(f.StrafeX) + Math.Abs(f.StrafeY) > 0.35)) { ship.Autopilot = 0; ship.Throttle = 0; Say(ship, "Autopilot disengaged"); }
-                if (ship.Autopilot == 0 && !ship.CpuControl) { static double K(double v) => double.IsFinite(v) ? Math.Clamp(v, -1, 1) : 0; ship.Throttle = K(f.Throttle); ship.Strafe = new(K(f.StrafeX), K(f.StrafeY), 0); ship.Rates = new(K(f.Pitch), K(f.Yaw), K(f.Roll)); } break;
+            case CFly f when p.Seated && ship != null: Steer(ship, f); break;
             case CShip c when ship != null && (c.What == "stand" || May(p, ship.Owner)) && (p.Seated || c.What is "tow" or "target"):
                 switch (c.What)
                 {
@@ -192,21 +192,31 @@ public partial class World
             case CTrade t: Trade(p, t); break;
             case CKey k: if (TermOf(p) is { } tc && tc.Term.Keys.Count < 256) { tc.Term.Keys.Enqueue(k.Ch); tc.Cpu.Raise(2); } break;
             case CLeaveTerminal: p.AtTerminal = false; break;
-            case CFlash f when p.AtTerminal && f.Source.Length <= MaxSource && Comp(p, f.Computer) is { } c:
-                try
-                {
-                    if (f.Lang == "stock") { Ship.FlashStock(c, f.Computer == 0 ? "latticeos.asm" : "interlock.lc"); c.Term.Put(12); Event("build", p.Id, 1, "Stock firmware restored"); break; }
-                    bool bare = f.Computer != 0; var asm = f.Lang == "lc" ? Compiler.ToAsm(f.Source, bare) : f.Source; var img = Assembler.Build(asm, c.Cpu.Mem.Length); if (img.Words.Length == 0) throw new BuildError(0, "nothing to load");
-                    c.Source = f.Source; c.Lang = f.Lang; c.Cpu.Breaks.Clear();
-                    if (img.Origin == 0) { Array.Clear(c.Cpu.Mem); c.Cpu.RomTop = 0; c.Cpu.Load(img.Words); c.Cpu.Reset(); Event("build", p.Id, 1, $"Flashed {img.Words.Length} words over the whole machine"); }
-                    else { c.Cpu.Write(Compiler.OsHook, 0); Array.Clear(c.Cpu.Mem, Compiler.OsProgramOrigin, Math.Min(0x2000, c.Cpu.Mem.Length - Compiler.OsProgramOrigin - 256)); c.Cpu.Load(img.Words, img.Origin); Event("build", p.Id, 1, $"Loaded {img.Words.Length} words at 0x{img.Origin:X4}. Type run at the prompt"); }
-                }
-                catch (BuildError e) { Event("build", p.Id, 0, e.Message); }
-                break;
+            case CFlash f when p.AtTerminal && f.Source.Length <= MaxSource && Comp(p, f.Computer) is { } c: Install(p, c, Prepare(f, c.Cpu.Mem.Length)); break;
+            case CLoad l when p.AtTerminal && Comp(p, l.Flash.Computer) is { } c: Install(p, c, l); break;
             case CDebug d when p.AtTerminal && Comp(p, d.Computer) is { } c:
                 switch (d.What) { case "pause": c.Cpu.Paused = true; break; case "run": if (c.Cpu.Paused) { c.Cpu.Paused = false; c.Cpu.Step(); } break; case "step": c.Cpu.Paused = true; c.Cpu.Step(); break; case "reset": c.Cpu.Reset(); c.Term.Put(12); break; case "break": if (!c.Cpu.Breaks.Remove(d.V) && c.Cpu.Breaks.Count < 16) c.Cpu.Breaks.Add(d.V); break;
-                    case "wire": { int port = d.V >> 8, dev = d.V & 255; if (port < c.Wiring.Length && port < c.Cpu.Tier.Ports) c.Wiring[port] = dev < ShipBus.Devices.Length ? ShipBus.Devices[dev] : ""; break; } } break;
+                    case "wire": { int port = d.V >> 8, dev = d.V & 255; if (port >= 0 && port < c.Wiring.Length && port < c.Cpu.Tier.Ports) c.Wiring[port] = dev < ShipBus.Devices.Length ? ShipBus.Devices[dev] : ""; break; } } break;
         }
+    }
+    /// <summary>Builds a program. It touches nothing in the world, so a server can do it on another thread.</summary>
+    public static CLoad Prepare(CFlash f, int words)
+    {
+        if (f.Lang == "stock") return new(f, null, "");
+        try { bool bare = f.Computer != 0; var asm = f.Lang == "lc" ? Compiler.ToAsm(f.Source, bare) : f.Source; var img = Assembler.Build(asm, words); return img.Words.Length == 0 ? new(f, null, "line 0: nothing to load") : new(f, img, ""); } catch (BuildError e) { return new(f, null, e.Message); }
+    }
+    void Install(Player p, Computer_ c, CLoad l)
+    {
+        var f = l.Flash; if (f.Lang == "stock") { Ship.FlashStock(c, f.Computer == 0 ? "latticeos.asm" : "interlock.lc"); c.Term.Put(12); Event("build", p.Id, 1, "Stock firmware restored"); return; }
+        if (l.Image is not { } img) { Event("build", p.Id, 0, l.Error); return; } if (img.Origin + img.Words.Length > c.Cpu.Mem.Length) { Event("build", p.Id, 0, "This program is too large for the computer"); return; } c.Source = f.Source; c.Lang = f.Lang; c.Cpu.Breaks.Clear();
+        if (img.Origin == 0) { Array.Clear(c.Cpu.Mem); c.Cpu.RomTop = 0; c.Cpu.Load(img.Words); c.Cpu.Reset(); Event("build", p.Id, 1, $"Flashed {img.Words.Length} words over the whole machine"); }
+        else { c.Cpu.Write(Compiler.OsHook, 0); Array.Clear(c.Cpu.Mem, Compiler.OsProgramOrigin, Math.Min(0x2000, c.Cpu.Mem.Length - Compiler.OsProgramOrigin - 256)); c.Cpu.Load(img.Words, img.Origin); Event("build", p.Id, 1, $"Loaded {img.Words.Length} words at 0x{img.Origin:X4}. Type run at the prompt"); }
+    }
+    /// <summary>The pilot's stick and throttle. A firm push takes over from the autopilot.</summary>
+    public void Steer(Ship ship, CFly f)
+    {
+        if (ship.Autopilot > 0 && (Math.Abs(f.Pitch) + Math.Abs(f.Yaw) + Math.Abs(f.Roll) + Math.Abs(f.StrafeX) + Math.Abs(f.StrafeY) > 0.35)) { ship.Autopilot = 0; ship.Throttle = 0; Say(ship, "Autopilot disengaged"); }
+        if (ship.Autopilot == 0 && !ship.CpuControl) { static double K(double v) => double.IsFinite(v) ? Math.Clamp(v, -1, 1) : 0; ship.Throttle = K(f.Throttle); ship.Strafe = new(K(f.StrafeX), K(f.StrafeY), 0); ship.Rates = new(K(f.Pitch), K(f.Yaw), K(f.Roll)); }
     }
     void ItemCmd(Player p, CItem c, Ship? ship)
     {
