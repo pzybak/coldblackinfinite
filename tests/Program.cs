@@ -288,7 +288,7 @@ T("derelicts: in from +x, and every container, log, terminal and recorder within
         left = new() { "box3", "box4" }; foreach (var x in left.ToList()) Look(x); Is(left.Count == 0, $"{id} vault: out of reach: {string.Join(", ", left)}");
     }
 });
-(World w, Player p) Out(string site, D3 at, params string[] kit) { var w = New(); Quiet(w); Empty(w); var p = w.Players[0]; Float(p, site, at); p.Bag.Clear(); foreach (var k in kit) p.Give(k); return (w, p); }
+(World w, Player p) Out(string site, D3 at, params string[] kit) { var w = New(); Quiet(w); Empty(w); var p = w.Players[0]; Float(p, site, at); p.Bag.Clear(); foreach (var k in kit) p.Give(k); if (kit.Length > 0) w.Ready(p, kit[0]); return (w, p); }
 void Float(Player p, string site, D3 at) { p.Frame = site; p.Pos = at; p.Vel = D3.Zero; p.Walking = p.Seated = false; p.Up = D3.Up; p.SuitOn = true; p.SuitO2 = p.SuitBattery = 100; p.Rot = Quat.Identity; p.Pitch = 0; }
 void Face(World w, Player p, string site, Fixture f, string? key = null, Box? box = null)
 {   // hang in front of something with it in view
@@ -298,11 +298,13 @@ void Face(World w, Player p, string site, Fixture f, string? key = null, Box? bo
     }
     Is(false, $"{site} {key ?? f.Id} cannot be reached: {w.Look(p)?.Key}");
 }
-void Hold(World w, Player p, double t) { w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, t); w.Submit(p.Id, new CInput(default)); Run(w, 0.05); }
+/// E, or the left mouse button where the thing in hand does the work
+MoveInput Act(World w, Player p) { bool tool = w.Look(p) is { Tool: true }; return new() { Use = !tool, Fire = tool }; }
+void Hold(World w, Player p, double t) { w.Submit(p.Id, new CInput(Act(w, p))); Run(w, t); w.Submit(p.Id, new CInput(default)); Run(w, 0.05); }
 void Alt(World w, Player p) { w.Submit(p.Id, new CInput(new() { Alt = true })); Run(w, 0.05); w.Submit(p.Id, new CInput(default)); Run(w, 0.05); }
 Player Friend(World w, string id, string site) { var q = new Player { Id = id, Name = id }; Float(q, site, new(0, 60, 0)); w.Players.Add(q); return q; }
 Fixture Seam(World w, string site, int kind) { foreach (var f in w.DefOf(w.Site(site)!).Fixtures.Where(f => f.Idx == kind)) return f; throw new Exception("no seam"); }
-Rig Anchor(World w, Player p, string site, Fixture f) { p.Load = new() { Big = "extractor", Items = new() { ["extractor"] = 1 } }; p.Bag.Clear(); p.Give("icell"); Face(w, p, site, f); Hold(w, p, 3); var r = w.RigOn(site, f.Id)!; Is(r != null && p.Load == null, "not anchored"); var c = Part(w, r!, "cell"); Face(w, p, site, f, $"rig{r!.Id}.cell", c); Hold(w, p, 1.2); Is(!p.Has("icell") && r.Power > 14000, "no cell " + r.Power); return r; }
+Rig Anchor(World w, Player p, string site, Fixture f) { p.Load = new() { Big = "extractor", Items = new() { ["extractor"] = 1 } }; p.Bag.Clear(); p.Give("icell"); w.Ready(p, "icell"); Face(w, p, site, f); Hold(w, p, 3); var r = w.RigOn(site, f.Id)!; Is(r != null && p.Load == null, "not anchored"); var c = Part(w, r!, "cell"); Face(w, p, site, f, $"rig{r!.Id}.cell", c); Hold(w, p, 1.2); Is(!p.Has("icell") && r.Power > 14000, "no cell " + r.Power); return r; }
 Box Part(World w, Rig r, string part) { var f = w.SeamOf(r); var (o, x, y, z) = World.Stand(f); var (a, b, c, s) = part switch { "cell" => (0.72, 1.3, 0.2, 0.44), "base" => (-0.8, 0.95, -0.15, 0.4), "body" => (0.0, 1.32, 0.3, 0.62), _ => (-0.6 + 0.4 * (part[3] - '0'), 0.62, 0.62, 0.4) }; return Box.At(o + x * a + y * b + z * c, s, s, s); }
 
 T("salvage: every strip, machine, clamp and isolator in the wrecks is clear of the furniture and can be reached", () =>
@@ -327,9 +329,18 @@ T("salvage: cutting into a live machine hurts everybody near it; shutting it off
 });
 T("salvage: two people on one machine share the work and only one takes it; strips run out", () =>
 {
-    const string site = "home/wk0"; var (w, p) = Out(site, new(30, 2, 0), "torch"); var q = Friend(w, "p2", site); q.Give("torch"); var d = w.DefOf(w.Site(site)!); Face(w, p, site, d.Fix("clamp2_0")); Face(w, q, site, d.Fix("clamp2_3")); foreach (var x in new[] { p, q }) w.Submit(x.Id, new CInput(new() { Use = true })); Run(w, 2.6); Is(w.ClampCut(site, 2, 0) && w.ClampCut(site, 2, 3), "both at once");
-    foreach (var x in new[] { p, q }) w.Submit(x.Id, new CInput(default)); w.Tick(); w.WreckAt(site)!.Cut["part2"] = 15; Face(w, p, site, d.Fix("part2")); q.Pos = p.Pos; q.Rot = p.Rot; foreach (var x in new[] { p, q }) w.Submit(x.Id, new CInput(new() { Use = true })); Run(w, 1.6); Is((p.Load != null) != (q.Load != null), $"{p.Load?.Big} {q.Load?.Big}");
+    const string site = "home/wk0"; var (w, p) = Out(site, new(30, 2, 0), "torch"); var q = Friend(w, "p2", site); q.Give("torch"); w.Ready(q, "torch"); var d = w.DefOf(w.Site(site)!); Face(w, p, site, d.Fix("clamp2_0")); Face(w, q, site, d.Fix("clamp2_3")); foreach (var x in new[] { p, q }) w.Submit(x.Id, new CInput(Act(w, x))); Run(w, 2.6); Is(w.ClampCut(site, 2, 0) && w.ClampCut(site, 2, 3), "both at once");
+    foreach (var x in new[] { p, q }) w.Submit(x.Id, new CInput(default)); w.Tick(); w.WreckAt(site)!.Cut["part2"] = 15; Face(w, p, site, d.Fix("part2")); q.Pos = p.Pos; q.Rot = p.Rot; foreach (var x in new[] { p, q }) w.Submit(x.Id, new CInput(Act(w, x))); Run(w, 1.6); Is((p.Load != null) != (q.Load != null), $"{p.Load?.Big} {q.Load?.Big}");
     p.Load = null; w.Submit("p1", new CInput(default)); w.Tick(); var f = d.Fix("strip0"); int n = w.StripMax(site, f); Face(w, p, site, f); Hold(w, p, 2.7 * n + 4); Is(w.StripLeft(site, f) == 0 && p.Bag.GetValueOrDefault("scrap") + p.Bag.GetValueOrDefault("steel") == n, $"{n}: " + string.Join(",", p.Bag)); Is(w.Look(p)?.Key != "strip0", "still there");
+});
+T("hands: the chosen quick slot is in hand; left mouse uses it, E only uses the world", () =>
+{
+    const string site = "home/fd0"; var (w, p) = Out(site, new(0, 60, 0)); foreach (var (id, n) in new[] { ("ration", 2), ("drill", 1), ("cuprite", 1) }) p.Give(id, n); p.Grid.Fix(p.Bag, World.PackSlots); int At(string id) => p.Grid.S.FindIndex(s => s?.Id == id) + 1; void In(MoveInput m, double t) { w.Submit("p1", new CInput(m)); Run(w, t); w.Submit("p1", new CInput(default)); Run(w, 0.05); }
+    In(new() { Pick = At("ration") }, 0.05); Is(p.InHand == "ration", "in hand: " + p.InHand); p.Food = 30; In(new() { Use = true }, 1); Is(p.Bag["ration"] == 2, "E ate it"); In(new() { Fire = true }, 0.3); Is(p.Bag["ration"] == 2, "a short click ate it"); In(new() { Fire = true }, 3); Is(p.Bag["ration"] == 1 && p.Food > 70, "one click, one ration: " + p.Bag["ration"]);
+    var f = Seam(w, site, 0); Face(w, p, site, f); int top = w.TopLeft(site, f); Is(w.Look(p)!.Use == "" && w.Look(p)!.Alt.StartsWith(At("drill").ToString()), "says which key: " + w.Look(p)!.Alt); p.Food = 30; In(new() { Use = true }, 3); Is(w.TopLeft(site, f) == top, "drilled without the drill"); Is(w.Look(p) != null, "lost sight");
+    In(new() { Pick = At("drill") }, 0.05); Face(w, p, site, f); In(new() { Use = true }, 3); Is(w.TopLeft(site, f) == top, "E drills"); Face(w, p, site, f); In(new() { Fire = true }, 3); Is(w.TopLeft(site, f) == top - 1, "left mouse does not drill"); p.Rot = Quat.Look(f.Face, D3.Up); w.Submit("p1", new CInput(new() { Fire = true })); Run(w, 1); Is(p.Hold > 0 && p.HoldId == "hand:drill", "does not turn in the open"); w.Submit("p1", new CInput(default)); Run(w, 0.05);
+    p.Bag.Remove("drill"); Is(p.InHand == "", "still holding what is gone"); Is(World.Load(w.Save()).Players[0].Slot == p.Slot, "saved"); p.Bag.Clear(); p.Grid.S.Clear(); p.Give("ration"); p.Grid.Fix(p.Bag, World.PackSlots); (p.Grid.S[0], p.Grid.S[20]) = (null, p.Grid.S[0]); Is(w.Ready(p, "ration") && p.Slot < 9 && p.InHand == "ration", "fetched from the pack");
+    p.Load = new() { Big = "pump", Items = new() { ["pump"] = 1 } }; Is(p.InHand == "", "both hands are full");
 });
 T("heavy loads: one at a time, put down where there is weight they rest on the floor, and death drops them", () =>
 {
@@ -433,7 +444,7 @@ T("first hour, played through the same inputs a person has", () =>
     void Aim0(D3 at) { p.Rot = Quat.Look(at - p.Eye, D3.Up); p.Pitch = 0; } void Tap(string k) { Aim0(s.Def.Fix(k).Box.Center); Is(w.Look(p)?.Key == k, $"aimed {k}, saw {w.Look(p)?.Key}"); w.Submit("p1", new CInput(new() { Use = true })); Run(w, 0.1); w.Submit("p1", new CInput(default)); Run(w, 0.1); }
     Is(w.Objective(p).Contains("HEATER"), w.Objective(p)); Tap("plug5"); Is(p.CarriedPlug == "plug5", "plug"); Tap("sock1"); Is(s.D("heater").Circuit == 1, "circuit"); Tap("brk2"); Run(w, 3); Is(s.GravityOn && p.Walking, "gravity back");
     // patch the leak in the hold
-    Is(Walk(w, p, 0, 5.8), "to door " + p.Pos); Is(Walk(w, p, 0, 10), "hold " + p.Pos); Is(Walk(w, p, 1.4, 10.2), "leak " + p.Pos); var f = s.Faults[0]; FaceTo(w, p, f.Pos); Is(w.Look(p)?.Name == "Hull breach", "see breach: " + w.Look(p)); w.Submit("p1", new CInput(new() { Use = true })); Run(w, 4); Is(s.Faults.Count == 0, "patched"); w.Submit("p1", new CInput(default));
+    Is(Walk(w, p, 0, 5.8), "to door " + p.Pos); Is(Walk(w, p, 0, 10), "hold " + p.Pos); Is(Walk(w, p, 1.4, 10.2), "leak " + p.Pos); var f = s.Faults[0]; FaceTo(w, p, f.Pos); Is(w.Look(p)?.Name == "Hull breach", "see breach: " + w.Look(p)); w.Ready(p, "patch"); w.Submit("p1", new CInput(new() { Fire = true })); Run(w, 4); Is(s.Faults.Count == 0, "patched"); w.Submit("p1", new CInput(default));
     Is(Walk(w, p, 0, 10) && Walk(w, p, 0, 1) && Walk(w, p, -1.3, 1), "life support " + p.Pos); p.Pos = new(-1.35, 0.05, 1.2); Use(w, p, "valve7", s.Id, 2); Is(s.Rooms[7].Valve == 1, "valve");
     Is(Walk(w, p, 0, 1) && Walk(w, p, 0, -3), "cabin"); s.DoorOpen[0] = true; Is(Walk(w, p, 0, -6.6) && Walk(w, p, 0.8, -6.8), "cockpit " + p.Pos); Use(w, p, "seat", s.Id); Is(p.Seated, "seated");
     w.Submit("p1", new CShip("auto", 2)); double t = 0; while (s.Dock != DockState.Docked && t < 400) { Run(w, 1); t++; } Is(s.Dock == DockState.Docked, $"docked? {s.ApNote} rel {s.Pos - w.SiteNow["home/st0"].pos} hull {s.Hull}"); Is(s.Hull == 100, "clean docking, hull " + s.Hull); Console.WriteLine($"        docked after {t} s");

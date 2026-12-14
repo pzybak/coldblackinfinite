@@ -86,8 +86,11 @@ public partial class ShipView
     void DrawComms(Pen p)
     {
         float y = 34; if (Order != "") { p.R(14, 12, 6, 104, CAmber); p.T(Type.Bold, "NEXT", 32, 34, 24, CAmber, -1, 2); p.Wrap(Type.Text, Order, 32, 60, 550, 25, CInk, 1.05f, 3); y = 146; } else if (Local.Of(_w).Jobs.Count > 0) { var c = Local.Of(_w).Jobs[0]; p.R(14, 12, 6, 70, CAmber); p.T(Type.Bold, "CONTRACT", 32, 34, 24, CAmber, -1, 2); p.Wrap(Type.Text, $"{c.Title}, {(c.Expires - _w.Now) / 3600:0} h left", 32, 64, 550, 25, CInk, 1.05f, 2); y = 120; }
-        if (Local.Of(_w).Tracked.Count > 0) { int q = 0; foreach (var g in Local.Of(_w).Tracked.Take(6)) { p.Tex(ItemArt.Icon(g), 16 + q * 96, 268, 44, 44); int need = _w.Needed(Local.Of(_w), g); p.T(Type.Bold, need > 0 ? $"{_w.Have(Local.Of(_w), g)}/{need}" : $"{_w.Have(Local.Of(_w), g)}", 62 + q++ * 96, 300, 24, need > 0 && _w.Have(Local.Of(_w), g) >= need ? CGreen : CInk); } }
-        p.T(Type.Bold, "RADIO", 20, y, 24, CCyan, -1, 2); y += 28; foreach (var m in Radio.AsEnumerable().Reverse().Take(5)) { if (y > (Local.Of(_w).Tracked.Count > 0 ? 250 : 306)) break; p.O(26, y - 8, 3, CCyan); y = p.Wrap(Type.Text, m, 40, y, 545, 24, new Color(CInk, 0.85f), 1.05f, 2) + 5; }
+        if (Local.Of(_w).Tracked.Count > 0) { int q = 0; foreach (var g in Local.Of(_w).Tracked.Take(6)) { p.Tex(ItemArt.Icon(g), 16 + q * 96, 216, 44, 44); int need = _w.Needed(Local.Of(_w), g); p.T(Type.Bold, need > 0 ? $"{_w.Have(Local.Of(_w), g)}/{need}" : $"{_w.Have(Local.Of(_w), g)}", 62 + q++ * 96, 248, 24, need > 0 && _w.Have(Local.Of(_w), g) >= need ? CGreen : CInk); } }
+        p.T(Type.Bold, "RADIO", 20, y, 24, CCyan, -1, 2); y += 28; foreach (var m in Radio.AsEnumerable().Reverse().Take(5)) { if (y > (Local.Of(_w).Tracked.Count > 0 ? 204 : 254)) break; p.O(26, y - 8, 3, CCyan); y = p.Wrap(Type.Text, m, 40, y, 545, 24, new Color(CInk, 0.85f), 1.05f, 2) + 5; }
+        // the pilot: what the suit or the seat measures
+        var me = Local.Of(_w); (string n, double v)[] b = me.SuitOn ? new[] { ("AIR", me.Oxygen), ("WATER", me.Water), ("FOOD", me.Food), ("HEAT", me.Warmth), ("TANK", me.SuitO2), ("CELL", me.SuitBattery) } : new[] { ("AIR", me.Oxygen), ("WATER", me.Water), ("FOOD", me.Food), ("HEAT", me.Warmth) }; p.R(14, 264, 572, 1.5f, new Color(CInk, 0.15f)); float w = 572f / b.Length;
+        for (int i = 0; i < b.Length; i++) { var (n, v) = b[i]; float x = 14 + i * w; var c = v < 25 ? Blink ? CRed : new Color(CRed, 0.4f) : CInk; p.T(Type.Text, n, x, 288, 20, v < 25 ? c : CDim, -1, 1); p.T(Type.Bold, $"{v:0}", x + w - 12, 288, 22, c, 1); p.R(x, 297, w - 12, 8, new Color(CInk, 0.1f)); p.R(x, 297, (w - 12) * (float)Math.Clamp(v / 100, 0, 1), 8, v < 25 ? CRed : CAmber); }
     }
     void DrawLamps(Pen p)
     {

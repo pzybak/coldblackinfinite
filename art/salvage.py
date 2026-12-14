@@ -210,7 +210,7 @@ def torch(held=True):
     d = V((0, -.3, -.95)).normalized(); p = V((0, -.033, -.465)); s.lathe(p, d, [(0, .0115), (.0, .019), (.03, .02), (.036, .015), (.09, .012), (.094, .006), (.085, 0)], "brass", 26); s.lathe(p + d * .036, d, [(0, .0155), (.03, .0145), (.03, .012)], "scorch", 24)
     s.box(-.006, .006, -.07, -.034, -.07, -.05, "red", .003); s.tube([(0, -.034, -.02), (0, -.088, -.03), (0, -.088, -.1), (0, -.034, -.11)], .005, "steel", 8, .02)
     for q, m in ((-.014, "cable_blue"), (.014, "red")): s.tube([(q, -.008, .13), (q * 1.4, -.02, .22), (q * 2 + .03, -.12, .34), (q * 2 + .09, -.3, .42)], .0095, m, 12, .08); s.cyl((q, -.008, .12), (q * 1.1, -.011, .155), .013, "brass", 6)
-    if held: gloves_t(s)
+    if held: s.node("arms"); gloves_t(s); s.node("body")
     s.node("tip", tuple(p + d * .094)); s.box(p.x - .0005, p.x + .0005, p.y - .0345, p.y - .0335, p.z - .0905, p.z - .0895, "brass", 0); s.node("body"); return s
 def carry():
     """The carrier's own hands, one node each, gripping at x = 0."""

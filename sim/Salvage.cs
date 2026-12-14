@@ -33,11 +33,11 @@ public partial class World
 
     Aim? DescribeSalvage(Player p, string key, string site, Fixture x)
     {
-        bool torch = p.Has("torch"); int bits = x.Kind is Fx.Clamp ? PartBits(site, x.Idx / 4) : PartBits(site, x.Idx);
+        bool torch = p.InHand == "torch"; int bits = x.Kind is Fx.Clamp ? PartBits(site, x.Idx / 4) : PartBits(site, x.Idx);
         switch (x.Kind)
         {
-            case Fx.Strip: return new(key, $"{x.Name}  {StripLeft(site, x)} left", torch ? "cut" : "", torch ? 2.6 / p.Arms : 0, torch ? "" : "needs a cutting torch", true);
-            case Fx.Clamp: { var d = FrameDef(site); bool live = (bits & Isolated) == 0 && d.Fixtures.Any(f => f.Id == "iso" + x.Idx / 4); return new(key, $"{d.Fix("part" + x.Idx / 4).Name} clamp", torch ? "cut" : "", torch ? 2.4 / p.Arms : 0, !torch ? "needs a cutting torch" : live ? Live(d.Parts[x.Idx / 4]) : ""); }
+            case Fx.Strip: return new(key, $"{x.Name}  {StripLeft(site, x)} left", torch ? "cut" : "", torch ? 2.6 / p.Arms : 0, torch ? "" : Want(p, "torch"), true, true);
+            case Fx.Clamp: { var d = FrameDef(site); bool live = (bits & Isolated) == 0 && d.Fixtures.Any(f => f.Id == "iso" + x.Idx / 4); return new(key, $"{d.Fix("part" + x.Idx / 4).Name} clamp", torch ? "cut" : "", torch ? 2.4 / p.Arms : 0, !torch ? Want(p, "torch") : live ? Live(d.Parts[x.Idx / 4]) : "", Tool: true); }
             case Fx.Isolator: { bool shut = (bits & Isolated) != 0; return new(key, $"{x.Name}  {(shut ? "shut" : "open")}", shut ? "" : "shut off", 1, ""); }
             case Fx.Part: { int left = ClampsLeft(bits); return new(key, x.Name, left == 0 ? "pull free" : "", 1.2, left > 0 ? $"held by {left} clamp{(left == 1 ? "" : "s")}" : ""); }
         }

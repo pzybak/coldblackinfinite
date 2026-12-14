@@ -35,8 +35,26 @@ public partial class World
     Aim Describe(Player p, string key, string frame)
     {
         if (Barred(p, key, frame) is { } why) return About(p, key, frame) with { Use = "", Hold = 0, Alt = why };
-        if (p.Load != null && Ship_(frame) is { } hs && (key.StartsWith("crate") || key.StartsWith("hold"))) return new(key, $"Hold  {hs.CargoBulk():0}/{Ship.HoldMax:0}", "stow " + (p.Load.Big == Canister ? "the ore" : "the " + NameOf(p.Load).ToLower()), 0.4);
+        if (p.Load != null && Ship_(frame) is { } hs && (key.StartsWith("crate") || key.StartsWith("hold"))) return new(key, $"Hold  {hs.CargoBulk():0}/{Ship.HoldMax:0}", "stow " + (p.Load.Big == Canister ? "the ore" : "the " + NameOf(p.Load).ToLower()), 0.4, Tool: true);
         var a = About(p, key, frame); if (p.Load == null || a.Use == "" || key.StartsWith("leaf") || !key.StartsWith("drop") && !key.StartsWith("fire") && !key.StartsWith("fault") && !key.StartsWith("rig") && !HandsFull(FrameDef(frame).Fix(key).Kind) || key.EndsWith(".body") || key.EndsWith(".cell")) return a; return a with { Use = "", Hold = 0, Alt = "your hands are full" };
+    }
+    /// <summary>What to do about a tool that is not in hand.</summary>
+    static string Want(Player p, string id)
+    {
+        if (p.Load != null) return "your hands are full"; var n = Items.Get(id).Name.ToLower(); if (!p.Has(id)) return $"needs {(id == "sealant" || id == "parts" ? "" : "aeiou".Contains(n[0]) ? "an " : "a ")}{n}"; int i = p.Grid.S.FindIndex(s => s?.Id == id); return i is >= 0 and < 9 ? $"{i + 1}  {n} in hand" : $"put the {n} in a quick slot: TAB";
+    }
+    /// <summary>Puts something from the pack in a player's hand, moving it to a quick slot if it has none.</summary>
+    public bool Ready(Player p, string id)
+    {
+        p.Grid.Fix(p.Bag, PackSlots); var g = p.Grid.S; int i = g.FindIndex(s => s?.Id == id); if (i < 0) return false; if (i > 8) { int to = g.FindIndex(s => s == null); if (to is < 0 or > 8) to = 8; (g[i], g[to]) = (g[to], g[i]); i = to; } p.Slot = i; Event("slot", p.Id, i); return true;
+    }
+    public static void Choose(Player p) { if (p.In.Pick is >= 1 and <= 9) p.Slot = p.In.Pick - 1; }
+    public const double UseTime = 0.7;
+    /// <summary>Uses what is in hand on nothing in particular: eats it, wears it, runs it. False if there is nothing to do with it.</summary>
+    bool Wield(Player p, double dt)
+    {
+        var id = p.InHand; if (id == "") return false; bool tool = id is "drill" or "torch"; var use = Items.Get(id).Use; if (!tool && use == "") return false; var key = "hand:" + id; if (p.HoldId != key) { p.HoldId = key; p.Hold = 0; } p.Hold += dt; if (tool || p.Hold < UseTime) return true;
+        p.Hold = 0; p.HoldDone = true; if (!Mirror && !UseItem(p, id) && use is "eat" or "drink" or "heal" or "splint" or "medkit" or "trauma") Tell(p, use switch { "eat" => "Not hungry", "drink" => "Not thirsty", _ => "No injury this would help" }); return true;
     }
     Aim About(Player p, string key, string frame)
     {
@@ -46,7 +64,7 @@ public partial class World
         if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); return new(key, NameOf(d), d.Big == "" ? "take" : "pick up"); }
         if (key.StartsWith("fire")) return new(key, "Fire", "fight with extinguisher", 2.5);
         var ship = Ship_(frame);
-        if (key.StartsWith("fault")) { var f = ship!.Faults.First(x => x.Id.ToString() == key[5..]); bool has = p.Has(f.Need); return new(key, f.Label, has ? "repair" : "", has ? 3 / p.Arms : 0, has ? "" : $"needs {Items.Get(f.Need).Name.ToLower()}{(f.Need == "patch" && !ship.PatchTaken ? "; there is one in the airlock locker" : "")}"); }
+        if (key.StartsWith("fault")) { var f = ship!.Faults.First(x => x.Id.ToString() == key[5..]); bool has = p.InHand == f.Need; return new(key, f.Label, has ? "repair" : "", has ? 3 / p.Arms : 0, has ? "" : Want(p, f.Need) + (f.Need == "patch" && !p.Has("patch") && !ship.PatchTaken ? "; there is one in the airlock locker" : ""), Tool: true); }
         var x = FrameDef(frame).Fix(key); var name = x.Name;
         switch (x.Kind)
         {
@@ -73,8 +91,8 @@ public partial class World
             case Fx.Log: return new(key, name, "read");
             case Fx.Ore: 
                 {
-                    var o = Items.Get(OreIds[x.Idx]); bool dr = p.Has("drill"); int top = TopLeft(frame, x), deep = DeepLeft(frame, x); var name2 = $"{o.Name} seam  {(top > 0 ? $"{top} at the surface, " : "")}{deep} below"; if (p.Load?.Big == "extractor") return new(key, name2, deep > 0 ? "anchor extractor" : "", 2.5, deep > 0 ? "" : "nothing left below");
-                    bool can = dr && top > 0 && p.Load == null; return new(key, name2, can ? "drill" : "", can ? 2.2 / p.Arms : 0, can ? "" : top == 0 ? "only an extractor can reach the rest" : p.Load != null ? "your hands are full" : "needs a hand drill", can);
+                    var o = Items.Get(OreIds[x.Idx]); bool dr = p.InHand == "drill"; int top = TopLeft(frame, x), deep = DeepLeft(frame, x); var name2 = $"{o.Name} seam  {(top > 0 ? $"{top} at the surface, " : "")}{deep} below"; if (p.Load?.Big == "extractor") return new(key, name2, deep > 0 ? "anchor extractor" : "", 2.5, deep > 0 ? "" : "nothing left below", Tool: true);
+                    bool can = dr && top > 0 && p.Load == null; return new(key, name2, can ? "drill" : "", can ? 2.2 / p.Arms : 0, can ? "" : top == 0 ? "only an extractor can reach the rest" : Want(p, "drill"), can, true);
                 }
             case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: return DescribeSalvage(p, key, frame, x)!;
             case Fx.Npc: return new(key, name, "talk"); case Fx.Clinic: return new(key, name, "open"); default: return new(key, name, "open");
@@ -94,9 +112,10 @@ public partial class World
 
     void Interact(Player p, double dt)
     {
-        bool alt = p.In.Alt && !p.AltWas; p.AltWas = p.In.Alt; if (alt && p.Load != null && !p.Dead && !p.Seated) { PutDown(p); return; } if (!p.In.Use && !alt) { p.Hold = 0; p.HoldId = ""; p.HoldDone = false; return; }
-        var hit = Cast(p); if (hit is not { } h) { p.Hold = 0; return; } if (alt) { if (Barred(p, h.key, h.frame) is { } no) Tell(p, char.ToUpper(no[0]) + no[1..]); else AltUse(p, h.key, h.frame); return; } if (p.HoldDone) return; if (p.HoldId != h.key) { p.HoldId = h.key; p.Hold = 0; }
-        var a = Describe(p, h.key, h.frame); if (a.Use == "" || a.Use == "empty") return;
+        Choose(p); bool use = p.In.Use, fire = p.In.Fire, alt = p.In.Alt && !p.AltWas; p.AltWas = p.In.Alt; if (alt && p.Load != null && !p.Dead && !p.Seated) { PutDown(p); return; } if (!use && !fire && !alt) { p.Hold = 0; p.HoldId = ""; p.HoldDone = false; return; }
+        var hit = Cast(p); if (hit is not { } h) { if (alt || p.HoldDone || !fire || !Wield(p, dt)) p.Hold = 0; return; } if (alt) { if (Barred(p, h.key, h.frame) is { } no) Tell(p, char.ToUpper(no[0]) + no[1..]); else AltUse(p, h.key, h.frame); return; } if (p.HoldDone) return;
+        // the left mouse button is for what is in hand, E for everything else; an empty hand does both
+        var a = Describe(p, h.key, h.frame); bool any = a.Use is not ("" or "empty"); if (fire && !(any && a.Tool) && Wield(p, dt)) return; if (p.HoldId != h.key) { p.HoldId = h.key; p.Hold = 0; } if (!any || a.Tool && !fire && p.Load == null) { p.Hold = 0; return; }
         if (h.key.StartsWith("valve")) { var r = Ship_(h.frame)!.Rooms[int.Parse(h.key[5..])]; if (p.Hold == 0) _valveDir[p.Id] = r.Valve > 0.5 ? -1 : 1; r.Valve = Math.Clamp(r.Valve + _valveDir[p.Id] * dt * 0.8, 0, 1); p.Hold += dt; if (r.Valve is 0 or 1) { p.HoldDone = true; Event("clunk", p.Id, 0.5); } return; }
         p.Hold += dt; if (p.Hold < a.Hold) return; p.Hold = 0; if (!a.Repeat) p.HoldDone = true; Do(p, h.key, h.frame);
     }

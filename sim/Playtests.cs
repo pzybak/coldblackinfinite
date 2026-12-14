@@ -7,10 +7,10 @@ public partial class World
     public static readonly Playtest[] Playtests =
     {
         new("warren", "The Warren", "Docked, with money to spend. Find the noodle bar, the dentist and the bunkhouse, then get back to your ship. Do you get lost? Does the picture stutter anywhere?"),
-        new("drill", "Hand drill", "In front of a seam with a drill. Is digging by hand satisfying, and is it too quick or too slow?"),
-        new("extractor", "Setting up an extractor", "Extractor in your hands, power cell in your pack. Anchor it on the seam and start it. Is it clear what to do?"),
+        new("drill", "Hand drill", "In front of a seam with the drill in hand. Hold the left mouse button. Is digging by hand satisfying, and is it too quick or too slow?"),
+        new("extractor", "Setting up an extractor", "Extractor in your hands, power cell in your pack. The left mouse button uses what you hold: anchor it on the seam, then fit the cell. Is it clear what to do?"),
         new("harvest", "Emptying an extractor", "One of yours has been running for hours. Take the canisters to your ship and stow them. Is the carrying worth it, or just tedious?"),
-        new("salvage", "Cutting a machine loose", "At a live machine in a wreck, with a torch. Do you notice the isolator before something bursts? Are the cutting times right?"),
+        new("salvage", "Cutting a machine loose", "At a live machine in a wreck, torch in hand. Do you notice the isolator before something bursts? Are the cutting times right?"),
         new("carry", "Big things through airlocks", "Aboard, beside a wreck, with big machines in the hold. Carry one outside and bring it back in. Does it catch on anything?"),
         new("sell", "What it all sells for", "Docked with ore and salvage in the hold. Do the prices feel right for the work?"),
         new("dock", "Flying in by hand", "In the seat, 12 km out and moving. Ask for clearance and dock without the autopilot. In a shared game: does the ship answer at once?"),
@@ -27,10 +27,10 @@ public partial class World
         switch (name)
         {
             case "warren": p.Credits = Math.Max(p.Credits, 3000); Cheat(p, "dock st4"); break;
-            case "drill": { var at = Near(false); Jump(p, s, at); Have("drill"); AtSeam(at, Seam(at), 1.4); break; }
-            case "extractor": { var at = Near(false); Jump(p, s, at); Have("icell"); Rigs.RemoveAll(r => r.Owner == p.Id && Rigs.Count(q => q.Owner == p.Id) >= Rules.RigsEach); _nRigs = -1; AtSeam(at, Seam(at), 2.2); p.Load = Whole("extractor"); break; }
+            case "drill": { var at = Near(false); Jump(p, s, at); Have("drill"); Ready(p, "drill"); AtSeam(at, Seam(at), 1.4); break; }
+            case "extractor": { var at = Near(false); Jump(p, s, at); Have("icell"); Ready(p, "icell"); Rigs.RemoveAll(r => r.Owner == p.Id && Rigs.Count(q => q.Owner == p.Id) >= Rules.RigsEach); _nRigs = -1; AtSeam(at, Seam(at), 2.2); p.Load = Whole("extractor"); break; }
             case "harvest": { var at = Near(false); Jump(p, s, at); var f = Seam(at); Rigs.RemoveAll(r => r.Owner == p.Id); Rigs.Add(new() { Id = _nextRig++, Owner = p.Id, OwnerName = p.Name, Site = at, Seam = f.Id, Kind = f.Idx, At = Now - 2.5 * 3600, Power = CellLife }); _nRigs = -1; AtSeam(at, f, 2.4); break; }
-            case "salvage": { var at = Near(true); Jump(p, s, at); Have("torch"); var def = DefOf(Site(at)!); var f = def.Fixtures.FirstOrDefault(x => x.Kind == Fx.Part && !PartGone(at, x.Idx)); if (f == null) { Out("This wreck has nothing left. goto another first"); return; } var side = f.Face.Cross(D3.Up).Norm(); FloatAt(at, f.Box.Center + f.Face * 1.7 + D3.Up * 0.5 - side * 0.7, f.Box.Center); break; }
+            case "salvage": { var at = Near(true); Jump(p, s, at); Have("torch"); Ready(p, "torch"); var def = DefOf(Site(at)!); var f = def.Fixtures.FirstOrDefault(x => x.Kind == Fx.Part && !PartGone(at, x.Idx)); if (f == null) { Out("This wreck has nothing left. goto another first"); return; } var side = f.Face.Cross(D3.Up).Norm(); FloatAt(at, f.Box.Center + f.Face * 1.7 + D3.Up * 0.5 - side * 0.7, f.Box.Center); break; }
             case "carry": { var at = Near(true); Jump(p, s, at); foreach (var id in new[] { "extractor", "pump", "thruster" }) Stow(id, 1); Board(p, s); PutAboard(p, s, new(0, 0.05, 7.4)); p.Rot = Quat.Axis(D3.Up, Math.PI); break; }
             case "sell": { foreach (var (id, n) in new[] { ("ferrite", 12), ("cuprite", 8), ("rareearth", 3), ("pump", 1), ("avionics", 1), ("scrap", 6) }) Stow(id, n); Cheat(p, "dock st0"); break; }
             case "dock": { var at = Sys.Ref("st0"); Jump(p, s, at); var (c, v) = SiteNow[at]; s.Pos = c + (s.Pos - c).Norm() * 12000; s.Rot = Quat.Look(c - s.Pos, D3.Up); s.RefVel = v; s.Vel = v + (c - s.Pos).Norm() * 80; s.Assist = true; s.Throttle = 0.3; _grav.Remove(s.Id); Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break; }

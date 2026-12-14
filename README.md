@@ -22,11 +22,13 @@ The first run downloads the official Godot 4.7.2 .NET build (checksum verified) 
 3. Sit in the pilot seat, press `T` for the map and set a course to the station, then `2` to dock.
 4. Pay your lender 1,600 credits every 24 hours. Haul, mine, salvage or trade to get them.
 
+What is in the chosen quick slot is in your hand: turn the mouse wheel or press `1` to `9`, and use it with the left mouse button. `E` works doors, switches, machines and whatever else is fixed in place.
+
 To mine, take a hand drill to a rock cluster, or carry an extractor there, anchor it on a seam and fit an industrial cell; come back for the full canisters. To salvage, take a cutting torch to a derelict. Shut a machine's isolator before cutting its clamps. Big things go in both hands; `F` puts them down.
 
 The objective line at the top left follows these steps. `H` shows all controls.
 
-In the pilot seat, flight data is on the ship's displays; hold the right mouse button or `ALT` to look around. `TAB` opens the pack: drag items between squares, and use the first nine with `1` to `9`. `M` opens the map, which also shows what every station pays for a chosen good.
+In the pilot seat, flight data is on the ship's displays; hold the right mouse button or `ALT` to look around. `TAB` opens the pack: drag items between squares; the first nine are the quick slots. `M` opens the map, which also shows what every station pays for a chosen good.
 
 ## If it runs slowly
 

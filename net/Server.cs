@@ -127,7 +127,7 @@ public sealed class NetServer
         {
             if (W.WreckAt(f) is { } k) Put("k:" + f, true, w => Codec<WreckState>.Write(w, k)); if (W.Lying(f) is { Count: > 0 } d || c.Has.ContainsKey("d:" + f)) Put("d:" + f, true, w => Codec<List<Drop>>.Write(w, W.Lying(f))); if (W.RigsAt(f) is { Count: > 0 } g || c.Has.ContainsKey("g:" + f)) Put("g:" + f, true, w => Codec<List<Rig>>.Write(w, W.RigsAt(f)));
         }
-        foreach (var q in v.People) Put("l:" + q.Id, true, w => Codec<Looks>.Write(w, new Looks { Id = q.Id, Load = q.Load, Env = Math.Round(q.Env, 1), Held = q.Hold > 0 ? q.HoldId : "" }));
+        foreach (var q in v.People) Put("l:" + q.Id, true, w => Codec<Looks>.Write(w, new Looks { Id = q.Id, Load = q.Load, Env = Math.Round(q.Env, 1), Held = q.Hold > 0 ? q.HoldId : "", Hand = q.InHand }));
         if (p.AtTerminal && W.Ship_(p.TermAt) is { } ts && W.May(p, ts.Owner)) Put("c:" + ts.Id, true, w => { foreach (var k in ts.Computers) { Codec<Cpu>.Write(w, k.Cpu); Codec<HashSet<int>>.Write(w, k.Cpu.Breaks); } });
         foreach (var k in c.Has.Keys.Where(k => !seen.Contains(k)).ToList()) { c.Has.Remove(k); _w.Byte(3); _w.Str(k); } if (_w.Length > start) Send(c, _w.Span, true); if (!c.Ready) { c.Ready = true; Send(c, new[] { (byte)Msg.Ready }, true); }
     }

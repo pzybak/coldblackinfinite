@@ -12,6 +12,8 @@ public class Player
     public Drop? Load;
     public string Cause = ""; public double DeadAt; public int Deaths;
     [JsonIgnore] public D3 Wind; /* how hard escaping air pulls, m/s² */ [JsonIgnore] public double Swept; /* seconds until the feet find the deck again */ [JsonIgnore] public MoveInput In = new(); [JsonIgnore] public double Hold; [JsonIgnore] public string HoldId = ""; [JsonIgnore] public bool AltWas, HoldDone, Thrusting, Near; [JsonIgnore, Net] public bool Charging; [JsonIgnore, Net] public double Env; [JsonIgnore] public int Grounded;
+    /// <summary>Which quick slot is in hand, and what that is. Their own side decides, so it changes without waiting for a server.</summary>
+    [NoNet] public int Slot; [JsonIgnore] public string InHand => Load == null && Slot >= 0 && Slot < Grid.S.Count && Grid.S[Slot] is { } s && Has(s.Id) ? s.Id : "";
     public const double BagMax = 60, Reach = 2.1;
     public double Bulk() => Bag.Sum(b => Items.Get(b.Key).Bulk * b.Value);
     public bool Has(string id, int n = 1) => Bag.GetValueOrDefault(id) >= n;
@@ -23,7 +25,7 @@ public class Player
     [JsonIgnore] public D3 Eye => Walking ? Pos + Up * (Seated ? 1.18 : Height - 0.13) : Pos; [JsonIgnore] public Quat View => Rot * Quat.Axis(D3.Right, Pitch);
 }
 /// <summary>One frame of controls. Axes are -1..1, look deltas are radians.</summary>
-public record struct MoveInput(double X, double Y, double Z, double Roll, double LookX, double LookY, bool Sprint, bool Crouch, bool Jump, bool Use, bool Alt);
+public record struct MoveInput(double X, double Y, double Z, double Roll, double LookX, double LookY, bool Sprint, bool Crouch, bool Jump, bool Use, bool Alt, /* use what is in the hands */ bool Fire = false, /* quick slot to have in hand, 1 to 9; 0 leaves it */ int Pick = 0);
 
 public partial class World
 {

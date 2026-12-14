@@ -4,7 +4,7 @@ namespace ColdBlack.Net;
 public static class Protocol
 {
     /// <summary>Raised whenever anything that is sent changes shape, including the simulation's classes. Both sides must have the same.</summary>
-    public const int Version = 1; public const int Port = 27415; public const string Tag = "coldblackinfinite";
+    public const int Version = 2; public const int Port = 27415; public const string Tag = "coldblackinfinite";
     /// <summary>Ticks between positions and between checks for changes. Ticks are 60 a second.</summary>
     public const int PoseEvery = 3, StateEvery = 6, SlowEvery = 60;
     public const int MaxFromClient = 200 * 1024, MaxFromServer = 32 << 20, Datagram = 960;
@@ -79,7 +79,7 @@ public struct Figure
 /// <summary>Everybody on the server, for the player list.</summary>
 public class Roster { public List<Seat> L = new(); public int Max; public string Server = ""; public class Seat { public string Id = "", Name = ""; public bool Admin; public int Ping; public string Ship = ""; public bool Asleep; } }
 /// <summary>What others can see of somebody near them, apart from where they are.</summary>
-public class Looks { public string Id = ""; public Drop? Load; public string Held = ""; public double Env; }
+public class Looks { public string Id = ""; public Drop? Load; public string Held = "", Hand = ""; public double Env; }
 /// <summary>What everybody shares and that hardly ever changes.</summary>
 public class Common { public Rules Rules = new(); public bool Permadeath, Debug; public HashSet<string> Charted = new(); public List<SiteDef> Roaming = new(); public Dictionary<string, int> Mined = new(); }
 
@@ -90,8 +90,8 @@ public static class Orders
     static (Type, Action<Writer, Cmd>, Get) E<T>() where T : Cmd => (typeof(T), (w, c) => Codec<T>.Write(w, (T)c), (ref Reader r) => Codec<T>.Read(ref r) ?? throw new BadMessage("empty command"));
     public static bool Write(Writer w, Cmd c) { int i = Array.FindIndex(L, x => x.t == c.GetType()); if (i < 0) return false; w.Byte((byte)i); L[i].put(w, c); return true; }
     public static Cmd Read(ref Reader r) { int i = r.Byte(); if (i >= L.Length) throw new BadMessage("unknown command"); var c = L[i].get(ref r); foreach (var p in c.GetType().GetProperties()) if (p.PropertyType == typeof(string) && p.GetValue(c) == null) throw new BadMessage("missing text"); else if (p.PropertyType == typeof(double) && p.GetValue(c) is double d && !double.IsFinite(d)) throw new BadMessage("bad number"); return c; }
-    public static void Controls(Writer w, in MoveInput m) { w.Byte((byte)((m.Sprint ? 1 : 0) | (m.Crouch ? 2 : 0) | (m.Jump ? 4 : 0) | (m.Use ? 8 : 0) | (m.Alt ? 16 : 0))); foreach (var v in new[] { m.X, m.Y, m.Z, m.Roll }) w.Byte((byte)(sbyte)Math.Round(Math.Clamp(v, -1, 1) * 127)); w.Float(m.LookX); w.Float(m.LookY); }
-    public static MoveInput Controls(ref Reader r) { int b = r.Byte(); double A(ref Reader r) => Math.Max(-1, (sbyte)r.Byte() / 127.0); return new(A(ref r), A(ref r), A(ref r), A(ref r), Finite(r.Float()), Finite(r.Float()), (b & 1) != 0, (b & 2) != 0, (b & 4) != 0, (b & 8) != 0, (b & 16) != 0); }
+    public static void Controls(Writer w, in MoveInput m) { w.Byte((byte)((m.Sprint ? 1 : 0) | (m.Crouch ? 2 : 0) | (m.Jump ? 4 : 0) | (m.Use ? 8 : 0) | (m.Alt ? 16 : 0) | (m.Fire ? 32 : 0))); w.Byte((byte)Math.Clamp(m.Pick, 0, 9)); foreach (var v in new[] { m.X, m.Y, m.Z, m.Roll }) w.Byte((byte)(sbyte)Math.Round(Math.Clamp(v, -1, 1) * 127)); w.Float(m.LookX); w.Float(m.LookY); }
+    public static MoveInput Controls(ref Reader r) { int b = r.Byte(), pick = Math.Min((int)r.Byte(), 9); double A(ref Reader r) => Math.Max(-1, (sbyte)r.Byte() / 127.0); return new(A(ref r), A(ref r), A(ref r), A(ref r), Finite(r.Float()), Finite(r.Float()), (b & 1) != 0, (b & 2) != 0, (b & 4) != 0, (b & 8) != 0, (b & 16) != 0, (b & 32) != 0, pick); }
     static double Finite(double v) => double.IsFinite(v) ? v : 0;
     /// <summary>The controls as the server will read them back, so both sides compute with the same numbers.</summary>
     public static MoveInput Rounded(in MoveInput m) { var w = new Writer(); Controls(w, m); var r = new Reader(w.Span); return Controls(ref r); }

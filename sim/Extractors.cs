@@ -62,7 +62,7 @@ public partial class World
         if (part.StartsWith("can")) { int i = part[3] - '0', c = InCan(r, i, n); return new(key, $"{ore}  {c} of {CanHolds}", may && free && c > 0 ? "take canister" : "", 0.5, whose != "" ? whose : !free ? "your hands are full" : c == 0 ? "empty" : ""); }
         switch (part)
         {
-            case "cell": { bool has = p.Has("icell"), room = n.Power < CellLife; return new(key, $"Power cell  {(n.Power > 0 ? Hours(n.Power) + " left" : "flat")}", has && room ? "fit industrial cell" : "", 0.8, room ? has ? "" : "needs an industrial cell" : "charged"); }
+            case "cell": { bool has = p.InHand == "icell", room = n.Power < CellLife; return new(key, $"Power cell  {(n.Power > 0 ? Hours(n.Power) + " left" : "flat")}", has && room ? "fit industrial cell" : "", 0.8, room ? has ? "" : Want(p, "icell") : "charged", Tool: true); }
             case "base": return new(key, "Anchor", may && free && n.Ore == 0 ? "release and lift off" : "", 3, whose != "" ? whose : n.Ore > 0 ? "take the canisters first" : !free ? "your hands are full" : "");
             default: return new(key, $"Extractor  {n.State switch { RigState.Running => $"{3600 / DigTime[r.Kind]:0} per hour", RigState.Off => "switched off", RigState.NoPower => "no power", RigState.Full => "rack full", RigState.WorkedOut => "seam worked out", _ => "waiting for its owner" }}  {n.Left} left below", may && n.State != RigState.WorkedOut ? r.On ? "switch off" : "switch on" : "", 0, whose);
         }

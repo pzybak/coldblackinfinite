@@ -22,7 +22,9 @@ public partial class Sfx : Node
         foreach (var n in new[] { "hum", "vent", "engine", "hiss", "fire", "warp", "station", "drill", "torch", "alarm", "jet", "breath" }) { var p = new AudioStreamPlayer { Stream = _w[n], VolumeDb = -80, Bus = n is "breath" ? "Master" : "World" }; AddChild(p); _loops[n] = p; p.Play(); } for (int i = 0; i < 12; i++) { var p = new AudioStreamPlayer(); AddChild(p); _pool.Add(p); }
     }
     public void Loop(string n, float v, float pitch = 1) { var p = _loops[n]; float db = v <= 0.001f ? -80 : Mathf.LinearToDb(v); p.VolumeDb = Mathf.Lerp(p.VolumeDb, db, 0.15f); p.PitchScale = pitch; }
-    public void Play(string n, float v = 1, float pitch = 1, bool ui = false) { if (!_w.TryGetValue(n, out var s)) return; var p = _pool[_next++ % _pool.Count]; p.Stream = s; p.Bus = ui ? "Master" : "World"; p.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.001f, v)); p.PitchScale = pitch * (float)(0.96 + _r.NextDouble() * 0.08); p.Play(); }
+    public void Play(string n, float v = 1, float pitch = 1, bool ui = false) { if (!_w.TryGetValue(n, out var s)) return; var p = _pool[_next++ % _pool.Count]; p.StreamPaused = false; p.Stream = s; p.Bus = ui ? "Master" : "World"; p.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.001f, v)); p.PitchScale = pitch * (float)(0.96 + _r.NextDouble() * 0.08); p.Play(); }
+    /// <summary>Stops every sound of the world where it is, and lets it go on later.</summary>
+    public void Hold(bool on) { foreach (var p in _loops.Values) p.StreamPaused = on; foreach (var p in _pool) if (p.Bus == "World" || !on) p.StreamPaused = on; }
     public void Quiet() { foreach (var n in _loops.Keys) Loop(n, 0); }
     /// <summary>Sound needs air. In vacuum only what comes through the suit is left.</summary>
     public void Air(float p) => _lp.CutoffHz = Mathf.Lerp(_lp.CutoffHz, Mathf.Lerp(260, 20000, Mathf.Clamp(p * 1.6f, 0, 1)), 0.1f);

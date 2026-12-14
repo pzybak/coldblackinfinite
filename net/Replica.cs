@@ -66,7 +66,7 @@ public sealed class Replica
             case 's': { if (_late == id) _late = ""; var s = W.Ship_(id); bool add = s == null; s = Codec<Ship>.Read(ref r, s)!; foreach (var c in s.Computers) { var t = r.Text(); if (c.Cpu.TierName != t || c.Cpu.Mem.Length == 0) c.Cpu = new Cpu(Tier.Get(t)); } if (add) W.Ships.Add(s); break; }
             case 'e': Codec<StationState>.Read(ref r, W.Econ.St(id)); break; case 'k': if (W.WreckAt(id) is { } k) Codec<WreckState>.Read(ref r, k); else W.Wrecks.Add(Codec<WreckState>.Read(ref r)!); break;
             case 'd': _drops[id] = Codec<List<Drop>>.Read(ref r, _drops.GetValueOrDefault(id))!; W.TakeDrops(_drops.Values.SelectMany(x => x)); break; case 'g': _rigs[id] = Codec<List<Rig>>.Read(ref r, _rigs.GetValueOrDefault(id))!; W.TakeRigs(_rigs.Values.SelectMany(x => x)); break;
-            case 'l': { var l = Codec<Looks>.Read(ref r)!; if (W.Who(id) is { } p && p != P) { p.Load = l.Load; p.Env = l.Env; p.HoldId = l.Held; p.Hold = l.Held == "" ? 0 : 1; p.Bag.Clear(); p.Bag["torch"] = 1; } break; }
+            case 'l': { var l = Codec<Looks>.Read(ref r)!; if (W.Who(id) is { } p && p != P) { p.Load = l.Load; p.Env = l.Env; p.HoldId = l.Held; p.Hold = l.Held == "" ? 0 : 1; p.Bag.Clear(); p.Grid.S.Clear(); p.Slot = 0; if (l.Hand != "" && Items.Has(l.Hand)) { p.Bag[l.Hand] = 1; p.Grid.S.Add(new() { Id = l.Hand, N = 1 }); } } break; }
             case 'c': if (W.Ship_(id) is { } cs) foreach (var c in cs.Computers) { Codec<Cpu>.Read(ref r, c.Cpu); Codec<HashSet<int>>.Read(ref r, c.Cpu.Breaks); } break;
         }
     }
@@ -86,7 +86,7 @@ public sealed class Replica
         if (!first) Corrections++; var before = (P.Frame, P.Eye); var ship = m is { } mm ? W.Ship_(mm.Id) : null; var rest = W.Hang(ship); W.SetClock(t); if (ship != null) m!.Value.To(W, ship); s.To(P); foreach (var p in _pending) { Apply(p.m, p.f); W.Follow(P, W.Ship_(P.Frame) ?? ship, true); Remember(p.seq); } W.Drape(rest);
         if (!first && before.Frame == P.Frame) { var d = before.Eye - P.Eye + Slip; Slip = d.Length < 1.5 ? d : D3.Zero; } else Slip = D3.Zero; if (first && _ready) Stage = Step.Playing; Sweep();
     }
-    void Apply(in MoveInput m, CFly? f) { P.In = m; if (f != null && P.Seated && W.RoomOf(P).ship is { } s) W.Steer(s, f); }
+    void Apply(in MoveInput m, CFly? f) { P.In = m; World.Choose(P); if (f != null && P.Seated && W.RoomOf(P).ship is { } s) W.Steer(s, f); }
     void Remember(uint seq) => _past[seq % 256] = new() { Seq = seq, S = Stance.Of(P), M = W.Ship_(P.Frame) is { } s ? Motion.Of(W, s) : null };
     void Ships(ref Reader r)
     {

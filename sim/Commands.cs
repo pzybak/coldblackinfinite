@@ -25,6 +25,6 @@ public record GameEvent(string Kind, string Who, double V, string Text = "");
 /// <summary>Something lying about. Big is empty for a heap of small things; otherwise it is what the one big thing is: "canister", or an item too large for a pack.</summary>
 public class Drop { public int Id; public string Frame = "", Big = "", Owner = ""; /* whose it is after they died; things put down on purpose are anybody's */ public D3 Pos; public double Turn; public Dictionary<string, int> Items = new(); public double Expires; }
 /// <summary>What the player is looking at and what the use keys would do to it.</summary>
-public record Aim(string Key, string Name, string Use, double Hold = 0, string Alt = "", bool Repeat = false);
+public record Aim(string Key, string Name, string Use, double Hold = 0, string Alt = "", bool Repeat = false, /* done with what is in the hands, not with a free one */ bool Tool = false);
 /// <summary>Something the ship is about to hit: metres to go, closing speed, seconds left.</summary>
 public record Threat(string Name, double Dist, double Speed, double Time);

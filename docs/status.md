@@ -5,8 +5,10 @@
 - **Ship:** eight rooms with their own pressure and temperature, fire, breaches, wired circuits and breakers, modules, faults that always have a logged cause.
 - **Computers:** one simulated CPU for the ship computer, door PLC and derelict terminals; assembler, LC compiler, debugger, data bus.
 - **Flight:** Newtonian with gravity from every body, flight assist, supercruise, approach and docking autopilot, collisions, towing.
-- **Cockpit:** canopy on all sides; speed, navigation, systems, radio and warnings on displays; aiming marks on a glass sight.
+- **Cockpit:** canopy on all sides; speed, navigation, systems, radio, warnings and the pilot's own condition on displays, with nothing drawn over them; aiming marks on a glass sight.
 - **Storage:** square grids for pack, hold and derelict containers, with quick slots.
+- **Hands:** the chosen quick slot (mouse wheel, 1 to 9) is what one holds, seen in first person and by others. Left mouse uses it (`Wield` and `Interact` in `sim/Interaction.cs`); E is only for things fixed in the world. Food and medicine take 0.7 s of holding, one per click. Held things are drawn small and close (`Small`, `Carry` in `client/src/Drill.cs` and `Torch.cs`), inside the space the body keeps clear, so they cannot poke through walls. Scenes `hd-`.
+- **Pause:** stops everything that is drawn or heard except the menu (`Stopped` in `client/src/Main.cs`). Scene `still` compares pictures taken a second apart in nine places. Games with others do not stop.
 - **Map and prices:** one system. Stations broadcast prices hourly, rock clusters are surveyed by flying within 80 km, and goods can be tracked.
 - **Main menu:** a live scene (`MenuScene` in `client/src/Menu.cs`) using the game's own sky, planet and ship, with the logotype drawn in code (`Wordmark`). Works with mouse, arrow keys or gamepad. The pause, settings, controls and death pages share the style. Render every page with `tools/shots.sh OUTDIR menu`.
 - **Airlock:** pumping it out also holds its supply valve shut until it is filled again or the inner door opens. From outside, the outer door cycles the airlock. A door cranked open by hand resists the interlock for 4 seconds (`Ship.ForcedHold`).

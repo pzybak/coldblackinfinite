@@ -8,7 +8,7 @@ static class Soak
         (MoveInput, CFly?) Play(Replica c)
         {
             if (quiet) return (default, new CFly(0, 0, 0, 0, 0, 0)); int t = k + int.Parse(c.Me[1..]) * 97; if (c.P.Seated) return (default, new CFly(0.5 + Math.Sin(t / 300.0) * 0.5, 0, 0, Math.Sin(t / 90.0) * 0.3, Math.Sin(t / 130.0) * 0.4, 0));
-            bool work = t % 700 < 420; return (work ? new MoveInput(0, 0, 0, 0, 0, 0, false, false, false, true, false) : new MoveInput(t / 50 % 3 - 1, 0, t / 80 % 2 == 0 ? 1 : -1, 0, Math.Sin(t / 37.0) * 0.03, Math.Sin(t / 61.0) * 0.004, false, false, t % 300 == 0, t % 120 < 40, false), null);
+            bool work = t % 700 < 420; return (work ? new MoveInput(0, 0, 0, 0, 0, 0, false, false, false, t % 1400 < 700, false, t % 1400 >= 700, t / 1400 % 10) : new MoveInput(t / 50 % 3 - 1, 0, t / 80 % 2 == 0 ? 1 : -1, 0, Math.Sin(t / 37.0) * 0.03, Math.Sin(t / 61.0) * 0.004, false, false, t % 300 == 0, t % 120 < 40, false), null);
         }
         void Join(int i) => n.Add("P" + i, 3 + i % 6, 2, 0.04, ids[i], play: Play); for (int i = 0; i < players; i++) { Join(i); n.Run(0.2); } n.Run(3);
         string[] goods = { "ferrite", "cuprite", "scrap", "ration", "water", "patch", "steel", "pump", "icell" }; var took = new List<double>(); var sw = Stopwatch.StartNew(); long bytes = n.C.Sum(c => c.c.BytesOut);
