@@ -1,0 +1,26 @@
+# Starts the server with the machine (Linux with systemd). As root:
+#   useradd --system --create-home --home-dir /srv/coldblack coldblack
+#   unpack the server into /srv/coldblack/server, and make all of it belong to coldblack
+#   cp coldblack-server.service /etc/systemd/system/ && systemctl enable --now coldblack-server
+# Read what it says with: journalctl -fu coldblack-server
+[Unit]
+Description=coldblackinfinite server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=coldblack
+ExecStart=/srv/coldblack/server/coldblack-server /srv/coldblack/data
+Restart=on-failure
+RestartSec=5
+# saves the world before it goes
+KillSignal=SIGTERM
+TimeoutStopSec=60
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/coldblack
+
+[Install]
+WantedBy=multi-user.target

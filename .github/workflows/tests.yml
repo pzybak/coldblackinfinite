@@ -1,0 +1,38 @@
+# The simulation and network tests on real Windows and Linux. The models are not needed, so Git LFS is left out.
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build -c Release tests && dotnet build -c Release server
+      - name: Tests
+        run: dotnet run --no-build -c Release --project tests
+      - name: A server and ten players over real sockets
+        run: |
+          mkdir data && echo '{"Port":27998,"Announce":false}' > data/server.json
+          dotnet server/bin/Release/net10.0/coldblack-server.dll data < /dev/null > server.log 2>&1 &
+          sleep 8
+          dotnet tests/bin/Release/net10.0/ColdBlack.Tests.dll --load 127.0.0.1:27998 10 25 || { cat server.log; exit 1; }

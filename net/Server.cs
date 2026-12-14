@@ -57,16 +57,18 @@ public sealed class NetServer
         if (c.Key == Host?.Key) { Refuse(c, "You are already playing here, on the machine that hosts it"); return; } if (Clients.FirstOrDefault(x => x != c && x.Key == c.Key && x.Player != null) is { } old) Kick(old, "You joined from somewhere else");
         if (W.People.Count() >= O.MaxPlayers && !admin) { Refuse(c, "The server is full"); return; }
         var p = W.Players.FirstOrDefault(x => x.Key == c.Key); bool fresh = p == null; string Free(string n) { var s = n; for (int i = 2; W.Players.Any(x => x != p && string.Equals(x.Name, s, StringComparison.OrdinalIgnoreCase)); i++) s = $"{n} {i}"; return s; } p ??= W.Join(Free(name), c.Key); p.Name = Free(name); p.Admin = admin; W.Connect(p, true); c.Player = p; c.Stage = 2;
-        var w = new Writer(); w.Byte((byte)Msg.Welcome); w.ULong(W.Seed); w.Str(p.Id); w.Double(W.Now); Send(c, w.Span, true); Log($"{p.Name} joined from {c.Address}{(fresh ? ", for the first time" : "")}"); Everyone($"{p.Name} joined");
+        var w = new Writer(); w.Byte((byte)Msg.Welcome); w.ULong(W.Seed); w.Str(p.Id); w.Double(W.Now); Send(c, w.Span, true); Log($"{p.Name} joined from {c.Address}{(fresh ? ", for the first time" : "")}, key {c.Key}"); Everyone($"{p.Name} joined");
     }
     void Inputs(Client c, ref Reader r)
     {   // each message repeats what may not have arrived, newest last
         uint first = (uint)r.UInt(); int n = r.Byte(); for (int i = 0; i < n; i++) { var m = Orders.Controls(ref r); CFly? f = r.Bool() ? Orders.Stick(ref r) : null; uint seq = first + (uint)i; if (seq <= c.Queued || seq > c.Queued + 600 && c.Queued > 0) continue; c.Queued = seq; if (c.In.Count < 30) c.In.Enqueue((seq, m, f)); }
     }
+    /// <summary>Given what an admin types in chat after a slash. A server without a screen sets it, so it can be run from inside the game.</summary>
+    public Action<Player, string>? Typed;
     void Command(Client c, ref Reader r)
     {
         if ((c.Tokens -= 1) < 0) { if (c.Tokens < -3000) throw new BadMessage("too many commands"); return; } var cmd = Orders.Read(ref r); var p = c.Player!;
-        if (cmd is CFlash f) { if (f.Source.Length > World.MaxSource) throw new BadMessage("program too large"); if (c.Build != null || W.Comp(p, f.Computer) is not { } comp || !p.AtTerminal) return; c.Tokens -= 30; int words = comp.Cpu.Mem.Length; c.Build = Task.Run(() => World.Prepare(f, words)); return; } W.Submit(p.Id, cmd);
+        if (cmd is CFlash f) { if (f.Source.Length > World.MaxSource) throw new BadMessage("program too large"); if (c.Build != null || W.Comp(p, f.Computer) is not { } comp || !p.AtTerminal) return; c.Tokens -= 30; int words = comp.Cpu.Mem.Length; c.Build = Task.Run(() => World.Prepare(f, words)); return; } if (Typed != null && cmd is CSay { Text: ['/', ..] } say) { if (p.Admin) { Log($"{p.Name}: {say.Text}"); Typed(p, say.Text[1..]); } else W.Tell(p, "Only admins can give commands to the server"); return; } W.Submit(p.Id, cmd);
     }
 
     // ================================================================== around each tick

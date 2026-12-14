@@ -32,7 +32,7 @@ In the pilot seat, flight data is on the ship's displays; hold the right mouse b
 
 - **Let people into your game:** load it, press `ESC`, choose *Open to other players*. On the same network they find it under *Multiplayer* by themselves. For people elsewhere, forward UDP port 27415 to your computer and give them your public address.
 - **Join:** *Multiplayer* in the main menu.
-- **Run a server without a screen:** `./run-server.sh [FOLDER]`. It only needs the .NET 10 SDK. Settings are in `FOLDER/server.json` (made on the first run); type `help` for its commands.
+- **Run a dedicated server:** `tools/package.sh server` makes downloads for Linux (x64 and ARM) and Windows that need nothing else installed, no graphics card and no game files. From the source, `./run-server.sh [FOLDER]`. Settings are in `FOLDER/server.json`; type `help` for its commands, or `/help` in the game's chat as an admin. [How to set one up](docs/network.md#running-a-dedicated-server).
 
 `ENTER` chats, `P` shows who is here and lets you make somebody crew: only you and your crew can fly your ship and use its hold. Your identity is the file `identity.pem` in the game's user folder. Keep a copy if you want to stay the same person on another computer, and give it to nobody. [docs/network.md](docs/network.md) has the details.
 

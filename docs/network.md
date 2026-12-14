@@ -26,6 +26,18 @@ After 12 seconds of silence the client says so and keeps trying for 90 seconds. 
 ## Who is who
 There are no accounts. Every copy of the game makes a key pair and proves it holds the private half when it joins. A server has one too; if another machine answers at a known address, the client says so. Connections are encrypted and cannot be altered or replayed. The address list answers are not encrypted, and the first visit to a server has nothing to compare its key with.
 
+## Running a dedicated server
+`tools/package.sh server` makes `dist/coldblackinfinite-server-*` for Linux (x64 and ARM) and Windows. They need nothing installed, no graphics card and no game files. From the source, `./run-server.sh [FOLDER]` does the same.
+
+1. Unpack it and run `./coldblack-server [FOLDER]`. The first run makes `server.json` in that folder; stop it, edit that, and start it again.
+2. Open UDP port 27415 (`Port`) in the firewall, and forward it if the machine is behind a router.
+3. Join once. The log then shows your key; put it in `Admins` in `server.json` while the server is stopped, or type `admin NAME` in its console.
+4. To start it with the machine, use `coldblack-server.service` from the package. It explains itself at the top.
+
+In the game, admins type commands in chat with a slash: `/help`, `/players`, `/kick NAME`, `/ban NAME`, `/say TEXT`, `/save`, `/stop`. Only the console and `server.json` can make somebody an admin.
+
+Back up the whole folder: `world.json` is the world, `server.pem` is the key by which players recognise the server.
+
 ## Rules on a server
 - `server.json`: `Protect` is `PvE` (only owners and crew use a ship or machine), `OfflineSafe` (anybody can while its owner is playing) or `PvP` (always). `ExtractorsEach`, `MaxPlayers`, `Permadeath`, `Debug` (console for admins only), `Invited` (if not empty, only these keys may join).
 - The night only passes when everybody is asleep.

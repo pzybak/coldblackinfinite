@@ -608,6 +608,10 @@ T("saving a full server", () =>
     using var d = System.Text.Json.JsonDocument.Parse(w.Save()); foreach (var e in d.RootElement.EnumerateObject().OrderByDescending(e => e.Value.GetRawText().Length).Take(3)) Console.WriteLine($"        {e.Name} {e.Value.GetRawText().Length / 1024} KB"); foreach (var e in d.RootElement.GetProperty("Ships")[0].EnumerateObject().OrderByDescending(e => e.Value.GetRawText().Length).Take(4)) Console.WriteLine($"          ship.{e.Name} {e.Value.GetRawText().Length} B");
 });
 T("a session of flying, docking, trading and salvage on bad lines: every client still agrees with the server", () => { var bad = Soak.Run(3, 8, false); Is(bad.Count == 0, string.Join("; ", bad.Take(5))); });
+T("a dedicated server takes commands typed in chat, from admins only, and does not repeat them to others", () =>
+{
+    var n = new Lan(New()); var got = new List<string>(); n.S.Typed = (p, l) => got.Add(p.Name + " " + l); var a = n.Add("Ada"); var b = n.Add("Bob"); n.Run(1); Server(n, a).Admin = true; a.W.Events.Clear(); a.Send(new CSay("/kick Bob")); b.Send(new CSay("/stop")); b.Send(new CSay("hello")); n.Run(1); Is(got.SequenceEqual(new[] { "Ada kick Bob" }), string.Join("; ", got)); Is(a.W.Events.Count(e => e.Kind == "chat") == 1, "chat");
+});
 T("a crowd in one station", () =>
 {
     var w = New(); var n = new Lan(w, new() { MaxPlayers = 101 }); var st = "home/st0"; for (int i = 0; i < 100; i++) { int k = i * 37; n.Add("P" + i, 3, 1, 0.02, play: r => Wander(r, ref k)); n.Run(1 / 60.0); } n.Run(2); Is(n.C.All(c => c.r.Stage == Replica.Step.Playing), "not everybody got in: " + string.Join("; ", n.C.Where(c => c.r.Stage != Replica.Step.Playing).Select(c => $"{c.r.Stage} {c.r.Error} {c.r.Me}")) + " / " + string.Join("; ", n.Log.Where(l => !l.Contains("joined")))); foreach (var c in n.C) { var p = Server(n, c.r); w.ToClinic(p, st); } n.Run(2); long before = n.C.Sum(c => c.c.BytesOut); Array.Clear(n.S.Sent); var srv = new Stopwatch();
