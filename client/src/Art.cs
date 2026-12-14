@@ -53,6 +53,8 @@ public partial class Art : Node
 
     /// <summary>Draw something once. The texture is returned at once and filled a frame or two later.</summary>
     public static Texture2D Bake(string key, int w, int h, Action<Pen> draw) { if (Tex_.TryGetValue(key, out var t)) return t; var it = ImageTexture.CreateFromImage(Image.CreateEmpty(w, h, true, Image.Format.Rgba8)); Tex_[key] = it; I._work.Enqueue(() => I.Render(it, w, h, vp => { var p = new Pen { D = draw, Size = new(w, h) }; vp.AddChild(p); }, true)); return it; }
+    /// <summary>Drops a picture nobody will ask for again. Whatever still shows it keeps it.</summary>
+    public static void Forget(string key) => Tex_.Remove(key);
     public static Texture2D Bake3D(string key, int s, Func<Node3D> model) { if (Tex_.TryGetValue(key, out var t)) return t; var it = ImageTexture.CreateFromImage(Image.CreateEmpty(s, s, true, Image.Format.Rgba8)); Tex_[key] = it; I._work.Enqueue(() => I.Render(it, s, s, vp => ItemArt.Studio(vp, model()), false)); return it; }
     async void Render(ImageTexture it, int w, int h, Action<SubViewport> fill, bool flat)
     {

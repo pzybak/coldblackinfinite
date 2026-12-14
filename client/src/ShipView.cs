@@ -100,7 +100,14 @@ public partial class ShipView : Node3D
         Hang(6, Art.Logo("Sunfall Power"), new(0.938f, 0.16f, 4.6f), -pi / 2, 0.62f, 0.148f); Hang(1, Art.Logo("Lattice Systems"), new(2.02f, 0.832f, -3.3f), -pi / 2, 0.17f, 0.04f); Hang(7, Art.Logo("Orecore Extraction"), new(0, 2.275f, 11.984f), pi, 0.86f, 0.205f, 0.8f); Hang(4, Art.Logo("Saint Clair Biomedical"), new(1.65f, 2.2f, -0.984f), 0, 0.5f, 0.119f);
         Hang(7, Art.Poster(2), new(2.342f, 1.35f, 11.1f), -pi / 2, 0.8f, 1.2f, 0.7f); Hang(7, Art.Poster(1), new(-2.342f, 1.35f, 10.6f), pi / 2, 0.8f, 1.2f, 0.6f); Hang(1, Art.Poster(7), new(2.374f, 1.5f, -1.78f), -pi / 2, 0.55f, 0.825f, 0.3f);
         // what the hull says about her
-        foreach (var s in new[] { 1f, -1f }) { Art.Put(this, Art.Bake("shipname" + S.Name, 1600, 420, p => { p.T(Type.Wide, S.Name.ToUpper(), 20, 230, Pen.Fit(Type.Wide, S.Name.ToUpper(), 1560, 230), new Color("23282a")); p.R(20, 268, 1560, 14, new("c8391b")); p.T(Type.Bold, "TSW-4471   TESSARACT SHIPWORKS   YARD 3", 22, 380, 84, new Color("23282a", 0.85f), -1, 4); }), new(s * 2.925f, 1.71f, s > 0 ? -3.5f : 2.9f), s * pi / 2, 3.3f, 0.866f, 0.7f); Art.Put(this, Art.Bake("hullmark", 400, 400, p => Art.Mark(p, Art.Of("Tessaract Shipworks"), 20, 20, 360, new("c8391b"), new("c8391b"))), new(s * 5.535f, 1.1f, 8.7f), s * pi / 2, 0.9f, 0.9f, 0.6f); }
+        Christen(); foreach (var s in new[] { 1f, -1f }) { Art.Put(this, Art.Bake("hullmark", 400, 400, p => Art.Mark(p, Art.Of("Tessaract Shipworks"), 20, 20, 360, new("c8391b"), new("c8391b"))), new(s * 5.535f, 1.1f, 8.7f), s * pi / 2, 0.9f, 0.9f, 0.6f); }
+    }
+    string _named = ""; readonly List<Node3D> _names = new();
+    /// <summary>Paints the ship's name on both sides, again when she is given another.</summary>
+    void Christen()
+    {
+        if (_named != "" && _named != S.Name) Art.Forget("shipname" + _named); var name = _named = S.Name; foreach (var n in _names) n.QueueFree(); _names.Clear();
+        foreach (var s in new[] { 1f, -1f }) _names.Add(Art.Put(this, Art.Bake("shipname" + name, 1600, 420, p => { p.T(Type.Wide, name.ToUpper(), 20, 230, Pen.Fit(Type.Wide, name.ToUpper(), 1560, 230), new Color("23282a")); p.R(20, 268, 1560, 14, new("c8391b")); p.T(Type.Bold, "TSW-4471   TESSARACT SHIPWORKS   YARD 3", 22, 380, 84, new Color("23282a", 0.85f), -1, 4); }), new(s * 2.925f, 1.71f, s > 0 ? -3.5f : 2.9f), s * Mathf.Pi / 2, 3.3f, 0.866f, name == "Kestrel" ? 0.7f : 0.12f));  // a name of one's own is fresh paint
     }
     static Vector3 PlugPos(int i) => new(-2.35f, 0.95f - (i / 7) * 0.3f, 3.5f + (6 - i % 7) * 0.4f);
 
@@ -143,7 +150,7 @@ public partial class ShipView : Node3D
     /// <summary>Moves a part only when it has somewhere to go: touching it redraws the shadows of every lamp in reach.</summary>
     static void Turn(Node3D n, Vector3 r) { if ((n.Basis.Inverse() * Basis.FromEuler(r)).GetEuler().LengthSquared() > 1e-7f) n.Rotation = r; }
     public void Sync(World w, float dt, string carried)
-    {
+    { if (S.Name != _named) Christen();
         Cargo(w); Look();
         _t += dt; bool lit = S.D("lights").Powered; float lvl = lit ? S.LightLevel / 100f : 0; bool alarm = (S.AlarmBits & 3) != 0 || S.Buzzer; float emer = lit ? 0 : 0.55f; bool cockpit = S.Dock == DockState.Free;
         float brown = S.Battery < 100 && lit ? 0.75f + 0.25f * Mathf.Sin(_t * 31) * Mathf.Sin(_t * 17) : 1;
