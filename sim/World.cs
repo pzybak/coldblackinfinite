@@ -7,7 +7,7 @@ public class SaveData
     public const int Current = 3; public int Version = Current;
     /// <summary>Which floor plans the save was made with. Older ones have their people and ships moved to the same place in the new plan.</summary>
     public const int Plan = 1; public int Layout;
-    public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new();
+    public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); [System.Text.Json.Serialization.JsonConverter(typeof(ShipsAtOnce))] public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new();
     public Dictionary<string, int> Mined = new(), Turns = new(); public List<Drop> Drops = new(); public List<Rig> Rigs = new(); public Rules Rules = new(); public int NextDrop = 1, NextShip = 2, NextRig = 1; public double TutorialDone; public Dictionary<string, Bulletin> Prices = new(); public HashSet<string> Charted = new();
 }
 
@@ -271,4 +271,11 @@ public partial class World
         if (d.Debt > 0 && d.NextDue <= p.Joined + Loan.Period) return $"Pay {d.Lender} {d.Payment} cr at a credit office within {Math.Max(0, (d.NextDue - Now) / 3600):0} h. The contract board pays; so do ore, salvage and cargo.";
         return "";
     }
+}
+
+/// <summary>Writes the ships on every core at once. They are most of a save, and the world stands still meanwhile.</summary>
+sealed class ShipsAtOnce : System.Text.Json.Serialization.JsonConverter<List<Ship>>
+{
+    public override List<Ship> Read(ref System.Text.Json.Utf8JsonReader r, Type t, System.Text.Json.JsonSerializerOptions o) => System.Text.Json.JsonSerializer.Deserialize<List<Ship>>(ref r, o)!;
+    public override void Write(System.Text.Json.Utf8JsonWriter w, List<Ship> v, System.Text.Json.JsonSerializerOptions o) { var parts = new byte[v.Count][]; Parallel.For(0, v.Count, i => parts[i] = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(v[i], o)); w.WriteStartArray(); foreach (var p in parts) w.WriteRawValue(p, true); w.WriteEndArray(); }
 }

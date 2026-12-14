@@ -18,8 +18,9 @@ public partial class Main
     public void StopHosting() { _host?.Dispose(); _host = null; Srv = null; }
     public void JoinGame(string address, string password, bool trust = false)
     {
-        Drop(); JoinAt = address; _poses = 0; _silent = 0; var known = Set.Servers.FirstOrDefault(s => s.Address == address); Join = new UdpJoin(address, Id, Set.Name, password, key => trust || known == null || known.Key == "" || known.Key == key);
+        Drop(); _joinPass = password; JoinAt = address; _poses = 0; _silent = 0; var known = Set.Servers.FirstOrDefault(s => s.Address == address); Join = new UdpJoin(address, Id, Set.Name, password, key => trust || known == null || known.Key == "" || known.Key == key);
     }
+    string _joinPass = ""; /* after a lost line: seconds left to keep trying, and until the next try */ float _again, _wait; public float Again => _again; public void GiveUp() { _again = 0; Drop(); }
     /// <summary>Ends the connection without saying anything about it.</summary>
     public void Drop() { Join?.Dispose(); Join = null; }
     void Remember(Replica r) { var s = Set.Servers.FirstOrDefault(x => x.Address == JoinAt); if (s == null) Set.Servers.Insert(0, s = new() { Address = JoinAt }); else { Set.Servers.Remove(s); Set.Servers.Insert(0, s); } s.Name = r.ServerName; s.Key = r.ServerKey; if (Set.Servers.Count > 20) Set.Servers.RemoveAt(20); Set.Apply(this); }
@@ -27,8 +28,9 @@ public partial class Main
     /// <summary>Every frame, in a game or not.</summary>
     void Network(float dt)
     {
-        _host?.Poll(); if (Join == null) return; Join.Poll(); if (Join == null) return; if (Join.Failed) { var why = Join.Why; Drop(); if (Playing) { W = null; Clear(); } Ui.Lost(why); return; } if (Join.R is not { Stage: Replica.Step.Playing } r) return;
-        if (W != r.W) { Remember(r); Start(r.W, "", r.Me); } _silent = r.Poses != _poses ? 0 : _silent + dt; _poses = r.Poses;
+        _host?.Poll(); if (_again > 0 && (_again -= dt) <= 0) { GiveUp(); Ui.Lost("The connection was lost, and the server has not answered since"); return; } if (Join == null && _again > 0 && (_wait -= dt) <= 0) JoinGame(JoinAt, _joinPass);
+        if (Join == null) return; Join.Poll(); if (Join == null) return; if (Join.Failed) { var why = Join.Why; bool retry = Join.Dropped && (Playing || _again > 0); Drop(); if (retry) { _wait = 2; if (Playing) { _again = 90; W = null; Clear(); Ui.Rejoining(); } return; } _again = 0; if (Playing) { W = null; Clear(); } Ui.Lost(why); return; } if (Join.R is not { Stage: Replica.Step.Playing } r) return;
+        _again = 0; if (W != r.W) { Remember(r); Start(r.W, "", r.Me); } _silent = r.Poses != _poses ? 0 : _silent + dt; _poses = r.Poses;
     }
     void Clear() { Playing = false; foreach (var c in _world.GetChildren()) c.QueueFree(); _ships.Clear(); _sites.Clear(); _people.Clear(); _space = null; }
     void AdvanceRemote(double dt)

@@ -210,7 +210,7 @@ public partial class World
         if (near == null) return; var def = DefOf(near); var (pos, vel) = SiteNext[near.Id]; var rot = SiteRot(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400) return;
         var lp = rot.Inv() * rp; var lq = rot.Inv() * s.Rot; var lv = rot.Inv() * (s.Vel - vel);
         // landing on the pad
-        if (near.Def == "station" && s.Cleared && s.ClearedBy == near.Id && Now > s.Grace)
+        if (near.Def == "station" && s.Cleared && s.ClearedBy == near.Id && Now > s.Grace && s.Bay >= 0 && s.Bay < def.Berths.Count) /* a copy may hear of the clearance before the berth */
         {
             var b = def.Berths[s.Bay]; var d = lp - b.Pad; var nose = b.InDir(lq * D3.Forward);
             if (Math.Abs(d.X) < 5 && Math.Abs(d.Z) < 5 && d.Y is > -1.5 and < 2.5 && lv.Length < 6 && (lq * D3.Up).Y > 0.92 && nose.Z < -0.8)

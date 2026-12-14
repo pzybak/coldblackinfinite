@@ -198,10 +198,10 @@ public partial class World
 
     /// <summary>Keep the player attached to whichever structure they are nearest, carrying velocity across.</summary>
     void Reframe(Player p)
-    {
+    {   // a copy leaves close calls to the server: it does not know exactly where far ships are
         if (Ship_(p.Frame) is { Dock: not DockState.Free } sh) { if (sh.Dock == DockState.Docked && !InShipEnvelope(p)) ToStationFrame(p, sh); return; }
         if (InStation(p)) return;
-        if (Ship_(p.Frame) != null && InShipEnvelope(p)) return; var (fp, fv, fr, fa) = FramePose(p.Frame); var wp = fp + fr * p.Pos; string best = p.Frame; double cur = Gap(p.Frame, wp) * 0.8 - 2, bd = cur;
+        if (Ship_(p.Frame) != null && InShipEnvelope(p)) return; var (fp, fv, fr, fa) = FramePose(p.Frame); var wp = fp + fr * p.Pos; string best = p.Frame; double cur = Gap(p.Frame, wp) * (Mirror ? 0.4 : 0.8) - 2, bd = cur;
         foreach (var s in Ships) if (s.Id != p.Frame && !s.Destroyed && s.Dock == DockState.Free && (s.Pos - wp).Length < 3000 && Gap(s.Id, wp) is var g && g < bd) { bd = g; best = s.Id; }
         foreach (var s in Sys.Sites) if (s.Id != p.Frame && (SiteNow[s.Id].pos - wp).Length < 3000 && Gap(s.Id, wp) is var g && g < bd) { bd = g; best = s.Id; }
         if (best == p.Frame) return; var (np, nv, nr, na) = FramePose(best); var wv = fv + fr * (p.Vel + fa.Cross(p.Pos)); var inv = nr.Inv(); if (p.Walking) { p.Pos += p.Up * 0.9; wp += fr * (p.Up * 0.9); p.Rot = p.View; p.Pitch = 0; p.Walking = false; }

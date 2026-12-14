@@ -37,7 +37,7 @@ public record Tier(string Name, int Ips, int Words, int Ports)
 public class Cpu
 {
     public const int BankBase = 0xC000, BankSize = 0x4000, SysPort = 0xFF;
-    public ushort[] Mem = Array.Empty<ushort>();
+    [System.Text.Json.Serialization.JsonConverter(typeof(PackedWords))] public ushort[] Mem = Array.Empty<ushort>();
     public ushort[] R = new ushort[8];
     public ushort PC, SP;
     public bool Z, C, N, V, IE, Halted, Waiting, Paused;
@@ -207,5 +207,22 @@ public class Cpu
         if (port != SysPort) { if (port < Tier.Ports) Bus?.Out(port, reg, v); return; }
         if (reg == 0) { TimerPeriodMs = v == 0 ? 0 : Math.Max((int)v, 10); TimerAcc = 0; }
         else if (reg == 5 && Mem.Length > 65536) Bank = v % (Mem.Length / BankSize - 3);
+    }
+}
+
+/// <summary>Computer memory in a save: packed, as it is most of the file. Reads the plain lists of older saves as well.</summary>
+sealed class PackedWords : System.Text.Json.Serialization.JsonConverter<ushort[]>
+{
+    const int Most = 1 << 22;
+    public override ushort[] Read(ref System.Text.Json.Utf8JsonReader r, Type t, System.Text.Json.JsonSerializerOptions o)
+    {
+        if (r.TokenType == System.Text.Json.JsonTokenType.StartArray) { var l = new List<ushort>(); while (r.Read() && r.TokenType != System.Text.Json.JsonTokenType.EndArray) l.Add(r.GetUInt16()); return l.ToArray(); }
+        var b = r.GetBytesFromBase64(); if (b.Length < 4) return Array.Empty<ushort>(); int n = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(b); if (n is < 0 or > Most) throw new System.Text.Json.JsonException("computer memory of an impossible size");
+        var m = new ushort[n]; var raw = new byte[n * 2]; using var d = new System.IO.Compression.DeflateStream(new MemoryStream(b, 4, b.Length - 4), System.IO.Compression.CompressionMode.Decompress); d.ReadExactly(raw); for (int i = 0; i < n; i++) m[i] = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(i * 2)); return m;
+    }
+    public override void Write(System.Text.Json.Utf8JsonWriter w, ushort[] v, System.Text.Json.JsonSerializerOptions o)
+    {
+        var raw = new byte[v.Length * 2]; for (int i = 0; i < v.Length; i++) System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan(i * 2), v[i]); var s = new MemoryStream(); var head = new byte[4]; System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(head, v.Length); s.Write(head);
+        using (var d = new System.IO.Compression.DeflateStream(s, System.IO.Compression.CompressionLevel.Fastest, true)) d.Write(raw); w.WriteBase64StringValue(s.GetBuffer().AsSpan(0, (int)s.Length));
     }
 }

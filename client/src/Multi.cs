@@ -43,8 +43,10 @@ public partial class Ui
     public void Join_(string at, string pass) => Connect(at, pass);
     void Connect(string address, string pass = "", bool trust = false)
     {
-        address = address.Trim(); if (address == "") return; M.Set.Apply(M); M.JoinGame(address, pass, trust); Show("joining", "Connecting", 620, 0, () => { L(_body, address, Soft, 16); _res2 = L(_body, "Looking for the server", Ink, 18); B((Container)_foot, "Cancel", () => { M.Drop(); Multi(); }); });
+        address = address.Trim(); if (address == "") return; M.Set.Apply(M); M.GiveUp(); M.JoinGame(address, pass, trust); Show("joining", "Connecting", 620, 0, () => { L(_body, address, Soft, 16); _res2 = L(_body, "Looking for the server", Ink, 18); B((Container)_foot, "Cancel", () => { M.Drop(); Multi(); }); });
     }
+    /// <summary>The line went dead during play. Main keeps trying; this says so.</summary>
+    public void Rejoining() { M.ShowMenu(); Show("rejoining", "Connection lost", 760, 0, () => { Para(_body, "Trying to get you back in. The server knows you, so you return to where you were.", Ink, 17); L(_body, $"{M.Again:0} s before giving up", Soft, 15); B((Container)_foot, "Stop trying", () => { M.GiveUp(); Multi(); }); }, () => $"{M.Again:0}"); }
     /// <summary>Not connected, or not any more.</summary>
     public void Lost(string why)
     {

@@ -59,30 +59,32 @@ public sealed class Replica
         var r = new Reader(data); var id = key.Length > 2 ? key[2..] : "";
         switch (key[0])
         {
-            case 'w': { var c = Codec<Common>.Read(ref r)!; W.Rules = c.Rules; W.Permadeath = c.Permadeath; W.Debug = c.Debug; W.Charted = c.Charted; W.Mined = c.Mined; W.TakeSites(c.Roaming); break; }
+            case 'w': { var c = Codec<Common>.Read(ref r)!; W.Rules = c.Rules; W.Permadeath = c.Permadeath; W.Debug = c.Debug; W.Charted = c.Charted; W.Mined = c.Mined; _roam = c.Roaming; Sweep(); break; }
             case 'r': { Roster = Codec<Roster>.Read(ref r)!; foreach (var s in Roster.L) { if (s.Id == Me) continue; var p = W.Who(s.Id); if (p == null) W.Players.Add(p = new Player { Id = s.Id }); p.Name = s.Name; p.Admin = s.Admin; } W.Players.RemoveAll(p => p != P && Roster.L.All(s => s.Id != p.Id)); break; }
             case 'b': Codec<Dictionary<string, Bulletin>>.Read(ref r, W.Prices); break; case 't': Codec<List<Trader>>.Read(ref r, W.Econ.Traders); break;
             case 'm': Codec<Player>.Read(ref r, P); break;
-            case 's': { var s = W.Ship_(id); bool add = s == null; s = Codec<Ship>.Read(ref r, s)!; foreach (var c in s.Computers) { var t = r.Text(); if (c.Cpu.TierName != t || c.Cpu.Mem.Length == 0) c.Cpu = new Cpu(Tier.Get(t)); } if (add) W.Ships.Add(s); break; }
+            case 's': { if (_late == id) _late = ""; var s = W.Ship_(id); bool add = s == null; s = Codec<Ship>.Read(ref r, s)!; foreach (var c in s.Computers) { var t = r.Text(); if (c.Cpu.TierName != t || c.Cpu.Mem.Length == 0) c.Cpu = new Cpu(Tier.Get(t)); } if (add) W.Ships.Add(s); break; }
             case 'e': Codec<StationState>.Read(ref r, W.Econ.St(id)); break; case 'k': if (W.WreckAt(id) is { } k) Codec<WreckState>.Read(ref r, k); else W.Wrecks.Add(Codec<WreckState>.Read(ref r)!); break;
             case 'd': _drops[id] = Codec<List<Drop>>.Read(ref r, _drops.GetValueOrDefault(id))!; W.TakeDrops(_drops.Values.SelectMany(x => x)); break; case 'g': _rigs[id] = Codec<List<Rig>>.Read(ref r, _rigs.GetValueOrDefault(id))!; W.TakeRigs(_rigs.Values.SelectMany(x => x)); break;
             case 'l': { var l = Codec<Looks>.Read(ref r)!; if (W.Who(id) is { } p && p != P) { p.Load = l.Load; p.Env = l.Env; p.HoldId = l.Held; p.Hold = l.Held == "" ? 0 : 1; p.Bag.Clear(); p.Bag["torch"] = 1; } break; }
             case 'c': if (W.Ship_(id) is { } cs) foreach (var c in cs.Computers) { Codec<Cpu>.Read(ref r, c.Cpu); Codec<HashSet<int>>.Read(ref r, c.Cpu.Breaks); } break;
         }
     }
+    string _late = ""; List<SiteDef>? _roam; /* what has gone, but not before the player is out of it */
+    void Sweep() { if (_late != "" && _late != P.Frame) { W.Ships.RemoveAll(s => s.Id == _late); _late = ""; } if (_roam is { } l && (P.Frame == "" || W.Ship_(P.Frame) != null || W.Site(P.Frame)?.Def == "station" || l.Any(s => s.Id == P.Frame))) { _roam = null; W.TakeSites(l); } }
     readonly Dictionary<string, List<Drop>> _drops = new(); readonly Dictionary<string, List<Rig>> _rigs = new();
-    void Gone(string key) { var id = key.Length > 2 ? key[2..] : ""; switch (key[0]) { case 's': W.Ships.RemoveAll(s => s.Id == id); break; case 'd': _drops.Remove(id); W.TakeDrops(_drops.Values.SelectMany(x => x)); break; case 'g': _rigs.Remove(id); W.TakeRigs(_rigs.Values.SelectMany(x => x)); break; case 'l': if (W.Who(id) is { } p && p != P) { p.Frame = ""; p.Load = null; _others.Remove(id); } break; } }
+    void Gone(string key) { var id = key.Length > 2 ? key[2..] : ""; switch (key[0]) { case 's': if (id == P.Frame) _late = id; /* still aboard as far as this side knows */ else W.Ships.RemoveAll(s => s.Id == id); break; case 'd': _drops.Remove(id); W.TakeDrops(_drops.Values.SelectMany(x => x)); break; case 'g': _rigs.Remove(id); W.TakeRigs(_rigs.Values.SelectMany(x => x)); break; case 'l': if (W.Who(id) is { } p && p != P) { p.Frame = ""; p.Load = null; _others.Remove(id); } break; } }
 
     // ------------------------------------------------------------------ what moves
     void Pose(ref Reader r)
     {
-        double t = r.Double(); uint ack = (uint)r.UInt(); int depth = r.Byte(); var s = Stance.Read(ref r); double hold = r.Float(); var hid = r.Text(); bool done = r.Bool(); Motion? m = r.Bool() ? Motion.Read(ref r) : null; if (t <= _last && _last - t < 5 || s.Frame == "") return; if (m is { } m0 && W.Ship_(m0.Id) == null) return; _last = t; Poses++;
+        double t = r.Double(); uint ack = (uint)r.UInt(); int depth = r.Byte(); var s = Stance.Read(ref r); double hold = r.Float(); var hid = r.Text(); bool done = r.Bool(); Motion? m = r.Bool() ? Motion.Read(ref r) : null; if (t <= _last && _last - t < 5 || s.Frame == "") return; if (m is { } m0 && W.Ship_(m0.Id) == null || W.Ship_(s.Frame) == null && W.Site(s.Frame) == null) return; _last = t; Poses++;
         // keep about two steps waiting on the server: fewer and it runs dry, more and everything answers late
         _depth += (depth - _depth) * 0.1; Rate = 1 + Math.Clamp((2 - _depth) * 0.012, -0.04, 0.04); if (P.HoldId != hid || Math.Abs(P.Hold - hold) > 0.5) { P.HoldId = hid; P.Hold = hold; } P.HoldDone = done;
         _pending.RemoveAll(p => p.seq <= ack); bool first = Stage == Step.Loading; double want = t + _pending.Count * World.Dt; if (Math.Abs(want - W.Now) > 1e-6) W.Retime(want); var was = _past[ack % 256]; if (!first && was.Seq == ack && was.S.Near(s) && (m == null) == (was.M == null) && (m == null || was.M!.Value.Near(m.Value))) return;
         // wrong about something: back to what the server says, then again through everything since
         if (!first) Corrections++; var before = (P.Frame, P.Eye); var ship = m is { } mm ? W.Ship_(mm.Id) : null; var rest = W.Hang(ship); W.SetClock(t); if (ship != null) m!.Value.To(W, ship); s.To(P); foreach (var p in _pending) { Apply(p.m, p.f); W.Follow(P, W.Ship_(P.Frame) ?? ship, true); Remember(p.seq); } W.Drape(rest);
-        if (!first && before.Frame == P.Frame) { var d = before.Eye - P.Eye + Slip; Slip = d.Length < 1.5 ? d : D3.Zero; } else Slip = D3.Zero; if (first && _ready) Stage = Step.Playing;
+        if (!first && before.Frame == P.Frame) { var d = before.Eye - P.Eye + Slip; Slip = d.Length < 1.5 ? d : D3.Zero; } else Slip = D3.Zero; if (first && _ready) Stage = Step.Playing; Sweep();
     }
     void Apply(in MoveInput m, CFly? f) { P.In = m; if (f != null && P.Seated && W.RoomOf(P).ship is { } s) W.Steer(s, f); }
     void Remember(uint seq) => _past[seq % 256] = new() { Seq = seq, S = Stance.Of(P), M = W.Ship_(P.Frame) is { } s ? Motion.Of(W, s) : null };

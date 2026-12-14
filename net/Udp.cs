@@ -28,15 +28,18 @@ public sealed class UdpHost : IDisposable
         if (!_m.Start(s.O.Port)) throw new IOException($"Port {s.O.Port} is already in use");
     }
     public void Poll() => _m.PollEvents(); public void Dispose() { _s.Stop("The server closed"); _m.Stop(); }
+    /// <summary>For tests: gone without a word, as when a machine loses power.</summary>
+    public void Cut() => _m.Stop(false);
 }
 
 /// <summary>A client's connection.</summary>
 public sealed class UdpJoin : IDisposable
 {
-    readonly NetManager _m; public Replica? R { get; private set; } public string Error { get; private set; } = ""; public bool Failed => Error != "" || R?.Stage == Replica.Step.Failed; public string Why => R is { Error: not "" } r ? r.Error : Error; readonly Task<IPEndPoint?> _find; bool _asked;
+    readonly NetManager _m; public Replica? R { get; private set; } public string Error { get; private set; } = ""; public bool Failed => Error != "" || R?.Stage == Replica.Step.Failed; public string Why => R is { Error: not "" } r ? r.Error : Error; readonly Task<IPEndPoint?> _find; bool _asked; /// <summary>The line went dead, or nobody answered: worth another try. Not set when the server said goodbye.</summary>
+    public bool Dropped { get; private set; }
     public UdpJoin(string address, Identity id, string name, string password, Func<string, bool>? trust = null)
     {
-        var l = new EventBasedNetListener(); _m = new NetManager(l) { ChannelsCount = 2, AutoRecycle = true, DisconnectTimeout = 12000, UpdateTime = 10 }; l.PeerConnectedEvent += p => R = new Replica(new UdpWire(p), id, name, password, trust); l.PeerDisconnectedEvent += (p, i) => { var why = UdpWire.Why(i, "The server closed the connection"); if (R != null) R.Fail(why); Error = why; };
+        var l = new EventBasedNetListener(); _m = new NetManager(l) { ChannelsCount = 2, AutoRecycle = true, DisconnectTimeout = 12000, UpdateTime = 10 }; l.PeerConnectedEvent += p => R = new Replica(new UdpWire(p), id, name, password, trust); l.PeerDisconnectedEvent += (p, i) => { var why = UdpWire.Why(i, "The server closed the connection"); Dropped = R is not { Stage: Replica.Step.Failed } && i.Reason is DisconnectReason.Timeout or DisconnectReason.ConnectionFailed or DisconnectReason.HostUnreachable or DisconnectReason.NetworkUnreachable; if (R != null) R.Fail(why); Error = why; };
         l.NetworkReceiveEvent += (p, r, ch, how) => R?.Receive(r.GetRemainingBytesSpan(), how == DeliveryMethod.ReliableOrdered); _m.Start(); _find = Finder.Resolve(address);
     }
     public void Poll() { if (!_asked && _find.IsCompleted) { _asked = true; if (_find.Result is { } at) _m.Connect(at, Protocol.Tag); else Error = "There is no such address"; } _m.PollEvents(); }
