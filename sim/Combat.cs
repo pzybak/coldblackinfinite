@@ -1,11 +1,15 @@
 namespace ColdBlack.Sim;
 
-/// <summary>Firearms. Fights are rare, short and dangerous: two or three hits put somebody down, a round that misses can hole a hull, and the server decides every shot from where everybody really is.</summary>
+/// <summary>Firearms. Fights are rare, short and dangerous: two or three hits put somebody down, only heavy rounds can hole a hull, and the server decides every shot from where everybody really is.</summary>
 public partial class World
 {
     public const int MagSize = 8; public const double ShotGap = 0.3, ReloadTime = 2.4, GunRange = 80;
     /// <summary>What one pistol round does to each part of a body, before a suit takes its share.</summary>
     public static double Wound(string part) => part switch { "head" => 62, "torso" => 36, _ => 30 };
+    /// <summary>How hard each gun's round hits a wall, against <see cref="HullStops"/>. A hull is layered against micrometeoroids, so a pistol or a submachine gun only marks it; heavy rifle rounds, gauss and rail guns, explosives and ships' guns go through.</summary>
+    public static readonly Dictionary<string, double> Pierce = new() { ["pistol"] = 0.25 };
+    /// <summary>What a round must reach to hole a ship's outer skin.</summary>
+    public const double HullStops = 1;
 
     /// <summary>One pull of the trigger: a shot, or a reload when the magazine is empty. Each press fires once.</summary>
     void Trigger(Player p)
@@ -18,7 +22,7 @@ public partial class World
     /// <summary>A round leaves the gun. Used by players and by the people who live in wrecks alike.</summary>
     void Fire(Player p, string frame, D3 from, D3 dir)
     {
-        p.Mag--; p.ShotT = ShotGap; Shoot(p, frame, from, dir); if (p.Mag == 0 && p.Has("rounds")) StartReload(p);
+        p.Mag--; p.ShotT = ShotGap; Shoot(p, frame, from, dir, Pierce.GetValueOrDefault(p.InHand)); if (p.Mag == 0 && p.Has("rounds")) StartReload(p);
     }
     void StartReload(Player p) { p.Reload = ReloadTime; Event("reload", p.Id, 1); }
     /// <summary>R: a fresh magazine before this one runs dry, if there are rounds to fill it with.</summary>
@@ -63,7 +67,7 @@ public partial class World
         return (best, part);
     }
     /// <summary>Works out one shot and tells everybody near enough to see or hear it.</summary>
-    void Shoot(Player who, string frame, D3 o, D3 d)
+    void Shoot(Player who, string frame, D3 o, D3 d, double pierce)
     {
         var (dist, hit, part) = Trace(who, frame, o, d); var end = o + d * dist; string kind = hit != null ? "flesh" : dist < GunRange - 0.01 ? "wall" : "";
         if (hit != null)
@@ -72,15 +76,15 @@ public partial class World
             if (shielded) { kind = "glance"; if (!_toldShield.Contains(who.Id)) { _toldShield.Add(who.Id); Tell(who, "This server protects players from each other"); } }
             else { Hurt(hit, part, Wound(part), "a gunshot"); if (hit.SuitOn) { hit.SuitHull = Math.Max(0, hit.SuitHull - 15); if (hit.SuitHull <= 0) kind = "suit"; } Startle(hit, who, o); }
         }
-        else if (kind == "wall" && Puncture(frame, end, d)) kind = "hull";
+        else if (kind == "wall" && pierce >= HullStops && Puncture(frame, end, d)) kind = "hull";
         Event("shot", frame, kind switch { "flesh" or "suit" => 2, "hull" => 3, "wall" => 1, _ => 0 }, FormattableString.Invariant($"{who.Id} {o.X:0.###} {o.Y:0.###} {o.Z:0.###} {end.X:0.###} {end.Y:0.###} {end.Z:0.###} {part}"));
         Heard(frame, o, end, who);
     }
     readonly HashSet<string> _toldShield = new();
-    /// <summary>A round that hits the outer skin of a ship from either side leaves a small hole, and the air starts to go.</summary>
+    /// <summary>A round heavy enough that hits the outer skin of a ship from either side leaves a small hole, and the air starts to go.</summary>
     bool Puncture(string frame, D3 at, D3 d)
     {
         if (Ship_(frame) is not { } s || s.Safe) return false; int a = s.Def.RoomAt(at - d * 0.35), b = s.Def.RoomAt(at + d * 0.35); if ((a < 0) == (b < 0)) return false;   // a wall between two rooms, or nowhere near the ship
-        int room = a >= 0 ? a : b; s.Hull = Math.Max(0, s.Hull - 0.4); s.AddFault("breach", "", room, at, 0.1, "a stray round", Now); return true;
+        int room = a >= 0 ? a : b; s.Hull = Math.Max(0, s.Hull - 0.4); s.AddFault("breach", "", room, at, 0.1, "a heavy round", Now); return true;
     }
 }

@@ -476,17 +476,20 @@ T("rounds: walls stop them, they wound the part they strike, and a protected ser
     var keep = q.Pos; q.Pos = new(0, 900, 0); var (d0, wall, _) = w.Trace(p, site, p.Eye, new D3(-1, 0, 0)); q.Pos = keep; Is(wall == null && d0 < 28, "the hull stops a round " + d0);
     double Health(Player x) => x.Head + x.Torso + x.ArmL + x.ArmR + x.LegL + x.LegR; FaceTo(w, p, q.Pos); w.Rules.Protect = Protection.PvE; Press(w, p); Is(Health(q) == 600, "protected"); w.Rules.Protect = Protection.PvP; int hits = 0; for (int i = 0; i < 3; i++) { var h = Health(q); Press(w, p); if (Health(q) < h) hits++; } Is(hits >= 2 && q.SuitHull < 100, $"{hits} of 3 hit, suit {q.SuitHull}");
 });
-T("a round that goes through the outer hull leaves a leak; one into a wall between rooms does not", () =>
+T("a pistol round only marks a hull; a heavy one through the outer hull leaves a leak, but not through a wall between rooms", () =>
 {
-    var (w, p, s, _) = Docked(); var r = new Rng(3); int hull = 0, inner = 0; p.Walking = true;
+    var (w, p, s, _) = Docked(); var r = new Rng(3); int hull = 0, inner = 0, marked = 0; p.Walking = true; double was = World.Pierce["pistol"];
     for (int k = 0; k < 400 && (hull < 3 || inner < 3); k++)
     {
         int room = (int)r.Int(0, 7); var b = s.Def.Rooms[room].Box; var at = new D3(r.Range(b.Min.X + 0.4, b.Max.X - 0.4), b.Min.Y + 1.2, r.Range(b.Min.Z + 0.4, b.Max.Z - 0.4)); var dir = new D3(r.Range(-1, 1), r.Range(-0.3, 0.3), r.Range(-1, 1)).Norm(); p.Frame = s.Id; p.Pos = at - new D3(0, 1.62, 0);
         var (dist, who, _) = w.Trace(p, s.Id, at, dir); if (who != null || dist >= World.GunRange) continue; var end = at + dir * dist; int a = s.Def.RoomAt(end - dir * 0.35), z = s.Def.RoomAt(end + dir * 0.35); bool outer = (a < 0) != (z < 0); if (a >= 0 && z >= 0 && a == z) continue;
-        int before = s.Faults.Count(f => f.Kind == "breach"); s.Safe = false; s.Dock = DockState.Free; p.Mag = 1; p.Give("pistol"); w.Ready(p, "pistol"); FaceTo(w, p, end); p.Pos = at - new D3(0, 1.62, 0); w.Submit(p.Id, new CInput(new() { Fire = true })); w.Tick(); w.Submit(p.Id, new CInput(default)); w.Tick(); p.ShotT = 0; p.Reload = 0;
+        int before = s.Faults.Count(f => f.Kind == "breach"); s.Safe = false; s.Dock = DockState.Free; p.Mag = 1; p.Give("pistol"); w.Ready(p, "pistol"); FaceTo(w, p, end); p.Pos = at - new D3(0, 1.62, 0);
+        void Shot() { p.Mag = 1; w.Submit(p.Id, new CInput(new() { Fire = true })); w.Tick(); w.Submit(p.Id, new CInput(default)); w.Tick(); p.ShotT = 0; p.Reload = 0; }
+        if (outer) { Shot(); Is(s.Faults.Count(f => f.Kind == "breach") == before, $"a pistol holed the hull at {end}"); marked++; }
+        World.Pierce["pistol"] = World.HullStops; try { Shot(); } finally { World.Pierce["pistol"] = was; }
         int after = s.Faults.Count(f => f.Kind == "breach"); if (outer) { if (after > before) hull++; } else { Is(after == before, $"a leak from an inner wall at {end}"); inner++; } foreach (var f in s.Faults.ToList()) s.Repair(f);
     }
-    Is(hull >= 3 && inner >= 3, $"hull {hull}, inner {inner}");
+    Is(hull >= 3 && inner >= 3 && marked >= 3, $"hull {hull}, inner {inner}, marked {marked}");
 });
 T("people in wrecks: they see a player in front of them, shoot after a moment, hear shots behind them, and leave their things when they die", () =>
 {

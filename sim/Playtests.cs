@@ -15,7 +15,7 @@ public partial class World
         new("loan", "The last of the debt", "In the credit office, two terms short and with the money to pay. Pay it off, read the title and name your ship, then go and look at her side. Does it feel like an ending and a beginning?"),
         new("sell", "What it all sells for", "Docked with ore and salvage in the hold. Do the prices feel right for the work?"),
         new("dock", "Flying in by hand", "In the seat, 12 km out and moving. Ask for clearance and dock without the autopilot. In a shared game: does the ship answer at once?"),
-        new("fight", "People in a wreck", "Outside the second wreck with a pistol, a medkit and spare rounds. Two or three people live inside and will not talk. Get in, deal with them and take what they had. Is it over quickly? Does a hit feel serious? Did a stray round let the air out of anything?"),
+        new("fight", "People in a wreck", "Outside the second wreck with a pistol, a medkit and spare rounds. Two or three people live inside and will not talk. Get in, deal with them and take what they had. Is it over quickly? Does a hit feel serious?"),
         new("together", "Two aboard", "Everybody playing is brought aboard your ship and made crew. One flies hard while another walks about, then swap. Does anybody slide, jump or fall through?"),
     };
     void RunTest(Player p, string name)
