@@ -459,13 +459,15 @@ T("the first days pay enough: contracts on the first station's board", () =>
 Console.WriteLine("combat");
 void Press(World w, Player p, double after = 0.35) { w.Submit(p.Id, new CInput(new() { Fire = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, after); }
 (World w, Raider r, Player p) Squat() { var w = New(); Quiet(w); Empty(w); var site = w.Sys.Sites.First(s => s.Def == "wreck" && w.Raiders.Any(r => r.Site == s.Id)).Id; var r = w.Raiders.First(x => x.Site == site); var p = w.Players[0]; p.Bag.Clear(); p.Frame = site; p.SuitOn = true; p.Walking = false; p.Pos = new(0, 60, 0); Run(w, 0.1); return (w, r, p); }
-T("pistol: one round a press, eight to a magazine, reloads from the pack, and clicks when there is nothing left", () =>
+T("pistol: one round a press, eight to a magazine, reloads from the pack by itself or on R, and clicks when there is nothing left", () =>
 {
     var (w, p, s, _) = Docked(); p.Bag.Clear(); p.Give("pistol"); p.Give("rounds", 10); w.Ready(p, "pistol"); p.Walking = true; p.Pos = new(0, 0.02, 1.2); p.Rot = Quat.Identity; p.Pitch = 0; Run(w, 0.2);
     Press(w, p); Is(p.Reload > 0 && p.Mag == 0, "an empty gun reloads"); Run(w, World.ReloadTime + 0.1); Is(p.Mag == 8 && p.Bag["rounds"] == 2, $"loaded {p.Mag}, {p.Bag.GetValueOrDefault("rounds")} left");
     w.Submit(p.Id, new CInput(new() { Fire = true })); Run(w, 1.5); w.Submit(p.Id, new CInput(default)); Run(w, 0.1); Is(p.Mag == 7, "held down fires once: " + p.Mag);
     for (int i = 0; i < 7; i++) Press(w, p); Is(p.Mag == 0 && p.Reload > 0, "reloads by itself when empty " + p.Mag); Run(w, World.ReloadTime + 0.1); Is(p.Mag == 2 && !p.Has("rounds"), "the last two");
     Press(w, p); Press(w, p); w.Events.Clear(); Press(w, p); Is(w.Events.Any(e => e.Kind == "dry"), "click"); p.Mag = 3; w.Ready(p, "pistol"); p.Bag.Remove("pistol"); Run(w, 0.1); Is(p.Mag == 0 && p.Bag["rounds"] == 3, "rounds come out of a gun put away");
+    p.Give("pistol"); w.Ready(p, "pistol"); p.Give("rounds", -3); p.Give("rounds", 2); p.Mag = 5; Run(w, 0.1); w.Submit(p.Id, new CItem("reload")); w.Tick(); Is(p.Reload > 0, "R reloads a magazine that is not empty"); Run(w, World.ReloadTime + 0.1); Is(p.Mag == 7 && !p.Has("rounds"), $"topped up from what was left: {p.Mag}");
+    w.Submit(p.Id, new CItem("reload")); w.Tick(); Is(p.Reload == 0, "nothing to reload with"); p.Give("rounds", 4); p.Mag = 8; w.Submit(p.Id, new CItem("reload")); w.Tick(); Is(p.Reload == 0, "a full magazine stays");
 });
 T("rounds: walls stop them, they wound the part they strike, and a protected server keeps players from hurting each other", () =>
 {

@@ -21,6 +21,12 @@ public partial class World
         p.Mag--; p.ShotT = ShotGap; Shoot(p, frame, from, dir); if (p.Mag == 0 && p.Has("rounds")) StartReload(p);
     }
     void StartReload(Player p) { p.Reload = ReloadTime; Event("reload", p.Id, 1); }
+    /// <summary>R: a fresh magazine before this one runs dry, if there are rounds to fill it with.</summary>
+    void Reload(Player p)
+    {
+        if (Mirror || p.Dead || p.Seated || p.AtTerminal || p.InHand != "pistol" || p.Reload > 0 || p.Mag >= MagSize) return;
+        if (!p.Has("rounds")) { Tell(p, "No rounds. Markets sell them"); return; } StartReload(p);
+    }
     /// <summary>Every tick: the gun cools between shots, and a reload finishes or is abandoned. Rounds left in a gun that is no longer carried go back into the pack.</summary>
     void Arms(Player p, double dt)
     {

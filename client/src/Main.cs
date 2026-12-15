@@ -54,16 +54,16 @@ public partial class Main : Node3D
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wh && !Ui.Open && !P.Seated && !P.AtTerminal && !P.Dead) { Hold((_slot + (wh.ButtonIndex == MouseButton.WheelUp ? 8 : 1)) % 9); return; }
         if (e is not InputEventKey { Pressed: true } k) return;
         if (P.AtTerminal) { TermKey(k); GetViewport().SetInputAsHandled(); return; }
-        if (k.Echo) return; if (k.PhysicalKeycode == Key.F8 && !Ui.Is("jot") && !Ui.Is("chat")) { Ui.TakeNote(); return; } if (P.Asleep && !Ui.Open && k.PhysicalKeycode == Key.E) { Send(new CItem("wake")); return; } if (Ui.Open) { if (Ui.SlotKey(k.PhysicalKeycode)) return; if (k.Keycode is Key.Escape or Key.Tab || k.Keycode is Key.T or Key.M && Ui.Current == "nav" || k.Keycode == Key.K && Ui.Current == "contracts") Ui.Close(); return; } if (P.Dead) return;
+        if (k.Echo) return; if (k.PhysicalKeycode == Key.F8 && !Ui.Is("jot") && !Ui.Is("chat")) { Ui.TakeNote(); return; } if (P.Asleep && !Ui.Open && k.PhysicalKeycode == Key.F) { Send(new CItem("wake")); _fUsed = true; return; } if (Ui.Open) { if (Ui.SlotKey(k.PhysicalKeycode)) return; if (k.Keycode is Key.Escape or Key.Tab || k.Keycode is Key.T or Key.M && Ui.Current == "nav" || k.Keycode == Key.K && Ui.Current == "contracts") Ui.Close(); return; } if (P.Dead) return;
         switch (k.PhysicalKeycode)
         {
             case Key.Escape: Ui.Pause(); break; case Key.Tab: Ui.Pack(); break; case Key.Enter or Key.KpEnter when Shared || Hosting: Ui.Chat(); break; case Key.P when Shared || Hosting: Ui.Players(); break; case Key.L when !P.Seated: _lamp.Visible = !_lamp.Visible; Send(new CItem("lamp", "", _lamp.Visible ? 1 : 0)); Snd.Play("click", 0.6f); break; case Key.H: Ui.Help(); break; case Key.Quoteleft or Key.F1 when W.Debug: Ui.Console(); break; case Key.M: Ui.Nav(); break; case Key.K: Ui.Contracts(); break; case >= Key.Key1 and <= Key.Key9 when !P.Seated: Hold((int)(k.PhysicalKeycode - Key.Key1)); break; case Key.F5: if (Remote) Hud.Msg("The server saves this game"); else { SaveNow(); Hud.Msg("Saved"); } break; case Key.F11: Set.Full = !Set.Full; Set.Apply(this); break;
-            case Key.G when !P.Seated: Send(new CItem("suit")); break; case Key.X when !P.Seated: Send(new CItem("boots")); break;
-            case Key.F when P.Seated: Send(new CShip("stand")); Free = Stick = default; break; case Key.T when P.Seated: Ui.Nav(); break; case Key.Z when P.Seated: Send(new CShip("assist")); Snd.Play("click"); break; case Key.J when P.Seated: Send(new CShip("super")); break; case Key.X when P.Seated: Throttle = 0; break; case Key.C when P.Seated: Send(new CShip("dock")); break;
+            case Key.G when !P.Seated: Send(new CItem("suit")); break; case Key.R when !P.Seated: Send(new CItem("reload")); break; case Key.X when !P.Seated: Send(new CItem("boots")); break;
+            case Key.F when P.Seated: Send(new CShip("stand")); Free = Stick = default; _fUsed = true; break; case Key.T when P.Seated: Ui.Nav(); break; case Key.Z when P.Seated: Send(new CShip("assist")); Snd.Play("click"); break; case Key.J when P.Seated: Send(new CShip("super")); break; case Key.X when P.Seated: Throttle = 0; break; case Key.C when P.Seated: Send(new CShip("dock")); break;
             case Key.L when P.Seated: Send(new CShip("launch")); break; case Key.Key1 when P.Seated: Auto(1); break; case Key.Key2 when P.Seated: Auto(2); break; case Key.Key3 when P.Seated: Auto(3); break; case Key.Key0 when P.Seated: Auto(0); break; case Key.B when P.Seated: Ui.Confirm("Call for a tow?", $"Ansel Freight will deliver the ship to the nearest station. {World.RescueFee} cr is added to your debt.", () => Send(new CShip("tow"))); break;
         }
     }
-    int _slot; bool _stale; /// <summary>Takes a quick slot in hand.</summary>
+    int _slot; bool _stale, _fUsed; /* F that stood up or woke is not also "use" until it is let go */ /// <summary>Takes a quick slot in hand.</summary>
     void Hold(int i) { if (i != _slot) Snd.Play("click", 0.25f, 1.4f, true); _slot = i; Hud.Flash(); }
     /// <summary>The mouse looks round the cockpit: when asked to, and while the autopilot is flying somewhere, so a nudge cannot switch it off.</summary>
     bool Looking => Input.IsKeyPressed(Key.Alt) || Input.IsMouseButtonPressed(MouseButton.Right) || P.Seated && W!.RoomOf(P).ship is { Autopilot: 1 or 2 };
@@ -76,8 +76,8 @@ public partial class Main : Node3D
 
     MoveInput Gather()
     {
-        static float K(Key a, Key b) => (Input.IsPhysicalKeyPressed(b) ? 1 : 0) - (Input.IsPhysicalKeyPressed(a) ? 1 : 0); var l = _look; _look = default; bool click = Input.IsMouseButtonPressed(MouseButton.Left); if (Ui.Open || P.AtTerminal || P.Seated) { _stale = true; _click = false; return default; } _stale &= click; _click = click && !_stale; /* a click that began in a menu is not for the world */ bool fl = !P.Walking;
-        return new MoveInput(K(Key.A, Key.D), fl ? K(Key.Ctrl, Key.Space) : 0, K(Key.W, Key.S), fl ? K(Key.Q, Key.R) : 0, l.X, l.Y, Input.IsPhysicalKeyPressed(Key.Shift), fl ? Input.IsPhysicalKeyPressed(Key.Shift) : Input.IsPhysicalKeyPressed(Key.Ctrl), Input.IsPhysicalKeyPressed(Key.Space), Input.IsPhysicalKeyPressed(Key.E), Input.IsPhysicalKeyPressed(Key.F), click && !_stale, _slot + 1);
+        static float K(Key a, Key b) => (Input.IsPhysicalKeyPressed(b) ? 1 : 0) - (Input.IsPhysicalKeyPressed(a) ? 1 : 0); var l = _look; _look = default; if (!Input.IsPhysicalKeyPressed(Key.F)) _fUsed = false; bool click = Input.IsMouseButtonPressed(MouseButton.Left); if (Ui.Open || P.AtTerminal || P.Seated) { _stale = true; _click = false; return default; } _stale &= click; _click = click && !_stale; /* a click that began in a menu is not for the world */ bool fl = !P.Walking;
+        return new MoveInput(K(Key.A, Key.D), fl ? K(Key.Ctrl, Key.Space) : 0, K(Key.W, Key.S), fl ? K(Key.Q, Key.E) : 0, l.X, l.Y, Input.IsPhysicalKeyPressed(Key.Shift), fl ? Input.IsPhysicalKeyPressed(Key.Shift) : Input.IsPhysicalKeyPressed(Key.Ctrl), Input.IsPhysicalKeyPressed(Key.Space), Input.IsPhysicalKeyPressed(Key.F) && !_fUsed, Input.IsPhysicalKeyPressed(Key.C), click && !_stale, _slot + 1);
     }
     void FlyInput(float dt)
     {

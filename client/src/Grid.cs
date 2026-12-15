@@ -51,7 +51,7 @@ public partial class Ui
     public bool SlotKey(Key k)
     {
         var v = Views.FirstOrDefault(v => v.Hover >= 0); if (v == null || Grid(v.Store) is not { } g || v.Hover >= g.S.Count || g.S[v.Hover] is not { } s) return false;
-        if (k is >= Key.Key1 and <= Key.Key9) M.Send(new CSlot(v.Store, v.Hover, "pack", (int)(k - Key.Key1))); else if (k == Key.Q) M.Send(new CSlot(v.Store, v.Hover, "ground")); else if (k == Key.T) M.Send(new CItem("track", s.Id)); else if (k == Key.E && v.Store == "pack" && Items.Get(s.Id).Use != "") M.Send(new CItem("use", s.Id)); else return false; return true;
+        if (k is >= Key.Key1 and <= Key.Key9) M.Send(new CSlot(v.Store, v.Hover, "pack", (int)(k - Key.Key1))); else if (k == Key.Q) M.Send(new CSlot(v.Store, v.Hover, "ground")); else if (k == Key.T) M.Send(new CItem("track", s.Id)); else if (k == Key.F && v.Store == "pack" && Items.Get(s.Id).Use != "") M.Send(new CItem("use", s.Id)); else return false; return true;
     }
     void CheckHeld() { _over.QueueRedraw(); if (Held is not { } h) return; var s = Grid(h.from) is { } g && h.i < g.S.Count ? g.S[h.i] : null; if (!Open || s == null || s.Id != h.id) Held = null; else if (s.N < h.n) Held = h with { n = s.N }; }
     void Overlay(Pen p)
@@ -76,7 +76,7 @@ public partial class Ui
     public void Pack() => Show("pack", "Pack", 980, 690, () =>
     {
         var cols = Row(); cols.AddThemeConstantOverride("separation", 28); var a = new VBoxContainer(); cols.AddChild(a); var b = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; cols.AddChild(b); Store(a, "pack", "Carried"); Head("Make by hand", a); foreach (var rc in Items.Recipes.Where(r => r.Machine == "hand")) Recipe_(a, rc, id => P.Bag.GetValueOrDefault(id), r => B(r, "Make", () => M.Send(new CItem("craft", rc.Id)), rc.In.All(i => P.Has(i.id, i.n))));
-        L(b, Cr(P.Credits), Amber, 26); Draw_(b, 320, 190, Figure); Head("Contracts", b); if (P.Jobs.Count == 0) Para(b, "None. Stations post work on the contract board."); foreach (var c in P.Jobs) { Para(b, c.Title, Ink); Para(b, $"{Cr(c.Pay)} at {W.Site(c.To)!.Name}, {(c.Expires - W.Now) / 3600:0} h left", Dim, 13); } Head("Debt", b); Para(b, P.Loan.Debt <= 0 ? "Paid in full." : $"{Cr(P.Loan.Debt)} to {P.Loan.Lender}\n{Cr(P.Loan.Payment)} due in {Math.Max(0, P.Loan.NextDue - W.Now) / 3600:0.0} h\n{P.Loan.Standing}\n{P.Loan.Shown.Count} of {World.Terms.Length} terms met", Ink); if (P.Loan.Debt > 0 && World.Terms.FirstOrDefault(t => !P.Loan.Shown.Contains(t.Id)) is { } t) Para(b, $"Next: {t.Name.ToLower()}. {t.How}", Dim, 13); Done(); Keys_("E use   " + SlotHelp);
+        L(b, Cr(P.Credits), Amber, 26); Draw_(b, 320, 190, Figure); Head("Contracts", b); if (P.Jobs.Count == 0) Para(b, "None. Stations post work on the contract board."); foreach (var c in P.Jobs) { Para(b, c.Title, Ink); Para(b, $"{Cr(c.Pay)} at {W.Site(c.To)!.Name}, {(c.Expires - W.Now) / 3600:0} h left", Dim, 13); } Head("Debt", b); Para(b, P.Loan.Debt <= 0 ? "Paid in full." : $"{Cr(P.Loan.Debt)} to {P.Loan.Lender}\n{Cr(P.Loan.Payment)} due in {Math.Max(0, P.Loan.NextDue - W.Now) / 3600:0.0} h\n{P.Loan.Standing}\n{P.Loan.Shown.Count} of {World.Terms.Length} terms met", Ink); if (P.Loan.Debt > 0 && World.Terms.FirstOrDefault(t => !P.Loan.Shown.Contains(t.Id)) is { } t) Para(b, $"Next: {t.Name.ToLower()}. {t.How}", Dim, 13); Done(); Keys_("F use   " + SlotHelp);
     }, () => Bag() + P.Jobs.Count + P.Loan.Shown.Count + P.Loan.Debt);
     void Figure(Pen x)
     {

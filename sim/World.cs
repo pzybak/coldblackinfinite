@@ -227,7 +227,7 @@ public partial class World
         switch (c.What)
         {
             case "track": if (!Items.Has(c.Id)) break; if (!p.Tracked.Remove(c.Id)) { p.Tracked.Add(c.Id); if (p.Tracked.Count > 6) p.Tracked.RemoveAt(0); } break;
-            case "use": UseItem(p, c.Id); break; case "suit": ToggleSuit(p); break; case "lamp": p.Lamp = c.N > 0; break;
+            case "use": UseItem(p, c.Id); break; case "suit": ToggleSuit(p); break; case "lamp": p.Lamp = c.N > 0; break; case "reload": Reload(p); break;
             case "boots": if (p.SuitOn) { p.Boots = !p.Boots; Event("boots", p.Id, p.Boots ? 1 : 0); } else Tell(p, "Magnetic boots are part of the suit"); break;
             case "putdown": PutDown(p); break;
             case "stow": case "take":

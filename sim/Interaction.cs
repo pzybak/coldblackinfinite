@@ -69,8 +69,8 @@ public partial class World
         switch (x.Kind)
         {
             case Fx.DoorPanel: return Door(p, key, frame, x.Idx);
-            case Fx.Breaker: { var b = ship!.Breakers[x.Idx]; return new(key, $"{name}  {b.Load:0.0}/{b.Rating:0} kW", b.Closed ? "open" : "reset", 0, b.Bypass ? "F remove bypass" : "F bypass (no protection)"); }
-            case Fx.Plug: { int c = ship!.Devs[x.Idx].Circuit; return p.CarriedPlug == x.Id ? new(key, $"{name} cable in hand", "put back") : new(key, $"{name}  on {StructureDef.Circuits[c]}  {ship.Devs[x.Idx].Load:0.0} kW", "pull its plug", 0, ship.Devs[x.Idx].On ? "F switch off" : "F switch on"); }
+            case Fx.Breaker: { var b = ship!.Breakers[x.Idx]; return new(key, $"{name}  {b.Load:0.0}/{b.Rating:0} kW", b.Closed ? "open" : "reset", 0, b.Bypass ? "C remove bypass" : "C bypass (no protection)"); }
+            case Fx.Plug: { int c = ship!.Devs[x.Idx].Circuit; return p.CarriedPlug == x.Id ? new(key, $"{name} cable in hand", "put back") : new(key, $"{name}  on {StructureDef.Circuits[c]}  {ship.Devs[x.Idx].Load:0.0} kW", "pull its plug", 0, ship.Devs[x.Idx].On ? "C switch off" : "C switch on"); }
             case Fx.Socket: return p.CarriedPlug != "" ? new(key, name, $"connect {ship!.Def.Fix(p.CarriedPlug).Name}") : new(key, $"{name}  {ship!.Breakers[x.Idx].Load:0.0}/{ship.Breakers[x.Idx].Rating:0} kW", "");
             case Fx.Valve: return new(key, $"{name}  {ship!.Rooms[x.Idx].Valve * 100:0}% open  {ship.P(x.Idx) * 100:0}% atm", "hold to turn", 99, "", true);
             case Fx.AirlockPanel: return new(key, $"Airlock  {ship!.P(4) * 100:0}% atm{(ship.AirlockPump < 0 ? ", pumping out" : ship.AirlockPump > 0 ? ", filling" : "")}", ship.DoorOpen[3] || ship.DoorOpen[4] ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, ship.DoorOpen[3] || ship.DoorOpen[4] ? "close both doors first" : "");
@@ -78,8 +78,8 @@ public partial class World
             case Fx.Plc: return new(key, name, "", 0, "programmed from the ship computer (F2)");
             case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5, p.Jobs.Any(c => c.Expires < Now + 8 * 3600) ? "a contract will expire before you wake" : "");
             case Fx.PilotSeat: return new(key, name, "sit");
-            case Fx.Galley: return new(key, $"{name}  water {ship!.Water:0}%", "drink", 0, "F heat a ration from the hold");
-            case Fx.Locker: return new(key, name, p.SuitOn ? "hang up suit" : ship != null && !Taken(ship) ? "take suit and drill" : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "F take the emergency hull patch");
+            case Fx.Galley: return new(key, $"{name}  water {ship!.Water:0}%", "drink", 0, "C heat a ration from the hold");
+            case Fx.Locker: return new(key, name, p.SuitOn ? "hang up suit" : ship != null && !Taken(ship) ? "take suit and drill" : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "C take the emergency hull patch");
             case Fx.Charger: return new(key, $"{name}  battery {p.SuitBattery:0}%  oxygen {p.SuitO2:0}%", "", 0, p.SuitOn ? ship!.D("charger").Powered ? "charging while you stand here" : "no power" : "wear the suit to charge it");
             case Fx.Reactor: return new(key, $"{name}  {ship!.Breakers.Sum(b => b.Load):0.0}/{Ship.ReactorMax * ship.Reactor / 100:0} kW  fuel {ship.Fuel:0}%", "");
             case Fx.Battery: return new(key, $"{name}  {ship!.Battery / Ship.BatteryMax * 100:0}%", "");
