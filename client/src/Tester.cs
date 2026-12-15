@@ -83,6 +83,8 @@ public partial class Tester : Node
     async Task Go()
     {
         if (Only == "sfx") { M.Snd.Dump(Dir); GetTree().Quit(); return; } if (Only == "play") { await Play(); return; } if (Only == "cost") { await Cost(); return; } if (Only == "still") { await Still(); return; } if (Only == "kit") { await Kit(); return; } if (Only == "net") { await NetPlay(); return; } if (Only.StartsWith("av-")) { await Crowd(); return; } Pen.Audit = true; if (Only == "art") { await Sheets(); return; }
+        if (Only == "splash") { await Splash(); GetTree().Quit(); return; }
+        if (Only == "" || "loading".Contains(Only)) { M.Curtain.Begin("Hauler, a new life"); M.Curtain.Step("Charting the system", 0.3f); await Frames(40); Save("loading"); M.Curtain.Begin("Joining 192.168.1.20", () => { }); M.Curtain.Step("Loading the world, 1,412 KB", 0.25f); await Frames(40); Save("loading-join"); M.Curtain.End(); await Frames(40); }
         if (Only == "" || "menu".Contains(Only)) { await Menus(); }
         await Shot("start", (w, p, s) => { s.Breakers[2].Closed = false; p.Walking = false; p.Pos = new(-0.6, 1.2, -5.2); p.Rot = Quat.Look(new D3(0.3, 0, 1), D3.Up); });
         for (int i = 0; i < 6; i++) { int n = i; await Shot("lift" + n, (w, p, s) => { var st = w.SiteNow["home/st0"]; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = n == 5 ? -0.5 : 0; s.DockedAt = "home/st0"; s.Dock = DockState.Lowering; s.DockT = new[] { 0.6, 3, 5, 7, 10, 4 }[n]; s.Pos = st.pos; }, 10); }
@@ -209,5 +211,12 @@ public partial class Tester : Node
         await Shot("cruise", (w, p, s) => { p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; var b = w.Sys.Bodies[w.Site("home/st2")!.Body]; s.Pos = w.BodyNow[b.Id] + new D3(b.R * 60, 0, 0); s.Target = "home/st2"; s.Rot = Quat.Look(w.TargetPos(s) - s.Pos, D3.Up); s.Super = Sc.On; s.ScSpeed = 4e7; s.Autopilot = 1; s.ScCharge = 1; }, 60);
     }
     static void Up(Player p, double x, double z) { Stand(p, x, z); p.Pos = p.Pos.With(1, StructureDef.GalY + 0.02); }
+    /// <summary>The engine's boot splash: the wordmark where the menu and the loading screen have it, at 1920 by 1080, into the project.</summary>
+    async Task Splash()
+    {
+        var vp = new SubViewport { Size = new(1920, 1080), TransparentBg = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Always }; AddChild(vp); vp.AddChild(new ColorRect { Color = Loading.Bg, Size = new(1920, 1080) });
+        var mk = new Wordmark(); vp.AddChild(mk); mk.Mat.SetShaderParameter("light", 0.55f); mk.Mat.SetShaderParameter("sun", new Vector2(0.86f, 0.2f)); float ww = Mathf.Min(980, 1920 * 0.62f); mk.Position = new(92, 1080 * 0.105f); mk.Size = new(ww, ww / Wordmark.Units * 14);
+        await Frames(10); vp.GetTexture().GetImage().SavePng(ProjectSettings.GlobalizePath("res://splash.png")); vp.QueueFree();
+    }
     static void Aim2(Player p, D3 t) { var e = p.Pos + new D3(0, 1.62, 0); var d = t - e; p.Rot = Quat.Look(new D3(d.X, 0, d.Z), D3.Up); p.Pitch = Math.Atan2(d.Y, Math.Sqrt(d.X * d.X + d.Z * d.Z)); }
 }

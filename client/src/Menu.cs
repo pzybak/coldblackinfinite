@@ -120,7 +120,7 @@ public partial class Ui
         catch (Exception) { r = (System.IO.Path.GetFileNameWithoutExtension(f), "This save could not be read"); }
         _known[f] = (at, r.Item1, r.Item2); return r;
     }
-    void LoadSave(string f) { try { M.Start(World.Load(System.IO.File.ReadAllText(f), true, M.MyKey), f); } catch (Exception e) { GD.PushError(e.ToString()); Show("error", "This save could not be read", 760, 200, () => { Para(_body, e.Message); B((Container)_foot, "Back", MainMenu); }); } }
+    void LoadSave(string f) { var key = M.MyKey; M.Open(System.IO.Path.GetFileNameWithoutExtension(f), () => World.Load(System.IO.File.ReadAllText(f), true, key), f, null, e => Show("error", "This save could not be read", 760, 200, () => { Para(_body, e.Message); B((Container)_foot, "Back", MainMenu); })); }
 
     public void MainMenu()
     {
@@ -145,7 +145,7 @@ public partial class Ui
             LineEdit In(Container r, string label, string v, Action<string> a) { L(r, label, new("a9a596"), 16, false, 130); var l = new LineEdit { Text = v, CustomMinimumSize = new(270, 0), MaxLength = 24 }; l.AddThemeFontOverride("font", Type.Menu); l.AddThemeFontSizeOverride("font_size", 20); l.TextChanged += t => a(t); r.AddChild(l); return l; }
             In(Row(), "Name", name, t => name = t); _body.AddChild(new Control { CustomMinimumSize = new(0, 6) }); var r2 = Row(); var se = In(r2, "Seed", seed, t => { seed = t; Tell(); }); _body.AddChild(new Control()); B(r2, "Randomize", () => { seed = Roll(); se.Text = seed; Tell(); });
             var r3 = Row(); L(r3, "", null, 16, false, 130); sys = L(r3, "", Ink, 15); Tell(); _body.AddChild(new Control { CustomMinimumSize = new(0, 10) }); Tick(_body, "Permadeath (the save is deleted when you die)", perm, v => perm = v); Tick(_body, "Debug mode (no debt, and ` or F1 opens a console for cheat commands)", debug, v => debug = v); _body.AddChild(new Control { CustomMinimumSize = new(0, 22) });
-            Big("Start game", () => { var nm = name.Trim() == "" ? "Hauler" : name.Trim(); var file = string.Concat(nm.Where(char.IsLetterOrDigit)); int i = 1; string path; do path = System.IO.Path.Combine(Main.SaveDir, $"{(file == "" ? "save" : file)}-{i++}.json"); while (System.IO.File.Exists(path)); M.Start(World.Create(Num(seed), nm, perm, debug), path); M.SaveNow(); });
+            Big("Start game", () => { var nm = name.Trim() == "" ? "Hauler" : name.Trim(); var file = string.Concat(nm.Where(char.IsLetterOrDigit)); int i = 1; string path; do path = System.IO.Path.Combine(Main.SaveDir, $"{(file == "" ? "save" : file)}-{i++}.json"); while (System.IO.File.Exists(path)); ulong sd = Num(seed); M.Open($"{nm}, a new life", () => World.Create(sd, nm, perm, debug), path, () => M.SaveNow()); });
             B((Container)_foot, "Back", MainMenu);
         });
     }

@@ -17,7 +17,7 @@ public partial class Ui
             _find ??= new(); _find.Poll(); if ((_ask -= dt) < 0) { _ask = 2; _find.Ask(); foreach (var s in M.Set.Servers) _find.Ask(s.Address); } var now = string.Join("|", _find.Games.Values.Select(g => $"{g.Address}{g.Name}{g.Players}{g.Ping / 20}")); if (now != _shown && _games != null && IsInstanceValid(_games)) { _shown = now; Games(); }
         }
         else if (_find != null) { _find.Dispose(); _find = null; _shown = ""; _ask = 0; }
-        if (Current == "joining" && _res2 != null && IsInstanceValid(_res2)) _res2.Text = M.Join?.R?.Stage switch { null => "Looking for the server", Replica.Step.Loading => "Loading the world", _ => "Joining" };
+        if (Current == "joining" && _res2 != null && IsInstanceValid(_res2)) _res2.Text = M.Join?.R?.Stage switch { null => "Looking for the server", Replica.Step.Loading => "Loading the world", _ => "Joining" }; if (Current == "joining" && M.Curtain.On && M.W == null) { var r = M.Join?.R; M.Curtain.Step(r?.Stage switch { null => "Looking for the server", Replica.Step.Loading => $"Loading the world, {r.BytesIn / 1024:#,0} KB", _ => "Joining" }, r == null ? 0.08f : r.Stage == Replica.Step.Loading ? 0.25f : 0.45f); }
     }
     Label? _res2;
     LineEdit Field(Container r, string label, string v, Action<string> a, float w = 320, int max = 60, bool secret = false) { if (label != "") L(r, label, Soft, 16, false, 150); var l = new LineEdit { Text = v, CustomMinimumSize = new(w, 0), MaxLength = max, Secret = secret }; l.AddThemeFontOverride("font", Type.Menu); l.AddThemeFontSizeOverride("font_size", 20); l.TextChanged += t => a(t); r.AddChild(l); return l; }
@@ -43,7 +43,7 @@ public partial class Ui
     public void Join_(string at, string pass) => Connect(at, pass);
     void Connect(string address, string pass = "", bool trust = false)
     {
-        address = address.Trim(); if (address == "") return; M.Set.Apply(M); M.GiveUp(); M.JoinGame(address, pass, trust); Show("joining", "Connecting", 620, 0, () => { L(_body, address, Soft, 16); _res2 = L(_body, "Looking for the server", Ink, 18); B((Container)_foot, "Cancel", () => { M.Drop(); Multi(); }); });
+        address = address.Trim(); if (address == "") return; M.Set.Apply(M); M.GiveUp(); M.JoinGame(address, pass, trust); Show("joining", "Connecting", 620, 0, () => { L(_body, address, Soft, 16); _res2 = L(_body, "Looking for the server", Ink, 18); B((Container)_foot, "Cancel", () => { M.Drop(); Multi(); }); }); M.Curtain.Begin("Joining " + address, () => { M.Drop(); M.Curtain.End(); Multi(); });
     }
     /// <summary>The line went dead during play. Main keeps trying; this says so.</summary>
     public void Rejoining() { M.ShowMenu(); Show("rejoining", "Connection lost", 760, 0, () => { Para(_body, "Trying to get you back in. The server knows you, so you return to where you were.", Ink, 17); L(_body, $"{M.Again:0} s before giving up", Soft, 15); B((Container)_foot, "Stop trying", () => { M.GiveUp(); Multi(); }); }, () => $"{M.Again:0}"); }

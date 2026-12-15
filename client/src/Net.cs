@@ -31,7 +31,7 @@ public partial class Main
     void Network(float dt)
     {
         _host?.Poll(); if (_again > 0 && (_again -= dt) <= 0) { GiveUp(); Ui.Lost("The connection was lost, and the server has not answered since"); return; } if (Join == null && _again > 0 && (_wait -= dt) <= 0) JoinGame(JoinAt, _joinPass);
-        if (Join == null) return; Join.Poll(); if (Join == null) return; if (Join.Failed) { var why = Join.Why; bool retry = Join.Dropped && (Playing || _again > 0); Drop(); if (retry) { _wait = 2; if (Playing) { _again = 90; W = null; Clear(); Ui.Rejoining(); } return; } _again = 0; if (Playing) { W = null; Clear(); } Ui.Lost(why); return; } if (Join.R is not { Stage: Replica.Step.Playing } r) return;
+        if (Join == null) return; Join.Poll(); if (Join == null) return; if (Join.Failed) { var why = Join.Why; bool retry = Join.Dropped && (Playing || _again > 0); Drop(); if (retry) { _wait = 2; if (Playing) { _again = 90; W = null; Clear(); Ui.Rejoining(); } return; } _again = 0; if (Playing) { W = null; Clear(); } Curtain.End(); Ui.Lost(why); return; } if (Join.R is not { Stage: Replica.Step.Playing } r) return;
         _again = 0; if (W != r.W) { Remember(r); Start(r.W, "", r.Me); } _silent = r.Poses != _poses ? 0 : _silent + dt; _poses = r.Poses;
     }
     void Clear() { Playing = false; foreach (var c in _world.GetChildren()) c.QueueFree(); _ships.Clear(); _sites.Clear(); _people.Clear(); _space = null; }
