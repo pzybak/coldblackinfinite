@@ -52,7 +52,7 @@ public partial class World
         if (clear) _near.Clear(); var def = FrameDef(frame); if (via != null) at = via.In(at); var q = Box.At(at, r * 2, r * 2, r * 2); bool inside = def.Exterior.Count == 0 || def.Envelope.Grow(0.5).Has(at); void Add(in Box b) { if (b.Hits(q)) _near.Add(via?.Out(b) ?? b); }
         foreach (var b in inside ? def.Solids : def.Exterior) Add(b.Box); if (!inside) return;
         if (Ship_(frame) is { Crates.Count: > 0 } cs) { var me = People.Where(x => x.Frame == frame || via != null && x.Frame == cs.DockedAt).Select(x => (x.Walking ? Body(x.Pos, x.Up, 1.75) : Box.At(x.Pos, 0.7, 0.7, 0.7)) is var b && x.Frame == frame ? b : via!.In(b)).ToList(); foreach (var k in cs.Crates) if (!me.Any(m => m.Grow(-1e-4).Hits(k.Box))) Add(k.Box); }  // cargo loaded onto somebody lets them walk out of it
-        foreach (var b in def.Glass) Add(b.Box);
+        foreach (var b in def.Glass) Add(b.Box); if (def.Patches.Count > 0 && HasDen(frame)) foreach (var b in def.Patches) Add(b);
         for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i)) Add(def.Doors[i].Box);
         if (def.Parts.Count > 0) foreach (var f in def.Fixtures) if (f.Kind == Fx.Part && !PartGone(frame, f.Idx)) Add(f.Box);
         foreach (var r0 in RigsAt(frame)) foreach (var b in Solid(r0)) Add(b);
@@ -100,6 +100,7 @@ public partial class World
     public bool Breathable(Player p, out double pressure, out double temp)
     {
         var (s, room) = RoomOf(p); if (s != null && room >= 0) { pressure = s.P(room); temp = s.Rooms[room].Temp; return pressure > 0.45; }
+        if (DenAirAt(p) is >= 0 and var den) { pressure = den; temp = 14; return den > 0.45; }
         if (InStation(p)) { pressure = 1; temp = 19; return true; }
         pressure = 0; temp = -120; return false;
     }
@@ -107,7 +108,7 @@ public partial class World
     /// <summary>The pull of air rushing through doorways. It follows the air that really moves, so a full ship emptying through the airlock pulls far harder than the airlock alone.</summary>
     D3 Draught(Player p)
     {
-        if (Ship_(p.Frame) is not { Dock: DockState.Free } s) return D3.Zero; int room = RoomOf(p).room; var at = p.Walking ? p.Pos + p.Up * 0.9 : p.Pos; var sum = D3.Zero;
+        if (Ship_(p.Frame) is not { Dock: DockState.Free } s) return DenDraught(p); int room = RoomOf(p).room; var at = p.Walking ? p.Pos + p.Up * 0.9 : p.Pos; var sum = D3.Zero;
         for (int i = 0; i < s.Def.Doors.Count; i++)
         {
             double q = s.Flow[i]; var d = s.Def.Doors[i]; if (Math.Abs(q) < 0.5 || room != d.A && room != d.B) continue; var c = d.Box.Center; var rel = at - c; double l = rel.Length; if (room < 0 && l > 5) continue;

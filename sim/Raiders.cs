@@ -17,16 +17,33 @@ public partial class World
     public List<Raider> Raiders = new(); int _nextRaider = 1;
     public static bool IsRaider(Player p) => p.Id.StartsWith('r');
     /// <summary>Whether a wreck has people living in it. Of the first three only the second does, so there is always a quiet one to learn salvage on and one to be warned off; after that, two in five.</summary>
-    public static bool Squatted(string site) => SlotOf(site) switch { ("wk1", 0) => true, (_, 0) => false, _ => Rng.Hash(91, site) % 100 < 40 };
+    /// <summary>A squatted wreck keeps air in the rooms its people sealed.</summary>
+    public bool HasDen(string site) => Squatted(site) && Site(site) is { Def: "wreck" } && FrameDef(site).Seal >= 0;
+    /// <summary>How much of an atmosphere is left behind the soft airlock: all of it until somebody cuts it, then it is gone in half a minute.</summary>
+    public double DenAir(string site) => !HasDen(site) || WreckAt(site) is not { } w ? 0 : w.VentedAt == 0 ? 1 : Math.Exp(-(Now - w.VentedAt) / VentTime);
+    public const double VentTime = 6;
+    /// <summary>The air where somebody is in a wreck, or -1 outside its sealed rooms.</summary>
+    double DenAirAt(Player p) { if (!HasDen(p.Frame)) return -1; var d = FrameDef(p.Frame); int room = d.RoomAt(p.Walking ? p.Pos + p.Up * 0.9 : p.Pos); return Array.IndexOf(d.Den, room) >= 0 ? DenAir(p.Frame) : -1; }
+    /// <summary>The rush of air out through a cut airlock: towards it from inside, then straight out.</summary>
+    D3 DenDraught(Player p)
+    {
+        if (!HasDen(p.Frame) || WreckAt(p.Frame) is not { VentedAt: > 0 } w || Now - w.VentedAt > VentTime * 4) return D3.Zero; var d = FrameDef(p.Frame); var door = d.Doors[d.Seal]; var c = door.Box.Center; var at = p.Walking ? p.Pos + p.Up * 0.9 : p.Pos;
+        var rel = at - c; double l = rel.Length; if (l > 9) return D3.Zero; var inner = d.Rooms[d.Den[0]].Box.Center; var n = door.Box.Size.X < door.Box.Size.Z ? new D3(Math.Sign(c.X - inner.X), 0, 0) : door.Box.Size.Y < door.Box.Size.X && door.Box.Size.Y < door.Box.Size.Z ? new D3(0, Math.Sign(c.Y - inner.Y), 0) : new D3(0, 0, Math.Sign(c.Z - inner.Z));
+        double q = 26 * DenAir(p.Frame); return (rel.Dot(n) < -0.35 ? (c + n * 0.4 - at).Norm() : n) * (q * (p.SuitOn ? 0.9 : 1.35) / (1 + l * l / 3.2));
+    }
+    /// <summary>For pictures: every wreck lived in.</summary>
+    public static bool SquatAll;
+    public static bool Squatted(string site) => SquatAll || SlotOf(site) switch { ("wk1", 0) => true, (_, 0) => false, _ => Rng.Hash(91, site) % 100 < 40 };
 
     /// <summary>Puts two or three armed people in a wreck that has them, each in a different room.</summary>
     void Occupy(SiteDef s)
     {
         if (!Squatted(s.Id) || Raiders.Any(r => r.Site == s.Id)) return; var d = DefOf(s); var r = new Rng(Rng.Hash(s.Seed, "squat")); int n = 2 + (int)r.Int(0, 1);
         var rooms = Enumerable.Range(0, d.Rooms.Count).Where(i => i != d.Doors[2].B).ToList();   // not behind the vault door
+        var home = rooms.Where(i => d.Den.Contains(i)).ToList(); if (home.Count == 0) home = rooms; var watch = rooms.Except(home).DefaultIfEmpty(home[0]).ToList(); int off = (int)r.Int(0, 9);   // they live in the sealed rooms; one keeps watch outside
         for (int k = 0; k < n; k++)
         {
-            int room = rooms[(k + (int)r.Int(0, 9)) % rooms.Count]; var b = d.Rooms[room].Box; D3? at = null;
+            int room = k < n - 1 ? home[(k + off) % home.Count] : watch[off % watch.Count]; var b = d.Rooms[room].Box; D3? at = null;
             for (int t = 0; t < 40 && at == null; t++) { var q = new D3(r.Range(b.Min.X + 0.5, b.Max.X - 0.5), b.Min.Y + 0.02, r.Range(b.Min.Z + 0.5, b.Max.Z - 0.5)); GatherAt(s.Id, q, 2); if (!Blocked(Body(q + new D3(0, 0.06, 0), D3.Up, 1.7).Grow(0.04)) && Blocked(Box.At(q - new D3(0, 0.08, 0), 0.3, 0.2, 0.3)) && Raiders.All(x => x.Site != s.Id || (x.Post - q).Length > 2)) at = q; }
             if (at is not { } p) continue; double yaw = r.Range(0, Math.Tau); var body = new Player { Id = "r" + _nextRaider, Name = r.Pick(new[] { "Squatter", "Scavenger", "Stripper", "Lookout" }), Frame = s.Id, Pos = p, Walking = true, Up = D3.Up, SuitOn = true, Boots = true, Rot = Quat.Axis(D3.Up, yaw), Mag = MagSize };
             body.Give("pistol"); body.Give("rounds", (int)r.Int(4, 16)); if (r.Chance(40)) body.Give("medkit"); if (r.Chance(50)) body.Give("ration", (int)r.Int(1, 3)); if (r.Chance(30)) body.Give("o2can"); Ready(body, "pistol");

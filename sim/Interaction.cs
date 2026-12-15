@@ -28,7 +28,7 @@ public partial class World
         Frame(p.Frame, null); if (Beside(p) is { } docked) Frame(docked.Id, BayOf(docked)); return hit;
     }
     /// <summary>Nothing left here to use.</summary>
-    bool Spent(string f, Fixture x) => x.Kind switch { Fx.Ore => TopLeft(f, x) == 0 && DeepLeft(f, x) == 0 || RigOn(f, x.Id) != null, Fx.Strip => StripLeft(f, x) == 0, Fx.Clamp => ClampCut(f, x.Idx / 4, x.Idx % 4), Fx.Part => PartGone(f, x.Idx), _ => false };
+    bool Spent(string f, Fixture x) => x.Kind switch { Fx.Ore => TopLeft(f, x) == 0 && DeepLeft(f, x) == 0 || RigOn(f, x.Id) != null, Fx.Strip => StripLeft(f, x) == 0, Fx.Clamp => ClampCut(f, x.Idx / 4, x.Idx % 4), Fx.Part => PartGone(f, x.Idx), Fx.Seal => !HasDen(f) || WreckAt(f) is not { VentedAt: 0 }, _ => false };
     public static Box FireBox(Ship s, int room) { var b = s.Def.Rooms[room].Box; var c = b.Center; return Box.At(new(c.X, 0.5, c.Z), Math.Min(1.4, b.Size.X), 1, Math.Min(1.6, b.Size.Z)); }
     public static int OreMax(Fixture f) => 6 + (int)(Rng.Hash((ulong)f.Idx, f.Id) % 7);
 
@@ -95,6 +95,7 @@ public partial class World
                     bool can = dr && top > 0 && p.Load == null; return new(key, name2, can ? "drill" : "", can ? 2.2 / p.Arms : 0, can ? "" : top == 0 ? "only an extractor can reach the rest" : Want(p, "drill"), can, true);
                 }
             case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: return DescribeSalvage(p, key, frame, x)!;
+            case Fx.Seal: { bool torch = p.InHand == "torch"; return new(key, $"{name}  air behind it", torch ? "cut open" : "", torch ? 3.5 / p.Arms : 0, torch ? "everything behind it goes to vacuum" : "walk through it", Tool: true); }
             case Fx.Npc: return new(key, name, "talk"); case Fx.Clinic: return new(key, name, "open"); default: return new(key, name, "open");
         }
     }
@@ -159,6 +160,7 @@ public partial class World
             case Fx.Recorder: { var w = Wrecks.First(x => x.Id == frame); if (!p.Fits("recorder")) { Tell(p, "Your pack is full"); break; } w.RecorderTaken = true; p.Give("recorder"); Tell(p, "Flight recorder recovered"); Event("pick", p.Id, 1); break; }
             case Fx.Log: Event("log", p.Id, i, LogText(frame, i)); break;
             case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: DoSalvage(p, frame, fx); break;
+            case Fx.Seal: if (p.InHand == "torch" && WreckAt(frame) is { VentedAt: 0 } wk && HasDen(frame)) { wk.VentedAt = Math.Max(Now, 1e-3); Event("vented", frame, 1); Heard(frame, fx.Box.Center, fx.Box.Center, p); } break;
             case Fx.Ore: { if (p.Load?.Big == "extractor") { Anchor(p, frame, fx); break; } if (TopLeft(frame, fx) < 1) break; var id = OreIds[i]; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow the ore in your hold"); p.HoldDone = true; break; } var k = frame + fx.Id; Mined[k] = Mined.GetValueOrDefault(k) + 1; p.Give(id); Event("pick", p.Id, 0.6); Showed(p, "mine"); break; }
             case Fx.Npc: Event("talk", p.Id, i, Rumour(p, frame, i)); break;
             case Fx.Berths: case Fx.Market: case Fx.Board: case Fx.Finance: case Fx.Shipyard: case Fx.Clinic: Event("ui", p.Id, 0, fx.Kind.ToString().ToLower()); break;

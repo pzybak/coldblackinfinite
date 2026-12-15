@@ -5,7 +5,7 @@ public enum Fx
     Bunk, PilotSeat, Terminal, Plc, Reactor, Battery, O2Gen, Heater, Recycler, GravGen, Drive, Galley, Locker, Charger, Slot, Hold,
     Breaker, Plug, Socket, Valve, AirlockPanel, DoorPanel,
     Container, Log, Recorder, Ore, Strip, Part, Clamp, Isolator,
-    Market, Board, Finance, Shipyard, Clinic, Npc, Berths
+    Market, Board, Finance, Shipyard, Clinic, Npc, Berths, Seal
 }
 /// <summary>Something in the world a player can look at and use. Face = direction its front points.</summary>
 public record Fixture(string Id, Fx Kind, int Idx, Box Box, D3 Face, string Name, int Room);
