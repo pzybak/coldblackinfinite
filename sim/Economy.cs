@@ -64,7 +64,7 @@ public class Contract
 public class Loan
 {
     public const double Period = 86400; public string Lender = "", Station = ""; public double Debt = 48000, NextDue = Period; public int Payment = 1600, Missed; public double Arrears;
-    public HashSet<string> Shown = new(); /* terms met */ public Dictionary<string, string> Bought = new(); /* goods, and the station they came from */ public double Released = -1; /* when it was paid off: the title is theirs */
+    public HashSet<string> Shown = new(); /* terms met */ public string Officer = ""; /* who at the lender looks after this loan */ public HashSet<string> Said = new(); /* what they have said on the radio */ public Dictionary<string, string> Bought = new(); /* goods, and the station they came from */ public double Released = -1; /* when it was paid off: the title is theirs */
     public string Standing => Debt <= 0 ? "PAID IN FULL" : Missed switch { 0 => "Good standing", 1 => "Overdue: fees applied", 2 => "Delinquent: services refused", _ => "Default: impound on docking" };
 }
 

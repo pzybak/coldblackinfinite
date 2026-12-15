@@ -11,7 +11,7 @@ public partial class Hud : Control
     public override void _Process(double d) => _now += d;
     public void Msg(string t, bool ship = false) { if (_msg.Count > 0 && _msg[^1].t == t && _now - _msg[^1].at < 3) return; _msg.Add((t, _now, ship)); if (_msg.Count > 6) _msg.RemoveAt(0); }
     readonly List<(string who, string t, double at, bool mine)> _chat = new(); /// <summary>Somebody said something: name, new line, words.</summary>
-    public void Heard(string t, bool mine) { int i = t.IndexOf('\n'); _chat.Add((i < 0 ? "" : t[..i], t[(i + 1)..], _now, mine)); if (_chat.Count > 60) _chat.RemoveAt(0); } public void Forget() { _chat.Clear(); _msg.Clear(); _taskAt = -99; }
+    public void Heard(string t, bool mine) { int i = t.IndexOf('\n'); _chat.Add((i < 0 ? "" : t[..i], t[(i + 1)..], _now, mine)); if (_chat.Count > 60) _chat.RemoveAt(0); } public void Forget() { _chat.Clear(); _msg.Clear(); _taskAt = -99; _rText = ""; }
     void Chat(float H)
     {
         bool open = M.Ui.Is("chat"); float y = H - (open ? 240 : 222); int n = 0; for (int i = _chat.Count - 1; i >= 0 && n < (open ? 12 : 6); i--)
@@ -24,6 +24,19 @@ public partial class Hud : Control
     string _task = "", _what = ""; double _taskAt = -99; /// <summary>What a playtest wants looked at; on screen for half a minute.</summary>
     public void Task(string t, string what) { _task = t; _what = what; _taskAt = _now; }
     public void Say(string t) { _say = t; _sayAt = _now; }
+    string _rWho = "", _rText = ""; double _rAt = -99;
+    /// <summary>Somebody on the radio: who, a new line, the words. The words come as they are spoken and stay a while after.</summary>
+    public void Radio(string t) { int i = t.IndexOf('\n'); _rWho = i < 0 ? "" : t[..i]; _rText = t[(i + 1)..]; _rAt = _now; }
+    int Spoken => (int)Math.Clamp((_now - _rAt - 0.25) * 30, 0, _rText.Length);
+    public bool RadioTalking => _rText != "" && Spoken < _rText.Length && _now - _rAt > 0.2;
+    public bool RadioShown => _rText != "" && _now - _rAt < 1.6 + _rText.Length / 15.0;
+    void RadioBox(float W, float H)
+    {
+        if (!RadioShown) return; var a = (float)Math.Clamp(1.6 + _rText.Length / 15.0 - (_now - _rAt), 0, 1) * (float)Math.Clamp((_now - _rAt) * 5, 0, 1); var ls = Wrap(_rText, 64); float h = 44 + ls.Count * 24, y = H - 170 - h, w = 700;
+        DrawRect(new(W / 2 - w / 2, y, w, h), new Color(0.02f, 0.03f, 0.035f, 0.62f * a)); DrawRect(new(W / 2 - w / 2, y, 3, h), new Color(Amber, 0.8f * a));
+        T(new(W / 2 - w / 2 + 18, y + 22), "RADIO   " + _rWho.ToUpper(), 11, new Color(Amber, 0.85f * a)); int left = Spoken;
+        for (int i = 0; i < ls.Count && left > 0; i++) { var l = ls[i]; T(new(W / 2 - w / 2 + 18, y + 48 + i * 24), l[..Math.Min(l.Length, left)], 15, new Color(Ink, a)); left -= l.Length + 1; }
+    }
     void T(Vector2 p, string s, int size, Color c, HorizontalAlignment a = HorizontalAlignment.Left, float w = -1) { size = Z(size); DrawString(F, p + new Vector2(1, 1), s, a, w, size, new Color(0, 0, 0, c.A * 0.7f)); DrawString(F, p, s, a, w, size, c); }
     static int Z(int s) => (int)(s * 1.3f);
     void Mid(float y, string s, int size, Color c) { var w = F.GetStringSize(s, HorizontalAlignment.Left, -1, Z(size)).X; T(new((Size.X - w) / 2, y), s, size, c); }
@@ -32,9 +45,10 @@ public partial class Hud : Control
     public override void _Draw()
     {
         if (M.W == null || !M.Playing || Cam == null) return; var w = M.W; var p = M.P; float W = Size.X, H = Size.Y; float y = 40;
+        if (M.Lids.Busy) { RadioBox(W, H); return; }   // coming to: only the voice
         for (int i = _msg.Count - 1, n = 0; i >= 0 && n < 5; i--, n++) { var a = (float)Math.Clamp(8 - (_now - _msg[i].at), 0, 1); if (a <= 0 || p.Seated && _msg[i].ship) continue; foreach (var line in Wrap(_msg[i].t, 52)) { var tw = F.GetStringSize(line, HorizontalAlignment.Left, -1, Z(14)).X; T(new(W - 28 - tw, y), line, 14, new Color(_msg[i].ship ? Amber : Ink, a)); y += 19; } y += 5; }
         if (_now - _sayAt < 9 && _say != "") { var ls = Wrap(_say, 76); for (int i = 0; i < ls.Count; i++) Mid(H - 190 + i * 24, ls[i], 17, Ink); }
-        if (M.Shared || M.Hosting) { if (!M.Ui.Open || M.Ui.Is("chat")) Chat(H); if (M.Silent) Mid(60, "No answer from the server", 16, Red); } if (p.Asleep && M.Shared) { var (n, of) = M.Sleepers(); Mid(H / 2, $"The night passes when everybody is asleep: {n} of {of}", 16, Ink); Mid(H / 2 + 26, "F  get up", 14, Amber); } if (p.Dead || p.Asleep) return; if (M.Ui.Open && !M.Ui.Is("chat")) return; if (!p.AtTerminal) Tags(); if (_now - _taskAt < 30) { var a = (float)Math.Clamp(30 - (_now - _taskAt), 0, 1); var wl = Wrap(_what, 70).ToList(); DrawRect(new(W / 2 - 250, 124, 500, 40 + 22 * wl.Count), new Color(0, 0, 0, 0.55f * a)); Mid(150, _task, 18, new Color(Amber, a)); int k = 0; foreach (var l in wl) Mid(176 + 22 * k++, l, 14, new Color(Ink, a)); } var obj = M.Paused ? "" : w.Objective(p); if (obj != "" && !p.AtTerminal && !p.Seated) { y = 40; foreach (var l in Wrap(obj, 46)) { T(new(28, y), l, 14, new Color(Ink, 0.8f)); y += 21; } Tracker(w, p, y + 14); } else if (!p.AtTerminal && !p.Seated) Tracker(w, p, 30);
+        if (M.Shared || M.Hosting) { if (!M.Ui.Open || M.Ui.Is("chat")) Chat(H); if (M.Silent) Mid(60, "No answer from the server", 16, Red); } if (p.Asleep && M.Shared) { var (n, of) = M.Sleepers(); Mid(H / 2, $"The night passes when everybody is asleep: {n} of {of}", 16, Ink); Mid(H / 2 + 26, "F  get up", 14, Amber); } if (p.Dead || p.Asleep) return; if (M.Ui.Open && !M.Ui.Is("chat")) return; if (!p.AtTerminal) Tags(); if (_now - _taskAt < 30) { var a = (float)Math.Clamp(30 - (_now - _taskAt), 0, 1); var wl = Wrap(_what, 70).ToList(); DrawRect(new(W / 2 - 250, 124, 500, 40 + 22 * wl.Count), new Color(0, 0, 0, 0.55f * a)); Mid(150, _task, 18, new Color(Amber, a)); int k = 0; foreach (var l in wl) Mid(176 + 22 * k++, l, 14, new Color(Ink, a)); } RadioBox(W, H); var obj = M.Paused ? "" : w.Objective(p); if (obj != "" && !p.AtTerminal && !p.Seated) { y = 40; if (p.Loan.Debt > 0 && p.Loan.Officer != "") { T(new(28, y), p.Loan.Officer.ToUpper() + ", LOAN OFFICER", 10, new Color(Amber, 0.7f)); y += 20; } foreach (var l in Wrap(obj, 46)) { T(new(28, y), l, 14, new Color(Ink, 0.8f)); y += 21; } Tracker(w, p, y + 14); } else if (!p.AtTerminal && !p.Seated) Tracker(w, p, 30);
         if (p.AtTerminal) { Mid(H - 24, p.TermAt.StartsWith("ship") ? "ESC leave    F2 workbench: write, assemble, debug" : "ESC leave", 13, Dim); return; }
         var (ship, room) = w.RoomOf(p); Air(p, ship, room); if (p.Seated && ship != null) { if (!ship.D("sensors").Powered) Vitals(p, H); /* the left display has them, unless it is dark */ return; } Vitals(p, H);
         Hotbar(p, W, H);

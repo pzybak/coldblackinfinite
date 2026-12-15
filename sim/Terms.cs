@@ -25,7 +25,7 @@ public partial class World
     void Showed(Player p, string id)
     {
         var d = p.Loan; if (d.Debt <= 0 || !d.Shown.Add(id)) return; double cut = Math.Clamp(d.Debt - d.Payment, 0, Allowance); d.Debt -= cut;  // the last payment is always made at a desk
-        Tell(p, $"{d.Lender}: {Terms.First(t => t.Id == id).Name.ToLower()}, done. {(cut > 0 ? $"{cut:#,0} cr off your debt. " : "")}{d.Shown.Count} of {Terms.Length} terms met"); Event("term", p.Id, 1);
+        Say(p, $"{Approve(id)} That's {d.Shown.Count} of {Terms.Length}{(cut > 0 ? $", and {cut:#,0} off what you owe" : "")}."); Tell(p, $"Term met: {Terms.First(t => t.Id == id).Name.ToLower()}. {d.Shown.Count} of {Terms.Length}"); Event("term", p.Id, 1);
     }
     /// <summary>The terms that show in the state of the ship.</summary>
     void Inspect()

@@ -11,12 +11,12 @@ public partial class World
         var ship = Ship.New($"ship{_nextShip++}", "Kestrel"); ship.Owner = id; var (pos, vel) = SiteNow[home.Id]; var at = new D3(900, 1700, 3600);
         for (int i = 0; i < 400; i++) { at = Quat.Axis(D3.Up, i * 2.399963) * new D3(900, 1700, 3600 + i * 6); if (!Ships.Any(s => !s.Destroyed && s.Dock == DockState.Free && (s.Pos - pos - at).Length < 200)) break; }
         ship.Pos = pos + at; ship.Vel = ship.RefVel = vel; ship.Rot = Quat.Look(pos - ship.Pos, D3.Up) * Quat.Axis(D3.Up, 0.5); ship.Target = home.Id;
-        // the state the last owner left it in: every fault here has a reason
-        ship.D("heater").Circuit = 2; ship.Breakers[2].Closed = false; ship.Rooms[7].Valve = 0; ship.Rooms[7].Gas *= 0.8; foreach (var r in ship.Rooms) r.Temp = 16;
-        ship.Note(Now, "Breaker 3 HAB tripped: 12.5 kW on a 10 kW breaker"); ship.Note(Now, "HEATER was moved to the HAB circuit by the previous owner");
-        ship.AddFault("breach", "", 7, new(2.4, 1.2, 10.4), 0.07, "old patch failed (previous owner)", Now);
+        // the state the tow left it in: put to sleep at the yard, let go short of the station, and cold
+        ship.D("heater").Circuit = 2; ship.Breakers[2].Closed = false; ship.Rooms[7].Valve = 0; ship.Rooms[7].Gas *= 0.8; foreach (var r in ship.Rooms) r.Temp = 5;
+        ship.Note(Now - 2400, "Tow released"); ship.Note(Now - 600, "Breaker 3 HAB tripped: 12.5 kW on a 10 kW breaker"); ship.Note(Now - 600, "HEATER was put on the HAB circuit at the yard for the tow");
+        ship.AddFault("breach", "", 7, new(2.4, 1.2, 10.4), 0.07, "struck by debris under tow", Now);
         foreach (var (good, n) in new[] { ("patch", 2), ("cable", 1), ("parts", 1), ("ration", 4), ("water", 6), ("scrap", 2) }) ship.Cargo[good] = n; Ships.Add(ship);
-        var p = new Player { Id = id, Name = Clean(name), Key = key, Joined = Now, Online = false, Frame = ship.Id, Pos = new(-0.9, 1, -4.9), Rot = Quat.Axis(D3.Up, -Math.PI / 2) }; p.Give("patch"); p.Give("bandage", 2); p.Give("ration", 2); p.Give("water", 2);
+        var p = new Player { Id = id, Name = Clean(name), Key = key, Joined = Now, Online = false, Frame = ship.Id, Pos = new(-1.7, 0.95, -4.9), Rot = Quat.Axis(D3.Up, -Math.PI / 2), Pitch = 0.9 };   /* just off the bunk they slept in, face to the ceiling */ p.Give("patch"); p.Give("bandage", 2); p.Give("ration", 2); p.Give("water", 2);
         p.Loan.Lender = home.Companies[0]; p.Loan.Station = home.Id; p.Loan.NextDue = Now + Loan.Period; if (Debug) p.Loan.Debt = 0; Players.Add(p); Charted.Add(home.Id); Tidy(); News(); return p;
     }
     /// <summary>A name that fits on a label and cannot pretend to be something else.</summary>

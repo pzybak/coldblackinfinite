@@ -72,7 +72,7 @@ public partial class World
     void Slow()
     {
         while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); }
-        if (_scan % 30 == 0) Inspect();
+        if (_scan % 30 == 0) Inspect(); if (_scan % 60 == 0) Brief();
         foreach (var p in People)
         {
             var d = p.Loan; if (d.Debt <= 0) d.NextDue = Math.Max(d.NextDue, Now + Loan.Period);  // a debt taken on later starts with a full day to pay
