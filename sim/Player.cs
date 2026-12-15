@@ -94,7 +94,7 @@ public partial class World
     static Box Body(D3 feet, D3 up, double h) { const double w = 0.28; var a = feet + up * 0.02; var b = feet + up * h; var side = new D3(up.X != 0 ? 0 : w, up.Y != 0 ? 0 : w, up.Z != 0 ? 0 : w); return new(new D3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z)) - side, new D3(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z)) + side); }
     bool Blocked(in Box b) { foreach (var n in _near) if (n.Hits(b)) return true; return false; }
 
-    bool InStation(Player p) => Site(p.Frame) is { Def: "station" } s && DefOf(s).Envelope.Has(p.Pos);
+    public bool InStation(Player p) => Site(p.Frame) is { Def: "station" } s && DefOf(s).Envelope.Has(p.Pos);
     public bool SuitWorks(Player p) => p.SuitOn && p.SuitHull > 0;
     /// <summary>True if the spot has breathable pressure. Fills in ambient temperature.</summary>
     public bool Breathable(Player p, out double pressure, out double temp)

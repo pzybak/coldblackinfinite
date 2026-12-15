@@ -5,12 +5,12 @@ namespace ColdBlack.Client;
 public partial class Sfx : Node
 {
     const int SR = 22050; readonly Dictionary<string, AudioStreamWav> _w = new(); readonly Dictionary<string, AudioStreamPlayer> _loops = new(); readonly List<AudioStreamPlayer> _pool = new(); int _next; AudioEffectLowPassFilter _lp = new() { CutoffHz = 20000 }; readonly Random _r = new(3);
-    AudioStreamWav Make(double sec, Func<double, int, double> f, bool loop = false)
+    AudioStreamWav Make(double sec, Func<double, int, double> f, bool loop = false, int SR = SR)
     {
         int n = (int)(sec * SR); var s = new double[n]; for (int i = 0; i < n; i++) s[i] = f(i / (double)SR, i); if (loop) { int x = n / 8; for (int i = 0; i < x; i++) { double k = i / (double)x; s[i] = s[i] * k + s[n - x + i] * (1 - k); } n -= x; }
         var b = new byte[n * 2]; for (int i = 0; i < n; i++) { short v = (short)(Math.Clamp(s[i], -1, 1) * 32000); b[i * 2] = (byte)v; b[i * 2 + 1] = (byte)(v >> 8); } return new AudioStreamWav { Data = b, Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = SR, LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled, LoopEnd = n };
     }
-    double N() => _r.NextDouble() * 2 - 1; Func<double, double> Low(double hz) { double y = 0, a = 1 - Math.Exp(-2 * Math.PI * hz / SR); return x => y += a * (x - y); } static double Sin(double f, double t) => Math.Sin(2 * Math.PI * f * t); static double Ex(double t, double k) => Math.Exp(-t * k);
+    double N() => _r.NextDouble() * 2 - 1; Func<double, double> Low(double hz, int SR = SR) { double y = 0, a = 1 - Math.Exp(-2 * Math.PI * hz / SR); return x => y += a * (x - y); } static double Sin(double f, double t) => Math.Sin(2 * Math.PI * f * t); static double Ex(double t, double k) => Math.Exp(-t * k);
     public override void _Ready()
     {
         int bus = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(bus, "World"); AudioServer.AddBusEffect(bus, _lp);
@@ -23,12 +23,60 @@ public partial class Sfx : Node
         _w["snap"] = Make(0.09, (t, i) => N() * Ex(t, 80) * 0.9 + Sin(2300, t) * Ex(t, 110) * 0.3); _w["dry"] = Make(0.06, (t, i) => N() * Ex(t, 220) * 0.6 + Sin(3100, t) * Ex(t, 160) * 0.3);
         _w["ping"] = Make(0.4, (t, i) => N() * Ex(t, 130) * 0.6 + Sin(1650, t) * Ex(t, 16) * 0.22 + Sin(2490, t) * Ex(t, 22) * 0.14); _w["thud"] = Make(0.2, (t, i) => g3(N()) * Ex(t, 30) * 3);
         double Clk(double t, double t0, double k, double hz) => t < t0 ? 0 : N() * Ex(t - t0, k) * 0.5 + Sin(hz, t) * Ex(t - t0, k * 0.7) * 0.3; _w["reload"] = Make(2.4, (t, i) => Clk(t, 0.2, 140, 1900) + Clk(t, 0.55, 60, 420) + Clk(t, 1.55, 90, 700) + Clk(t, 1.62, 160, 2100) + Clk(t, 2.1, 70, 900) + Clk(t, 2.2, 120, 1500)); var su = Low(1800); _w["suit"] = Make(0.9, (t, i) => su(N()) * Ex(t, 4) * 0.6 + (t > 0.5 ? Sin(140, t) * Ex(t - 0.5, 25) * 0.5 : 0)); var ex = Low(3500); _w["spray"] = Make(0.9, (t, i) => ex(N()) * 0.5 * Math.Min(1, (0.9 - t) * 6)); _w["repair"] = Make(0.6, (t, i) => (Math.Sin(t * 60) > 0 ? N() * 0.2 : 0) + Sin(300 + t * 500, t) * 0.12);
-        foreach (var n in new[] { "hum", "vent", "engine", "hiss", "fire", "warp", "station", "drill", "torch", "alarm", "jet", "breath" }) { var p = new AudioStreamPlayer { Stream = _w[n], VolumeDb = -80, Bus = n is "breath" ? "Master" : "World" }; AddChild(p); _loops[n] = p; p.Play(); } for (int i = 0; i < 12; i++) { var p = new AudioStreamPlayer(); AddChild(p); _pool.Add(p); }
+        foreach (var n in new[] { "hum", "vent", "engine", "hiss", "fire", "warp", "station", "drill", "torch", "alarm", "jet", "breath" }) { var p = new AudioStreamPlayer { Stream = _w[n], VolumeDb = -80, Bus = n is "breath" ? "Master" : "World" }; AddChild(p); _loops[n] = p; p.Play(); } for (int i = 0; i < 28; i++) { var p = new AudioStreamPlayer(); AddChild(p); _pool.Add(p); }
+        int g = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(g, "Guns"); AudioServer.SetBusSend(g, "World"); AudioServer.AddBusEffect(g, _verb); AudioServer.AddBusEffect(g, new AudioEffectLimiter { CeilingDb = -0.5f, ThresholdDb = -4 });
+        int s = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(s, "Suit"); AudioServer.AddBusEffect(s, new AudioEffectLowPassFilter { CutoffHz = 1400 });   // what comes through the hands and the suit, air or not
+        Guns();
     }
     public void Loop(string n, float v, float pitch = 1) { var p = _loops[n]; float db = v <= 0.001f ? -80 : Mathf.LinearToDb(v); p.VolumeDb = Mathf.Lerp(p.VolumeDb, db, 0.15f); p.PitchScale = pitch; }
-    public void Play(string n, float v = 1, float pitch = 1, bool ui = false) { if (!_w.TryGetValue(n, out var s)) return; var p = _pool[_next++ % _pool.Count]; p.StreamPaused = false; p.Stream = s; p.Bus = ui ? "Master" : "World"; p.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.001f, v)); p.PitchScale = pitch * (float)(0.96 + _r.NextDouble() * 0.08); p.Play(); }
+    public void Play(string n, float v = 1, float pitch = 1, bool ui = false, string? bus = null) { if (!_w.TryGetValue(n, out var s)) return; var p = _pool[_next++ % _pool.Count]; p.StreamPaused = false; p.Stream = s; p.Bus = bus ?? (ui ? "Master" : "World"); p.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.001f, v)); p.PitchScale = pitch * (float)(0.96 + _r.NextDouble() * 0.08); p.Play(); }
     /// <summary>Stops every sound of the world where it is, and lets it go on later.</summary>
-    public void Hold(bool on) { foreach (var p in _loops.Values) p.StreamPaused = on; foreach (var p in _pool) if (p.Bus == "World" || !on) p.StreamPaused = on; }
+    public void Hold(bool on) { foreach (var p in _loops.Values) p.StreamPaused = on; foreach (var p in _pool) if (p.Bus != "Master" || !on) p.StreamPaused = on; }
+
+    // ---------------------------------------------------------------- guns
+    // A shot is layers, as in recorded gun sounds: the crack at the front, the body, a low punch, and the mechanism. Each has three takes so no two shots are the same.
+    // The tail is not baked in: the Guns bus has a reverb set from the room the listener is in, so a cabin rings short and bright, a station hall rolls on, and vacuum has none.
+    readonly AudioEffectReverb _verb = new() { RoomSize = 0.3f, Damping = 0.3f, Wet = 0.3f, Dry = 1, Spread = 0.8f, Hipass = 0.15f, PredelayMsec = 10, PredelayFeedback = 0.2f };
+    const int HR = 44100;
+    void Guns()
+    {
+        double Clk(double t, double t0, double k, double hz, double a = 1) { if (t < t0) return 0; double u = t - t0; return a * (N() * Ex(u, k * 1.7) * 0.55 + Sin(hz, u) * Ex(u, k) * 0.4 + Sin(hz * 1.47, u) * Ex(u, k * 1.25) * 0.25 + Sin(hz * 2.31, u) * Ex(u, k * 1.6) * 0.12); }
+        for (int v = 0; v < 3; v++)
+        {
+            double f0 = 1 + (v - 1) * 0.05; var h1 = Low(5200 * f0, HR); var h2 = Low(1100 * f0, HR); var h3 = Low(380, HR); var r1 = Low(700, HR);
+            var hc = Low(5200 * f0, HR); _w["gun_crack" + v] = Make(0.16, (t, i) => { double x = N(); return (i < 3 ? (i % 2 == 0 ? 0.95 : -0.7) : 0) + (x - hc(x)) * Ex(t, 150) * 0.8 + N() * Ex(t, 420) * 0.5; }, false, HR);
+            var b1 = Low(2400 * f0, HR); var b2 = Low(2400 * f0, HR); var b3 = Low(260, HR); var b4 = Low(330, HR); _w["gun_body" + v] = Make(0.7, (t, i) => { double x = N(), y = b2(b1(x)); return (y - b3(y)) * Ex(t, 20) * 2.4 + b4(h3(N())) * Ex(t, 7) * 4.2 * Math.Min(1, t * 900); }, false, HR);   // two poles each way: the body is the middle, not hiss
+            double ph = 0; _w["gun_punch" + v] = Make(0.45, (t, i) => { ph += 2 * Math.PI * (44 * f0 + 85 * Ex(t, 32)) / HR; return Math.Tanh(1.9 * Math.Sin(ph)) * Ex(t, 9) * 0.85 * Math.Min(1, t * 2000); }, false, HR);
+            double j = v * 0.004; _w["gun_mech" + v] = Make(0.14, (t, i) => Clk(t, 0, 520, 3300 * f0, 0.45) + Clk(t, 0.015 + j, 190, 1850 * f0) + Clk(t, 0.052 + j, 150, 1280 * f0, 0.85), false, HR);
+            var r2 = Low(650, HR); var r3 = Low(500, HR); var r4 = Low(500, HR); _w["gun_far" + v] = Make(1.2, (t, i) => r2(r1(N())) * Ex(t, 5.5) * 3.4 * Math.Min(1, t * 300) + Sin(52, t) * Ex(t, 6) * 0.35 + (t > 0.13 + v * 0.02 ? r4(r3(N())) * Ex(t - 0.13 - v * 0.02, 9) * 1.8 : 0), false, HR);   // far off only the low part arrives, and its echo a little after
+            var c1 = Low(2600, HR); _w["tink" + v] = Make(0.35, (t, i) => Clk(t, 0, 60, 4200 * f0, 0.5) + Clk(t, 0.07 + j * 4, 90, 3900 * f0, 0.3) + Clk(t, 0.12 + j * 6, 130, 4100 * f0, 0.15), false, HR);
+        }
+        var m1 = Low(900, HR); _w["magout"] = Make(0.35, (t, i) => Clk(t, 0, 380, 2100, 0.6) + m1(N()) * (t > 0.03 && t < 0.2 ? 0.25 * Math.Sin((t - 0.03) / 0.17 * Math.PI) : 0), false, HR);
+        _w["magdrop"] = Make(0.5, (t, i) => Clk(t, 0, 70, 760, 0.9) + Clk(t, 0.09, 110, 1150, 0.5) + Clk(t, 0.16, 150, 900, 0.25), false, HR);
+        var m2 = Low(1600, HR); _w["magin"] = Make(0.3, (t, i) => m2(N()) * (t < 0.08 ? 0.35 * t / 0.08 : 0) + Clk(t, 0.08, 260, 1500, 1.1) + Clk(t, 0.095, 300, 2600, 0.5), false, HR);
+        _w["slide"] = Make(0.35, (t, i) => Clk(t, 0, 160, 1150, 1.3) + Clk(t, 0.004, 240, 2450, 0.6) + Sin(180, t) * Ex(t, 30) * 0.3, false, HR);
+    }
+    /// <summary>For listening outside the game: writes the gun sounds as WAV files.</summary>
+    public void Dump(string dir) { foreach (var (n, w) in _w) if (n.StartsWith("gun_") || n.StartsWith("tink") || n.StartsWith("mag") || n is "slide" or "snap" or "ping" or "thud" or "dry") w.SaveToWav($"{dir}/{n}.wav"); }
+    /// <summary>Sets the reverb to the room the listener is in: its volume in cubic metres and how much air is in it.</summary>
+    public void Room(float volume, float air)
+    {
+        float size = Mathf.Clamp(Mathf.Log(Mathf.Max(volume, 4)) / Mathf.Log(10) / 3.7f, 0.12f, 0.95f), a = Mathf.Clamp(air * 1.4f, 0, 1); float k = 0.08f;
+        _verb.RoomSize = Mathf.Lerp(_verb.RoomSize, size, k); _verb.Wet = Mathf.Lerp(_verb.Wet, a * (0.22f + 0.34f * size), k); _verb.Damping = Mathf.Lerp(_verb.Damping, 0.18f + 0.3f * size, k); _verb.PredelayMsec = Mathf.Lerp(_verb.PredelayMsec, Mathf.Clamp(Mathf.Pow(Mathf.Max(volume, 4), 1 / 3f) * 2.6f, 4, 60), k); _verb.PredelayFeedback = Mathf.Lerp(_verb.PredelayFeedback, size < 0.4f ? 0.32f : 0.12f, k);
+    }
+    /// <summary>A shot: one's own, or somebody's at a distance. In vacuum one's own still comes through the hands and the suit.</summary>
+    public void Gun(bool own, float dist, bool vacuum)
+    {
+        int v = _r.Next(3); float P() => (float)(0.97 + _r.NextDouble() * 0.06);
+        if (own)
+        {
+            Play("gun_crack" + v, 0.85f, P(), bus: "Guns"); Play("gun_body" + _r.Next(3), 1, P(), bus: "Guns"); Play("gun_punch" + _r.Next(3), 1, P(), bus: "Guns"); Play("gun_mech" + _r.Next(3), 0.5f, P(), bus: "Guns");
+            if (vacuum) { Play("gun_punch" + v, 0.9f, P(), bus: "Suit"); Play("gun_mech" + v, 0.7f, P(), bus: "Suit"); Play("gun_body" + v, 0.35f, 0.8f, bus: "Suit"); }
+            return;
+        }
+        float near = 1 / (1 + dist * 0.12f), far = Mathf.Clamp((dist - 6) / 30, 0, 1);
+        Play("gun_crack" + v, 0.7f * near * (1 - far), P(), bus: "Guns"); Play("gun_body" + v, 1.1f * near * (1 - far * 0.7f), P(), bus: "Guns"); Play("gun_punch" + v, 0.6f * near, P(), bus: "Guns"); Play("gun_far" + v, Mathf.Clamp(0.9f / (1 + dist * 0.025f), 0.02f, 0.9f) * (0.3f + 0.7f * far), P(), bus: "Guns");
+    }
     public void Quiet() { foreach (var n in _loops.Keys) Loop(n, 0); }
     /// <summary>Sound needs air. In vacuum only what comes through the suit is left.</summary>
     public void Air(float p) => _lp.CutoffHz = Mathf.Lerp(_lp.CutoffHz, Mathf.Lerp(260, 20000, Mathf.Clamp(p * 1.6f, 0, 1)), 0.1f);
