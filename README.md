@@ -23,7 +23,7 @@ The first run downloads the official Godot 4.7.2 .NET build (checksum verified) 
 4. You owe 48,000 credits on the ship, 1,600 of them every 24 hours. The loan has ten terms, each something worth knowing how to do: refuel, complete a contract, trade, mine, salvage and so on. Doing one for the first time takes 2,400 off.
 5. When the debt is paid the ship is yours to name, and nobody tells you what to do next.
 
-What is in the chosen quick slot is in your hand: turn the mouse wheel or press `1` to `9`, and use it with the left mouse button. `E` works doors, switches, machines and whatever else is fixed in place.
+What is in the chosen quick slot is in your hand: turn the mouse wheel or press `1` to `9`, and use it with the left mouse button (a pistol fires once per click and reloads itself when empty). `E` works doors, switches, machines and whatever else is fixed in place.
 
 To mine, take a hand drill to a rock cluster, or carry an extractor there, anchor it on a seam and fit an industrial cell; come back and empty its canisters into your pack. To salvage, take a cutting torch to a derelict. Shut a machine's isolator before cutting its clamps. Big things go in both hands; `F` puts them down.
 

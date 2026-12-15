@@ -53,7 +53,7 @@ public partial class World
     /// <summary>Uses what is in hand on nothing in particular: eats it, wears it, runs it. False if there is nothing to do with it.</summary>
     bool Wield(Player p, double dt)
     {
-        var id = p.InHand; if (id == "") return false; bool tool = id is "drill" or "torch"; var use = Items.Get(id).Use; if (!tool && use == "") return false; var key = "hand:" + id; if (p.HoldId != key) { p.HoldId = key; p.Hold = 0; } p.Hold += dt; if (tool || p.Hold < UseTime) return true;
+        var id = p.InHand; if (id == "") return false; if (id == "pistol") { p.HoldId = "hand:pistol"; p.Hold = 0; p.HoldDone = true; Trigger(p); return true; } bool tool = id is "drill" or "torch"; var use = Items.Get(id).Use; if (!tool && use == "") return false; var key = "hand:" + id; if (p.HoldId != key) { p.HoldId = key; p.Hold = 0; } p.Hold += dt; if (tool || p.Hold < UseTime) return true;
         p.Hold = 0; p.HoldDone = true; if (!Mirror && !UseItem(p, id) && use is "eat" or "drink" or "heal" or "splint" or "medkit" or "trauma") Tell(p, use switch { "eat" => "Not hungry", "drink" => "Not thirsty", _ => "No injury this would help" }); return true;
     }
     Aim About(Player p, string key, string frame)
@@ -113,6 +113,7 @@ public partial class World
     void Interact(Player p, double dt)
     {
         Choose(p); bool use = p.In.Use, fire = p.In.Fire, alt = p.In.Alt && !p.AltWas; p.AltWas = p.In.Alt; if (alt && p.Load != null && !p.Dead && !p.Seated) { PutDown(p); return; } if (!use && !fire && !alt) { p.Hold = 0; p.HoldId = ""; p.HoldDone = false; return; }
+        if (fire && !alt && p.InHand == "pistol") { if (!p.HoldDone) Wield(p, dt); return; }   // a gun is fired at whatever is in front of it
         var hit = Cast(p); if (hit is not { } h) { if (alt || p.HoldDone || !fire || !Wield(p, dt)) p.Hold = 0; return; } if (alt) { if (Barred(p, h.key, h.frame) is { } no) Tell(p, char.ToUpper(no[0]) + no[1..]); else AltUse(p, h.key, h.frame); return; } if (p.HoldDone) return;
         // the left mouse button is for what is in hand, E for everything else; an empty hand does both
         var a = Describe(p, h.key, h.frame); bool any = a.Use is not ("" or "empty"); if (fire && !(any && a.Tool) && Wield(p, dt)) return; if (p.HoldId != h.key) { p.HoldId = h.key; p.Hold = 0; } if (!any || a.Tool && !fire && p.Load == null) { p.Hold = 0; return; }

@@ -10,7 +10,7 @@ public class Player
     public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; public int Credits = 900; /* what they owe on their ship */ public Loan Loan = new(); /* contracts they have taken */ public List<Contract> Jobs = new(); public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
     /// <summary>The one big thing in their hands.</summary>
     public Drop? Load;
-    public string Cause = ""; public double DeadAt; public int Deaths;
+    public string Cause = ""; public double DeadAt; public int Deaths; /* rounds in the pistol */ public int Mag; [JsonIgnore, Net] public double Reload; [JsonIgnore] public double ShotT; /* the gun is up: for drawing others */ [JsonIgnore] public bool Aiming;
     [JsonIgnore] public D3 Wind; /* how hard escaping air pulls, m/s² */ [JsonIgnore] public double Swept; /* seconds until the feet find the deck again */ [JsonIgnore] public MoveInput In = new(); [JsonIgnore] public double Hold; [JsonIgnore] public string HoldId = ""; [JsonIgnore] public bool AltWas, HoldDone, Thrusting, Near; [JsonIgnore, Net] public bool Charging; [JsonIgnore, Net] public double Env; [JsonIgnore] public int Grounded;
     /// <summary>Which quick slot is in hand, and what that is. Their own side decides, so it changes without waiting for a server.</summary>
     [NoNet] public int Slot; [JsonIgnore] public string InHand => Load == null && Slot >= 0 && Slot < Grid.S.Count && Grid.S[Slot] is { } s && Has(s.Id) ? s.Id : "";
@@ -237,7 +237,7 @@ public partial class World
     }
     public void Kill(Player p, string cause)
     {
-        if (Mirror || p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1); PutDown(p);
+        if (Mirror || p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1); PutDown(p); if (p.Mag > 0) { p.Give("rounds", p.Mag); p.Mag = 0; } p.Reload = 0;
         if (p.Bag.Count > 0 || p.SuitOn) { var loot = new Dictionary<string, int>(p.Bag); if (p.SuitOn) loot["suit"] = loot.GetValueOrDefault("suit") + 1; Lay(new Drop { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 : p.Pos, Items = loot, Owner = p.Id, Expires = Now + 86400 }); }
         p.Bag.Clear(); p.SuitOn = p.Boots = false; p.CarriedPlug = "";
     }

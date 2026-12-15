@@ -38,11 +38,12 @@
 - **Scenes for mining and salvage:** `ms-` in place, `md-` the models alone.
 - **Network play:** see [network.md](network.md). Host from the pause menu, join from the main menu, or run `./run-server.sh`. Own movement and the ship one flies answer at once and are corrected by the server. Chat, player list, crew, name tags. Scenes `net` (a client joining a server through the real menus) and `av-` (other players).
 - **Other players' bodies:** `art/crew.py`, `client/src/Avatar.cs`. A pressure suit and a coverall with separate limbs, posed by what the player is doing.
+- **Fighting on foot:** `sim/Combat.cs`, `sim/Raiders.cs`, `client/src/Pistol.cs`, `client/src/Gunfire.cs`, `art/arms.py`. Fights are meant to be rare, short and dangerous. The pistol holds eight, fires once per click and reloads by itself from rounds in the pack (2.4 s); the Foundry makes both. A round hurts the part it strikes (head 62, torso 36, limbs 30) and tears the suit's seal. A miss that goes through a ship's outer hull leaves a small leak; inner walls only take a mark. On a protected (PvE) server players cannot hurt each other. About two wrecks in five, always the second and never the first or third, have two or three armed people living in them who watch doorways, hear shots, search, then go back to their posts. They see a crouching player only up close, and you are warned by radio when within 6 km. What they carry is left for anybody. Sent to clients as `h:` keys; protocol 4. Scenes `gun-` and `squat-`; playtest `test fight`.
 - **Star system:** generated from a seed; five stations with interiors, derelicts, asteroid mining, 30 NPC traders, supply chains, contracts, the loan.
 
 ## Not built
 - Landing on planets, surfaces, vehicles, bases. Planets can be seen and orbited only.
-- Combat of every kind, weapons, armor, boarding.
+- Ship-to-ship combat, boarding, armour, other weapons; people living in wrecks do not yet leave them or chase anyone outside.
 - Factions as a simulation: reputation, borders, wars, law.
 - Other star systems, gates, jump drives. The map therefore covers one system; there is no galaxy map yet.
 - Extractors controlled from the ship computer.

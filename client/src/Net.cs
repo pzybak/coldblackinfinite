@@ -4,7 +4,7 @@ namespace ColdBlack.Client;
 /// <summary>Playing with others: letting people into this game, or being in somebody else's.</summary>
 public partial class Main
 {
-    public NetServer? Srv; UdpHost? _host; public UdpJoin? Join; public string JoinAt = ""; Identity? _id; CFly? _fly; readonly Dictionary<string, Avatar> _people = new(); int _poses; float _silent; public int Port => _host?.Port ?? 0;
+    public NetServer? Srv; UdpHost? _host; public UdpJoin? Join; public string JoinAt = ""; Identity? _id; CFly? _fly; readonly Dictionary<string, Avatar> _people = new(); readonly Dictionary<int, Avatar> _squat = new(); int _poses; float _silent; public int Port => _host?.Port ?? 0;
     public Identity Id => _id ??= Identity.Load(ProjectSettings.GlobalizePath("user://identity.pem")); /// <summary>Empty if the key cannot be read or made. That rules out playing with others, not playing.</summary>
     public string MyKey { get { try { return Id.Id; } catch (Exception e) { if (!_noKey) GD.Print("No identity: " + e.Message); _noKey = true; return ""; } } } bool _noKey; public bool Remote => Join?.R is { Stage: Replica.Step.Playing }; public bool Hosting => Srv != null;
     /// <summary>Others are in this game, so it cannot be paused.</summary>
@@ -48,6 +48,12 @@ public partial class Main
             if (!IsInstanceValid(a)) { _people.Remove(id); continue; } if (w.Who(id) is not { Online: true } p || p != a.P) { a.QueueFree(); _people.Remove(id); continue; }
             int turn = ++_turnOf; if (a.Due(dt, _cam, _frameNo + turn) is not (> 0 and var owed)) { if (a.Visible) a.Peek(w, P, _seconds + turn % 8 * 0.03); continue; }
             a.Sync(w, owed, _ships.TryGetValue(p.Frame, out var s) ? s : _sites.TryGetValue(p.Frame, out var v) ? v : null); if (a.Visible) a.Peek(w, P, _seconds);
+        }
+        foreach (var r in w.Raiders) if (r.B.Frame == P.Frame && !_squat.ContainsKey(r.Id)) { var a = new Avatar { P = r.B }; _world.AddChild(a); _squat[r.Id] = a; }   // the people in a wreck, drawn only near it, with no name over them
+        foreach (var (id, a) in _squat.ToList())
+        {
+            var r = w.Raiders.FirstOrDefault(x => x.Id == id); if (!IsInstanceValid(a) || r == null || r.B != a.P || r.B.Frame != P.Frame) { if (IsInstanceValid(a)) a.QueueFree(); _squat.Remove(id); continue; }
+            int turn = ++_turnOf; if (a.Due(dt, _cam, _frameNo + turn) is (> 0 and var owed)) a.Sync(w, owed, _sites.TryGetValue(r.Site, out var v) ? v : null);
         }
         _seconds += dt; _frameNo++; _turnOf = 0;
     }

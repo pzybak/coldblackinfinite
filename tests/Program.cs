@@ -283,7 +283,7 @@ T("derelicts: in from +x, and every container, log, terminal and recorder within
         ("wk1", new D3[][] { new D3[] { new(9, 2, 0.5), new(0.8, 1.2, 0.5), new(0.8, 1, 6.4), new(2.5, 0.2, 6.6) }, new D3[] { new(-1.1, 0.2, 9.4) }, new D3[] { new(2.8, 0.4, 8.5), new(2.8, 0, 12), new(2.8, 0, 14.6) }, new D3[] { new(2.8, 0, 12), new(2.8, 0.6, 8), new(0, 1.2, 0.5), new(0, 1.4, -4.6), new(-0.2, 1.3, -6.6) }, new D3[] { new(0, 1.3, -5.3), new(0, 4, -5.3), new(0, 4, -6.8), new(2.6, 4, -6.8) }, new D3[] { new(0, 4, -6.8), new(0, 4, -11.4), new(0.2, 4.2, -12.6) }, new D3[] { new(1.6, 4.1, -12.4) }, new D3[] { new(-1.4, 4, -12) } }),
         ("wk2", new D3[][] { new D3[] { new(9, 1.2, 1.9), new(0, 1.2, 1.9), new(0, 1.2, 7.6), new(-0.7, 0.9, 9.6) }, new D3[] { new(0.8, 0.8, 9.8) }, new D3[] { new(0, 1.2, 5), new(0, 1.2, -2.2) }, new D3[] { new(0, 1.2, -6), new(0, 1.2, -9) }, new D3[] { new(-0.8, 1.2, -8.2) }, new D3[] { new(0.8, 1.2, -9.8) }, new D3[] { new(0, 1.2, -10.4), new(0, 1.2, -12.4), new(0, 1.3, -14) }, new D3[] { new(1, 1.2, -13.6) }, new D3[] { new(-0.9, 1.1, -12.8) } }) })
     {
-        var w = New(); Quiet(w); var f = "home/" + id; var d = w.DefOf(w.Site(f)!); var p = w.Players[0]; p.Frame = f; p.Pos = new(16, 2, id == "wk1" ? 0.5 : id == "wk2" ? 1.9 : 6); p.Vel = D3.Zero; p.Walking = false; p.Seated = false; p.SuitOn = true; p.Rot = Quat.Identity; var left = d.Fixtures.Where(x => x.Room != 2 && x.Kind is not (Fx.Strip or Fx.Part or Fx.Clamp or Fx.Isolator) && x.Id is not ("box3" or "box4")).Select(x => x.Id).ToHashSet();
+        var w = New(); Quiet(w); w.Raiders.Clear(); /* the way in, not a fight */ var f = "home/" + id; var d = w.DefOf(w.Site(f)!); var p = w.Players[0]; p.Frame = f; p.Pos = new(16, 2, id == "wk1" ? 0.5 : id == "wk2" ? 1.9 : 6); p.Vel = D3.Zero; p.Walking = false; p.Seated = false; p.SuitOn = true; p.Rot = Quat.Identity; var left = d.Fixtures.Where(x => x.Room != 2 && x.Kind is not (Fx.Strip or Fx.Part or Fx.Clamp or Fx.Isolator) && x.Id is not ("box3" or "box4")).Select(x => x.Id).ToHashSet();
         Is(d.Fixtures.Count(x => x.Kind == Fx.Container) == 6 && d.Doors[2].Name == "Vault" && !d.Doors[2].Hole, id + " parts"); foreach (var x in d.Fixtures) Is(d.Solids.Count(q => q.Mat != "prop" && q.Box.Grow(-0.02).Hits(x.Box)) == 0, $"{id} {x.Id} is stuck in a wall");
         void Fly(D3 to) { for (int t = 0; t < 60 * 25; t++) { if ((p.Pos - to).Length < 0.25) return; var v = (to - p.Pos) * 0.9; if (v.Length > 1.6) v = v.Norm() * 1.6; var a = (v - p.Vel) * 2; if (a.Length > 1) a = a.Norm(); a = p.Rot.Inv() * a; w.Submit("p1", new CInput(new() { X = a.X, Y = a.Y, Z = a.Z })); w.Tick(); p.SuitO2 = p.SuitBattery = 100; } Is(false, $"{id}: stuck at {p.Pos} on the way to {to}"); }
         void Look(string id2) { var to = d.Fix(id2).Box.Center; p.Rot = Quat.Look(to - p.Eye, D3.Up); p.Pitch = 0; if (w.Look(p)?.Key == id2) left.Remove(id2); }
@@ -456,6 +456,49 @@ T("the first days pay enough: contracts on the first station's board", () =>
     pays.Sort(); Console.WriteLine($"        {pays.Count / (double)worlds:0.0} hauls on the board, middle one pays {pays[pays.Count / 2]}, from {pays[0]} to {pays[^1]}; about {(48000 - World.Allowance * World.Terms.Length) / pays[pays.Count / 2]} of them pay off the rest"); Is(afford == worlds, $"only {afford} of {worlds} first boards cover the first payment");
 });
 
+Console.WriteLine("combat");
+void Press(World w, Player p, double after = 0.35) { w.Submit(p.Id, new CInput(new() { Fire = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, after); }
+(World w, Raider r, Player p) Squat() { var w = New(); Quiet(w); Empty(w); var site = w.Sys.Sites.First(s => s.Def == "wreck" && w.Raiders.Any(r => r.Site == s.Id)).Id; var r = w.Raiders.First(x => x.Site == site); var p = w.Players[0]; p.Bag.Clear(); p.Frame = site; p.SuitOn = true; p.Walking = false; p.Pos = new(0, 60, 0); Run(w, 0.1); return (w, r, p); }
+T("pistol: one round a press, eight to a magazine, reloads from the pack, and clicks when there is nothing left", () =>
+{
+    var (w, p, s, _) = Docked(); p.Bag.Clear(); p.Give("pistol"); p.Give("rounds", 10); w.Ready(p, "pistol"); p.Walking = true; p.Pos = new(0, 0.02, 1.2); p.Rot = Quat.Identity; p.Pitch = 0; Run(w, 0.2);
+    Press(w, p); Is(p.Reload > 0 && p.Mag == 0, "an empty gun reloads"); Run(w, World.ReloadTime + 0.1); Is(p.Mag == 8 && p.Bag["rounds"] == 2, $"loaded {p.Mag}, {p.Bag.GetValueOrDefault("rounds")} left");
+    w.Submit(p.Id, new CInput(new() { Fire = true })); Run(w, 1.5); w.Submit(p.Id, new CInput(default)); Run(w, 0.1); Is(p.Mag == 7, "held down fires once: " + p.Mag);
+    for (int i = 0; i < 7; i++) Press(w, p); Is(p.Mag == 0 && p.Reload > 0, "reloads by itself when empty " + p.Mag); Run(w, World.ReloadTime + 0.1); Is(p.Mag == 2 && !p.Has("rounds"), "the last two");
+    Press(w, p); Press(w, p); w.Events.Clear(); Press(w, p); Is(w.Events.Any(e => e.Kind == "dry"), "click"); p.Mag = 3; w.Ready(p, "pistol"); p.Bag.Remove("pistol"); Run(w, 0.1); Is(p.Mag == 0 && p.Bag["rounds"] == 3, "rounds come out of a gun put away");
+});
+T("rounds: walls stop them, they wound the part they strike, and a protected server keeps players from hurting each other", () =>
+{
+    const string site = "home/wk0"; var (w, p) = Out(site, new(30, 2, 0), "pistol", "rounds"); var q = Friend(w, "p2", site); q.Pos = p.Pos + new D3(-4, 0, 0); q.Rot = Quat.Look(new D3(1, 0, 0), D3.Up); p.Rot = Quat.Look(q.Pos - p.Pos, D3.Up); p.Mag = 8; Run(w, 0.1);
+    foreach (var (dy, want) in new[] { (0.75, "head"), (0.2, "torso"), (-0.6, "leg") }) { var (_, who, part) = w.Trace(p, site, p.Eye, (q.Pos + new D3(0, dy, 0) - p.Eye).Norm()); Is(who == q && part.StartsWith(want), $"{want}: {who?.Id} {part}"); }
+    var keep = q.Pos; q.Pos = new(0, 900, 0); var (d0, wall, _) = w.Trace(p, site, p.Eye, new D3(-1, 0, 0)); q.Pos = keep; Is(wall == null && d0 < 28, "the hull stops a round " + d0);
+    double Health(Player x) => x.Head + x.Torso + x.ArmL + x.ArmR + x.LegL + x.LegR; FaceTo(w, p, q.Pos); w.Rules.Protect = Protection.PvE; Press(w, p); Is(Health(q) == 600, "protected"); w.Rules.Protect = Protection.PvP; int hits = 0; for (int i = 0; i < 3; i++) { var h = Health(q); Press(w, p); if (Health(q) < h) hits++; } Is(hits >= 2 && q.SuitHull < 100, $"{hits} of 3 hit, suit {q.SuitHull}");
+});
+T("a round that goes through the outer hull leaves a leak; one into a wall between rooms does not", () =>
+{
+    var (w, p, s, _) = Docked(); var r = new Rng(3); int hull = 0, inner = 0; p.Walking = true;
+    for (int k = 0; k < 400 && (hull < 3 || inner < 3); k++)
+    {
+        int room = (int)r.Int(0, 7); var b = s.Def.Rooms[room].Box; var at = new D3(r.Range(b.Min.X + 0.4, b.Max.X - 0.4), b.Min.Y + 1.2, r.Range(b.Min.Z + 0.4, b.Max.Z - 0.4)); var dir = new D3(r.Range(-1, 1), r.Range(-0.3, 0.3), r.Range(-1, 1)).Norm(); p.Frame = s.Id; p.Pos = at - new D3(0, 1.62, 0);
+        var (dist, who, _) = w.Trace(p, s.Id, at, dir); if (who != null || dist >= World.GunRange) continue; var end = at + dir * dist; int a = s.Def.RoomAt(end - dir * 0.35), z = s.Def.RoomAt(end + dir * 0.35); bool outer = (a < 0) != (z < 0); if (a >= 0 && z >= 0 && a == z) continue;
+        int before = s.Faults.Count(f => f.Kind == "breach"); s.Safe = false; s.Dock = DockState.Free; p.Mag = 1; p.Give("pistol"); w.Ready(p, "pistol"); FaceTo(w, p, end); p.Pos = at - new D3(0, 1.62, 0); w.Submit(p.Id, new CInput(new() { Fire = true })); w.Tick(); w.Submit(p.Id, new CInput(default)); w.Tick(); p.ShotT = 0; p.Reload = 0;
+        int after = s.Faults.Count(f => f.Kind == "breach"); if (outer) { if (after > before) hull++; } else { Is(after == before, $"a leak from an inner wall at {end}"); inner++; } foreach (var f in s.Faults.ToList()) s.Repair(f);
+    }
+    Is(hull >= 3 && inner >= 3, $"hull {hull}, inner {inner}");
+});
+T("people in wrecks: they see a player in front of them, shoot after a moment, hear shots behind them, and leave their things when they die", () =>
+{
+    Is(!World.Squatted("home/wk0"), "the first wreck is quiet"); var (w, r, p) = Squat(); var b = r.B; Is(b.Has("pistol") && b.Mag == 8 && b.InHand == "pistol", "armed");
+    var fwd = b.Rot * D3.Forward; p.Pos = b.Eye + fwd * 5; p.Rot = Quat.Look(fwd * -1, D3.Up); double t = w.Now; for (int i = 0; i < 60 * 6 && p.Torso + p.Head + p.ArmL + p.ArmR + p.LegL + p.LegR == 600; i++) w.Tick(); Is(r.Mood == Mood.Fight && w.Now - t < 5.5, $"{r.Mood} after {w.Now - t:0.0} s"); Is(w.Now - t > 0.4, "shot at once");
+    var (w2, r2, p2) = Squat(); var b2 = r2.B; p2.Give("pistol"); p2.Give("rounds", 8); w2.Ready(p2, "pistol"); p2.Mag = 8; var back = b2.Rot * D3.Forward * -1; var spot = b2.Eye + back * 6; if (w2.Trace(p2, r2.Site, b2.Eye, back).dist > 6.5) { p2.Pos = spot; p2.Rot = Quat.Look(back, D3.Up); Run(w2, 2); Is(r2.Mood == Mood.Idle, "saw behind itself"); Press(w2, p2); Run(w2, 0.5); Is(r2.Mood == Mood.Fight, "did not hear a shot"); }
+    w.Hurt(b, "torso", 200, "test"); Run(w, 0.2); Is(b.Dead && r.DiedAt >= 0, "dead"); var d = w.Drops.FirstOrDefault(x => x.Frame == r.Site && x.Items.ContainsKey("pistol")); Is(d != null && d.Owner == "", "left a pistol for anybody");
+});
+T("saves keep the people in wrecks; a save from before them finds them there", () =>
+{
+    var w = New(); Run(w, 0.5); Is(w.Raiders.Count > 0, "nobody"); var v = World.Load(w.Save()); Is(v.Save() == w.Save() && v.Raiders.Count == w.Raiders.Count, "round trip");
+    var j = System.Text.Json.Nodes.JsonNode.Parse(w.Save())!.AsObject(); j.Remove("Raiders"); var old = World.Load(j.ToJsonString()); Is(old.Raiders.Count == w.Raiders.Count, $"old save: {old.Raiders.Count}");
+});
+
 Console.WriteLine("whole game");
 T("first hour, played through the same inputs a person has", () =>
 {
@@ -497,7 +540,7 @@ T("every place names its system, and another system's places are never mistaken 
 string Before(string json) { var d = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(json)!; var p = d["Players"]![0]!.AsObject(); d["Debt"] = p["Loan"]!.DeepClone(); d["Active"] = p["Jobs"]!.DeepClone(); p.Remove("Loan"); p.Remove("Jobs"); return d.ToJsonString(World.Json); }
 T("version 1 saves load with every address filled in", () =>
 {
-    var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Ships[0]; p.Name = "st0"; w.Players[0].Jobs.Add(w.Econ.St("home/st0").Board[0]); w.Mined["home/fd0ore1"] = 3; w.Charted.Add("home/fd0"); w.Drops.Add(new() { Id = 9, Frame = "home/wk1", Items = new() { ["steel"] = 1 }, Expires = 1e9 }); p.AtTerminal = false; p.TermAt = "home/wk0"; s.Target = "home/b2";
+    var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Ships[0]; p.Name = "st0"; w.Players[0].Jobs.Add(w.Econ.St("home/st0").Board[0]); w.Mined["home/fd0ore1"] = 3; w.Charted.Add("home/fd0"); w.Drops.Add(new() { Id = 9, Frame = "home/wk1", Items = new() { ["steel"] = 1 }, Expires = 1e9 }); w.Raiders.Clear(); /* nobody lived in wrecks then */ p.AtTerminal = false; p.TermAt = "home/wk0"; s.Target = "home/b2";
     Empty(w); var now = w.Save(); var old = System.Text.RegularExpressions.Regex.Replace(Before(now).Replace("\"Version\":3", "\"Version\":1"), "\"home/c(\\d+)\"", "$1").Replace("\"home/", "\""); Is(!old.Contains("home/") && old != now, "not an old save");
     var v = World.Load(old); Is(v.Save() == now, "differs from a save made today"); Is(v.Players[0].Name == "st0" && v.Players[0].Frame == s.Id, "touched something that is not a place"); Run(v, 5); Run(w, 5); Is(v.Save() == w.Save(), "diverged");
     try { World.Load(now.Replace("\"Version\":3", "\"Version\":4")); } catch (InvalidDataException) { return; } Is(false, "loaded a save from the future");
@@ -536,7 +579,7 @@ T("playtests: each one starts where it says, and nobody dies of it", () =>
         switch (t.Id)
         {
             case "warren": Is(s.DockedAt == "home/st4" && w.RoomOf(p).ship == s, "warren"); break; case "drill": Is(aim.Contains("drill"), "drill: " + aim); break; case "extractor": Is(aim.Contains("anchor"), "extractor: " + w.Look(p)); break; case "harvest": Is(w.Look(p) is { Key: var k } && k.StartsWith("rig") && w.Read(w.Rigs[0]).Ore > 20, "harvest: " + w.Look(p)); break;
-            case "salvage": Is(w.Look(p) != null, "salvage sees nothing"); break; case "carry": Is(s.Cargo.GetValueOrDefault("thruster") == 1 && w.RoomOf(p) is var (rs, r) && rs == s && r == 7, "carry: room " + w.RoomOf(p).room); break; case "sell": Is(s.Dock == DockState.Docked && s.Cargo["ferrite"] >= 12, "sell"); break; case "dock": Is(p.Seated && s.Dock == DockState.Free, "dock"); break; case "together": Is(w.RoomOf(b).ship == s && w.May(b, "p1"), "together"); break;
+            case "salvage": Is(w.Look(p) != null, "salvage sees nothing"); break; case "carry": Is(s.Cargo.GetValueOrDefault("thruster") == 1 && w.RoomOf(p) is var (rs, r) && rs == s && r == 7, "carry: room " + w.RoomOf(p).room); break; case "sell": Is(s.Dock == DockState.Docked && s.Cargo["ferrite"] >= 12, "sell"); break; case "dock": Is(p.Seated && s.Dock == DockState.Free, "dock"); break; case "together": Is(w.RoomOf(b).ship == s && w.May(b, "p1"), "together"); break; case "fight": Is(p.InHand == "pistol" && p.Mag == 8 && w.Raiders.Count(r => r.Site == p.Frame && !r.B.Dead) >= 2 && w.Raiders.All(r => r.Mood == Mood.Idle), "fight: " + string.Join(",", w.Raiders.Where(r => r.Site == p.Frame).Select(r => r.Mood))); break;
         }
         Run(w, 15); Is(!p.Dead && !b.Dead && !s.Destroyed && p.Torso > 99, $"{t.Id}, seed {seed}: hurt"); _ = World.Load(w.Save());
     }
@@ -560,6 +603,12 @@ T("every command survives the trip, and nonsense does not", () =>
 T("the sealed pipe refuses anything altered or repeated", () =>
 {
     var (a, pa) = Seal.Half(); var (b, pb) = Seal.Half(); using var c = Seal.Join(a, pb, pa, pb, false); using var s = Seal.Join(b, pa, pa, pb, true); var big = Enumerable.Range(0, 5000).Select(i => (byte)(i / 50)).ToArray(); var m = c.Close(big, 0); Is(m.Length < 1000, "not compressed"); var bent = m.ToArray(); bent[20] ^= 1; Is(s.Open(bent, 0, 1 << 20) == null, "altered"); Is(s.Open(m, 0, 1000) == null, "over the limit"); var m2 = c.Close(big, 0); Is(s.Open(m2, 0, 1 << 20)!.SequenceEqual(big), "opened"); Is(s.Open(m2, 0, 1 << 20) == null, "repeated"); Is(s.Open(c.Close(big, 1), 0, 1 << 20) == null, "wrong lane"); Is(c.Open(c.Close(big, 0), 0, 1 << 20) == null, "sent back to its sender");
+});
+T("people in a wreck reach a player who goes aboard, move as they do there, and are forgotten when the player leaves", () =>
+{
+    var n = new Lan(New()); var a = n.Add("Ada"); n.Run(2); var p = Server(n, a); var r = n.W.Raiders.First(x => x.Site == "home/wk1"); Is(a.W.Raiders.Count == 0, "told about a wreck far away");
+    p.Frame = r.Site; p.Pos = r.B.Pos + new D3(0, 40, 0); p.Walking = false; p.Vel = D3.Zero; p.SuitOn = true; n.Run(2); var c = a.W.Raiders.FirstOrDefault(x => x.Id == r.Id); Is(c != null && (c.B.Pos - r.B.Pos).Length < 0.5 && c.B.InHand == "pistol" && c.B.Id.StartsWith('r'), $"{c?.B.Pos} {r.B.Pos} {c?.B.InHand}");
+    r.B.Dead = true; n.Run(0.5); Is(c!.B.Dead, "still standing"); p.Frame = "home/st0"; p.Pos = new(0, 0.02, 0); p.Walking = true; n.Run(2); Is(a.W.Raiders.All(x => x.Site != r.Site), "remembered after leaving");
 });
 T("joining: a player is known by their key, not their name", () =>
 {

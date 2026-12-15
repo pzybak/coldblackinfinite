@@ -65,15 +65,15 @@ public sealed class Replica
             case 'm': Codec<Player>.Read(ref r, P); break;
             case 's': { if (_late == id) _late = ""; var s = W.Ship_(id); bool add = s == null; s = Codec<Ship>.Read(ref r, s)!; foreach (var c in s.Computers) { var t = r.Text(); if (c.Cpu.TierName != t || c.Cpu.Mem.Length == 0) c.Cpu = new Cpu(Tier.Get(t)); } if (add) W.Ships.Add(s); break; }
             case 'e': Codec<StationState>.Read(ref r, W.Econ.St(id)); break; case 'k': if (W.WreckAt(id) is { } k) Codec<WreckState>.Read(ref r, k); else W.Wrecks.Add(Codec<WreckState>.Read(ref r)!); break;
-            case 'd': _drops[id] = Codec<List<Drop>>.Read(ref r, _drops.GetValueOrDefault(id))!; W.TakeDrops(_drops.Values.SelectMany(x => x)); break; case 'g': _rigs[id] = Codec<List<Rig>>.Read(ref r, _rigs.GetValueOrDefault(id))!; W.TakeRigs(_rigs.Values.SelectMany(x => x)); break;
+            case 'd': _drops[id] = Codec<List<Drop>>.Read(ref r, _drops.GetValueOrDefault(id))!; W.TakeDrops(_drops.Values.SelectMany(x => x)); break; case 'g': _rigs[id] = Codec<List<Rig>>.Read(ref r, _rigs.GetValueOrDefault(id))!; W.TakeRigs(_rigs.Values.SelectMany(x => x)); break; case 'h': _squat[id] = Codec<List<Squatter>>.Read(ref r, _squat.GetValueOrDefault(id))!; W.TakeSquatters(id, _squat[id]); break;
             case 'l': { var l = Codec<Looks>.Read(ref r)!; if (W.Who(id) is { } p && p != P) { p.Load = l.Load; p.Env = l.Env; p.HoldId = l.Held; p.Hold = l.Held == "" ? 0 : 1; p.Bag.Clear(); p.Grid.S.Clear(); p.Slot = 0; if (l.Hand != "" && Items.Has(l.Hand)) { p.Bag[l.Hand] = 1; p.Grid.S.Add(new() { Id = l.Hand, N = 1 }); } } break; }
             case 'c': if (W.Ship_(id) is { } cs) foreach (var c in cs.Computers) { Codec<Cpu>.Read(ref r, c.Cpu); Codec<HashSet<int>>.Read(ref r, c.Cpu.Breaks); } break;
         }
     }
     string _late = ""; List<SiteDef>? _roam; /* what has gone, but not before the player is out of it */
     void Sweep() { if (_late != "" && _late != P.Frame) { W.Ships.RemoveAll(s => s.Id == _late); _late = ""; } if (_roam is { } l && (P.Frame == "" || W.Ship_(P.Frame) != null || W.Site(P.Frame)?.Def == "station" || l.Any(s => s.Id == P.Frame))) { _roam = null; W.TakeSites(l); } }
-    readonly Dictionary<string, List<Drop>> _drops = new(); readonly Dictionary<string, List<Rig>> _rigs = new();
-    void Gone(string key) { var id = key.Length > 2 ? key[2..] : ""; switch (key[0]) { case 's': if (id == P.Frame) _late = id; /* still aboard as far as this side knows */ else W.Ships.RemoveAll(s => s.Id == id); break; case 'd': _drops.Remove(id); W.TakeDrops(_drops.Values.SelectMany(x => x)); break; case 'g': _rigs.Remove(id); W.TakeRigs(_rigs.Values.SelectMany(x => x)); break; case 'l': if (W.Who(id) is { } p && p != P) { p.Frame = ""; p.Load = null; _others.Remove(id); } break; } }
+    readonly Dictionary<string, List<Drop>> _drops = new(); readonly Dictionary<string, List<Rig>> _rigs = new(); readonly Dictionary<string, List<Squatter>> _squat = new();
+    void Gone(string key) { var id = key.Length > 2 ? key[2..] : ""; switch (key[0]) { case 's': if (id == P.Frame) _late = id; /* still aboard as far as this side knows */ else W.Ships.RemoveAll(s => s.Id == id); break; case 'd': _drops.Remove(id); W.TakeDrops(_drops.Values.SelectMany(x => x)); break; case 'g': _rigs.Remove(id); W.TakeRigs(_rigs.Values.SelectMany(x => x)); break; case 'h': _squat.Remove(id); W.TakeSquatters(id, new()); break; case 'l': if (W.Who(id) is { } p && p != P) { p.Frame = ""; p.Load = null; _others.Remove(id); } break; } }
 
     // ------------------------------------------------------------------ what moves
     void Pose(ref Reader r)

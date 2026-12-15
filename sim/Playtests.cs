@@ -15,6 +15,7 @@ public partial class World
         new("loan", "The last of the debt", "In the credit office, two terms short and with the money to pay. Pay it off, read the title and name your ship, then go and look at her side. Does it feel like an ending and a beginning?"),
         new("sell", "What it all sells for", "Docked with ore and salvage in the hold. Do the prices feel right for the work?"),
         new("dock", "Flying in by hand", "In the seat, 12 km out and moving. Ask for clearance and dock without the autopilot. In a shared game: does the ship answer at once?"),
+        new("fight", "People in a wreck", "Outside the second wreck with a pistol, a medkit and spare rounds. Two or three people live inside and will not talk. Get in, deal with them and take what they had. Is it over quickly? Does a hit feel serious? Did a stray round let the air out of anything?"),
         new("together", "Two aboard", "Everybody playing is brought aboard your ship and made crew. One flies hard while another walks about, then swap. Does anybody slide, jump or fall through?"),
     };
     void RunTest(Player p, string name)
@@ -35,6 +36,7 @@ public partial class World
             case "carry": { var at = Near(true); Jump(p, s, at); foreach (var id in new[] { "extractor", "pump", "thruster" }) Stow(id, 1); Board(p, s); PutAboard(p, s, new(0, 0.05, 7.4)); p.Rot = Quat.Axis(D3.Up, Math.PI); break; }
             case "loan": { p.Loan = new() { Lender = p.Loan.Lender, Station = p.Loan.Station, Debt = 4200, NextDue = Now + Loan.Period, Shown = Terms.Select(x => x.Id).Where(x => x is not ("mine" or "salvage")).ToHashSet() }; p.Credits = Math.Max(p.Credits, 6000); Cheat(p, "dock st0"); var fx = DefOf(Site(Sys.Ref("st0"))!).Fix("finance"); p.Seated = p.AtTerminal = p.Boots = p.SuitOn = false; p.Frame = Sys.Ref("st0"); p.Pos = new(54.2, StructureDef.GalY + 0.05, -1.1); p.Up = D3.Up; p.Walking = true; p.Vel = D3.Zero; p.Pitch = 0; var to = fx.Box.Center - p.Pos; p.Rot = Quat.Look(new(to.X, 0, to.Z), D3.Up); break; }
             case "sell": { foreach (var (id, n) in new[] { ("ferrite", 12), ("cuprite", 8), ("rareearth", 3), ("pump", 1), ("avionics", 1), ("scrap", 6) }) Stow(id, n); Cheat(p, "dock st0"); break; }
+            case "fight": { var at = Sys.Ref("wk1"); Jump(p, s, at); Raiders.RemoveAll(r => r.Site == at); Occupy(Site(at)!); Have("pistol"); Have("medkit"); if (p.Bag.GetValueOrDefault("rounds") < 24) p.Give("rounds", 24 - p.Bag.GetValueOrDefault("rounds")); p.Mag = MagSize; Ready(p, "pistol"); FloatAt(at, new(12, 2, 0.5), new(0, 1.2, 0.5)); break; }
             case "dock": { var at = Sys.Ref("st0"); Jump(p, s, at); var (c, v) = SiteNow[at]; s.Pos = c + (s.Pos - c).Norm() * 12000; s.Rot = Quat.Look(c - s.Pos, D3.Up); s.RefVel = v; s.Vel = v + (c - s.Pos).Norm() * 80; s.Assist = true; s.Throttle = 0.3; _grav.Remove(s.Id); Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break; }
             case "together":
                 {

@@ -32,12 +32,12 @@ public partial class World
             if (good < want && here.Count < MostSlots) { var slot = kind + here.Count; Turns[slot] = 0; var s = Sys.Wander(kind, here.Count, 0, slot); Sys.Sites.Add(s); Open(s); }
         }
     }
-    void Open(SiteDef s) { SiteNow[s.Id] = (Sys.SitePos(s, Now), Sys.SiteVel(s, Now)); if (s.Def == "wreck") Wrecks.Add(NewWreck(s)); _targets = null; }
+    void Open(SiteDef s) { SiteNow[s.Id] = (Sys.SitePos(s, Now), Sys.SiteVel(s, Now)); if (s.Def == "wreck") { Wrecks.Add(NewWreck(s)); Occupy(s); } _targets = null; }
     /// <summary>Takes a site away with everything recorded about it, and puts the next one in its slot.</summary>
     void Turn(SiteDef old)
     {
         var (slot, turn) = SlotOf(old.Id); int i = Sys.Sites.IndexOf(old); Turns[slot] = turn + 1; var s = Sys.Wander(slot[..2], int.Parse(slot[2..]), turn + 1, LocalId(slot, turn + 1)); Sys.Sites[i] = s;
-        foreach (var k in Mined.Keys.Where(k => k.StartsWith(old.Id + "ore")).ToList()) Mined.Remove(k); Wrecks.RemoveAll(w => w.Id == old.Id); Drops.RemoveAll(d => d.Frame == old.Id); _nDrops = -1; Charted.Remove(old.Id); Fields.Remove(old.Id); SiteNow.Remove(old.Id);
+        foreach (var k in Mined.Keys.Where(k => k.StartsWith(old.Id + "ore")).ToList()) Mined.Remove(k); Wrecks.RemoveAll(w => w.Id == old.Id); Raiders.RemoveAll(r => r.Site == old.Id); Drops.RemoveAll(d => d.Frame == old.Id); _nDrops = -1; Charted.Remove(old.Id); Fields.Remove(old.Id); SiteNow.Remove(old.Id);
         foreach (var x in Ships) if (x.Target == old.Id) { x.Target = ""; if (x.Autopilot > 0) { x.Autopilot = 0; x.Throttle = 0; } } foreach (var st in Econ.Stations) st.Board.RemoveAll(c => c.Site == old.Id); Open(s);
     }
 }
