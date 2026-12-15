@@ -8,6 +8,8 @@ public class Raider
     public int Id; public string Site = ""; public Player B = new(); public Mood Mood; public string Target = ""; public D3 Post, Seen; public double Facing, Skill = 1;
     /// <summary>When the target was last seen, when it may first be shot at, when the next shot may come, when to look about again, and when the body was found dead.</summary>
     public double Since = -1e9, Spot, Next, Look, Step, DiedAt = -1; public int Side;
+    /// <summary>Shots fired since the target was spotted: the first are hurried and wild, later ones settle.</summary>
+    public int Shots;
 }
 
 public partial class World
@@ -59,7 +61,7 @@ public partial class World
         var b = r.B; var go = D3.Zero; D3? face = null; double turn = 2.2;
         if (Now >= r.Look)
         {
-            r.Look = Now + 0.2; if (Spot(r) is { } q) { if (r.Mood != Mood.Fight || Now - r.Since > 3) { r.Spot = Now + _r.Range(0.5, 1.0) / r.Skill; if (r.Mood != Mood.Fight) Event("spotted", q.Id, 1); } r.Mood = Mood.Fight; r.Target = q.Id; r.Seen = q.Eye; r.Since = Now; }
+            r.Look = Now + 0.2; if (Spot(r) is { } q) { if (r.Mood != Mood.Fight || Now - r.Since > 3) { r.Spot = Now + _r.Range(0.5, 1.0) / r.Skill; r.Shots = 0; if (r.Mood != Mood.Fight) Event("spotted", q.Id, 1); } r.Mood = Mood.Fight; r.Target = q.Id; r.Seen = q.Eye; r.Since = Now; }
         }
         var t = Who(r.Target); bool see = t != null && Now - r.Since < 0.3 && !t.Dead && t.Frame == r.Site;
         switch (r.Mood)
@@ -74,7 +76,12 @@ public partial class World
                     if (Now >= r.Spot && Now >= r.Next && b.Reload <= 0 && fwd.Dot(to) > Math.Cos(0.1))
                     {
                         if (b.Mag <= 0) { if (b.Has("rounds")) StartReload(b); else { r.Mood = Mood.Home; break; } }
-                        else { double sigma = (0.022 + 0.008 * t.Vel.Length + (t.Crouched ? -0.006 : 0)) / r.Skill; Fire(b, r.Site, b.Eye, Spread(to, sigma)); r.Next = Now + _r.Range(0.55, 1.05) / r.Skill; }
+                        else
+                        {
+                            // squatters, not marksmen: a hurried first shot, steadier after; they aim where the target was a moment ago, so moving is worth something
+                            double sigma = (0.045 + 0.006 * t.Vel.Length + (t.Crouched ? -0.008 : 0)) / r.Skill * (1 + 0.8 * Math.Pow(0.6, r.Shots));
+                            var at = (chest - t.Vel * 0.08 - b.Eye).Norm(); Fire(b, r.Site, b.Eye, Spread(at, sigma)); r.Shots++; r.Next = Now + _r.Range(0.55, 1.05) / r.Skill;
+                        }
                     }
                     if (Now >= r.Step) { r.Step = Now + _r.Range(0.8, 2.0); r.Side = _r.Chance(30) ? 0 : _r.Chance(50) ? 1 : -1; }
                     var flat = (chest - b.Pos); flat -= b.Up * flat.Dot(b.Up); var side = flat.Cross(b.Up).Norm(); go = side * r.Side * 0.7 + (l > 14 ? flat.Norm() : l < 4 ? flat.Norm() * -1 : D3.Zero);

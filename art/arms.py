@@ -33,11 +33,11 @@ def pistol(held=True):
 
 # ---------------------------------------------------------------- two hands on the grip
 import hand as HD
-def solid():
+def solid(round_=.0095):
     """The pistol as a distance field, near enough for fingers to close on: slide, frame, grip and panels, magazine base, lamp, trigger guard and trigger."""
     parts = [HD.bar([(.05, 0), (-.152, 0), (-.152, .025), (-.146, .033), (.044, .033), (.05, .027)], -.0135, .0135),
              HD.bar([(.046, 0), (-.13, 0), (-.13, -.012), (-.122, -.022), (-.004, -.022), (.012, -.03), (.046, -.03)], -.0125, .0125),
-             HD.bar([(.046, -.03), (.004, -.03), (.02, -.118), (.064, -.118), (.064, -.106), (.05, -.03)], -.0145, .0145, .0095),
+             HD.bar([(.046, -.03), (.004, -.03), (.02, -.118), (.064, -.118), (.064, -.106), (.05, -.03)], -.0145, .0145, round_),
              HD.bar([(.04, -.04), (.014, -.04), (.026, -.104), (.054, -.104)], -.0158, .0158),
              HD.bar([(.064, -.118), (.018, -.118), (.016, -.13), (.068, -.13)], -.0152, .0152),
              HD.bar([(-.078, -.021), (-.13, -.021), (-.13, -.034), (-.078, -.034)], -.0128, .0128),
@@ -77,7 +77,7 @@ def hands_on_grip():
     The support hand's heel fills the left panel, its fingers close over the shooting hand's fingers, and both thumbs lie forward along the left of the frame, one above the other."""
     G = solid(); R = HD.Hand(1); L = HD.Hand(-1); R.k = L.k = .94   # a medium glove
     R.cup = .5
-    rp = [(HD.FINGERS["index"][1], (.031, -.048, .029), 3), (HD.FINGERS["middle"][1], (.034, -.066, .039), 1), (HD.FINGERS["little"][1], (.032, -.099, .056), 1), ((0, 0, 0), (-.012, -.062, .12), 1)]; R.place(rp); R.settle(G, .0035)
+    rp = [(HD.FINGERS["index"][1], (.031, -.048, .029), 3), (HD.FINGERS["middle"][1], (.034, -.066, .039), 1), (HD.FINGERS["little"][1], (.032, -.099, .056), 1), ((0, 0, 0), (-.012, -.062, .12), 1)]; R.place(rp); print('  settle', R.settle(G))
     R.spread.update(ring=-.05, little=-.12)   # a closing hand's fingers come together, not fanned
     for n in ("middle", "ring", "little"): R.close(n, G)
     # the trigger finger: clear of the frame at its middle joint, the last joint just past the trigger's corner, the pad on its face
@@ -98,14 +98,18 @@ def sleeve(s, W, E):
     W, E = A(W, float), A(E, float); u = (E - W) / np.linalg.norm(E - W); a, b = W + u * .04, W + u * .42
     mesh(s, cap(W - u * .005, W + u * .05, .033, .037), W - .08, W + .1, "suit_glove", .0055)   # cuff of the glove
     f = bunch(cap(a, b, .042, .055), a, b, .004, .045, (.1, .4, .7), .25, 1); mesh(s, f, np.minimum(a, b) - .09, np.maximum(a, b) + .09, "suit_cloth", .0075)
+FOREARM = {"arms": (-.7, .58, .42), "arml": (-.85, .42, .3)}   # each forearm leaves its wrist as a wrist can bend: back of the hand up a little, towards the little finger a little
 def grip(s):
-    """The shooting hand is "arms", fixed to the gun; the support hand is "arml", turning at its wrist, so it can let go to reload."""
-    R, L, _ = hands_on_grip()
-    for n, h in (("arms", R), ("arml", L)):
-        W = h.wrist(); s.node(n, (0, 0, 0) if n == "arms" else tuple(W)); mesh(s, h.sdf(), (-.12, -.21, -.1), (.1, .03, .2), "suit_glove", .0022); sleeve(s, h.w((-.05, 0, 0)), h.w((-.3, 0, 0)))
+    """The shooting hand is "arms", fixed to the gun; the support hand is "arml", turning at its wrist, so it can let go to reload.
+    Each forearm runs from its wrist as that wrist can bend, so the right arm comes in from the right and the left from the left."""
+    R, L, _ = hands_on_grip(); G = solid(.003); GR = R.surface(G); GG = lambda P: np.minimum(G(P), GR(P))
+    for n, h, ob in (("arms", R, G), ("arml", L, GG)):
+        W = h.wrist(); d = A(FOREARM[n]) / np.linalg.norm(FOREARM[n]); E = h.w(d * .3 / h.k); u = (E - W) / np.linalg.norm(E - W)
+        s.node(n, (0, 0, 0) if n == "arms" else tuple(W))
+        hs = h.surface(ob); mesh(s, lambda P: -smin(-smin(hs(P), cap(W - u * .004, W + u * .05, .0185, .021)(P), .012), ob(P) - .0003, .0015), (-.12, -.21, -.1), (.1, .03, .2), "suit_glove", .0022); sleeve(s, W + u * .035, E)
 def clearance():
     """Where the hands come inside the gun or each other: printed, so a pose that clips is seen at once."""
-    g = pistol(False); R, L, _ = hands_on_grip(); r, l = R.sdf(), L.sdf(); pts = []
+    g = pistol(False); R, L, _ = hands_on_grip(); G = solid(.003); r = R.surface(G); l = L.surface(lambda P: np.minimum(G(P), r(P))); pts = []
     for n, c in g.nodes.items():
         vs = c["v"]; pts += [tuple(v) for v in vs]; pts += [tuple(sum((vs[i] for i in f), V((0, 0, 0))) / len(f)) for f in c["f"]]
     P = A(pts, float)

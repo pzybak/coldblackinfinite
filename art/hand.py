@@ -71,11 +71,11 @@ class Hand:
         palm.append(cap(ki + (-.009, -.007, .004), kl + (-.008, -.006, -.003), .0105))          # the pad under the knuckles
         palm.append(oell((.046, -.008, .023), frame((1, 0, .12), (0, 1, 0)), (.036, .0125, .0115)))   # the heel on the little-finger side
         palm.append(cap((.012, -.001, -.013), (.012, -.001, .013), .0175))                       # the wrist bones
-        for z in (-.009, .009): palm.append(cap((.004, 0, z), (-.06, 0, z * 1.1), .0185))        # and the wrist itself
+        for z in (-.009, .009): palm.append(cap((.004, 0, z), (-.012, 0, z * 1.05), .0185))       # and the wrist joint; the forearm is the arm's
         tp, tr, TR = s.thumb_()
         thenar = oell(CMC + TR[1][:, 0] * .018 + (0, -.006, .009), TR[1], (.024, .013, .0145))   # the ball of the thumb: it ends at the thumb's knuckle
-        web = cap(tp[1] * .8 + tp[2] * .2, (.058, .002, -.019), .0058)   # the skin between thumb and first finger
-        base = SU(palm + [thenar, web], .011); s._base = base
+        web = cap(*s.web(), .0058)   # the skin between thumb and first finger
+        base = SU(palm + [thenar, web], .014); s._base = base
         th = SU([cap(tp[i], tp[i + 1], *tr[i]) for i in range(3)], .003)
         parts = []
         for n in FINGERS:
@@ -96,15 +96,19 @@ class Hand:
         ca, cb = (a * wt).sum(0) / wt.sum(), (b * wt).sum(0) / wt.sum(); H = ((a - ca) * wt).T @ (b - cb); U_, _, Vt = np.linalg.svd(H)
         D = np.diag([1, 1, np.sign(np.linalg.det(Vt.T @ U_.T))]); s.M = Vt.T @ D @ U_.T; s.O = cb - s.M @ ca
     def wrist(s): return s.w((0, 0, 0))
-    def settle(s, G, clear=.0005):
-        """Moves and turns the placed hand as little as it can so that the palm, thenar and web come out of G. The fingers close afterwards."""
+    def web(s):
+        """The skin between thumb and first finger, as a segment in hand space."""
+        tp = s.thumb_()[0]; return tp[1] * .8 + tp[2] * .2, A((.058, .002, -.019))
+    def settle(s, G, give=.003, press=.0015):
+        """Moves and turns the placed hand as little as it can so the web sits pressed on the thing, the rest of the palm sinking no deeper than flesh gives."""
         s.local(); g = np.stack(np.meshgrid(np.arange(-.01, .11, .0025), np.arange(-.03, .025, .0025), np.arange(-.05, .045, .0025), indexing="ij"), -1).reshape(-1, 3)
-        pts = g[s._base(g) < 0] * s.S * s.k; O0, M0 = s.O.copy(), s.M.copy(); c = pts.mean(0); q = [0.0] * 6
+        inside = g[s._base(g) < 0]; a, b = s.web(); ab = b - a; t = np.clip((inside - a) @ ab / (ab @ ab), 0, 1); near = np.linalg.norm(inside - a - t[:, None] * ab, axis=1) < .008
+        pts = inside * s.S * s.k; wp = pts[near]; O0, M0 = s.O.copy(), s.M.copy(); c = pts.mean(0); q = [0.0] * 6
         def put():
-            r = A(q[3:]); a = np.linalg.norm(r); Rm = rot(r, a) if a > 0 else np.eye(3); s.M = Rm @ M0; s.O = O0 + A(q[:3]) + M0 @ c - s.M @ c
+            r = A(q[3:]); n = np.linalg.norm(r); s.M = (rot(r, n) if n > 0 else np.eye(3)) @ M0; s.O = O0 + A(q[:3]) + M0 @ c - s.M @ c
         def cost():
-            put(); pen = np.maximum(0, clear - G(s.O + pts @ s.M.T)).max()
-            return np.sum(A(q[:3]) ** 2) + np.sum((A(q[3:]) * .05) ** 2) + 50 * pen ** 2
+            put(); deep = np.maximum(0, -give - G(s.O + pts @ s.M.T)).max(); web = G(s.O + wp @ s.M.T).min()
+            return np.sum(A(q[:3]) ** 2) + np.sum((A(q[3:]) * .05) ** 2) + 50 * deep ** 2 + 5 * (web + press) ** 2
         for k in (.002, .001, .0005, .00025):
             better = True
             while better:
@@ -114,7 +118,10 @@ class Hand:
                         c0 = cost(); q[i] += d * (1 if i < 3 else 10)
                         if cost() < c0 - 1e-14: better = True
                         else: q[i] -= d * (1 if i < 3 else 10)
-        put(); return float(G(s.O + pts @ s.M.T).min()), np.round(q, 4).tolist()
+        put(); return round(float(G(s.O + pts @ s.M.T).min()) * 1000, 1), round(float(G(s.O + wp @ s.M.T).min()) * 1000, 1), np.round(q, 4).tolist()
+    def surface(s, G, k=.0015):
+        """The hand with what it holds pressed into it: where flesh meets the thing it flattens on it, so there is neither a gap nor a finger through it."""
+        f = s.sdf(); return lambda P: -smin(-f(P), G(P) - .0003, k)
 
     # ---- closing on a thing
     def segs(s, n):
@@ -125,7 +132,7 @@ class Hand:
         t = np.linspace(0, 1, m)[:, None]; best = 9.0
         for a, b, r0, r1 in segs: best = min(best, float((G(a + (b - a) * t) - (r0 + (r1 - r0) * t[:, 0])).min()))
         return best
-    def close(s, n, G, lim=(1.45, 1.75, 1.2), step=.015, clear=.0016):
+    def close(s, n, G, lim=(1.45, 1.75, 1.2), step=.015, clear=.0008):
         """Curls a finger round a grip as a hand closes: the knuckle until the first phalanx lies against the thing;
         then the tightest curl of the two outer joints together (the last following the middle) that stays out of it; then the last joint snug."""
         f = [0.0, 0.0, 0.0]; s.flex[n] = f
@@ -145,6 +152,7 @@ class Hand:
         while f[2] > 0 and gap(2) < clear * .5: f[2] -= step * .5
         return f
 
+def smin_(f, g, k): return lambda P: smin(f(P), g(P), k)
 def poly(V):
     """Signed distance to a polygon in the plane (after Quilez)."""
     V = A(V, float)
