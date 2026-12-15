@@ -56,7 +56,7 @@ public sealed class NetServer
         if (O.Password != "" && !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(pass)), System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(O.Password)))) { Refuse(c, pass == "" ? "This server needs a password" : "Wrong password"); return; }
         if (c.Key == Host?.Key) { Refuse(c, "You are already playing here, on the machine that hosts it"); return; } if (Clients.FirstOrDefault(x => x != c && x.Key == c.Key && x.Player != null) is { } old) Kick(old, "You joined from somewhere else");
         if (W.People.Count() >= O.MaxPlayers && !admin) { Refuse(c, "The server is full"); return; }
-        var p = W.Players.FirstOrDefault(x => x.Key == c.Key); bool fresh = p == null; string Free(string n) { var s = n; for (int i = 2; W.Players.Any(x => x != p && string.Equals(x.Name, s, StringComparison.OrdinalIgnoreCase)); i++) s = $"{n} {i}"; return s; } p ??= W.Join(Free(name), c.Key); p.Name = Free(name); p.Admin = admin; W.Connect(p, true); c.Player = p; c.Stage = 2;
+        var p = W.Players.FirstOrDefault(x => x.Key == c.Key); bool fresh = p == null; string Free(string n) { var s = n; for (int i = 2; W.Players.Any(x => x != p && string.Equals(x.Name, s, StringComparison.OrdinalIgnoreCase)); i++) s = $"{n} {i}"; return s; } p ??= W.Join(Free(name), c.Key); p.Name = Free(name); p.Admin = admin; p.Listening = false; W.Connect(p, true); c.Player = p; c.Stage = 2;
         var w = new Writer(); w.Byte((byte)Msg.Welcome); w.ULong(W.Seed); w.Str(p.Id); w.Double(W.Now); Send(c, w.Span, true); Log($"{p.Name} joined from {c.Address}{(fresh ? ", for the first time" : "")}, key {c.Key}"); Everyone($"{p.Name} joined");
     }
     void Inputs(Client c, ref Reader r)
@@ -129,7 +129,7 @@ public sealed class NetServer
         }
         foreach (var q in v.People) Put("l:" + q.Id, true, w => Codec<Looks>.Write(w, new Looks { Id = q.Id, Load = q.Load, Env = Math.Round(q.Env, 1), Held = q.Hold > 0 ? q.HoldId : "", Hand = q.InHand }));
         if (p.AtTerminal && W.Ship_(p.TermAt) is { } ts && W.May(p, ts.Owner)) Put("c:" + ts.Id, true, w => { foreach (var k in ts.Computers) { Codec<Cpu>.Write(w, k.Cpu); Codec<HashSet<int>>.Write(w, k.Cpu.Breaks); } });
-        foreach (var k in c.Has.Keys.Where(k => !seen.Contains(k)).ToList()) { c.Has.Remove(k); _w.Byte(3); _w.Str(k); } if (_w.Length > start) Send(c, _w.Span, true); if (!c.Ready) { c.Ready = true; Send(c, new[] { (byte)Msg.Ready }, true); }
+        foreach (var k in c.Has.Keys.Where(k => !seen.Contains(k)).ToList()) { c.Has.Remove(k); _w.Byte(3); _w.Str(k); } if (_w.Length > start) Send(c, _w.Span, true); if (!c.Ready) { c.Ready = true; p.Listening = true; Send(c, new[] { (byte)Msg.Ready }, true); }
     }
 
     /// <summary>The number in an id such as p12.</summary>

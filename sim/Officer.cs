@@ -19,7 +19,7 @@ public partial class World
         if (Mirror) return;
         foreach (var p in People)
         {
-            var d = p.Loan; if (d.Officer == "") d.Officer = OfficerOf(p);
+            var d = p.Loan; if (d.Officer == "") d.Officer = OfficerOf(p); if (!p.Listening) continue;
             if (p.RadioQ.Count > 0 && Now >= p.RadioAt) { var l = p.RadioQ.Dequeue(); Radio(p, l); p.RadioAt = Now + 1.6 + l.Length / 15.0; }
             if (d.Debt <= 0 && d.Said.Contains("free") || p.Dead || p.Asleep) continue;
             var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) continue; var st = Site(d.Station)?.Name ?? "the station"; var (rs, room) = RoomOf(p);
@@ -27,7 +27,7 @@ public partial class World
             bool fresh = !d.Shown.Contains("dock");
             if (fresh && Now - p.Joined < 3600 * 6)
             {
-                if (Beat(p, "wake", $"Kestrel, Kestrel, this is {d.Lender} accounts. Do you read.", $"There you are. {d.Officer}, your loan officer. Stay still a moment. You'll be groggy, and it's cold.",
+                if (d.Shown.Count == 0 && Beat(p, "wake", $"Kestrel, Kestrel, this is {d.Lender} accounts. Do you read.", $"There you are. {d.Officer}, your loan officer. Stay still a moment. You'll be groggy, and it's cold.",
                     "The tug let go of you forty minutes ago. Their pilot says the coupling failed. Their insurer says you were never coupled. That's my problem, not yours.",
                     "Something holed your hold on the way out. Small, but you're losing air. And the yard put your heater on the habitat circuit for the tow. It got cold, the heater pulled too hard, and the breaker went. No breaker, no gravity.",
                     $"You are forty-eight thousand credits of my quarter, so let's keep you breathing. Engineering is aft, past the corridor. Push off the walls. Gently.")) p.RadioAt = Now + 1.5;

@@ -32,7 +32,7 @@ public partial class Main : Node3D
         }
         Menu = null; _cam.Fov = Set.Fov;
                 foreach (var c in _world.GetChildren()) c.QueueFree(); _ships.Clear(); _sites.Clear(); _people.Clear(); _fly = null; W = w; _savePath = path; _space = new(); _world.AddChild(_space); _space.Setup(w); Playing = true; Paused = false; _acc = 0; _a = _b = Take(); _slot = P.Slot; Throttle = 0; Stick = Free = default; _sleep = 1; _autosave = 60; W.Events.Clear(); Hud.Forget(); Ui.Trying = ""; Ui.ResetConsole(); Ui.Current = ""; Ui.Close(); Set.Apply(this); Capture(true);
-                Lids.T = WakeNow || !P.Loan.Said.Contains("eng") && W.Now - P.Joined < 3 && !P.Seated ? 0 : -1; WakeNow = false;   // somebody new comes to in the cold
+                Lids.T = WakeNow || !P.Loan.Said.Contains("wake") && P.Loan.Shown.Count == 0 && P.Loan.Debt > 0 && !P.Seated ? 0 : -1; WakeNow = false;   // somebody new comes to in the cold
         ShipView.CabinTint = new(Settings.Tints[Set.Tint].col);
     }
     public void SaveNow() { if (W == null || _savePath == "" || !Playing) return; if (W.Permadeath && P.Dead && W.Players.Count == 1) { System.IO.File.Delete(_savePath); return; } var t = _savePath + ".tmp"; System.IO.File.WriteAllText(t, W.Save()); System.IO.File.Move(t, _savePath, true); }
