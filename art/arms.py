@@ -19,8 +19,8 @@ def pistol(held=True):
     s.bar([(.046, 0), (-.13, 0), (-.13, -.012), (-.122, -.022), (-.004, -.022), (.012, -.03), (.046, -.03)], -.0125, .0125, "plastic", .002)
     s.box(-.0128, .0128, -.034, -.021, -.13, -.078, "paint_slate", .002); s.lathe((0, -.0275, -.13), z, [(0, .0052), (.0012, .0052), (.0012, 0)], "glow_lamp_cold", 18)   # lamp under the barrel
     s.tube([(0, -.022, -.004), (0, -.05, -.012), (0, -.053, -.046), (0, -.034, -.064), (0, -.022, -.068)], .0034, "plastic", 8, .012)
-    s.box(-.0028, .0028, -.043, -.022, -.031, -.024, "steel", .001)
-    s.bar([(.046, -.03), (.004, -.03), (.02, -.118), (.064, -.118), (.064, -.106), (.05, -.03)], -.0145, .0145, "rubber", .004)
+    s.box(-.0028, .0028, -.043, -.022, -.02, -.013, "steel", .001)   # the trigger: a reach a hand can make
+    s.bar([(.046, -.03), (.004, -.03), (.02, -.118), (.064, -.118), (.064, -.106), (.05, -.03)], -.0145, .0145, "rubber", .0095, seg=5)   # rounded front and back, as a hand wants
     for q in (-1, 1): s.bar([(.04, -.04), (.014, -.04), (.026, -.104), (.054, -.104)], *sorted((q * .0145, q * .0158)), "hide_black", .002)   # grip panels
     s.box(.0135, .0158, .002, .008, -.06, -.04, "steel", .001)   # slide release
     s.node("mag", (0, -.118, .042))   # the magazine: its base plate shows under the grip, the rest drops out to reload
@@ -32,54 +32,88 @@ def pistol(held=True):
     return s
 
 # ---------------------------------------------------------------- two hands on the grip
-# The grip, as built above: its front edge runs from z .004 at the frame (y -.03) to z .02 at the base (y -.118), its back from .05 to .064, and it is .032 wide.
-def front(y): return .004 + .016 * (-.03 - y) / .088
-def back(y): return .05 + .014 * (-.03 - y) / .088
-RAKE = math.atan2(.016, .088)
-def finger(pts, r0, r1):
-    """A finger through its joints, knuckle to tip, thinning as it goes."""
-    n = len(pts) - 1; return [cap(pts[i], pts[i + 1], r0 + (r1 - r0) * i / n, r0 + (r1 - r0) * (i + 1) / n) for i in range(n)]
-def palm(c, h):
-    """A palm standing along the grip, leaning back with it: two soft lobes, the knuckle end fuller than the heel."""
-    c, h = A(c, float), A(h, float); t = math.tan(RAKE); return U(*[ell(c + (0, dy, -dy * t), h * (1, .62, k)) for dy, k in ((h[1] * .42, 1.08), (-h[1] * .42, .94))], k=.012)
+import hand as HD
+def solid():
+    """The pistol as a distance field, near enough for fingers to close on: slide, frame, grip and panels, magazine base, lamp, trigger guard and trigger."""
+    parts = [HD.bar([(.05, 0), (-.152, 0), (-.152, .025), (-.146, .033), (.044, .033), (.05, .027)], -.0135, .0135),
+             HD.bar([(.046, 0), (-.13, 0), (-.13, -.012), (-.122, -.022), (-.004, -.022), (.012, -.03), (.046, -.03)], -.0125, .0125),
+             HD.bar([(.046, -.03), (.004, -.03), (.02, -.118), (.064, -.118), (.064, -.106), (.05, -.03)], -.0145, .0145, .0095),
+             HD.bar([(.04, -.04), (.014, -.04), (.026, -.104), (.054, -.104)], -.0158, .0158),
+             HD.bar([(.064, -.118), (.018, -.118), (.016, -.13), (.068, -.13)], -.0152, .0152),
+             HD.bar([(-.078, -.021), (-.13, -.021), (-.13, -.034), (-.078, -.034)], -.0128, .0128),
+             HD.bar([(-.013, -.022), (-.02, -.022), (-.02, -.043), (-.013, -.043)], -.0028, .0028)]
+    g = [(0, -.022, -.004), (0, -.05, -.012), (0, -.053, -.046), (0, -.034, -.064), (0, -.022, -.068)]
+    parts += [cap(g[i], g[i + 1], .0034) for i in range(4)]
+    def f(P):
+        d = parts[0](P)
+        for q in parts[1:]: d = np.minimum(d, q(P))
+        return d
+    return f
+def fit(h, params, cost, steps=(.2, .1, .05, .025, .012), lim=None):
+    """Coordinate descent on a few joint angles, each kept within what the joint can do."""
+    for st in steps:
+        better = True
+        while better:
+            better = False
+            for i in range(len(params)):
+                for d in (st, -st):
+                    c0 = cost(); params[i] += d
+                    if (lim is None or lim[i][0] <= params[i] <= lim[i][1]) and cost() < c0 - 1e-9: better = True
+                    else: params[i] -= d
+    return params
+def thumb_to(h, G, tip, ip, clear=.0008):
+    """Lays a thumb so its tip and last joint come near these points without entering G."""
+    def cost():
+        tp, tr, _ = h.thumb_(); W = [h.w(p) for p in tp]; segs = [(W[i], W[i + 1], *tr[i]) for i in range(3)]
+        return np.sum((W[3] - tip) ** 2) + np.sum((W[2] - ip) ** 2) + 4e4 * max(0, clear - h.gap(G, segs)) ** 2
+    import itertools; best = None
+    for q in itertools.product(*[np.linspace(a, b, n) for (a, b), n in zip(THUMB_LIMITS, (6, 6, 6, 3, 3))]):
+        h.thumb[:] = q; c = cost()
+        if best is None or c < best[0]: best = (c, list(q))
+    h.thumb[:] = best[1]; fit(h, h.thumb, cost, lim=THUMB_LIMITS)
+THUMB_LIMITS = ((-.7, .9), (-.5, 1.0), (-1.6, .8), (-.15, 1.1), (-.35, 1.3))   # swing out, swing across, roll, knuckle, last joint
 def hands_on_grip():
-    """Thumbs-forward: the shooting hand high on the back of the grip, its trigger finger through the guard; the support hand over the shooting hand's fingers, and both thumbs along the left side of the frame, one above the other."""
-    R, L = [], []
-    # shooting hand (right): palm on the right panel, three fingers round the front under the guard, the first on the trigger
-    R.append(palm((.03, -.074, (front(-.074) + back(-.074)) / 2 + .002), (.0125, .042, .028)))
-    R.append(U(ell((.012, -.05, .066), (.026, .02, .0135)), cap((.03, -.046, .062), (.034, -.085, .07), .014, .018), k=.014))   # the web and the back of the hand, high round the back strap
-    R.append(ell((-.0275, -.045, .044), (.0095, .018, .017)))                                     # the pad of the thumb, on the left panel
-    for y, k in ((-.066, 1), (-.084, .96), (-.102, .88)):
-        z = front(y); R += finger([(.03, y, z + .012), (.017, y - .002, z - .013), (-.006, y - .003, z - .016), (-.022, y - .004, z - .002)], .0092 * k, .0078 * k)
-    R += finger([(.029, -.034, .01), (.021, -.034, -.019), (.009, -.035, -.041), (-.004, -.036, -.047)], .0088, .0074)   # on the trigger
-    R += finger([(-.029, -.046, .05), (-.0285, -.026, .038), (-.028, -.011, .014), (-.027, -.006, -.01)], .0115, .009)     # thumb, forward along the left of the frame
-    R.append(cap((.037, -.09, .072), (.036, -.112, .094), .02, .023))                          # heel and wrist
-    # support hand (left): heel against the left panel, fingers over the shooting hand's fingers, index pressed under the guard
-    L.append(palm((-.051, -.092, (front(-.092) + back(-.092)) / 2 + .004), (.0125, .034, .027)))
-    for y, k in ((-.068, 1), (-.086, .97), (-.104, .9), (-.12, .78)):
-        z = front(y); L += finger([(-.048, y, z + .006), (-.03, y - .001, z - .032), (.008, y - .002, z - .042), (.03, y - .003, z - .034)], .0092 * k, .0078 * k)
-    L += finger([(-.056, -.082, .046), (-.045, -.06, .028), (-.033, -.041, -.002), (-.028, -.035, -.03)], .0115, .0088)    # thumb, under the shooting thumb
-    L.append(cap((-.048, -.105, .045), (-.055, -.125, .07), .022, .024))
-    return U(*R, k=.009), U(*L, k=.009)
+    """Thumbs-forward. The shooting hand high on the back strap, the strap in the web of the hand, its fingers closed round the front under the guard and the first finger's pad on the trigger.
+    The support hand's heel fills the left panel, its fingers close over the shooting hand's fingers, and both thumbs lie forward along the left of the frame, one above the other."""
+    G = solid(); R = HD.Hand(1); L = HD.Hand(-1); R.k = L.k = .94   # a medium glove
+    R.cup = .5
+    rp = [(HD.FINGERS["index"][1], (.031, -.048, .029), 3), (HD.FINGERS["middle"][1], (.034, -.066, .039), 1), (HD.FINGERS["little"][1], (.032, -.099, .056), 1), ((0, 0, 0), (-.012, -.062, .12), 1)]; R.place(rp); R.settle(G, .0035)
+    R.spread.update(ring=-.05, little=-.12)   # a closing hand's fingers come together, not fanned
+    for n in ("middle", "ring", "little"): R.close(n, G)
+    # the trigger finger: clear of the frame at its middle joint, the last joint just past the trigger's corner, the pad on its face
+    aim = (A((.0235, -.04, .0005)), A((.0128, -.038, -.0218)), A((-.001, -.037, -.0285)))
+    def trig(free=False):
+        q = tf; R.flex["index"] = q[:3]; R.spread["index"] = q[3]; pts = R.finger("index")[0]
+        c = sum(np.sum((R.w(p) - t) ** 2) for p, t in zip((pts[1], pts[2], pts[2] + (pts[3] - pts[2]) * .55), aim))
+        return c if free else c + 4e4 * max(0, .0003 - R.gap(G, R.segs("index"))) ** 2
+    tf = [0, .5, .5, -.2]; fit(R, tf, lambda: trig(True)); fit(R, tf, trig); trig()
+    thumb_to(R, G, A((-.024, -.012, -.014)), A((-.025, -.016, .014)))
+    GR = R.sdf(); GG = lambda P: np.minimum(G(P), GR(P))
+    L.cup = .3
+    lp = [(HD.FINGERS["index"][1], (-.045, -.068, .006), 2), (HD.FINGERS["little"][1], (-.041, -.111, .02), 1), ((.035, -.014, -.024), (-.032, -.064, .05), 1), ((0, 0, 0), (-.068, -.08, .098), 1)]; L.place(lp)
+    for n in HD.FINGERS: L.close(n, GG)
+    thumb_to(L, GG, A((-.029, -.044, .002)), A((-.034, -.05, .024)))
+    return R, L, G
 def sleeve(s, W, E):
     W, E = A(W, float), A(E, float); u = (E - W) / np.linalg.norm(E - W); a, b = W + u * .04, W + u * .42
     mesh(s, cap(W - u * .005, W + u * .05, .033, .037), W - .08, W + .1, "suit_glove", .0055)   # cuff of the glove
     f = bunch(cap(a, b, .042, .055), a, b, .004, .045, (.1, .4, .7), .25, 1); mesh(s, f, np.minimum(a, b) - .09, np.maximum(a, b) + .09, "suit_cloth", .0075)
 def grip(s):
     """The shooting hand is "arms", fixed to the gun; the support hand is "arml", turning at its wrist, so it can let go to reload."""
-    r, l = hands_on_grip()
-    for n, f, w, e in (("arms", r, (.036, -.112, .094), (.12, -.25, .42)), ("arml", l, (-.055, -.125, .07), (-.2, -.27, .37))):
-        s.node(n, (0, 0, 0) if n == "arms" else w); W = A(w, float); mesh(s, U(f, cap(W, W + (A(e, float) - W) * .12, .027, .031), k=.016), (-.1, -.16, -.08), (.09, .03, .14), "suit_glove", .0024); sleeve(s, W, e)
+    R, L, _ = hands_on_grip()
+    for n, h in (("arms", R), ("arml", L)):
+        W = h.wrist(); s.node(n, (0, 0, 0) if n == "arms" else tuple(W)); mesh(s, h.sdf(), (-.12, -.21, -.1), (.1, .03, .2), "suit_glove", .0022); sleeve(s, h.w((-.05, 0, 0)), h.w((-.3, 0, 0)))
 def clearance():
-    """Where the hands come within a millimetre of the gun or of each other: printed, so a pose that clips is seen at once."""
-    g = pistol(False); r, l = hands_on_grip(); pts = []
+    """Where the hands come inside the gun or each other: printed, so a pose that clips is seen at once."""
+    g = pistol(False); R, L, _ = hands_on_grip(); r, l = R.sdf(), L.sdf(); pts = []
     for n, c in g.nodes.items():
-        o = c["o"]; vs = c["v"]; pts += [tuple(v) for v in vs]; pts += [tuple(sum((vs[i] for i in f), V((0, 0, 0))) / len(f)) for f in c["f"]]
+        vs = c["v"]; pts += [tuple(v) for v in vs]; pts += [tuple(sum((vs[i] for i in f), V((0, 0, 0))) / len(f)) for f in c["f"]]
     P = A(pts, float)
     for name, f in (("right", r), ("left", l)):
         d = f(P); bad = P[d < -.0005]; print(f"  {name} hand inside the gun at {len(bad)} points, deepest {-d.min() * 1000:.1f} mm" + (f", e.g. {np.round(bad[:4], 3).tolist()}" if len(bad) else ""))
-    g3 = np.stack(np.meshgrid(*[np.arange(lo, hi, .0015) for lo, hi in ((-.08, .06), (-.14, .01), (-.07, .11))], indexing="ij"), -1).reshape(-1, 3); both = g3[(r(g3) < 0) & (l(g3) < 0)]
+    g3 = np.stack(np.meshgrid(*[np.arange(lo, hi, .0015) for lo, hi in ((-.09, .07), (-.17, .01), (-.08, .16))], indexing="ij"), -1).reshape(-1, 3); both = g3[(r(g3) < -.0005) & (l(g3) < -.0005)]
     print(f"  the hands overlap at {len(both)} points" + (f", around {np.round(both.mean(0), 3).tolist()}" if len(both) else ""))
+    for n, h in (("right", R), ("left", L)): print(" ", n, {k: np.round(v, 2).tolist() for k, v in h.flex.items()}, "thumb", np.round(h.thumb, 2).tolist(), "wrist", np.round(h.wrist(), 3).tolist())
 
 def pistol_(s, r): paste(s, pistol(False), Matrix.Translation((0, .53, 0)) @ Matrix.Rotation(-math.pi / 2, 4, "Y") @ Matrix.Scale(4.2, 4))
 def rounds(s, r):
