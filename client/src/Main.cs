@@ -4,7 +4,7 @@ namespace ColdBlack.Client;
 /// <summary>Runs the local server, gathers input, and draws the latest state. It never changes the game except by submitting commands.</summary>
 public partial class Main : Node3D
 {
-    public World? W; public Player P => Local.Of(W!); public static string Me => Local.Id; public Sfx Snd = null!; public Hud Hud = null!; public Ui Ui = null!; public Wake Lids = null!; public Loading Curtain = null!; /* pictures: wake up as a new player does */ public static bool WakeNow; public Settings Set = Settings.Load();
+    public World? W; public Player P => Local.Of(W!); public static string Me => Local.Id; public Sfx Snd = null!; public Hud Hud = null!; public Ui Ui = null!; public Wake Lids = null!; public Loading Curtain = null!; public Pad Pad = null!; /* pictures: wake up as a new player does */ public static bool WakeNow; public Settings Set = Settings.Load();
     Camera3D _cam = null!; SpotLight3D _lamp = null!; readonly Drill _drill = new(); readonly Pistol _pistol = new(); readonly List<(GameEvent e, float t)> _unheard = new(); bool _click, _clickWas; ulong _startFrame; Pistol.Spring _punch; int _magWas; float _gunCool; readonly Torch _torch = new(); readonly Carry _carry = new(); readonly InHand _inHand = new(); OmniLight3D _fill = null!; SpaceView? _space; readonly Dictionary<string, ShipView> _ships = new(); readonly Dictionary<string, SiteView> _sites = new(); Node3D _world = null!; ShaderMaterial _post = null!; ColorRect _postRect = null!;
     double _acc; Vector2 _look; public Vector2 Stick; public Vector2 Free; public double Throttle; float _sleep, _hurt, _bob, _shake, _term; string _savePath = ""; double _autosave; public bool Playing, Paused; public MenuScene? Menu; Tester? _test;
     class Snap { public string Frame = ""; public D3 Eye; public Quat View; public Dictionary<string, (D3 p, Quat r)> Rel = new(); } Snap _a = new(), _b = new();
@@ -15,7 +15,7 @@ public partial class Main : Node3D
         AddChild(new Art()); ItemArt.Warm(); System.IO.Directory.CreateDirectory(SaveDir); System.IO.Directory.CreateDirectory(CodeDir); _world = new(); AddChild(_world); _cam = new Camera3D { Near = 0.04f, Far = 260000, Fov = Set.Fov }; AddChild(_cam); _cam.MakeCurrent();
         _lamp = new SpotLight3D { SpotRange = 28, SpotAngle = 40, SpotAngleAttenuation = 1.1f, LightEnergy = 5.5f, LightColor = new("f2f0e4"), ShadowEnabled = true, Position = new(0.16f, -0.12f, 0), Visible = false, LightVolumetricFogEnergy = 0.7f }; _cam.AddChild(_lamp); _fill = new OmniLight3D { OmniRange = 2.6f, LightEnergy = 0.05f, LightColor = new("8fb0c0") }; _cam.AddChild(_fill); _cam.AddChild(_torch); _cam.AddChild(_carry); _cam.AddChild(_inHand); _cam.AddChild(_drill); _cam.AddChild(_pistol); foreach (var l in new Light3D[] { _lamp, _fill }) l.LightCullMask &= ~(1u << 10); Snd = new(); _pistol.Cue = c => { if (c == "tink") Snd.Play("tink" + GD.RandRange(0, 2), 0.35f, 1, bus: "Guns"); else Snd.Play(c, c == "magdrop" ? 0.45f : 0.8f, 1, bus: "Guns"); }; StationView.Sound = (n, v) => Snd.Play(n, v); AddChild(Snd);
         var pl = new CanvasLayer { Layer = 1 }; AddChild(pl); _post = new ShaderMaterial { Shader = Mats.Sh("post") }; _postRect = new ColorRect { Material = _post, MouseFilter = Control.MouseFilterEnum.Ignore }; _postRect.SetAnchorsPreset(Control.LayoutPreset.FullRect); pl.AddChild(_postRect);
-        var hl = new CanvasLayer { Layer = 2 }; AddChild(hl); Lids = new Wake(); hl.AddChild(Lids); Hud = new Hud { M = this }; hl.AddChild(Hud); Ui = new Ui { M = this }; hl.AddChild(Ui); var cl = new CanvasLayer { Layer = 3 }; AddChild(cl); Curtain = new Loading(); cl.AddChild(Curtain); Set.Apply(this); GetTree().AutoAcceptQuit = false;
+        var hl = new CanvasLayer { Layer = 2 }; AddChild(hl); Lids = new Wake(); hl.AddChild(Lids); Hud = new Hud { M = this }; hl.AddChild(Hud); Ui = new Ui { M = this }; hl.AddChild(Ui); var cl = new CanvasLayer { Layer = 3 }; AddChild(cl); Curtain = new Loading(); cl.AddChild(Curtain); Pad = new Pad { M = this }; AddChild(Pad); Set.Apply(this); GetTree().AutoAcceptQuit = false;
         var args = OS.GetCmdlineUserArgs(); if (args.Length > 0 && args[0] == "--tour") { _test = new Tester { M = this, Dir = args.Length > 1 ? args[1] : "/tmp", Only = args.Length > 2 ? args[2] : "" }; AddChild(_test); return; } Ui.MainMenu();
     }
     public override void _Notification(int what) { if (what == NotificationWMCloseRequest) { StopHosting(); SaveNow(); Drop(); GetTree().Quit(); } }
@@ -65,6 +65,9 @@ public partial class Main : Node3D
         }
     }
     int _slot; bool _stale, _fUsed; /* F that stood up or woke is not also "use" until it is let go */ /// <summary>Takes a quick slot in hand.</summary>
+    /// <summary>The next or previous quick slot.</summary>
+    public int Slot => _slot;
+    public void Cycle(int d) { if (W == null || P.Seated || P.AtTerminal || P.Dead || Ui.Open) return; Hold((_slot + d + 9) % 9); }
     void Hold(int i) { if (i != _slot) Snd.Play("click", 0.25f, 1.4f, true); _slot = i; Hud.Flash(); }
     /// <summary>The mouse looks round the cockpit: when asked to, and while the autopilot is flying somewhere, so a nudge cannot switch it off.</summary>
     bool Looking => Input.IsKeyPressed(Key.Alt) || Input.IsMouseButtonPressed(MouseButton.Right) || P.Seated && W!.RoomOf(P).ship is { Autopilot: 1 or 2 };
@@ -79,15 +82,15 @@ public partial class Main : Node3D
     {
         if (Curtain.On) { _look = default; return default; }   // nothing to steer with until there is something to see
         static float K(Key a, Key b) => (Input.IsPhysicalKeyPressed(b) ? 1 : 0) - (Input.IsPhysicalKeyPressed(a) ? 1 : 0); var l = _look; _look = default; if (!Input.IsPhysicalKeyPressed(Key.F)) _fUsed = false; bool click = Input.IsMouseButtonPressed(MouseButton.Left); if (Ui.Open || P.AtTerminal || P.Seated) { _stale = true; _click = false; return default; } _stale &= click; _click = click && !_stale; /* a click that began in a menu is not for the world */ bool fl = !P.Walking;
-        var mi = new MoveInput(K(Key.A, Key.D), fl ? K(Key.Ctrl, Key.Space) : 0, K(Key.W, Key.S), fl ? K(Key.Q, Key.E) : 0, l.X, l.Y, Input.IsPhysicalKeyPressed(Key.Shift), fl ? Input.IsPhysicalKeyPressed(Key.Shift) : Input.IsPhysicalKeyPressed(Key.Ctrl), Input.IsPhysicalKeyPressed(Key.Space), Input.IsPhysicalKeyPressed(Key.F) && !_fUsed, Input.IsPhysicalKeyPressed(Key.C), click && !_stale, _slot + 1);
+        var ls = Pad.Stick(false); var mi = new MoveInput(Math.Clamp(K(Key.A, Key.D) + ls.X, -1, 1), fl ? K(Key.Ctrl, Key.Space) : 0, Math.Clamp(K(Key.W, Key.S) + ls.Y, -1, 1), fl ? K(Key.Q, Key.E) : 0, l.X, l.Y, Input.IsPhysicalKeyPressed(Key.Shift), fl ? Input.IsPhysicalKeyPressed(Key.Shift) : Input.IsPhysicalKeyPressed(Key.Ctrl), Input.IsPhysicalKeyPressed(Key.Space), Input.IsPhysicalKeyPressed(Key.F) && !_fUsed, Input.IsPhysicalKeyPressed(Key.C), click && !_stale, _slot + 1);
         if (Lids.Busy) { float look = Lids.T < Wake.Look ? 0 : Mathf.Clamp((Lids.T - Wake.Look) / 2.5f, 0, 1) * 0.6f; mi = new MoveInput(0, 0, 0, 0, mi.LookX * look, mi.LookY * look, false, false, false, false, false); }   // waking: the eyes first, then the head, then the body
         return mi;
     }
     void FlyInput(float dt)
     {
-        static float K(Key a, Key b) => (Input.IsPhysicalKeyPressed(b) ? 1 : 0) - (Input.IsPhysicalKeyPressed(a) ? 1 : 0); static float J(JoyAxis a) { var v = Input.GetJoyAxis(0, a); return Mathf.Abs(v) < 0.12f ? 0 : v; }
-        bool ui = Ui.Open; var ship = W!.RoomOf(P).ship; if (!ui) { Throttle = Math.Clamp(Throttle + K(Key.S, Key.W) * dt * 0.7, ship is { Super: Sc.On } ? 0 : -0.5, 1); } Stick = Stick.MoveToward(Vector2.Zero, dt * (0.35f + Stick.Length() * 0.5f)); if (!Looking) Free = Free.Lerp(Vector2.Zero, Mathf.Min(1, dt * 6));
-        static float C(float v) => Mathf.Sign(v) * v * v; float jx = J(JoyAxis.LeftX), jy = J(JoyAxis.LeftY), jr = J(JoyAxis.RightX), mx = C(Stick.X), my = C(Stick.Y), keyYaw = ui ? 0 : K(Key.D, Key.A), yaw = keyYaw, roll = 0; if (Set.MouseRoll) roll = -mx; else { yaw -= mx; roll = ui ? 0 : K(Key.Right, Key.Left); }
+        static float K(Key a, Key b) => (Input.IsPhysicalKeyPressed(b) ? 1 : 0) - (Input.IsPhysicalKeyPressed(a) ? 1 : 0); static float J(JoyAxis a) { var v = Input.GetJoyAxis(Pad.Dev, a); return Mathf.Abs(v) < 0.12f ? 0 : v; }
+        bool ui = Ui.Open; var ship = W!.RoomOf(P).ship; if (!ui) { Throttle = Math.Clamp(Throttle + (K(Key.S, Key.W) + Pad.Throttle()) * dt * 0.7, ship is { Super: Sc.On } ? 0 : -0.5, 1); } Stick = Stick.MoveToward(Vector2.Zero, dt * (0.35f + Stick.Length() * 0.5f)); if (!Looking) Free = Free.Lerp(Vector2.Zero, Mathf.Min(1, dt * 6));
+        static float C(float v) => Mathf.Sign(v) * v * v; float jx = J(JoyAxis.LeftX), jy = J(JoyAxis.LeftY), jr = Looking ? 0 : J(JoyAxis.RightX), mx = C(Stick.X), my = C(Stick.Y), keyYaw = ui ? 0 : K(Key.D, Key.A), yaw = keyYaw, roll = 0; if (Set.MouseRoll) roll = -mx; else { yaw -= mx; roll = ui ? 0 : K(Key.Right, Key.Left); }
         if (ship is { Autopilot: > 0 }) Throttle = 0; var f = new CFly(Throttle, ui ? 0 : K(Key.Q, Key.E), ui ? 0 : K(Key.Ctrl, Key.Space), Mathf.Clamp(-my - jy, -1, 1), Mathf.Clamp(yaw - jr, -1, 1), Mathf.Clamp(roll - jx, -1, 1)); if (Remote) _fly = f; else Send(f);
     }
 
@@ -97,6 +100,7 @@ public partial class Main : Node3D
         // paused alone, everything stands still: the engine's own clock drives the shaders, particles and tweens
         delta = Tick_(); bool still = Stopped && Playing && W != null; if (still != _still) { _still = still; Engine.TimeScale = still ? 0 : 1; Snd.Hold(still); _fresh = true; }
         Network((float)Math.Min(delta, 0.5)); if (W == null || !Playing) { _post.SetShaderParameter("fade", Menu?.Fade ?? 0); foreach (var n in new[] { "hurt", "blur", "suffocate", "cold", "visor" }) _post.SetShaderParameter(n, 0f); Snd.Quiet(); return; } var dt = (float)Math.Min(delta, 0.1);
+        if (!Stopped && !Ui.Open && !Curtain.On) { var pl = Pad.Look(dt, Set.PadSens); if (Set.InvertY) pl.Y = -pl.Y; if (P.Seated) { if (Looking) Free = new(Mathf.Clamp(Free.X - pl.X, -2.2f, 2.2f), Mathf.Clamp(Free.Y - pl.Y, -1, 1.2f)); } else if (!P.AtTerminal && !P.Dead) _look -= pl; }   // the right stick, every frame
         if (!Stopped) { if (!Holding) { if (P.Seated && _test is not { Real: false }) FlyInput(dt); Advance(dt); } if (!Curtain.On) Lids.Step(dt); } Warm(dt); if (W == null) return; if (!Stopped && (_autosave -= dt) < 0) { _autosave = 120; SaveNow(); }
         if (Stopped) { if (!_fresh) return; _fresh = false; dt = 0; _cam.Fov = Set.Fov; }
         var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw(dt); DrawMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
@@ -217,7 +221,7 @@ public static class Local { public static string Id = "p1"; public static Player
 
 public class Settings
 {
-    public float Sens = 1, Vol = 0.8f, Ambience = 0.5f, Fov = 78; public string Name = "", HostName = "", HostPass = ""; public int HostMax = 8, HostPort = Net.Protocol.Port; public bool HostShown = true; public List<KnownServer> Servers = new(); public List<string> Banned = new(); public bool InvertY, MouseRoll = true, Bob = true, Full, Fog = true; public int Tint; /* 2 high, 1 medium, 0 low */ public int Detail = 2; public float Scale = 1; static string Path => ProjectSettings.GlobalizePath("user://settings.json");
+    public float PadSens = 1, Sens = 1, Vol = 0.8f, Ambience = 0.5f, Fov = 78; public string Name = "", HostName = "", HostPass = ""; public int HostMax = 8, HostPort = Net.Protocol.Port; public bool HostShown = true; public List<KnownServer> Servers = new(); public List<string> Banned = new(); public bool InvertY, MouseRoll = true, Bob = true, Full, Fog = true; public int Tint; /* 2 high, 1 medium, 0 low */ public int Detail = 2; public float Scale = 1; static string Path => ProjectSettings.GlobalizePath("user://settings.json");
     public static readonly (string name, string col)[] Tints = { ("Sodium", "ffcf98"), ("Neutral", "fff3e2"), ("Cold", "bcd8ff"), ("Green", "c4ffcf"), ("Rose", "ffb3c6") };
     /// <summary>How much work the graphics card is given. High is how the game is meant to look.</summary>
     public void Picture(Viewport v)
