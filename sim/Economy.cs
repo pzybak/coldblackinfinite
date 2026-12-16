@@ -44,6 +44,8 @@ public class StationState
 {
     public string Id = ""; public Dictionary<string, double> Stock = new(), Target = new(), Made = new(), Used = new();
     public List<Contract> Board = new();
+    /// <summary>A good the station has asked to be brought: it is short, and keeps what little it has rather than sell it back to whoever would deliver it.</summary>
+    public bool Wants(string g, IEnumerable<Contract> taken) => Board.Concat(taken).Any(c => c.Kind == "supply" && c.To == Id && c.Good == g);
     public double Ratio(string g) => Stock.GetValueOrDefault(g) / Math.Max(1, Target.GetValueOrDefault(g));
     /// <summary>Local mid price. Scarcity raises it, glut lowers it; there is no global price list.</summary>
     public double Mid(string g) => MidAt(g, Stock.GetValueOrDefault(g));
@@ -159,7 +161,7 @@ public class Economy
             if (good == null) { if (R.Chance(4)) { t.To = R.Pick(Stations).Id; t.Eta = now + R.Int(1800, 5400); t.Leaves = now + 300; } else t.Leaves = t.Eta = now + 300; t.Credits = Math.Max(t.Credits, 8000); continue; }
             t.Credits -= here.BuyCost(good, qty); here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; t.Eta = now + R.Int(2400, 6600); t.Leaves = now + Math.Min(2400, (t.Eta - now) * 0.42);
         }
-        foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600); while (s.Board.Count < 6) s.Board.Add(MakeContract(sys, s, now)); }
+        foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600 || c.Kind == "supply" && c.Qty > 1 && s.Ratio(c.Good) >= 1);   /* a shortage the traders have made up is no longer worth posting */ while (s.Board.Count < 6) s.Board.Add(MakeContract(sys, s, now)); }
     }
 
     Contract MakeContract(StarSystem sys, StationState s, double now)

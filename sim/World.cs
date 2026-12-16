@@ -124,7 +124,7 @@ public partial class World
         switch (t.What)
         {
             case "buy":
-                if (!Items.Has(t.Id) || !st.Stock.ContainsKey(t.Id)) return; n = Math.Min(n, (int)st.Stock[t.Id]); if (n < 1) { Tell(p, "Sold out"); return; }
+                if (!Items.Has(t.Id) || !st.Stock.ContainsKey(t.Id)) return; if (st.Wants(t.Id, p.Jobs)) { Tell(p, $"{Site(sid)!.Name} is short of {Items.Get(t.Id).Name.ToLower()} itself and is not selling any"); return; } n = Math.Min(n, (int)st.Stock[t.Id]); if (n < 1) { Tell(p, "Sold out"); return; }
                 { if (!t.Hold && Items.Get(t.Id).Heavy) { Tell(p, "Too big for a pack. Buy it into your hold"); return; } var bulk = Items.Get(t.Id).Bulk; double room = t.Hold ? ship == null ? 0 : Ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk(); n = Math.Min(n, (int)(room / bulk + 1e-6)); if (n < 1) { Tell(p, t.Hold ? "No room in the hold" : "No room in your pack"); return; } }
                 { n = st.Afford(t.Id, n, p.Credits); if (n < 1) { Tell(p, "Not enough credits"); return; } Pay((int)st.BuyCost(t.Id, n)); st.Stock[t.Id] -= n; if (p.Loan.Debt > 0 && !p.Loan.Shown.Contains("trade")) p.Loan.Bought[t.Id] = sid; if (t.Hold) AddCargo(ship!, t.Id, n); else p.Give(t.Id, n); }
                 break;

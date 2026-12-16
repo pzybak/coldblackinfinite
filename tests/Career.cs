@@ -17,7 +17,7 @@ static class Career
         s.D("heater").Circuit = 1; foreach (var b in s.Breakers) b.Closed = true; foreach (var f in s.Faults.ToList()) s.Repair(f); foreach (var r in s.Rooms) r.Valve = 1; Tick(3);
         { var f = s.Def.Fix("seat"); p.Pos = new(0.8, 0.05, -6.8); var v = f.Box.Center - p.Eye; p.Rot = Quat.Look(new D3(v.X, 0, v.Z), D3.Up); p.Pitch = Math.Atan2(v.Y, Math.Sqrt(v.X * v.X + v.Z * v.Z)); w.Submit(p.Id, new CInput(new() { Use = true })); Tick(0.1); w.Submit(p.Id, new CInput(default)); Tick(0.5); } if (!p.Seated) { Bad("could not sit down"); return 1; }
 
-        int trips = 0, stuck = 0, jobsDone = 0; double flying = 0, longest = 0; long earnedJobs = 0, traded = 0; var tripTimes = new List<double>(); string at = "";
+        int trips = 0, stuck = 0, jobsDone = 0; long supplied = 0; double flying = 0, longest = 0; long earnedJobs = 0, traded = 0; var tripTimes = new List<double>(); string at = "";
         var visits = new Dictionary<string, int>(); var startPrices = w.Econ.Stations.ToDictionary(x => x.Id, x => Items.List.Where(i => x.Target.ContainsKey(i.Id)).ToDictionary(i => i.Id, i => x.Mid(i.Id)));
         int day = -1; long lastCredits = p.Credits; double lastDebt = p.Loan.Debt;
 
@@ -57,8 +57,13 @@ static class Career
             if (p.Loan.Debt > 0 && p.Credits > 20000) Say(new CTrade("pay", "", p.Credits - 8000));   // spare money goes on the debt
             // hauls from here, best pay per bulk first
             foreach (var c in st.Board.Where(c => c.Kind == "haul" && c.To != Here() && St(c.To) != null).OrderByDescending(c => c.Pay / Math.Max(1, Items.Get(c.Good).Bulk * c.Qty)).ToList()) if (p.Jobs.Count < 5 && s.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty <= Ship.HoldMax) Say(new CTrade("accept", c.Id));
-            // where to: a contract's destination if there is one, else wherever the best trade goes
-            string? dest = p.Jobs.Where(c => c.To != Here()).OrderBy(c => c.Expires).FirstOrDefault()?.To; string? good = null; double best = 0;
+            // supply work: a station short of something pays to have it brought. Buying it at its own counter must not pay.
+            if (st.Board.FirstOrDefault(c => c.Kind == "supply" && st.Stock.GetValueOrDefault(c.Good) >= 1) is { } sc) { int had = s.Cargo.GetValueOrDefault(sc.Good); Say(new CTrade("buy", sc.Good, 1, true)); if (s.Cargo.GetValueOrDefault(sc.Good) > had) Bad($"{Here()} sold {sc.Good} while asking to be supplied with it"); }
+            foreach (var c in st.Board.Where(c => c.Kind == "supply" && w.Econ.Stations.Any(o => o.Id != Here() && o.Stock.GetValueOrDefault(c.Good) >= c.Qty * 2)).ToList()) if (p.Jobs.Count < 5) Say(new CTrade("accept", c.Id));
+            foreach (var c in p.Jobs.Where(c => c.Kind == "supply" && c.To != Here()).ToList()) { int need = c.Qty - s.Cargo.GetValueOrDefault(c.Good) - p.Bag.GetValueOrDefault(c.Good); if (need > 0 && st.Stock.GetValueOrDefault(c.Good) >= need && Room(c.Good) >= need) { long c0 = p.Credits; Say(new CTrade("buy", c.Good, need, true)); supplied += c0 - p.Credits; } }
+            bool Ready(Contract c) => c.Kind != "supply" || s.Cargo.GetValueOrDefault(c.Good) + p.Bag.GetValueOrDefault(c.Good) >= c.Qty;
+            // where to: a contract that can be finished, then a place that sells what a supply job needs, else wherever the best trade goes
+            string? dest = p.Jobs.Where(c => c.To != Here() && Ready(c)).OrderBy(c => c.Expires).FirstOrDefault()?.To ?? p.Jobs.Where(c => !Ready(c)).Select(c => w.Econ.Stations.Where(o => o.Id != c.To && o.Stock.GetValueOrDefault(c.Good) >= c.Qty).OrderBy(o => o.BuyCost(c.Good, c.Qty)).FirstOrDefault()?.Id).FirstOrDefault(x => x != null && x != Here()); string? good = null; double best = 0;
             int Can(string g) => Math.Min(Math.Min((int)st.Stock[g], Room(g)), st.Afford(g, 999, Math.Max(0, p.Credits - p.Loan.Payment)));
             string? to = dest; foreach (var o in w.Econ.Stations) if (o.Id != Here() && (dest == null || o.Id == dest))
                 foreach (var g in st.Stock.Keys) { if (st.Stock[g] < 1 || o.Bid(g) <= 0 || !Items.Get(g).Freight || p.Jobs.Any(c => c.Good == g)) continue; int n = Can(g); if (n < 1) continue; double gain = o.SellValue(g, n) - st.BuyCost(g, n); if (gain > best) { best = gain; good = g; to = o.Id; } }
@@ -71,7 +76,7 @@ static class Career
             {
                 day = (int)(w.Now / 86400); var json = w.Save(); var back = World.Load(json); if (back.Save() != json) Bad("save does not round-trip"); else { w = back; p = w.Players[0]; s = w.Ships.First(x => x.Owner == p.Id && !x.Destroyed); }   // and carry on from the loaded copy, as after a restart
                 Prices(w, startPrices, Bad); var rate = w.Now / sw.Elapsed.TotalSeconds;
-                Console.WriteLine($"  {Day()}  credits {p.Credits,7}  debt {p.Loan.Debt,7:0}  missed {p.Loan.Missed}  trips {trips,4}  mean trip {(trips > 0 ? flying / trips : 0),5:0} s  longest {longest,5:0} s  jobs {jobsDone,3} ({earnedJobs} cr)  trade {traded} cr  stuck {stuck}  events {w.Events.Count}  ships {w.Ships.Count}  drops {w.Drops.Count}  save {json.Length / 1024} KB  {rate:0}x real time");
+                Console.WriteLine($"  {Day()}  credits {p.Credits,7}  debt {p.Loan.Debt,7:0}  missed {p.Loan.Missed}  trips {trips,4}  mean trip {(trips > 0 ? flying / trips : 0),5:0} s  longest {longest,5:0} s  jobs {jobsDone,3} ({earnedJobs} cr, goods for them {supplied})  trade {traded} cr  stuck {stuck}  events {w.Events.Count}  ships {w.Ships.Count}  drops {w.Drops.Count}  save {json.Length / 1024} KB  {rate:0}x real time");
                 lastCredits = p.Credits; lastDebt = p.Loan.Debt;
             }
         }
