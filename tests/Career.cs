@@ -1,105 +1,114 @@
 using System.Diagnostics; using ColdBlack.Sim;
 
-/// <summary>A player who means business, for days on end: docks, sells, takes contracts, trades where the margin is, keeps fed and fuelled, pays the loan, and flies the autopilot between stations. Everything goes through the commands a person's client sends.
-/// It watches what a short test cannot: trips that never end, prices that run away, money from nowhere, saves that do not come back the same, a world that slows down or fills up.
-/// `dotnet run -c Release --project tests --career DAYS [SEED]`</summary>
+/// <summary>Players who mean business, for days on end: they dock, sell, take contracts, trade where the margin is, keep fed and fuelled, pay the loan, and fly the docking autopilot between stations. Everything goes through the commands a person's client sends.
+/// It watches what a short test cannot: trips that never end, prices that run away, money from nowhere, saves that do not come back the same, a world that slows down or fills up; and with several of them, ships competing for the same bays, queues and contract boards.
+/// `dotnet run -c Release --project tests --career DAYS [SEED] [BOTS]`</summary>
 static class Career
 {
-    public static int Run(double days, ulong seed)
+    public static int Run(double days, ulong seed, int count = 1)
     {
-        var w = World.Create(seed, "Bot", false); var p = w.Players[0]; var s = w.Ships[0]; var issues = new List<string>(); var sw = Stopwatch.StartNew();
+        var w = World.Create(seed, "Bot1", false); for (int i = 2; i <= count; i++) w.Join("Bot" + i).Online = true; var issues = new List<string>(); var sw = Stopwatch.StartNew();
         string Day() => $"day {w.Now / 86400:0.00}"; void Bad(string x) { var line = $"{Day()}: {x}"; if (issues.Count < 400) issues.Add(line); Console.WriteLine("  ISSUE " + line); }
-        void Tick(double sec) { for (int i = 0; i < sec * 60; i++) { if (p.Food < 30) Use("ration"); if (p.Water < 30) Use("water"); w.Tick(); } }
-        void Use(string id) { if (p.Bag.GetValueOrDefault(id) > 0) w.Submit(p.Id, new CItem("use", id)); }
-        void Say(CTrade t) { w.Submit(p.Id, t); w.Tick(); }
-
-        // the opening, as the first hour leaves it: heater on its own circuit, gravity, the leak patched, the hold's valve open, in the pilot seat
-        s.D("heater").Circuit = 1; foreach (var b in s.Breakers) b.Closed = true; foreach (var f in s.Faults.ToList()) s.Repair(f); foreach (var r in s.Rooms) r.Valve = 1; Tick(3);
-        { var f = s.Def.Fix("seat"); p.Pos = new(0.8, 0.05, -6.8); var v = f.Box.Center - p.Eye; p.Rot = Quat.Look(new D3(v.X, 0, v.Z), D3.Up); p.Pitch = Math.Atan2(v.Y, Math.Sqrt(v.X * v.X + v.Z * v.Z)); w.Submit(p.Id, new CInput(new() { Use = true })); Tick(0.1); w.Submit(p.Id, new CInput(default)); Tick(0.5); } if (!p.Seated) { Bad("could not sit down"); return 1; }
-
-        int trips = 0, stuck = 0, jobsDone = 0; long supplied = 0; double flying = 0, longest = 0; long earnedJobs = 0, traded = 0; var tripTimes = new List<double>(); string at = "";
-        var visits = new Dictionary<string, int>(); var startPrices = w.Econ.Stations.ToDictionary(x => x.Id, x => Items.List.Where(i => x.Target.ContainsKey(i.Id)).ToDictionary(i => i.Id, i => x.Mid(i.Id)));
-        int day = -1; long lastCredits = p.Credits; double lastDebt = p.Loan.Debt;
-
-        bool Fly(string to)
+        var bots = w.Players.Select(p => new Bot(() => w, p.Id, Bad)).ToList(); var startPrices = w.Econ.Stations.ToDictionary(x => x.Id, x => Items.List.Where(i => x.Target.ContainsKey(i.Id)).ToDictionary(i => i.Id, i => x.Mid(i.Id)));
+        var runs = bots.Select(b => b.Play().GetEnumerator()).ToList(); var live = runs.Select(_ => true).ToList(); int day = -1;
+        while (w.Now < days * 86400 && live.Any(x => x))
         {
-            // launch, if docked, then the docking autopilot all the way in
-            if (s.Dock == DockState.Docked) { w.Submit(p.Id, new CShip("launch")); for (int i = 0; i < 60 * 60 && s.Dock != DockState.Free; i++) Tick(1 / 60.0); if (s.Dock != DockState.Free) { Bad($"never got off the pad at {at}: {s.Dock} {s.ApNote} {string.Join(" | ", s.Log.TakeLast(3))}"); return false; } }
-            w.Submit(p.Id, new CShip("target", 0, to)); w.Submit(p.Id, new CShip("auto", 2)); double t = 0; int engaged = 0; var was = s.Super;
-            while (t < 1800 && !(s.Dock == DockState.Docked && s.DockedAt == to && s.BayP >= 1) && !p.Dead && !s.Destroyed)
+            for (int i = 0; i < runs.Count; i++) if (live[i]) { bots[i].Feed(); live[i] = runs[i].MoveNext(); }
+            w.Tick();
+            if ((int)(w.Now / 86400) != day && bots.All(b => b.Between))   // once a day, with nobody in the middle of a stop: the summary, the save, the economy
             {
-                Tick(1); t++; if (s.Super == Sc.On && was != Sc.On) engaged++; was = s.Super;
-                if (s.Dock == DockState.Free && s.Autopilot == 0 && s.Super != Sc.On) { w.Submit(p.Id, new CShip("target", 0, to)); w.Submit(p.Id, new CShip("auto", 2)); }   // a person would ask again
-            }
-            flying += t; trips++; tripTimes.Add(t); longest = Math.Max(longest, t);
-            if (engaged > 3) Bad($"{at} to {to}: supercruise engaged {engaged} times");
-            if (p.Dead || s.Destroyed) { Bad($"{at} to {to}: {(p.Dead ? "died, " + p.Cause : "ship destroyed")}"); return false; }
-            if (!(s.Dock == DockState.Docked && s.DockedAt == to)) { stuck++; Bad($"{at} to {to}: not docked after {t:0} s: {s.Dock} ap {s.Autopilot} '{s.ApNote}' super {s.Super} fuel {s.Fuel:0} queue {s.Queued} {string.Join(" | ", s.Log.TakeLast(3))}"); return false; }
-            at = to; visits[to] = visits.GetValueOrDefault(to) + 1; return true;
-        }
-        string Here() => s.DockedAt;
-        int Room(string g) => (int)Math.Floor((Ship.HoldMax - s.CargoBulk()) / Items.Get(g).Bulk);
-        StationState St(string id) => w.Econ.St(id);
-
-        // it starts beside the first station
-        if (!Fly(w.Econ.Stations[0].Id)) return Report(); at = Here();
-        while (w.Now < days * 86400 && !p.Dead)
-        {
-            var st = St(Here()); long before = p.Credits;
-            // contracts due here
-            foreach (var c in p.Jobs.Where(c => c.To == Here()).ToList()) { int pay = c.Pay; Say(new CTrade("deliver", c.Id)); if (!p.Jobs.Contains(c)) { jobsDone++; earnedJobs += pay; } }
-            // sell what is not someone else's
-            foreach (var (g, n) in s.Cargo.ToList()) if (n > 0 && st.Bid(g) > 0 && !p.Jobs.Any(c => c.Good == g)) { long c0 = p.Credits; Say(new CTrade("sell", g, n, true)); traded += p.Credits - c0; }
-            // fuel, repairs, food and water, the loan
-            Say(new CTrade("fuel")); if (s.Hull < 90 || s.Faults.Count > 0) Say(new CTrade("repair"));
-            if (p.Bag.GetValueOrDefault("ration") < 3 && st.Stock.GetValueOrDefault("ration") > 0) Say(new CTrade("buy", "ration", 4, false)); if (p.Bag.GetValueOrDefault("water") < 3 && st.Stock.GetValueOrDefault("water") > 0) Say(new CTrade("buy", "water", 4, false));
-            if (p.Loan.Debt > 0 && (p.Loan.NextDue - w.Now < 8 * 3600 || p.Loan.Arrears > 0) && p.Credits >= p.Loan.Payment + 300) Say(new CTrade("pay", "", p.Loan.Payment));
-            if (p.Loan.Debt > 0 && p.Credits > 20000) Say(new CTrade("pay", "", p.Credits - 8000));   // spare money goes on the debt
-            // hauls from here, best pay per bulk first
-            foreach (var c in st.Board.Where(c => c.Kind == "haul" && c.To != Here() && St(c.To) != null).OrderByDescending(c => c.Pay / Math.Max(1, Items.Get(c.Good).Bulk * c.Qty)).ToList()) if (p.Jobs.Count < 5 && s.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty <= Ship.HoldMax) Say(new CTrade("accept", c.Id));
-            // supply work: a station short of something pays to have it brought. Buying it at its own counter must not pay.
-            if (st.Board.FirstOrDefault(c => c.Kind == "supply" && st.Stock.GetValueOrDefault(c.Good) >= 1) is { } sc) { int had = s.Cargo.GetValueOrDefault(sc.Good); Say(new CTrade("buy", sc.Good, 1, true)); if (s.Cargo.GetValueOrDefault(sc.Good) > had) Bad($"{Here()} sold {sc.Good} while asking to be supplied with it"); }
-            foreach (var c in st.Board.Where(c => c.Kind == "supply" && w.Econ.Stations.Any(o => o.Id != Here() && o.Stock.GetValueOrDefault(c.Good) >= c.Qty * 2)).ToList()) if (p.Jobs.Count < 5) Say(new CTrade("accept", c.Id));
-            foreach (var c in p.Jobs.Where(c => c.Kind == "supply" && c.To != Here()).ToList()) { int need = c.Qty - s.Cargo.GetValueOrDefault(c.Good) - p.Bag.GetValueOrDefault(c.Good); if (need > 0 && st.Stock.GetValueOrDefault(c.Good) >= need && Room(c.Good) >= need) { long c0 = p.Credits; Say(new CTrade("buy", c.Good, need, true)); supplied += c0 - p.Credits; } }
-            bool Ready(Contract c) => c.Kind != "supply" || s.Cargo.GetValueOrDefault(c.Good) + p.Bag.GetValueOrDefault(c.Good) >= c.Qty;
-            // where to: a contract that can be finished, then a place that sells what a supply job needs, else wherever the best trade goes
-            string? dest = p.Jobs.Where(c => c.To != Here() && Ready(c)).OrderBy(c => c.Expires).FirstOrDefault()?.To ?? p.Jobs.Where(c => !Ready(c)).Select(c => w.Econ.Stations.Where(o => o.Id != c.To && o.Stock.GetValueOrDefault(c.Good) >= c.Qty).OrderBy(o => o.BuyCost(c.Good, c.Qty)).FirstOrDefault()?.Id).FirstOrDefault(x => x != null && x != Here()); string? good = null; double best = 0;
-            int Can(string g) => Math.Min(Math.Min((int)st.Stock[g], Room(g)), st.Afford(g, 999, Math.Max(0, p.Credits - p.Loan.Payment)));
-            string? to = dest; foreach (var o in w.Econ.Stations) if (o.Id != Here() && (dest == null || o.Id == dest))
-                foreach (var g in st.Stock.Keys) { if (st.Stock[g] < 1 || o.Bid(g) <= 0 || !Items.Get(g).Freight || p.Jobs.Any(c => c.Good == g)) continue; int n = Can(g); if (n < 1) continue; double gain = o.SellValue(g, n) - st.BuyCost(g, n); if (gain > best) { best = gain; good = g; to = o.Id; } }
-            dest = to ?? w.Econ.Stations.Where(o => o.Id != Here()).ElementAt(trips % (w.Econ.Stations.Count - 1)).Id;   // nothing worth carrying: go and look somewhere else
-            if (good != null && best > 200) { int n = Can(good); long c0 = p.Credits; Say(new CTrade("buy", good, n, true)); traded += p.Credits - c0; }
-            // the books for this stop, then go
-            Check(w, p, s, Bad); if (!Fly(dest)) { if (p.Dead || s.Destroyed) break; var near = w.Econ.Stations.MinBy(o => (w.SiteNow[o.Id].pos - s.Pos).Length)!; Bad("trying the nearest station instead: " + near.Id); if (!Fly(near.Id)) break; }
-            // once a day: the summary, the save, the economy
-            if ((int)(w.Now / 86400) != day)
-            {
-                day = (int)(w.Now / 86400); var json = w.Save(); var back = World.Load(json); if (back.Save() != json) Bad("save does not round-trip"); else { w = back; p = w.Players[0]; s = w.Ships.First(x => x.Owner == p.Id && !x.Destroyed); }   // and carry on from the loaded copy, as after a restart
-                Prices(w, startPrices, Bad); var rate = w.Now / sw.Elapsed.TotalSeconds;
-                Console.WriteLine($"  {Day()}  credits {p.Credits,7}  debt {p.Loan.Debt,7:0}  missed {p.Loan.Missed}  trips {trips,4}  mean trip {(trips > 0 ? flying / trips : 0),5:0} s  longest {longest,5:0} s  jobs {jobsDone,3} ({earnedJobs} cr, goods for them {supplied})  trade {traded} cr  stuck {stuck}  events {w.Events.Count}  ships {w.Ships.Count}  drops {w.Drops.Count}  save {json.Length / 1024} KB  {rate:0}x real time");
-                lastCredits = p.Credits; lastDebt = p.Loan.Debt;
+                day = (int)(w.Now / 86400); var json = w.Save(); var back = World.Load(json); if (back.Save() != json) Bad("save does not round-trip"); else w = back;   // carry on from the loaded copy, as after a restart
+                foreach (var b in bots) b.Check(); Prices(w, startPrices, Bad); var rate = w.Now / sw.Elapsed.TotalSeconds;
+                Console.WriteLine($"  {Day()}  save {json.Length / 1024} KB  events {w.Events.Count}  ships {w.Ships.Count}  drops {w.Drops.Count}  traders {w.Econ.Traders.Count}  {rate:0}x real time"); foreach (var b in bots) Console.WriteLine("    " + b.Line());
             }
         }
-        return Report();
-        int Report()
-        {
-            Console.WriteLine($"\n  {Day()}: {trips} trips, {jobsDone} contracts ({earnedJobs} cr), trade net {traded} cr, credits {p.Credits}, debt {p.Loan.Debt:0}, {stuck} trips stuck, {sw.Elapsed.TotalMinutes:0.0} min");
-            Console.WriteLine($"  visits: {string.Join(", ", visits.Select(v => $"{w.Site(v.Key)?.Name} {v.Value}"))}");
-            Console.WriteLine($"  {issues.Count} issues"); foreach (var g in issues.GroupBy(i => i[(i.IndexOf(':') + 2)..].Split(':')[0]).OrderByDescending(g => g.Count()).Take(30)) Console.WriteLine($"    {g.Count(),4} x {g.First()}");
-            return issues.Count == 0 ? 0 : 1;
-        }
+        Console.WriteLine($"\n  {Day()}, {sw.Elapsed.TotalMinutes:0.0} min"); foreach (var b in bots) Console.WriteLine("    " + b.Line() + "\n      visits: " + string.Join(", ", b.Visits.Select(v => $"{w.Site(v.Key)?.Name} {v.Value}")));
+        Console.WriteLine($"  {issues.Count} issues"); foreach (var g in issues.GroupBy(i => i[(i.IndexOf(':') + 2)..].Split(':')[0]).OrderByDescending(g => g.Count()).Take(30)) Console.WriteLine($"    {g.Count(),4} x {g.First()}");
+        return issues.Count == 0 ? 0 : 1;
     }
 
-    /// <summary>Things that must always hold.</summary>
-    static void Check(World w, Player p, Ship s, Action<string> bad)
+    /// <summary>One player. <see cref="Play"/> yields once for every tick it waits through, so several can share a world.</summary>
+    sealed class Bot
     {
-        if (p.Credits < 0) bad($"credits {p.Credits}"); if (double.IsNaN(p.Loan.Debt) || p.Loan.Debt < 0) bad($"debt {p.Loan.Debt}");
-        if (s.CargoBulk() > Ship.HoldMax + 1e-6) bad($"hold over full: {s.CargoBulk():0.0} of {Ship.HoldMax}"); foreach (var (g, n) in s.Cargo) if (n < 0) bad($"negative cargo {g} {n}"); foreach (var (g, n) in p.Bag) if (n < 0) bad($"negative pack {g} {n}");
-        if (double.IsNaN(s.Pos.X) || double.IsNaN(s.Vel.X)) bad("ship position is NaN"); if (s.Fuel < 0 || s.Fuel > 100.01) bad($"fuel {s.Fuel}");
-        foreach (var st in w.Econ.Stations) foreach (var (g, n) in st.Stock) if (n < 0 || double.IsNaN(n)) bad($"{st.Id} stock {g} {n}");
-        foreach (var st in w.Econ.Stations) if (st.Board.Count == 0) bad($"{st.Id} has no contracts");
-        if (p.Food < 10 || p.Water < 10) bad($"hungry or thirsty: food {p.Food:0} water {p.Water:0}");
+        readonly Func<World> _w; readonly string _id; readonly Action<string> _bad; public Bot(Func<World> w, string id, Action<string> bad) { _w = w; _id = id; _bad = bad; }
+        World W => _w(); Player P => W.Players.First(x => x.Id == _id); Ship S => W.Ships.First(x => x.Owner == _id && !x.Destroyed);
+        public int Trips, Stuck, Jobs, Waits; public long Supplied, Earned, Traded; public double Flying, Longest, Queued; public bool Between; string _at = ""; public readonly Dictionary<string, int> Visits = new();
+        void Bad(string x) => _bad($"{P.Name}: {x}");
+        public void Feed() { var p = P; if (p.Food < 30 && p.Bag.GetValueOrDefault("ration") > 0) W.Submit(_id, new CItem("use", "ration")); if (p.Water < 30 && p.Bag.GetValueOrDefault("water") > 0) W.Submit(_id, new CItem("use", "water")); }
+        public string Line() => $"{P.Name,-5} credits {P.Credits,7}  debt {P.Loan.Debt,6:0}  missed {P.Loan.Missed}  trips {Trips,4}  mean {(Trips > 0 ? Flying / Trips : 0),4:0} s  longest {Longest,5:0} s  waited for a bay {Queued,5:0} s  jobs {Jobs,3} ({Earned} cr, goods {Supplied})  trade {Traded}  stuck {Stuck}";
+        IEnumerable<bool> Wait(double sec) { for (int i = 0; i < sec * 60; i++) yield return true; }
+        IEnumerable<bool> Say(Cmd c) { W.Submit(_id, c); yield return true; }
+        string Here => S.DockedAt; int Room(string g) => (int)Math.Floor((Ship.HoldMax - S.CargoBulk()) / Items.Get(g).Bulk); StationState St(string id) => W.Econ.St(id);
+
+        public IEnumerable<bool> Play()
+        {
+            // the opening, as the first hour leaves it: heater on its own circuit, gravity, the leak patched, the hold's valve open, in the pilot seat
+            { var s = S; s.D("heater").Circuit = 1; foreach (var b in s.Breakers) b.Closed = true; foreach (var f in s.Faults.ToList()) s.Repair(f); foreach (var r in s.Rooms) r.Valve = 1; } foreach (var x in Wait(3)) yield return x;
+            { var p = P; var f = S.Def.Fix("seat"); p.Pos = new(0.8, 0.05, -6.8); var v = f.Box.Center - p.Eye; p.Rot = Quat.Look(new D3(v.X, 0, v.Z), D3.Up); p.Pitch = Math.Atan2(v.Y, Math.Sqrt(v.X * v.X + v.Z * v.Z)); W.Submit(_id, new CInput(new() { Use = true })); }
+            foreach (var x in Wait(0.1)) yield return x; W.Submit(_id, new CInput(default)); foreach (var x in Wait(0.5)) yield return x; if (!P.Seated) { Bad("could not sit down"); yield break; }
+            bool ok = false; foreach (var x in Fly(W.Econ.Stations[0].Id, r => ok = r)) yield return x; if (!ok) yield break;
+            while (!P.Dead)
+            {
+                var st = St(Here);
+                foreach (var c in P.Jobs.Where(c => c.To == Here).ToList()) { int pay = c.Pay; foreach (var x in Say(new CTrade("deliver", c.Id))) yield return x; if (!P.Jobs.Contains(c)) { Jobs++; Earned += pay; } }
+                foreach (var (g, n) in S.Cargo.ToList()) if (n > 0 && st.Bid(g) > 0 && !P.Jobs.Any(c => c.Good == g)) { long c0 = P.Credits; foreach (var x in Say(new CTrade("sell", g, n, true))) yield return x; Traded += P.Credits - c0; }
+                foreach (var x in Say(new CTrade("fuel"))) yield return x; if (S.Hull < 90 || S.Faults.Count > 0) foreach (var x in Say(new CTrade("repair"))) yield return x;
+                if (P.Bag.GetValueOrDefault("ration") < 3 && st.Stock.GetValueOrDefault("ration") > 0) foreach (var x in Say(new CTrade("buy", "ration", 4, false))) yield return x;
+                if (P.Bag.GetValueOrDefault("water") < 3 && st.Stock.GetValueOrDefault("water") > 0) foreach (var x in Say(new CTrade("buy", "water", 4, false))) yield return x;
+                var loan = P.Loan; if (loan.Debt > 0 && (loan.NextDue - W.Now < 8 * 3600 || loan.Arrears > 0) && P.Credits >= loan.Payment + 300) foreach (var x in Say(new CTrade("pay", "", loan.Payment))) yield return x;
+                if (P.Loan.Debt > 0 && P.Credits > 20000) foreach (var x in Say(new CTrade("pay", "", P.Credits - 8000))) yield return x;   // spare money goes on the debt
+                // hauls from here, best pay per bulk first
+                foreach (var c in st.Board.Where(c => c.Kind == "haul" && c.To != Here).OrderByDescending(c => c.Pay / Math.Max(1, Items.Get(c.Good).Bulk * c.Qty)).ToList()) if (P.Jobs.Count < 5 && S.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty <= Ship.HoldMax) foreach (var x in Say(new CTrade("accept", c.Id))) yield return x;
+                // supply work. Buying the goods at the counter that wants them must not work.
+                if (st.Board.FirstOrDefault(c => c.Kind == "supply" && st.Stock.GetValueOrDefault(c.Good) >= 1) is { } sc) { int had = S.Cargo.GetValueOrDefault(sc.Good); foreach (var x in Say(new CTrade("buy", sc.Good, 1, true))) yield return x; if (S.Cargo.GetValueOrDefault(sc.Good) > had) Bad($"{Here} sold {sc.Good} while asking to be supplied with it"); }
+                foreach (var c in st.Board.Where(c => c.Kind == "supply" && W.Econ.Stations.Any(o => o.Id != Here && o.Stock.GetValueOrDefault(c.Good) >= c.Qty * 2)).ToList()) if (P.Jobs.Count < 5) foreach (var x in Say(new CTrade("accept", c.Id))) yield return x;
+                foreach (var c in P.Jobs.Where(c => c.Kind == "supply" && c.To != Here).ToList()) { int need = c.Qty - S.Cargo.GetValueOrDefault(c.Good) - P.Bag.GetValueOrDefault(c.Good); if (need > 0 && st.Stock.GetValueOrDefault(c.Good) >= need && Room(c.Good) >= need) { long c0 = P.Credits; foreach (var x in Say(new CTrade("buy", c.Good, need, true))) yield return x; Supplied += c0 - P.Credits; } }
+                bool Ready(Contract c) => c.Kind != "supply" || S.Cargo.GetValueOrDefault(c.Good) + P.Bag.GetValueOrDefault(c.Good) >= c.Qty;
+                // where to: a contract that can be finished, then a place that sells what a supply job needs, else wherever the best trade goes
+                string? dest = P.Jobs.Where(c => c.To != Here && Ready(c)).OrderBy(c => c.Expires).FirstOrDefault()?.To ?? P.Jobs.Where(c => !Ready(c)).Select(c => W.Econ.Stations.Where(o => o.Id != c.To && o.Stock.GetValueOrDefault(c.Good) >= c.Qty).OrderBy(o => o.BuyCost(c.Good, c.Qty)).FirstOrDefault()?.Id).FirstOrDefault(x => x != null && x != Here);
+                int Can(string g) => Math.Min(Math.Min((int)st.Stock[g], Room(g)), st.Afford(g, 999, Math.Max(0, P.Credits - P.Loan.Payment))); string? good = null, to = dest; double best = 0;
+                foreach (var o in W.Econ.Stations) if (o.Id != Here && (dest == null || o.Id == dest))
+                    foreach (var g in st.Stock.Keys) { if (st.Stock[g] < 1 || o.Bid(g) <= 0 || !Items.Get(g).Freight || P.Jobs.Any(c => c.Good == g)) continue; int n = Can(g); if (n < 1) continue; double gain = o.SellValue(g, n) - st.BuyCost(g, n); if (gain > best) { best = gain; good = g; to = o.Id; } }
+                dest = to ?? W.Econ.Stations.Where(o => o.Id != Here).ElementAt(Trips % (W.Econ.Stations.Count - 1)).Id;   // nothing worth carrying: go and look somewhere else
+                if (good != null && best > 200) { int n = Can(good); long c0 = P.Credits; foreach (var x in Say(new CTrade("buy", good, n, true))) yield return x; Traded += P.Credits - c0; }
+                Check(); Between = true; yield return true; Between = false;
+                foreach (var x in Fly(dest, r => ok = r)) yield return x;
+                if (!ok) { if (P.Dead || S.Destroyed) yield break; var near = W.Econ.Stations.MinBy(o => (W.SiteNow[o.Id].pos - S.Pos).Length)!; Bad("trying the nearest station instead: " + near.Id); foreach (var x in Fly(near.Id, r => ok = r)) yield return x; if (!ok) yield break; }
+            }
+        }
+        /// <summary>Launch, if docked, then the docking autopilot all the way in, asking again when it gives up, as a person would.</summary>
+        IEnumerable<bool> Fly(string to, Action<bool> done)
+        {
+            if (S.Dock == DockState.Docked)
+            {
+                W.Submit(_id, new CShip("launch")); for (int i = 0; i < 60 * 90 && S.Dock != DockState.Free; i++) yield return true;
+                if (S.Dock != DockState.Free) { Bad($"never got off the pad at {_at}: {S.Dock} held {S.Held} venting {S.Venting} {string.Join(" | ", S.Log.TakeLast(3))}"); done(false); yield break; }
+            }
+            W.Submit(_id, new CShip("target", 0, to)); W.Submit(_id, new CShip("auto", 2)); double t = 0, waited = 0; int engaged = 0; var was = S.Super;
+            while (t < 2400 && !(S.Dock == DockState.Docked && S.DockedAt == to && S.BayP >= 1) && !P.Dead && !S.Destroyed)
+            {
+                for (int i = 0; i < 60; i++) yield return true; t++; var s = S; if (s.Super == Sc.On && was != Sc.On) engaged++; was = s.Super; if (s.Queued != "") waited++;
+                if (s.Dock == DockState.Free && s.Autopilot == 0 && s.Super != Sc.On) { W.Submit(_id, new CShip("target", 0, to)); W.Submit(_id, new CShip("auto", 2)); }
+            }
+            Flying += t; Trips++; Longest = Math.Max(Longest, t); Queued += waited;
+            if (engaged > 3) Bad($"{_at} to {to}: supercruise engaged {engaged} times");
+            if (P.Dead || S.Destroyed) { Bad($"{_at} to {to}: {(P.Dead ? "died, " + P.Cause : "ship destroyed")}"); done(false); yield break; }
+            if (!(S.Dock == DockState.Docked && S.DockedAt == to)) { Stuck++; var s = S; Bad($"{_at} to {to}: not docked after {t:0} s: {s.Dock} ap {s.Autopilot} '{s.ApNote}' super {s.Super} fuel {s.Fuel:0} queue '{s.Queued}' bay {s.Bay} {string.Join(" | ", s.Log.TakeLast(3))}"); done(false); yield break; }
+            _at = to; Visits[to] = Visits.GetValueOrDefault(to) + 1; done(true);
+        }
+        /// <summary>Things that must always hold.</summary>
+        public void Check()
+        {
+            var p = P; var s = S; var w = W;
+            if (p.Credits < 0) Bad($"credits {p.Credits}"); if (double.IsNaN(p.Loan.Debt) || p.Loan.Debt < 0) Bad($"debt {p.Loan.Debt}");
+            if (s.CargoBulk() > Ship.HoldMax + 1e-6) Bad($"hold over full: {s.CargoBulk():0.0} of {Ship.HoldMax}"); foreach (var (g, n) in s.Cargo) if (n < 0) Bad($"negative cargo {g} {n}"); foreach (var (g, n) in p.Bag) if (n < 0) Bad($"negative pack {g} {n}");
+            if (double.IsNaN(s.Pos.X) || double.IsNaN(s.Vel.X)) Bad("ship position is NaN"); if (s.Fuel < 0 || s.Fuel > 100.01) Bad($"fuel {s.Fuel}");
+            foreach (var st in w.Econ.Stations) foreach (var (g, n) in st.Stock) if (n < 0 || double.IsNaN(n)) _bad($"{st.Id} stock {g} {n}");
+            foreach (var st in w.Econ.Stations) if (st.Board.Count == 0) _bad($"{st.Id} has no contracts");
+            if (p.Food < 10 || p.Water < 10) Bad($"hungry or thirsty: food {p.Food:0} water {p.Water:0}");
+        }
     }
+
     /// <summary>Prices may move, but not run off to the edges and stay there.</summary>
     static void Prices(World w, Dictionary<string, Dictionary<string, double>> start, Action<string> bad)
     {

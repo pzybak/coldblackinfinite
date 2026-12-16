@@ -6,7 +6,7 @@ if (args.Length == 2 && args[0] == "--solids")
     for (int i = 0; i < 3; i++) { var b = StructureDef.Exchange.Berths[i]; string J(IEnumerable<Box> l) => "[" + string.Join(",", l.Select(x => b.Bay(x)).Select(b => FormattableString.Invariant($"[{b.Min.X},{b.Min.Y},{b.Min.Z},{b.Max.X},{b.Max.Y},{b.Max.Z}]"))) + "]"; var all = StructureDef.Exchange; var t = J(all.Solids.Where(s => s.Mat != "shaft").Select(s => s.Box).Concat(all.Glass.Select(g => g.Box)).Concat(all.Doors.Select(d => d.Box)).Where(x => b.Place(StructureDef.BayRoom).Grow(1).Hits(x))); File.WriteAllText(Path.Combine(args[1], $"bay{i}.json"), t); if (i == 0) File.WriteAllText(Path.Combine(args[1], "bay.json"), t); }
     return 0;
 }
-if (args.Length > 0 && args[0] == "--career") return Career.Run(args.Length > 1 ? double.Parse(args[1]) : 3, args.Length > 2 ? ulong.Parse(args[2]) : 7);
+if (args.Length > 0 && args[0] == "--career") return Career.Run(args.Length > 1 ? double.Parse(args[1]) : 3, args.Length > 2 ? ulong.Parse(args[2]) : 7, args.Length > 3 ? int.Parse(args[3]) : 1);
 if (args.Length > 0 && args[0] == "--soak") return Soak.Run(args.Length > 1 ? double.Parse(args[1]) : 10, args.Length > 2 ? int.Parse(args[2]) : 10, true).Count == 0 ? 0 : 1;
 if (args.Length >= 2 && args[0] == "--load") return Load.Run(args[1], args.Length > 2 ? int.Parse(args[2]) : 100, args.Length > 3 ? int.Parse(args[3]) : 40, args.Length > 4 ? args[4] : "");
 int bad = 0, ok = 0; var filter = args.FirstOrDefault() ?? "";
@@ -783,6 +783,7 @@ T("saving a full server", () =>
     var w = World.Empty(7, false); var r = new Rng(5); for (int i = 0; i < 100; i++) { var p = w.Join("P" + i, "key" + i); w.Connect(p, true); } Run(w, 3); w.Mined["x"] = 1; w.Save(); double best = 1e9; int size = 0; for (int i = 0; i < 4; i++) { var sw = Stopwatch.StartNew(); var j = w.Save(); best = Math.Min(best, sw.Elapsed.TotalMilliseconds); size = j.Length; } Console.WriteLine($"        {size / 1048576.0:0.0} MB in {best:0} ms, {size / 1024 / 100} KB each");
     using var d = System.Text.Json.JsonDocument.Parse(w.Save()); foreach (var e in d.RootElement.EnumerateObject().OrderByDescending(e => e.Value.GetRawText().Length).Take(3)) Console.WriteLine($"        {e.Name} {e.Value.GetRawText().Length / 1024} KB"); foreach (var e in d.RootElement.GetProperty("Ships")[0].EnumerateObject().OrderByDescending(e => e.Value.GetRawText().Length).Take(4)) Console.WriteLine($"          ship.{e.Name} {e.Value.GetRawText().Length} B");
 });
+T("two players work the stations for four hours: every trip docks, every save comes back the same, nothing runs off", () => { var o = Console.Out; Console.SetOut(TextWriter.Null); int r; try { r = Career.Run(1 / 6.0, 3, 2); } finally { Console.SetOut(o); } Is(r == 0, "the career bot found issues: run tests --career 0.17 3 2"); });
 T("a session of flying, docking, trading and salvage on bad lines: every client still agrees with the server", () => { var bad = Soak.Run(3, 8, false); Is(bad.Count == 0, string.Join("; ", bad.Take(5))); });
 T("a dedicated server takes commands typed in chat, from admins only, and does not repeat them to others", () =>
 {
