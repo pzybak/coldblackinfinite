@@ -38,12 +38,12 @@ public partial class World
                 }
                 else if (Beat(p, "grav", "Feel that? That's the floor. Mind your knees.", s.Faults.Any(f => f.Kind == "breach") ? "Now listen for the hiss. That's your air leaving through the hold. There's a patch in your pack. Take it in hand and hold it on the hole." : "Now your hold. Check it's holding air.")) { }
                 if (d.Said.Contains("grav") && !s.Faults.Any(f => f.Kind == "breach")) { if (Beat(p, "patched", "Patched. Now open the hold's air valve in Life support, or you're breathing what's left in the cabin.")) { } }
-                if (d.Said.Contains("patched") && s.Rooms[7].Valve > 0) Beat(p, "valve", $"Good. Now bring her in. Pilot seat, forward. The map's on T. Pick {st} and press two. She'll fly herself in and dock.");
+                if (d.Said.Contains("patched") && s.Rooms[7].Valve > 0) Beat(p, "valve", $"Good. Now bring her in. Pilot seat, forward. The map's on {{key:map_s}}. Pick {st} and press {{key:dockauto}}. She'll fly herself in and dock.");
                 if (p.Seated && rs == s) Beat(p, "seat", "Leave the throttle alone. Two, and the autopilot brings you in and docks you. One only takes you there.");
                 if (Now - p.RadioAt > 200 && p.RadioQ.Count == 0 && Now - p.Joined > 60) { p.RadioAt = Now; Say(p, "Still with me? " + Objective(p)); }
             }
             if (s.Dock == DockState.Docked && d.Shown.Contains("dock"))
-                Beat(p, "docked", $"{st}. You made it, and so did my collateral.", $"Your contract has ten terms. Each one you show me takes {Allowance:#,0} off what you owe. You've met {d.Shown.Count} already without knowing it.", "The rest are on your contracts screen, K. The board in the concourse always has something to haul. Refuel before you leave. I'm at the credit office when you have money for me.");
+                Beat(p, "docked", $"{st}. You made it, and so did my collateral.", $"Your contract has ten terms. Each one you show me takes {Allowance:#,0} off what you owe. You've met {d.Shown.Count} already without knowing it.", "The rest are on your contracts screen, {key:contracts}. The board in the concourse always has something to haul. Refuel before you leave. I'm at the credit office when you have money for me.");
             if (d.Missed > 0) Beat(p, "missed" + d.Missed, d.Missed switch { 1 => "You missed a payment. There's a fee on it now. Come and see me.", 2 => "Two missed. Stations won't serve you until you're square. I can't hold the board off forever.", _ => "You're in default. Dock anywhere and they'll clamp her for us. Pay me before that happens." });
         }
     }

@@ -10,14 +10,14 @@ public partial class World
     public static readonly Term[] Terms =
     {
         new("power", "Restore gravity", "In Engineering, move the HEATER plug off the HAB circuit and reset breaker 3."),
-        new("hull", "Seal a leak", "Find the hiss, take a hull patch in hand and hold the left mouse button on the hole. Open the room's air valve in Life support afterwards."),
-        new("dock", "Dock at a station", "Sit in the pilot seat. T opens the map, 2 flies to the station and docks, 1 only flies there."),
+        new("hull", "Seal a leak", "Find the hiss, take a hull patch in hand and hold {key:fire} on the hole. Open the room's air valve in Life support afterwards."),
+        new("dock", "Dock at a station", "Sit in the pilot seat. {key:map_s} opens the map, {key:dockauto} flies to the station and docks, {key:approach} only flies there."),
         new("fuel", "Refuel", "Fill up at the shipyard desk. It sells air and water along with the fuel."),
-        new("job", "Complete a contract", "Take one at the contracts desk. K shows your contracts from anywhere."),
+        new("job", "Complete a contract", "Take one at the contracts desk. {key:contracts} shows your contracts from anywhere."),
         new("pay", "Make a payment", "Pay at the credit office of any station."),
-        new("trade", "Trade between stations", "Buy goods at one station's market and sell them at another. M shows what every station pays."),
+        new("trade", "Trade between stations", "Buy goods at one station's market and sell them at another. {key:map} shows what every station pays."),
         new("make", "Make something", "TAB lists what you can make by hand, and from what. Markets sell the materials."),
-        new("mine", "Mine ore", "The airlock locker has a suit and a hand drill. At a rock cluster, float out with the drill in hand and hold the left mouse button on a seam."),
+        new("mine", "Mine ore", "The airlock locker has a suit and a hand drill. At a rock cluster, float out with the drill in hand and hold {key:fire} on a seam."),
         new("salvage", "Salvage a derelict", "Markets sell a cutting torch. Take it to a derelict and cut away plating, cable or boards."),
     };
 

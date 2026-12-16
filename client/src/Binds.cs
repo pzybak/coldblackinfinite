@@ -79,6 +79,9 @@ public static class Binds
     public static string? Fixed(string id) => id switch { "forward" or "back" or "left" or "right" or "rollleft_s" or "rollright_s" => "LEFT STICK", "yawleft" or "yawright" => "RIGHT STICK", "fire" or "throttleup" => Pad.Trig(true), "alt" or "throttledown" => Pad.Trig(false), _ => null };
     public static string SayPad(string p) { var (b, l) = Btn(p); return b == JoyButton.Invalid ? "" : (l ? Pad.Name(Layer) + "\u00a0+\u00a0" : "") + Pad.Name(b); }
     /// <summary>What to press for a job, on whatever the player used last.</summary>
+    /// <summary>Text from the game with each {key:job} in it replaced by what presses that job now.</summary>
+    public static string Fill(string s) => s.Contains("{key:") ? KeyRx.Replace(s, m => ById.ContainsKey(m.Groups[1].Value) ? Label(m.Groups[1].Value) : m.Value) : s;
+    static readonly System.Text.RegularExpressions.Regex KeyRx = new(@"\{key:(\w+)\}");
     public static string Label(string id)
     {
         if (Pad.On) { if (id == "fire") return Pad.Trig(true); if (id == "alt") return Pad.Trig(false); var p = SayPad(PadOf(id)); if (p != "") return p; }

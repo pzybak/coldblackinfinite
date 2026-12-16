@@ -58,7 +58,7 @@ public partial class World
                     foreach (var q in Players) if (q.Frame == site && (q.Pos - x.Box.Center).Length is var r && r < 3) { double k = q == p ? 1 : 1 - r / 3; Hurt(q, "arml", harm * k, what); Hurt(q, "armr", harm * k, what); Hurt(q, "torso", harm * 0.4 * k, what); if (q.SuitOn) q.SuitHull = Math.Max(0, q.SuitHull - harm * 0.5 * k); var away = q.Pos - x.Box.Center; if (!q.Walking && away.Length > 0.1) q.Vel += away.Norm() * (2.5 * k); }
                     Tell(p, $"It was still live. You were caught by {what}"); break;
                 }
-            case Fx.Part: if (ClampsLeft(bits) > 0 || (bits & Gone) != 0 || p.Load != null) return; w.Cut[key] = bits | Gone; var item = FrameDef(site).Parts[j]; p.Load = new() { Big = item, Items = new() { [item] = 1 } }; Tell(p, $"{Items.Get(item).Name} in hand. Take it to your hold, or press C to put it down"); Event("pick", p.Id, 1); break;
+            case Fx.Part: if (ClampsLeft(bits) > 0 || (bits & Gone) != 0 || p.Load != null) return; w.Cut[key] = bits | Gone; var item = FrameDef(site).Parts[j]; p.Load = new() { Big = item, Items = new() { [item] = 1 } }; Tell(p, $"{Items.Get(item).Name} in hand. Take it to your hold, or press {{key:alt}} to put it down"); Event("pick", p.Id, 1); break;
         }
     }
     /// <summary>True once there is nothing left in a wreck worth coming for, or it was opened up long ago.</summary>

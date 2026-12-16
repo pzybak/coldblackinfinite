@@ -23,7 +23,7 @@ public partial class Pen : Control
     /// <summary>Text with its baseline at y. align: -1 left, 0 centred, 1 right of x.</summary>
     public float T(Font f, string s, float x, float y, int size, Color c, int align = -1, float track = 0)
     {
-        float w = Len(f, s, size, track); if (Audit) { float l = align < 0 ? x : align == 0 ? x - w / 2 : x - w; if (l < -1 || l + w > W + 1) GD.Print($"OVERFLOW {W:0}x{H:0} by {Mathf.Max(-l, l + w - W):0}px: {s}"); } if (align == 0) x -= w / 2; if (align > 0) x -= w; if (track == 0) DrawString(f, new(x, y), s, HorizontalAlignment.Left, -1, size, c); else { float q = x; foreach (var ch in s) { var t = ch.ToString(); DrawString(f, new(q, y), t, HorizontalAlignment.Left, -1, size, c); q += f.GetStringSize(t, HorizontalAlignment.Left, -1, size).X + track; } } return w;
+        s = Binds.Fill(s); float w = Len(f, s, size, track); if (Audit) { float l = align < 0 ? x : align == 0 ? x - w / 2 : x - w; if (l < -1 || l + w > W + 1) GD.Print($"OVERFLOW {W:0}x{H:0} by {Mathf.Max(-l, l + w - W):0}px: {s}"); } if (align == 0) x -= w / 2; if (align > 0) x -= w; if (track == 0) DrawString(f, new(x, y), s, HorizontalAlignment.Left, -1, size, c); else { float q = x; foreach (var ch in s) { var t = ch.ToString(); DrawString(f, new(q, y), t, HorizontalAlignment.Left, -1, size, c); q += f.GetStringSize(t, HorizontalAlignment.Left, -1, size).X + track; } } return w;
     }
     /// <summary>Largest size up to max at which the text fits in w.</summary>
     public static int Fit(Font f, string s, float w, int max, float track = 0) { float l = Len(f, s, 100, 0); return (int)Math.Min(max, (w - track * Math.Max(0, s.Length - 1)) / Math.Max(1, l) * 100); }
@@ -40,7 +40,7 @@ public partial class Pen : Control
         for (float q = x - h; q < x + w; q += step * 2) foreach (var r in Geometry2D.IntersectPolygons(new[] { new Vector2(q, y + h), new(q + step, y + h), new(q + step + h, y), new(q + h, y) }, box)) if (r.Length > 2) DrawColoredPolygon(r, a);
     }
     /// <summary>Simple word wrap; returns the y after the last line.</summary>
-    public float Wrap(Font f, string s, float x, float y, float w, int size, Color c, float lead = 1.12f, int max = 99) { var l = ""; int n = 0; foreach (var para in s.Split('\n')) { foreach (var t in para.Split(' ')) { var k = l == "" ? t : l + " " + t; if (Len(f, k, size) > w && l != "") { if (++n > max) return y; T(f, l, x, y, size, c); y += size * lead; l = t; } else l = k; } if (++n > max) return y; T(f, l, x, y, size, c); y += size * lead; l = ""; } return y; }
+    public float Wrap(Font f, string s, float x, float y, float w, int size, Color c, float lead = 1.12f, int max = 99) { s = Binds.Fill(s); var l = ""; int n = 0; foreach (var para in s.Split('\n')) { foreach (var t in para.Split(' ')) { var k = l == "" ? t : l + " " + t; if (Len(f, k, size) > w && l != "") { if (++n > max) return y; T(f, l, x, y, size, c); y += size * lead; l = t; } else l = k; } if (++n > max) return y; T(f, l, x, y, size, c); y += size * lead; l = ""; } return y; }
 }
 
 /// <summary>Artwork drawn once into textures, and displays redrawn live.</summary>

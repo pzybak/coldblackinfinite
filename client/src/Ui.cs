@@ -25,7 +25,7 @@ public partial class Ui : Control
     public override void _Process(double d) { d = M.Real; FrontProcess((float)d); MultiProcess((float)d); CheckHeld(); if (Pad.On && Open && _panel.Visible && GetViewport().GuiGetFocusOwner() == null) Focusable(_panel).FirstOrDefault(c => c is Button { Disabled: false })?.GrabFocus(); /* a controller needs somewhere to start */ foreach (var q in _live) if (IsInstanceValid(q)) q.QueueRedraw(); if (!Open || _sig == null || M.W == null) return; if ((_t += d) < 0.15) return; _t = 0; if (_sig() != _last) Refill(); }
 
     // ---- small parts ----
-    Label L(Container p, string s, Color? c = null, int size = 15, bool grow = false, float w = 0) { var l = new Label { Text = s }; if (c != null) l.AddThemeColorOverride("font_color", c.Value); l.AddThemeFontSizeOverride("font_size", (int)(size * (Front ? 1.18f : 1.22f))); if (grow) l.SizeFlagsHorizontal = SizeFlags.ExpandFill; if (w > 0) l.CustomMinimumSize = new(w, 0); p.AddChild(l); return l; }
+    Label L(Container p, string s, Color? c = null, int size = 15, bool grow = false, float w = 0) { var l = new Label { Text = Binds.Fill(s) }; if (c != null) l.AddThemeColorOverride("font_color", c.Value); l.AddThemeFontSizeOverride("font_size", (int)(size * (Front ? 1.18f : 1.22f))); if (grow) l.SizeFlagsHorizontal = SizeFlags.ExpandFill; if (w > 0) l.CustomMinimumSize = new(w, 0); p.AddChild(l); return l; }
     Label Para(Container p, string s, Color? c = null, int size = 14) { var l = L(p, s, c ?? Dim, size); l.AutowrapMode = TextServer.AutowrapMode.WordSmart; l.SizeFlagsHorizontal = SizeFlags.ExpandFill; return l; }
     /// <summary>One choice out of a row; the chosen one is lit.</summary>
     void Choice(Container p, string s, bool chosen, Action a) { var b = B(p, s, a); if (chosen) foreach (var c in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" }) b.AddThemeColorOverride(c, Amber); }
@@ -150,7 +150,7 @@ public partial class Ui : Control
             bool set = ship?.Target == next; Mid(B(r, set ? "Course set" : "Set course", () => M.Send(new CShip("target", 0, next)), reach && !set && here != next, 110));
             var (cost, back) = W.QuitCost(P, c); Mid(B(r, "Give up", () => Confirm("Give up this contract?", back ? $"The cargo goes back to {c.Client}. They charge {Cr(cost)}." : c.Kind == "haul" ? $"You pay {Cr(cost)} for the cargo and keep it. Back at {W.Site(c.From)!.Name} they would take it back for a small fee." : $"{c.Client} charges {Cr(cost)}.", () => { M.Send(new CTrade("quit", c.Id)); Contracts(); }, Contracts), true, 90));
         }
-        Done(); Keys_("K or Esc close");
+        Done(); Keys_($"{Binds.Label("contracts")} or Esc close");
     }, () => Bag() + Hold() + (int)(W.Now / 10) + string.Join(",", W.Ships.Where(s => s.Owner == P.Id).Select(s => s.Target + s.Dock)) + string.Join(",", P.Jobs.Select(c => c.Id)));
     void Board() => Show("board", $"Contracts, {W.Site(Sid)!.Name}", 1180, 780, () =>
     {

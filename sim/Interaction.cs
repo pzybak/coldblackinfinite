@@ -69,8 +69,8 @@ public partial class World
         switch (x.Kind)
         {
             case Fx.DoorPanel: return Door(p, key, frame, x.Idx);
-            case Fx.Breaker: { var b = ship!.Breakers[x.Idx]; return new(key, $"{name}  {b.Load:0.0}/{b.Rating:0} kW", b.Closed ? "open" : "reset", 0, b.Bypass ? "C remove bypass" : "C bypass (no protection)"); }
-            case Fx.Plug: { int c = ship!.Devs[x.Idx].Circuit; return p.CarriedPlug == x.Id ? new(key, $"{name} cable in hand", "put back") : new(key, $"{name}  on {StructureDef.Circuits[c]}  {ship.Devs[x.Idx].Load:0.0} kW", "pull its plug", 0, ship.Devs[x.Idx].On ? "C switch off" : "C switch on"); }
+            case Fx.Breaker: { var b = ship!.Breakers[x.Idx]; return new(key, $"{name}  {b.Load:0.0}/{b.Rating:0} kW", b.Closed ? "open" : "reset", 0, b.Bypass ? "{key:alt} remove bypass" : "{key:alt} bypass (no protection)"); }
+            case Fx.Plug: { int c = ship!.Devs[x.Idx].Circuit; return p.CarriedPlug == x.Id ? new(key, $"{name} cable in hand", "put back") : new(key, $"{name}  on {StructureDef.Circuits[c]}  {ship.Devs[x.Idx].Load:0.0} kW", "pull its plug", 0, ship.Devs[x.Idx].On ? "{key:alt} switch off" : "{key:alt} switch on"); }
             case Fx.Socket: return p.CarriedPlug != "" ? new(key, name, $"connect {ship!.Def.Fix(p.CarriedPlug).Name}") : new(key, $"{name}  {ship!.Breakers[x.Idx].Load:0.0}/{ship.Breakers[x.Idx].Rating:0} kW", "");
             case Fx.Valve: return new(key, $"{name}  {ship!.Rooms[x.Idx].Valve * 100:0}% open  {ship.P(x.Idx) * 100:0}% atm", "hold to turn", 99, "", true);
             case Fx.AirlockPanel: return new(key, $"Airlock  {ship!.P(4) * 100:0}% atm{(ship.AirlockPump < 0 ? ", pumping out" : ship.AirlockPump > 0 ? ", filling" : "")}", ship.DoorOpen[3] || ship.DoorOpen[4] ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, ship.DoorOpen[3] || ship.DoorOpen[4] ? "close both doors first" : "");
@@ -78,8 +78,8 @@ public partial class World
             case Fx.Plc: return new(key, name, "", 0, "programmed from the ship computer (F2)");
             case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5, p.Jobs.Any(c => c.Expires < Now + 8 * 3600) ? "a contract will expire before you wake" : "");
             case Fx.PilotSeat: return new(key, name, "sit");
-            case Fx.Galley: return new(key, $"{name}  water {ship!.Water:0}%", "drink", 0, "C heat a ration from the hold");
-            case Fx.Locker: return new(key, name, ship == null ? "" : (p.SuitOn || p.Has("suit")) && Taken(ship) ? "hang up suit" : !Taken(ship) ? (ship.DrillTaken ? "take suit" : "take suit and drill") : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "C take the emergency hull patch");
+            case Fx.Galley: return new(key, $"{name}  water {ship!.Water:0}%", "drink", 0, "{key:alt} heat a ration from the hold");
+            case Fx.Locker: return new(key, name, ship == null ? "" : (p.SuitOn || p.Has("suit")) && Taken(ship) ? "hang up suit" : !Taken(ship) ? (ship.DrillTaken ? "take suit" : "take suit and drill") : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "{key:alt} take the emergency hull patch");
             case Fx.Charger: return new(key, $"{name}  battery {p.SuitBattery:0}%  oxygen {p.SuitO2:0}%", "", 0, p.SuitOn ? ship!.D("charger").Powered ? "charging while you stand here" : "no power" : "wear the suit to charge it");
             case Fx.Reactor: return new(key, $"{name}  {ship!.Breakers.Sum(b => b.Load):0.0}/{Ship.ReactorMax * ship.Reactor / 100:0} kW  fuel {ship.Fuel:0}%", "");
             case Fx.Battery: return new(key, $"{name}  {ship!.Battery / Ship.BatteryMax * 100:0}%", "");
@@ -157,7 +157,7 @@ public partial class World
                 if (s == null) break;
                 if ((p.SuitOn || p.Has("suit")) && Taken(s)) { if (p.SuitOn) { p.SuitOn = p.Boots = false; Event("suit", p.Id, 0.6); } else p.Give("suit", -1); s.LockerEmpty = false; s.DrillTaken = true; Tell(p, "Suit hung up in the locker"); break; }   // back on its hook, not into the pack
                 if (p.SuitOn) { Tell(p, "There is a suit on the hook already"); break; }
-                if (!Taken(s)) { bool drill = !s.DrillTaken; if (!p.Fits("suit") || drill && !p.Fits("drill")) { Tell(p, "Your pack is full"); break; } s.LockerEmpty = true; p.Give("suit"); if (drill) { p.Give("drill"); s.DrillTaken = true; } ToggleSuit(p); Tell(p, "Work suit on. X toggles magnetic boots, G takes the suit off."); } break;
+                if (!Taken(s)) { bool drill = !s.DrillTaken; if (!p.Fits("suit") || drill && !p.Fits("drill")) { Tell(p, "Your pack is full"); break; } s.LockerEmpty = true; p.Give("suit"); if (drill) { p.Give("drill"); s.DrillTaken = true; } ToggleSuit(p); Tell(p, "Work suit on. {key:boots} toggles magnetic boots, {key:suit} takes the suit off."); } break;
             case Fx.Slot: { var sl = s!.Slots[i]; if (sl.Module == "medbay") { if (!s.D("slot" + i).Powered) { Tell(p, "No power"); break; } p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; Event("use", p.Id, 1); } else if (sl.Module != "") Event("ui", p.Id, i, "machine"); break; }
             case Fx.Hold: Event("ui", p.Id, 0, "hold"); break;
             case Fx.Container: Event("ui", p.Id, i, "loot"); break;

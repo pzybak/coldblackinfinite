@@ -7,8 +7,8 @@ public partial class World
     public static readonly Playtest[] Playtests =
     {
         new("warren", "The Warren", "Docked, with money to spend. Find the noodle bar, the dentist and the bunkhouse, then get back to your ship. Do you get lost? Does the picture stutter anywhere?"),
-        new("drill", "Hand drill", "In front of a seam with the drill in hand. Hold the left mouse button. Is digging by hand satisfying, and is it too quick or too slow?"),
-        new("extractor", "Setting up an extractor", "Extractor in your hands, power cell in your pack. The left mouse button uses what you hold: anchor it on the seam, then fit the cell. Is it clear what to do?"),
+        new("drill", "Hand drill", "In front of a seam with the drill in hand. Hold {key:fire}. Is digging by hand satisfying, and is it too quick or too slow?"),
+        new("extractor", "Setting up an extractor", "Extractor in your hands, power cell in your pack. {key:fire} uses what you hold: anchor it on the seam, then fit the cell. Is it clear what to do?"),
         new("harvest", "Emptying an extractor", "One of yours has been running for hours. Empty the canisters into your pack and stow the ore in your ship. A full rack is about two trips: are they worth it?"),
         new("salvage", "Cutting a machine loose", "At a live machine in a wreck, torch in hand. Do you notice the isolator before something bursts? Are the cutting times right?"),
         new("carry", "Big things through airlocks", "Aboard, beside a wreck, with big machines in the hold. Carry one outside and bring it back in. Does it catch on anything?"),

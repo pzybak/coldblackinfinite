@@ -267,8 +267,8 @@ public partial class World
     {
         var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) return "Your ship is gone. A shipyard will issue a replacement against your debt."; var d = p.Loan;
         if (!s.D("grav").Powered && s.Dock != DockState.Docked && s.Faults.Count < 4) return s.Breakers[2].Load > 10 || s.D("heater").Circuit == 2 ? "Gravity is out. In Engineering, the HAB breaker is carrying the heater as well. Unplug HEATER, plug it into LIFE or SPARE, then reset breaker 3." : "Reset breaker 3 HAB in Engineering.";
-        if (s.Faults.FirstOrDefault(f => f.Kind == "breach") is { } b) return $"{s.Def.Rooms[b.Room].Name} is leaking. Find the hiss, take a hull patch in hand and hold the left mouse button on the hole. Open its air valve in Life support afterwards.";
-        if (s.Dock != DockState.Docked && d.Debt > 0 && !d.Shown.Contains("dock")) return $"Sit in the pilot seat and dock at {Site(d.Station)!.Name}. T opens the map; 2 flies you in and docks.";
+        if (s.Faults.FirstOrDefault(f => f.Kind == "breach") is { } b) return $"{s.Def.Rooms[b.Room].Name} is leaking. Find the hiss, take a hull patch in hand and hold {{key:fire}} on the hole. Open its air valve in Life support afterwards.";
+        if (s.Dock != DockState.Docked && d.Debt > 0 && !d.Shown.Contains("dock")) return $"Sit in the pilot seat and dock at {Site(d.Station)!.Name}. {{key:map_s}} opens the map; {{key:dockauto}} flies you in and docks.";
         if (Job(p) is { } job && (p.Credits < d.Payment || d.NextDue - Now > 4 * 3600)) return job;
         if (d.Debt <= 0) return ""; var t = Lesson(p); if (d.Arrears > 0) return $"You are behind. Pay {d.Lender} {Math.Ceiling(d.Arrears):#,0} cr at a credit office.";
         if (d.Debt <= p.Credits) return $"You can pay off the {Math.Ceiling(d.Debt):#,0} cr you still owe. Any credit office will do it.";
