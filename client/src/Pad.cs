@@ -33,7 +33,21 @@ public partial class Pad : Node
         if (e.Device == Mine) return;
         if (e is InputEventJoypadButton or InputEventJoypadMotion { AxisValue: > 0.3f or < -0.3f }) { if (!On) M.Hud?.QueueRedraw(); On = true; Dev = e.Device; }
         else if (e is InputEventKey { Pressed: true } or InputEventMouseButton { Pressed: true } || e is InputEventMouseMotion mm && mm.Relative.LengthSquared() > 9) On = false;
-        if (e is InputEventJoypadButton jb) Button(jb.ButtonIndex, jb.Pressed);
+        if (M.Ui != null && M.Ui.InGrid && e is InputEventJoypadMotion { Axis: JoyAxis.LeftX or JoyAxis.LeftY } or InputEventJoypadButton { ButtonIndex: JoyButton.DpadUp or JoyButton.DpadDown or JoyButton.DpadLeft or JoyButton.DpadRight }) { GetViewport().SetInputAsHandled(); if (e is InputEventJoypadMotion) return; }   // the squares move their own cursor
+        if (e is InputEventJoypadButton { ButtonIndex: JoyButton.DpadUp or JoyButton.DpadDown or JoyButton.DpadLeft or JoyButton.DpadRight } db) { if (db.Pressed) _dpad.Add(db.ButtonIndex); else _dpad.Remove(db.ButtonIndex); if (db.Pressed && M.Ui != null && M.Ui.InGrid) { _gridDir = DpadDir(); _gridWait = 0.32f; M.Ui.GridMove(Dir(db.ButtonIndex)); } }
+        if (e is InputEventJoypadButton jb) { if (jb.Pressed && !Quiet && M.Ui != null && M.Ui.GridButton(jb.ButtonIndex)) { GetViewport().SetInputAsHandled(); return; } Button(jb.ButtonIndex, jb.Pressed); }
+    }
+    // the cursor in a screen's squares: a step at once, then steps while held
+    Vector2 _gridDir; float _gridWait; readonly HashSet<JoyButton> _dpad = new();   /* kept from the events: the engine only knows what a connected pad holds */
+    Vector2 DpadDir() => new((_dpad.Contains(JoyButton.DpadRight) ? 1 : 0) - (_dpad.Contains(JoyButton.DpadLeft) ? 1 : 0), (_dpad.Contains(JoyButton.DpadDown) ? 1 : 0) - (_dpad.Contains(JoyButton.DpadUp) ? 1 : 0));
+    static Vector2 Dir(JoyButton b) => b switch { JoyButton.DpadUp => Vector2.Up, JoyButton.DpadDown => Vector2.Down, JoyButton.DpadLeft => Vector2.Left, _ => Vector2.Right };
+    public override void _Process(double delta)
+    {
+        if (M.Ui == null || !M.Ui.InGrid || !On) { _gridDir = Vector2.Zero; return; }
+        var d = DpadDir();
+        if (d == Vector2.Zero) { var s = Stick(false); if (s.Length() > 0.55f) d = Mathf.Abs(s.X) > Mathf.Abs(s.Y) ? new(Mathf.Sign(s.X), 0) : new(0, Mathf.Sign(s.Y)); }
+        if (d == Vector2.Zero) { _gridDir = d; return; } if (d != _gridDir) { _gridDir = d; _gridWait = 0.32f; M.Ui.GridMove(d); return; }
+        _gridWait -= (float)delta; if (_gridWait <= 0) { _gridWait = 0.085f; M.Ui.GridMove(d); }
     }
     void Button(JoyButton b, bool down)
     {
@@ -58,6 +72,22 @@ public partial class Pad : Node
     }
     /// <summary>The right trigger opens the throttle and the left closes it, as hard as they are pressed.</summary>
     public static float Throttle() => Input.GetJoyAxis(Dev, JoyAxis.TriggerRight) - Input.GetJoyAxis(Dev, JoyAxis.TriggerLeft);
+
+    // ---- rumble
+    /// <summary>How hard the controller may shake, 0 to 1, from the settings.</summary>
+    public static float Strength = 0.8f; static double _joltEnds, _felt; static float _was;
+    static double Clock => Time.GetTicksMsec() / 1000.0;
+    /// <summary>A short knock: a hit, a shot, the clamps taking the ship. weak is the small motor's buzz, strong the big one's thump.</summary>
+    public static void Jolt(float weak, float strong, float secs)
+    {
+        if (!On || Strength <= 0) return; Input.StartJoyVibration(Dev, Mathf.Clamp(weak * Strength, 0, 1), Mathf.Clamp(strong * Strength, 0, 1), secs); _joltEnds = Clock + secs; _was = -1;
+    }
+    /// <summary>What is felt all the time, given every frame: the camera's shake as the big motor, a hum (engines, the drill) as the small one.</summary>
+    public static void Feel(float shake, float hum)
+    {
+        if (Clock < _joltEnds) return; float v = (shake + hum) * Strength; if (!On || v < 0.02f) { if (_was > 0) Input.StopJoyVibration(Dev); _was = 0; return; }
+        if (Mathf.Abs(v - _was) < 0.03f && _was > 0 && Clock - _felt < 0.2) return; _was = v; _felt = Clock; Input.StartJoyVibration(Dev, Mathf.Clamp(hum * Strength, 0, 1), Mathf.Clamp(shake * 0.8f * Strength, 0, 1), 0.3f);   // renewed while it lasts, so a pause or a closed game lets it die away
+    }
 
     /// <summary>What to call a button on the controller in hand.</summary>
     public static string Name(JoyButton b) => (Family, b) switch

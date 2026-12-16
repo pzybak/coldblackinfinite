@@ -5,8 +5,8 @@ namespace ColdBlack.Client;
 public partial class SlotView : Control
 {
     public Ui U = null!; public string Store = ""; public int Cols = 9, Hover = -1; const int S = 58, G = 4; bool Pack => Store == "pack";
-    World.Container? C => U.M.W is { } w ? w.Store(U.M.P, Store) : null; int Count => C is { } c ? Math.Max(c.Slots, c.Grid.S.Count) : 0;
-    public override void _Ready() { int rows = (Count + Cols - 1) / Cols; CustomMinimumSize = new(Cols * (S + G) - G, rows * (S + G) - G + (Pack ? 12 : 0)); SizeFlagsHorizontal = SizeFlags.ShrinkBegin; MouseExited += () => Hover = -1; U.Views.Add(this); }
+    World.Container? C => U.M.W is { } w ? w.Store(U.M.P, Store) : null; public int Count => C is { } c ? Math.Max(c.Slots, c.Grid.S.Count) : 0;
+    public override void _Ready() { FocusMode = FocusModeEnum.All; FocusEntered += () => U.Entered(this); FocusExited += () => { if (!U.Moving) Hover = -1; }; int rows = (Count + Cols - 1) / Cols; CustomMinimumSize = new(Cols * (S + G) - G, rows * (S + G) - G + (Pack ? 12 : 0)); SizeFlagsHorizontal = SizeFlags.ShrinkBegin; MouseExited += () => Hover = -1; U.Views.Add(this); }
     public override void _ExitTree() => U.Views.Remove(this);
     /// <summary>The pack shows its first nine squares, the quick slots, as a separate bottom row.</summary>
     public Rect2 At(int i) { int r = i / Cols, rows = (Count + Cols - 1) / Cols; float y = r * (S + G); if (Pack) y = r == 0 ? (rows - 1) * (S + G) + 12 : (r - 1) * (S + G); return new(i % Cols * (S + G), y, S, S); }
@@ -53,10 +53,50 @@ public partial class Ui
         var v = Views.FirstOrDefault(v => v.Hover >= 0); if (v == null || Grid(v.Store) is not { } g || v.Hover >= g.S.Count || g.S[v.Hover] is not { } s) return false;
         if (k is >= Key.Key1 and <= Key.Key9) M.Send(new CSlot(v.Store, v.Hover, "pack", (int)(k - Key.Key1))); else if (k == Key.Q) M.Send(new CSlot(v.Store, v.Hover, "ground")); else if (k == Key.T) M.Send(new CItem("track", s.Id)); else if (k == Key.F && v.Store == "pack" && Items.Get(s.Id).Use != "") M.Send(new CItem("use", s.Id)); else return false; return true;
     }
+    // ---- the controller's cursor: it lives in whichever squares have the focus, and leaves them for the screen's buttons at their edge
+    public bool Moving; Vector2 _focusAt;
+    SlotView? Cur => GetViewport().GuiGetFocusOwner() as SlotView;
+    public bool InGrid => Open && Cur is { } v && v.IsVisibleInTree();
+    Vector2 Centre(SlotView v, int i) => v.GlobalPosition + v.At(i).GetCenter();
+    /// <summary>Focus came to a set of squares: the cursor starts on the one nearest where it was before.</summary>
+    public void Entered(SlotView v) { if (Moving) return; int best = 0; float d = float.MaxValue; for (int i = 0; i < v.Count; i++) { float q = Centre(v, i).DistanceSquaredTo(_focusAt); if (q < d) { d = q; best = i; } } Hover(v, best); }
+    void Hover(SlotView v, int i) { foreach (var o in Views) o.Hover = -1; v.Hover = i; _focusAt = Centre(v, i); }
+    /// <summary>Moves the cursor one square in a direction on the screen, into the next container if it is there, or off to the nearest button.</summary>
+    public void GridMove(Vector2 d)
+    {
+        if (Cur is not { } v) return; if (v.Hover < 0) { Hover(v, 0); return; } var from = Centre(v, v.Hover); SlotView? bv = null; int bi = -1; float bs = float.MaxValue;
+        foreach (var o in Views) { if (!o.IsVisibleInTree()) continue; for (int i = 0; i < o.Count; i++) { var r = Centre(o, i) - from; float along = r.Dot(d); if (along < 8) continue; float s = along + Mathf.Abs(r.Cross(d)) * 3; if (s < bs) { bs = s; bv = o; bi = i; } } }
+        if (bv != null) { if (bv != v) { Moving = true; bv.GrabFocus(); Moving = false; } Hover(bv, bi); M.Snd.Play("click", 0.12f, 1.6f, true); return; }
+        var side = Mathf.Abs(d.X) > Mathf.Abs(d.Y) ? (d.X > 0 ? Side.Right : Side.Left) : (d.Y > 0 ? Side.Bottom : Side.Top); var next = v.FindValidFocusNeighbor(side); if (next != null && next is not SlotView) { v.Hover = -1; next.GrabFocus(); }
+    }
+    /// <summary>A controller button while the cursor is in the squares. Returns false if it means nothing here, so it does what it would anywhere.</summary>
+    public bool GridButton(JoyButton b)
+    {
+        if (!InGrid || Cur is not { } v) return false; if (b is JoyButton.DpadUp or JoyButton.DpadDown or JoyButton.DpadLeft or JoyButton.DpadRight) return true;   // moved in Pad, with repeats
+        if (v.Hover < 0) { if (b is JoyButton.A or JoyButton.X or JoyButton.Y) { Hover(v, 0); return true; } return false; }
+        switch (b)
+        {
+            case JoyButton.A: SlotDown(v, v.Hover, false, false); return true;
+            case JoyButton.X: SlotDown(v, v.Hover, true, false); return true;
+            case JoyButton.Y: if (Held == null) SlotDown(v, v.Hover, false, true); return true;
+            case JoyButton.RightShoulder: SlotKey(Key.F); return true;
+            case JoyButton.LeftShoulder: if (Held != null) DropHeld(); else SlotKey(Key.Q); return true;
+            case JoyButton.RightStick: SlotKey(Key.T); return true;
+            case JoyButton.B: if (Held == null) return false; Held = null; return true;   // puts it back; with nothing held, B closes as anywhere
+        }
+        return false;
+    }
+    /// <summary>Where the held stack and the notes on a square are drawn from: the cursor's square, or the mouse.</summary>
+    Vector2 Pointer(Pen p) => Pad.On && Cur is { Hover: >= 0 } v ? v.GlobalPosition + v.At(v.Hover).End - p.GlobalPosition - new Vector2(14, 14) : p.GetLocalMousePosition();
+    void PadKeys(Pen p)
+    {
+        if (!Pad.On || !InGrid) return; var t = $"{Pad.Name(JoyButton.A)} take, put   {Pad.Name(JoyButton.X)} half, one   {Pad.Name(JoyButton.Y)} send across   {Pad.Name(JoyButton.RightShoulder)} use   {Pad.Name(JoyButton.LeftShoulder)} drop   {Pad.Name(JoyButton.RightStick)} track price   {Pad.Name(JoyButton.B)} {(Held != null ? "put back" : "close")}";
+        var r = _panel.GetGlobalRect(); var at = r.Position - p.GlobalPosition; p.R(at.X, at.Y + r.Size.Y + 6, r.Size.X, 30, new Color("0b0e10") with { A = 0.9f }); p.T(Type.Text, t, at.X + r.Size.X / 2, at.Y + r.Size.Y + 27, 16, new("d8d2bf"), 0);
+    }
     void CheckHeld() { _over.QueueRedraw(); if (Held is not { } h) return; var s = Grid(h.from) is { } g && h.i < g.S.Count ? g.S[h.i] : null; if (!Open || s == null || s.Id != h.id) Held = null; else if (s.N < h.n) Held = h with { n = s.N }; }
     void Overlay(Pen p)
     {
-        if (!Open || M.W == null) return; var m = p.GetLocalMousePosition(); if (Held is { } h) { SlotView.Item(p, h.id, h.n, new(m - new Vector2(32, 32), new(64, 64))); return; }
+        if (!Open || M.W == null) return; PadKeys(p); var m = Pointer(p); if (Held is { } h) { SlotView.Item(p, h.id, h.n, new(m - new Vector2(32, 32), new(64, 64))); return; }
         var v = Views.FirstOrDefault(v => v.Hover >= 0 && v.IsVisibleInTree()); if (v == null || Grid(v.Store) is not { } g || v.Hover >= g.S.Count || g.S[v.Hover] is not { } s) return; var it = Items.Get(s.Id); var l = new List<(string t, Color c, int z)> { (it.Name, Ink, 24) }; if (it.Info != "") l.Add((Binds.Fill(it.Info), Dim, 18)); l.Add(($"{it.Bulk:0.#} bulk each, {it.Bulk * s.N:0.#} here", Dim, 18)); if (it.Heavy) l.Add(("Too big for a pack. Carried in both hands", Dim, 18)); if (W.BestBuyer(s.Id) is { } b) l.Add(($"Best price {b.price} cr at {W.Site(b.id)!.Name}", Amber, 18)); if (it.Use != "" && v.Store == "pack") l.Add((it.Use.StartsWith("learn") ? "E  study" : s.Id == "suit" ? "E  wear" : "E  use", Green, 18));
         float w = l.Max(x => Pen.Len(x.z > 20 ? Type.Bold : Type.Text, x.t, x.z)) + 24, hh = l.Sum(x => x.z * 1.25f) + 18; var at = m + new Vector2(20, 14); if (at.X + w > p.W) at.X = m.X - w - 12; if (at.Y + hh > p.H) at.Y = p.H - hh; p.R(at.X, at.Y, w, hh, new Color("0b0e10") with { A = 0.97f }); p.Box(at.X, at.Y, w, hh, new("6b5328"), 1); float y = at.Y + 8; foreach (var (t, c, z) in l) { y += z * 1.2f; p.T(z > 20 ? Type.Bold : Type.Text, t, at.X + 12, y - 3, z, c); }
     }

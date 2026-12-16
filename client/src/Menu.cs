@@ -90,7 +90,7 @@ public partial class Ui
     {
         var host = Front ? _front : _mid; if (_panel.GetParent() != host) _panel.Reparent(host, false); _front.Visible = Front; _dim.Visible = InGame; _mark.Visible = !InGame; M.Hud.Visible = !Front; _panel.Theme = Front ? _thFront : null; _title.AddThemeColorOverride("font_color", Front ? Ink : Amber); _title.AddThemeFontOverride("font", Front ? Type.MenuHead : Type.Bold); _title.AddThemeFontSizeOverride("font_size", Front ? 34 : 32); _scroll.VerticalScrollMode = Front && List ? ScrollContainer.ScrollMode.Disabled : ScrollContainer.ScrollMode.Auto; _cursor.Visible = false; _panel.Modulate = new(1, 1, 1, Front ? 0 : 1); _page = 0; _foot.AddThemeConstantOverride("separation", Front ? 40 : 4);
     }
-    void FirstFocus(string keep = "") { if (!Front || !Open || keep == "" && Current == "death") return; /* whatever key was held at the moment of death must not press the button */ var all = Focusable(_panel).ToList(); if (keep == "") keep = Current switch { "new" => "Start game", "confirm" => "No", _ => "" }; (all.FirstOrDefault(c => keep != "" && c is Button b && b.Text == keep) ?? all.FirstOrDefault(c => c is Button { Disabled: false }) ?? all.FirstOrDefault())?.GrabFocus(); }
+    void FirstFocus(string keep = "") { if (!Front && !Pad.On || !Open || keep == "" && Current == "death") return; if (!Front && Views.FirstOrDefault(v => v.IsVisibleInTree()) is { } sv) { sv.GrabFocus(); return; } /* on a screen with squares, the controller starts in them */ /* whatever key was held at the moment of death must not press the button */ var all = Focusable(_panel).ToList(); if (keep == "") keep = Current switch { "new" => "Start game", "confirm" => "No", _ => "" }; (all.FirstOrDefault(c => keep != "" && c is Button b && b.Text == keep) ?? all.FirstOrDefault(c => c is Button { Disabled: false }) ?? all.FirstOrDefault())?.GrabFocus(); }
     static IEnumerable<Control> Focusable(Node n) { foreach (var c in n.GetChildren()) { if (c is Control { FocusMode: FocusModeEnum.All } k && k.IsVisibleInTree()) yield return k; foreach (var d in Focusable(c)) yield return d; } }
     void FrontProcess(float dt)
     {
@@ -102,7 +102,8 @@ public partial class Ui
     }
     void FrontInput(InputEvent e)
     {
-        if (!Front || !Open) return; if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 }) { M.Set.Full = !M.Set.Full; M.Set.Apply(M); return; }
+        if (!Open) return; if (!Front) { if (Pad.On && GetViewport().GuiGetFocusOwner() == null && (e.IsActionPressed("ui_down") || e.IsActionPressed("ui_up") || e.IsActionPressed("ui_left") || e.IsActionPressed("ui_right"))) FirstFocus("any"); return; }
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 }) { M.Set.Full = !M.Set.Full; M.Set.Apply(M); return; }
         if (e.IsActionPressed("ui_cancel") && !List) { GetViewport().SetInputAsHandled(); (_foot.GetChildren().OfType<Button>().LastOrDefault())?.EmitSignal(BaseButton.SignalName.Pressed); }
         else if (Current == "help" && (e.IsActionPressed("ui_down", true) || e.IsActionPressed("ui_up", true))) _scroll.ScrollVertical += e.IsAction("ui_down") ? 70 : -70;
         else if (GetViewport().GuiGetFocusOwner() == null && (e.IsActionPressed("ui_down") || e.IsActionPressed("ui_up"))) FirstFocus("any");
