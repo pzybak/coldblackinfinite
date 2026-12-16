@@ -44,7 +44,7 @@ def stones():
     s.node("body"); return s
 def gloves(s):
     class P: pass
-    p = P(); p.palm = None; p.curl = 2.0; p.side = [dict(q=1, wr=(.034, -.083, .192), el=(.15, -.2, .45)), dict(q=-1, wr=(-.04, -.118, -.1), el=(-.2, -.26, .14))]; hands(s, p, "suit_glove", 1.12, cuff=.02)
+    p = P(); p.palm = None; p.curl = 2.0; p.side = [dict(q=1, wr=(.034, -.083, .192), el=(.15, -.2, .45)), dict(q=-1, wr=(-.04, -.118, -.1), el=(-.2, -.26, .14))]; hands(s, p, "suit_glove", 1.12, anat=True, cuff=.02)
     for d in p.side:
         W, E = V(d["wr"]), V(d["el"]); u = (E - W).normalized(); f = bunch(cap(W + u * .055, W + u * .42, .047, .062), W + u * .05, W + u * .42, .004, .045, (.1, .4, .7), .25, d["q"]); mesh(s, f, [min(W[i], (W + u * .42)[i]) - .09 for i in range(3)], [max(W[i], (W + u * .42)[i]) + .09 for i in range(3)], "suit_cloth", .0085); s.lathe(W + u * .03, u, [(0, .036), (.0, .05), (.005, .0545), (.026, .0545), (.032, .05), (.032, .04)], "paint_signal", 32); s.lathe(W + u * .066, u, [(0, .049), (.003, .0515), (.008, .0515), (.011, .049)], "steel", 32)
 def drill(held=True):

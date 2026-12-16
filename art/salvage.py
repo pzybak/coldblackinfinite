@@ -219,7 +219,7 @@ def carry():
     s.node("body"); return s
 def gloves_t(s, side=(dict(q=1, wr=(.034, -.083, .092), el=(.15, -.2, .37)), dict(q=-1, wr=(-.04, -.07, -.09), el=(-.2, -.24, .14)))):
     class P: pass
-    p = P(); p.palm = None; p.curl = 2.0; p.side = side; hands(s, p, "suit_glove", 1.08, cuff=.02)
+    p = P(); p.palm = None; p.curl = 2.0; p.side = side; hands(s, p, "suit_glove", 1.08, cuff=.02, anat=True)
     for d in p.side:
         W, E = V(d["wr"]), V(d["el"]); u = (E - W).normalized(); f = bunch(cap(W + u * .055, W + u * .42, .047, .062), W + u * .05, W + u * .42, .004, .045, (.1, .4, .7), .25, d["q"]); mesh(s, f, [min(W[i], (W + u * .42)[i]) - .09 for i in range(3)], [max(W[i], (W + u * .42)[i]) + .09 for i in range(3)], "suit_cloth", .012)
 

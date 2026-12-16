@@ -103,9 +103,11 @@ def collar(s, mat, r=0.078, h=0.085, y=1.475, z=0.012, open_=True, t=.0075):
     f = cap((0, y - .05, z), (0, y + h + .1, z - .012), r, r + .012); g = both(shell(f, t), lambda P: np.maximum(y - .03 - P[:, 1], P[:, 1] - y - h + (P[:, 2] - z) * -.25), .005)
     if open_: g = both(g, lambda P: .022 + .25 * np.clip(P[:, 1] - y, 0, 1) - np.where(P[:, 2] < z, np.abs(P[:, 0]), 9), .004)
     mesh(s, g, (-r - .05, y - .06, z - r - .06), (r + .05, y + h + .05, z + r + .05), mat, .0078)
-def hands(s, p, mat="rubber", big=1.0, flat=False, cuff=0.0):
+def hands(s, p, mat="rubber", big=1.0, flat=False, cuff=0.0, anat=False):
+    """anat puts each thumb where that hand's thumb really is, whatever the pose: a right hand's on the left of the fingers, seen from the back. Without it the thumbs go forward, which suits arms at the sides."""
     for d in p.side:
         q = d["q"]; W, E = A(d["wr"]), A(d["el"]); a = (W - E) / np.linalg.norm(W - E); a = a * .5 + A([0, -.1, -.85]) * .5 if flat else a; a /= np.linalg.norm(a); n = A([0, -1., 0]) if flat else A(p.palm, float) if p.palm else A([-q * 1., -.25, 0.15]); n = n - (n @ a) * a; n /= np.linalg.norm(n); u = np.cross(a, n); u = u if flat or (u[2] < 0 if not p.palm else u[0] * q > 0) else -u
+        if anat: u = q * np.cross(a, n)
         if flat: u = A([-q * 1., 0, 0])
         c = W + a * .045; B = np.stack([u, n, a], 1); fs = [blk(c, (.04 * big, .0155 * big, .045 * big), .013, B)]; curl = .12 if flat else .55 * p.curl + .25 * (p.curl == 1)
         for i in range(4):

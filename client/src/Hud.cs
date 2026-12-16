@@ -26,12 +26,15 @@ public partial class Hud : Control
     public void Say(string t) { _say = t; _sayAt = _now; }
     string _rWho = "", _rText = ""; double _rAt = -99;
     /// <summary>Somebody on the radio: who, a new line, the words. The words come as they are spoken and stay a while after.</summary>
-    /// <summary>The line of help shown floating: the bindings as they are now.</summary>
-    static string ZeroG(Player p, double v)
+    /// <summary>The line shown floating: speed and boots, and for the first while spent floating, the bindings as they are now. After that they are on the help page.</summary>
+    static string ZeroG(Player p, double v, bool keys)
     {
         static string L(string id) => Binds.Label(id); var move = Pad.On ? "LEFT STICK" : string.Join(" ", new[] { "forward", "left", "back", "right" }.Select(L));
-        return p.SuitOn ? $"ZERO-G  {v:0.0} m/s    {move} move   {L("jump")} / {L("crouch")} up, down   {L("rollleft")} / {L("rollright")} roll   {L("run")} brake   {L("boots")} boots {(p.Boots ? "ON" : "off")}" : $"ZERO-G    push off and grab: {move}, {L("jump")} / {L("crouch")} up and down, {L("rollleft")} / {L("rollright")} roll";
+        var state = p.SuitOn ? $"ZERO-G  {v:0.0} m/s    magnetic boots {(p.Boots ? "on" : "off")}" : "ZERO-G";
+        if (!keys) return state;
+        return p.SuitOn ? $"{state}    {move} move   {L("jump")} / {L("crouch")} up, down   {L("rollleft")} / {L("rollright")} roll   {L("run")} brake   {L("boots")} boots" : $"{state}    push off and grab: {move}, {L("jump")} / {L("crouch")} up and down, {L("rollleft")} / {L("rollright")} roll";
     }
+    static double _floated, _floatAt;
     public void Radio(string t) { int i = t.IndexOf('\n'); _rWho = i < 0 ? "" : t[..i]; _rText = t[(i + 1)..]; _rAt = _now; }
     int Spoken => (int)Math.Clamp((_now - _rAt - 0.25) * 30, 0, _rText.Length);
     public bool RadioTalking => _rText != "" && Spoken < _rText.Length && _now - _rAt > 0.2;
@@ -65,7 +68,7 @@ public partial class Hud : Control
             if (aim.Hold is > 0 and < 50 && p.Hold > 0 && p.HoldId == aim.Key) DrawArc(c, 17, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (float)Math.Min(1, p.Hold / aim.Hold), 40, Amber, 3, true);
         }
         if (p.Hold > 0 && p.HoldId.StartsWith("hand:") && p.InHand is { Length: > 0 } eats && Items.Get(eats).Use != "") DrawArc(c, 17, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * (float)Math.Min(1, p.Hold / World.UseTime), 40, Amber, 3, true);
-        if (!p.Walking) { var v = p.Vel.Length; Mid(H - 88, ZeroG(p, v), 13, Dim); }
+        if (!p.Walking) { var v = p.Vel.Length; _floated += Math.Clamp(_now - _floatAt, 0, 0.1); Mid(H - 88, ZeroG(p, v, _floated < 45), 13, Dim); } _floatAt = _now;
         if (p.Load is { } ld) Mid(112, $"Carrying: {World.NameOf(ld)}    C put down", 14, Amber); if (p.CarriedPlug != "") Mid(H / 2 - 40, "cable in hand: plug it into a circuit socket", 13, Cyan);
         if (ship == null && p.Env < 0.1) { foreach (var s in w.Ships) if (!s.Destroyed && (s.Pos - EyeW).Length < 20000) Mark(s.Pos, s.Name, Amber, true); foreach (var s in w.Sys.Sites) if ((w.SiteNow[s.Id].pos - EyeW).Length < 5000) Mark(w.SiteNow[s.Id].pos, s.Name, Cyan, true); }
         if (p.StimT > 0) T(new(28, H - 190), $"STIMS {p.StimT:0} s", 13, Cyan);
@@ -80,7 +83,7 @@ public partial class Hud : Control
     /// <summary>Goods the player is watching: how many are aboard, how many are wanted, and where the price is right.</summary>
     void Tracker(World w, Player p, float y)
     {
-        foreach (var g in p.Tracked) { int need = w.Needed(p, g), have = w.Have(p, g); DrawTextureRect(ItemArt.Icon(g), new(24, y, 36, 36), false); T(new(68, y + 16), Items.Get(g).Name + (need > 0 ? $"  {have}/{need}" : $"  x{have}"), 13, need > 0 && have >= need ? new("6fe39a") : Ink); var l = need > have ? w.BestSeller(g) is { } b ? $"buy at {w.Site(b.id)!.Name}, {b.price} cr" : "none for sale that we know of" : need > 0 ? "deliver to " + w.Site(p.Jobs.First(c => c.Good == g).To)!.Name : w.BestBuyer(g) is { } q ? $"sells best at {w.Site(q.id)!.Name}, {q.price} cr" : ""; T(new(68, y + 33), l, 12, Dim); y += 44; }
+        foreach (var g in p.Tracked) { int need = w.Needed(p, g), have = w.Have(p, g); DrawTextureRect(ItemArt.Icon(g), new(24, y, 36, 36), false); T(new(68, y + 16), Items.Get(g).Name + (need > 0 ? $"  {have}/{need}" : $"  x{have}"), 13, need > 0 && have >= need ? new("6fe39a") : Ink); var l = need > have ? w.BestSeller(g) is { } b ? $"buy at {w.Site(b.id)!.Name}, {b.price} cr" : Items.Get(g).Info.StartsWith("Salvage") ? "none for sale; strip one from a derelict" : "none for sale that we know of" : need > 0 ? "deliver to " + w.Site(p.Jobs.First(c => c.Good == g).To)!.Name : w.BestBuyer(g) is { } q ? $"sells best at {w.Site(q.id)!.Name}, {q.price} cr" : ""; T(new(68, y + 33), l, 12, Dim); y += 44; }
     }
     static List<string> Wrap(string s, int n) { var r = new List<string>(); foreach (var para in s.Split('\n')) { var l = ""; foreach (var x in para.Split(' ')) { if (l.Length + x.Length + 1 > n && l != "") { r.Add(l); l = x; } else l = l == "" ? x : l + " " + x; } r.Add(l); } return r; }
     void Vitals(Player p, float H)

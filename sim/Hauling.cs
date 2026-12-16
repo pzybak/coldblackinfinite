@@ -28,9 +28,11 @@ public partial class World
         int held = (ShipAt(p)?.Cargo.GetValueOrDefault(c.Good) ?? 0) + p.Bag.GetValueOrDefault(c.Good); if (c.Kind == "haul" && StationOf(p) == c.From && held >= c.Qty) return (Math.Max(50, c.Pay / 10), true);
         return (c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200, false);
     }
+    /// <summary>A supply job tracks its good when taken; when it ends, the tracking goes too, unless another job wants the good or some is still on hand.</summary>
+    void Untrack(Player p, Contract c) { if (c.Kind == "supply" && Needed(p, c.Good) == 0 && Have(p, c.Good) == 0) p.Tracked.Remove(c.Good); }
     void Quit(Player p, Contract c, string why)
     {
-        var (cost, back) = why == "" ? QuitCost(p, c) : (c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200, false); p.Jobs.Remove(c);
+        var (cost, back) = why == "" ? QuitCost(p, c) : (c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200, false); p.Jobs.Remove(c); Untrack(p, c);
         if (back) { var s = ShipAt(p); int a = Math.Min(c.Qty, s?.Cargo.GetValueOrDefault(c.Good) ?? 0); if (a > 0) AddCargo(s!, c.Good, -a); if (c.Qty > a) p.Give(c.Good, a - c.Qty); var st = Econ.St(c.From); st.Stock[c.Good] = st.Stock.GetValueOrDefault(c.Good) + c.Qty; }
         int pay = Math.Min(cost, p.Credits); p.Credits -= pay; p.Loan.Debt += cost - pay; Tell(p, $"{(why == "" ? "Contract given up" : why)}: {c.Title}. {cost:#,0} cr charged{(cost > pay ? $", {cost - pay:#,0} of it added to your debt" : "")}{(c.Kind == "haul" && !back ? ". The cargo is yours now" : "")}"); Tidy();
     }

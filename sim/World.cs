@@ -148,7 +148,7 @@ public partial class World
                     var c = p.Jobs.FirstOrDefault(x => x.Id == t.Id); if (c == null || c.To != sid) return;
                     if (c.Kind == "salvage") { if (p.Has("recorder")) p.Give("recorder", -1); else if (ship?.Cargo.GetValueOrDefault("recorder") > 0) AddCargo(ship, "recorder", -1); else { Tell(p, "You do not have the recorder"); return; } }
                     else { int hold = ship?.Cargo.GetValueOrDefault(c.Good) ?? 0, bag = p.Bag.GetValueOrDefault(c.Good); if (hold + bag < c.Qty) { Tell(p, $"{c.Qty - hold - bag} more {Items.Get(c.Good).Name} needed"); return; } int a = Math.Min(hold, c.Qty); if (a > 0) AddCargo(ship!, c.Good, -a); if (c.Qty > a) p.Give(c.Good, a - c.Qty); st.Stock[c.Good] = st.Stock.GetValueOrDefault(c.Good) + c.Qty; st.Target.TryAdd(c.Good, 20); }
-                    p.Jobs.Remove(c); p.Credits += c.Pay; Event("cash", p.Id, 1); Tell(p, $"Contract paid: {c.Pay} cr"); Showed(p, "job"); break;
+                    p.Jobs.Remove(c); Untrack(p, c); p.Credits += c.Pay; Event("cash", p.Id, 1); Tell(p, $"Contract paid: {c.Pay} cr"); Showed(p, "job"); break;
                 }
             case "pay":
                 {
@@ -268,7 +268,7 @@ public partial class World
         var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) return "Your ship is gone. A shipyard will issue a replacement against your debt."; var d = p.Loan;
         if (!s.D("grav").Powered && s.Dock != DockState.Docked && s.Faults.Count < 4) return s.Breakers[2].Load > 10 || s.D("heater").Circuit == 2 ? "Gravity is out. In Engineering, the HAB breaker is carrying the heater as well. Unplug HEATER, plug it into LIFE or SPARE, then reset breaker 3." : "Reset breaker 3 HAB in Engineering.";
         if (s.Faults.FirstOrDefault(f => f.Kind == "breach") is { } b) return $"{s.Def.Rooms[b.Room].Name} is leaking. Find the hiss, take a hull patch in hand and hold the left mouse button on the hole. Open its air valve in Life support afterwards.";
-        if (s.Dock != DockState.Docked && d.Debt > 0 && !d.Shown.Contains("dock")) return $"Sit in the pilot seat and dock at {Site(d.Station)!.Name}. {((SiteNow[d.Station].pos - s.Pos).Length > DockRange ? "T opens the map; 1 flies there." : "T opens the map; 2 docks for you.")}";
+        if (s.Dock != DockState.Docked && d.Debt > 0 && !d.Shown.Contains("dock")) return $"Sit in the pilot seat and dock at {Site(d.Station)!.Name}. T opens the map; 2 flies you in and docks.";
         if (Job(p) is { } job && (p.Credits < d.Payment || d.NextDue - Now > 4 * 3600)) return job;
         if (d.Debt <= 0) return ""; var t = Lesson(p); if (d.Arrears > 0) return $"You are behind. Pay {d.Lender} {Math.Ceiling(d.Arrears):#,0} cr at a credit office.";
         if (d.Debt <= p.Credits) return $"You can pay off the {Math.Ceiling(d.Debt):#,0} cr you still owe. Any credit office will do it.";

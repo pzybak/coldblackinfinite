@@ -19,9 +19,13 @@
 - **Airlock:** pumping it out also holds its supply valve shut until it is filled again or the inner door opens. From outside, the outer door cycles the airlock. A door cranked open by hand resists the interlock for 4 seconds (`Ship.ForcedHold`).
 - **Collision warning:** `Ahead` in `sim/Flight.cs` steps along the ship's path and warns when braking should start. Silent under autopilot. The glass and the navigation display also show closing speed, and the flight display shows how far is left before supercruise works.
 - **Emergency patch:** one hull patch in the airlock locker, replaced at every dock.
+- **Suit locker:** the suit comes with the hand drill the first time. Using the locker again, worn or carried, hangs the suit back on its hook.
+- **Airlock weight:** the airlock's floor has no weight once it is below 0.3 atm (`Ship.Heavy`), so people float or use their boots there.
 - **Debug mode:** a tick box on the New game page. No debt, and `` ` `` or F1 opens a console. Commands are in `sim/Cheats.cs` and are refused in normal games.
 - **Supercruise limits:** engages 5 km from a station, ignores the station it started beside until 15 km out, and ends 12 km short of the target. Docking is only offered within 15 km (`DropOut`, `DockRange` in `sim/Flight.cs`).
 - **Autopilot and mouse:** while it is flying somewhere the mouse only looks round. Steering keys or 0 switch it off.
+- **Docking autopilot:** 2 works from any range. It flies in and asks for clearance within 15 km. Leaving a place, the autopilot goes out on the side facing its target; if the place is in the way, it goes sideways until the line to the target misses the place by 7 km. That way supercruise does not start back through the zone that drops it out.
+- **Salvage contracts:** these ask for a ship part the station does not sell. The pay beats the part's price, so stripping one from a derelict pays best, and buying one elsewhere and carrying it still pays a little. A supply job tracks its good while it runs, and the tracking ends with the job.
 - **Doors:** a closing door pushes people out (`Nudge` in `sim/Player.cs`).
 - **Contracts screen:** K, from anywhere.
 - **Decompression:** `Draught` in `sim/Player.cs` pulls people along with the air that actually moves through each doorway (`Ship.Flow`). Magnetic boots hold against the airlock alone. The door interlock normally shuts the inner door in time.

@@ -61,13 +61,12 @@ public partial class World
     }
     public void SetAutopilot(Ship s, int mode)
     {
-        if (mode == 2 && Site(s.Target)?.Def == "station" && (SiteNow[s.Target].pos - s.Pos).Length > DockRange) { Say(s, $"Too far to dock. Approach first (1), then dock within {DockRange / 1000:0} km"); return; }
         s.Autopilot = mode is >= 0 and <= 3 ? mode : 0; s.ApNote = ""; if (mode == 0) { s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; return; }
-        if (mode == 2) { if (Site(s.Target)?.Def != "station") { s.Autopilot = 0; Say(s, "Docking needs a station selected"); } else RequestDock(s); }
+        if (mode == 2) { if (Site(s.Target)?.Def != "station") { s.Autopilot = 0; Say(s, "Docking needs a station selected"); } else if ((SiteNow[s.Target].pos - s.Pos).Length <= DockRange) RequestDock(s); else Say(s, $"Autopilot: flying to {Site(s.Target)!.Name}. Clearance is asked for within {DockRange / 1000:0} km"); }
         else if (mode == 1 && s.Target == "") { s.Autopilot = 0; Say(s, "No target selected"); }
     }
     /// <summary>How far from its target supercruise ends, and how near a ship must be before a station will deal with it.</summary>
-    public const double DropOut = 12000, DockRange = 15000;
+    public const double DropOut = 12000, DockRange = 15000, Clear = 7000; /* how wide a berth the autopilot gives a place it is leaving */
     public void Launch(Ship s)
     {
         if (s.Dock != DockState.Docked) return; if (Who(s.Owner)?.Loan is { Missed: >= 3 } debt) { Say(s, $"Docking clamps locked. {debt.Lender} has impounded this ship until the arrears are paid"); return; }
@@ -167,11 +166,21 @@ public partial class World
             double off = Math.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(aim.Norm()), -1, 1)); Turn(Quat.Look(aim, up));
             if (s.Super == Sc.On) { s.Throttle = off < 0.25 ? 1 : 0.05; s.ApNote = "Supercruise"; return; }
             var lk = s.Super == Sc.Charging ? null : MassLock(s);
-            if (lk != null) { var n = Nearest(s.Pos, 5200); var away = n != null ? (s.Pos - SiteNow[n.Id].pos).Norm() : (s.Pos - BodyNow[Enumerable.Range(0, Sys.Bodies.Count).MinBy(i => (BodyNow[i] - s.Pos).Length - Sys.Bodies[i].R)]).Norm(); _apVel = away * Cap; s.ApNote = $"Clearing mass lock: {lk}"; return; }
+            // leaving a place: out on the side that faces the target, and if the place itself is between the ship and the target, sideways until the line to the target clears it,
+            // so the drive does not start straight back through the zone that drops it out
+            D3 dir = D3.Zero; string why = ""; var dep = s.Super == Sc.Charging ? null : Nearest(s.Pos, Clear + 2000);
+            if (dep != null && dep.Id != s.Target)
+            {
+                var r = s.Pos - SiteNow[dep.Id].pos; var th = to.Norm(); double al = r.Dot(th); var side = r - th * al;
+                if (al < 0 && side.Length < Clear) { dir = side.Length > 1 ? side.Norm() : th.Perp(); if (r.Length < 5000) dir = (dir + r.Norm() * 0.3).Norm(); why = $"Going round {dep.Name}"; }
+                else if (r.Length < 5000) { dir = (th + r.Norm()).Norm(); why = $"Clearing mass lock: {dep.Name}"; }
+            }
+            if (why == "" && lk != null) { var n = Nearest(s.Pos, 5200); dir = n != null ? (s.Pos - SiteNow[n.Id].pos).Norm() : (s.Pos - BodyNow[Enumerable.Range(0, Sys.Bodies.Count).MinBy(i => (BodyNow[i] - s.Pos).Length - Sys.Bodies[i].R)]).Norm(); why = $"Clearing mass lock: {lk}"; }
+            if (why != "") { _apVel = dir * Cap; s.ApNote = why; return; }
             s.ApNote = "Aligning"; if (off < 0.1 && s.Super == Sc.Off) { if (s.ScReady) ToggleSuper(s); else { s.Autopilot = 0; Say(s, "Autopilot: supercruise drive unavailable"); } } else if (s.Super == Sc.Charging) s.ApNote = "Drive charging"; return;
         }
         if (s.Super != Sc.Off) { ToggleSuper(s); return; }
-        var rot = SiteRot(t); var (sp, clear) = Standoff(t); if (s.Autopilot == 2 && !s.Cleared) RequestDock(s); var center = DefOf(t).Rocks.Count > 0 ? D3.Zero : DefOf(t).Envelope.Center; var lp = rot.Inv() * (s.Pos - tp); var goal = sp; bool dock = s.Autopilot == 2 && s.Cleared, wait = s.Autopilot == 2 && !s.Cleared; var bay = dock ? DefOf(t).Berths[s.Bay] : null; var pad = bay?.Pad ?? D3.Zero; if (bay != null) goal = sp = new(pad.X, sp.Y, pad.Z); if (wait) goal = sp += new D3(-60, 70 + 45 * Queue(t.Id).IndexOf(s), 0);
+        var rot = SiteRot(t); var (sp, clear) = Standoff(t); if (s.Autopilot == 2 && !s.Cleared && dist <= DockRange) RequestDock(s); var center = DefOf(t).Rocks.Count > 0 ? D3.Zero : DefOf(t).Envelope.Center; var lp = rot.Inv() * (s.Pos - tp); var goal = sp; bool dock = s.Autopilot == 2 && s.Cleared, wait = s.Autopilot == 2 && !s.Cleared && s.Queued == t.Id; var bay = dock ? DefOf(t).Berths[s.Bay] : null; var pad = bay?.Pad ?? D3.Zero; if (bay != null) goal = sp = new(pad.X, sp.Y, pad.Z); if (wait) goal = sp += new D3(-60, 70 + 45 * Queue(t.Id).IndexOf(s), 0);
         var flat = new D3(lp.X - pad.X, 0, lp.Z - pad.Z); double depth = lp.Y - pad.Y; bool column = dock && flat.Length < 4 && depth < 190 && depth > -2.5;
         if (column) goal = pad;
         else

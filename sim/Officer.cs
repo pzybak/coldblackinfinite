@@ -38,8 +38,8 @@ public partial class World
                 }
                 else if (Beat(p, "grav", "Feel that? That's the floor. Mind your knees.", s.Faults.Any(f => f.Kind == "breach") ? "Now listen for the hiss. That's your air leaving through the hold. There's a patch in your pack. Take it in hand and hold it on the hole." : "Now your hold. Check it's holding air.")) { }
                 if (d.Said.Contains("grav") && !s.Faults.Any(f => f.Kind == "breach")) { if (Beat(p, "patched", "Patched. Now open the hold's air valve in Life support, or you're breathing what's left in the cabin.")) { } }
-                if (d.Said.Contains("patched") && s.Rooms[7].Valve > 0) Beat(p, "valve", $"Good. Now bring her in. Pilot seat, forward. The map's on T. One flies you to {st}, two docks you.");
-                if (p.Seated && rs == s) Beat(p, "seat", "Leave the throttle alone. Let the autopilot do it. One to get here, two when you're close.");
+                if (d.Said.Contains("patched") && s.Rooms[7].Valve > 0) Beat(p, "valve", $"Good. Now bring her in. Pilot seat, forward. The map's on T. Pick {st} and press two. She'll fly herself in and dock.");
+                if (p.Seated && rs == s) Beat(p, "seat", "Leave the throttle alone. Two, and the autopilot brings you in and docks you. One only takes you there.");
                 if (Now - p.RadioAt > 200 && p.RadioQ.Count == 0 && Now - p.Joined > 60) { p.RadioAt = Now; Say(p, "Still with me? " + Objective(p)); }
             }
             if (s.Dock == DockState.Docked && d.Shown.Contains("dock"))

@@ -92,7 +92,7 @@ T("suit thrusters stop when gravity or death ends the flight", () =>
     foreach (var how in new[] { "gravity", "death" })
     {
         var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.SuitOn = true; p.SuitO2 = p.SuitBattery = 100; p.Walking = false; p.Pos = new(4.2, 1.3, 0.1); p.Vel = D3.Zero; p.Pitch = 0; p.Rot = Quat.Look(new(-1, 0, 0), D3.Up); s.Rooms[4].Gas = 0; s.Rooms[4].Valve = 0; s.DoorOpen[4] = true;
-        w.Submit("p1", new CInput(new() { Z = -1 })); Run(w, 0.2); Is(p.Thrusting, "thrusting outside"); if (how == "death") w.Kill(p, "a test"); else { for (int i = 0; i < 600 && !p.Walking; i++) w.Tick(); Is(p.Walking, "on the airlock floor"); } w.Submit("p1", new CInput(default)); Run(w, 1); Is(!p.Thrusting, "still thrusting after " + how);
+        w.Submit("p1", new CInput(new() { Z = -1 })); Run(w, 0.2); Is(p.Thrusting, "thrusting outside"); if (how == "death") w.Kill(p, "a test"); else { p.Pos = new(0, 1.0, 0.1); /* the empty airlock has no weight; the corridor has */ for (int i = 0; i < 600 && !p.Walking; i++) w.Tick(); Is(p.Walking, "on the corridor floor"); } w.Submit("p1", new CInput(default)); Run(w, 1); Is(!p.Thrusting, "still thrusting after " + how);
     }
 });
 T("collision warning: in time to brake, quiet otherwise", () =>
@@ -132,7 +132,7 @@ T("opening a pressurised airlock throws you out; an empty one does not", () =>
     (World w, Player p, Ship s) Set(Action<Player, Ship> f) { var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.SuitOn = true; p.SuitO2 = p.SuitBattery = 100; p.Walking = true; p.Up = D3.Up; p.Pos = new(1.7, 0.05, 0.1); p.Vel = D3.Zero; f(p, s); Run(w, 0.3); s.ForcedDoor = 4; s.ForcedT = 4; s.DoorOpen[4] = true; return (w, p, s); }
     var (w, p, s) = Set((p, s) => { }); double air = s.Rooms.Sum(r => r.Gas); Run(w, 2.5); double v1 = p.Vel.Length; Is(p.Pos.X > 5 && !p.Walking && w.RoomOf(p).room < 0, $"still aboard at {p.Pos}"); Is(v1 is > 2 and < 12, $"airlock alone: {v1:0.0} m/s"); Is(!p.Dead && p.Torso > 60, "hurt " + p.Torso);
     (w, p, s) = Set((p, s) => { s.DoorOpen[3] = true; p.Pos = new(0, 0.05, 0.1); }); Run(w, 0.5); Is(!s.DoorOpen[3] && p.Pos.X < 1, "the interlock shuts the inner door and saves the corridor " + p.Pos); (w, p, s) = Set((p, s) => { s.Computers[1].Cpu.Paused = true; s.DoorOpen[3] = true; p.Pos = new(0, 0.05, 0.1); }); Run(w, 4); double v2 = p.Vel.Length; Is(p.Pos.X > 5, $"corridor, with the inner door open: {p.Pos} {v2:0.0} m/s"); Console.WriteLine($"        thrown out at {v1:0.0} m/s from the airlock, {v2:0.0} m/s from the corridor");
-    (w, p, s) = Set((p, s) => { s.Rooms[4].Gas = 0; s.LockVented = true; }); Run(w, 2.5); Is(p.Walking && p.Pos.X < 2.4, "pulled out of an empty airlock " + p.Pos); (w, p, s) = Set((p, s) => p.Boots = true); Run(w, 2.5); Is(p.Pos.X < 2.8 && p.Walking, "boots let go " + p.Pos);
+    (w, p, s) = Set((p, s) => { s.Rooms[4].Gas = 0; s.LockVented = true; }); Run(w, 2.5); Is(p.Pos.X < 2.4, "pulled out of an empty airlock " + p.Pos); (w, p, s) = Set((p, s) => p.Boots = true); Run(w, 2.5); Is(p.Pos.X < 2.8 && p.Walking, "boots let go " + p.Pos);
     (w, p, s) = Set((p, s) => { s.Computers[1].Cpu.Paused = true; s.DoorOpen[3] = true; p.Pos = new(0, 0.05, -3); }); Run(w, 0.5); Is(p.Wind.Length < 7, "a room away from the corridor is calmer: " + p.Wind.Length); w = New(); Quiet(w); s = w.Ships[0]; p = w.Players[0]; w.SetAutopilot(s, 2); for (int i = 0; i < 60 * 300 && s.Dock != DockState.Docked; i++) w.Tick(); p.Walking = true; p.Frame = "home/st0"; var berth = w.BayOf(s); p.Pos = berth.Out(new D3(1.7, 0.05, 0.1)); s.DoorOpen[4] = true; Run(w, 1); Is((berth.In(p.Pos) - new D3(1.7, 0, 0.1)).Length < 0.5, "pulled out at a dock");
 });
 Contract Haul(World w, string good = "steel", int n = 20) { var c = new Contract { Id = "home/test", Kind = "haul", Good = good, Qty = n, From = "home/st0", To = "home/st1", Client = "Ansel Freight", Pay = 2000, Title = "Haul test", Expires = w.Now + 90000 }; w.Econ.St("home/st0").Board.Add(c); return c; }
@@ -173,7 +173,41 @@ T("supercruise does not cut out beside the station it started from", () =>
 });
 T("docking needs to be within range", () =>
 {
-    var w = World.Create(7, "T", false, true); w.Submit("p1", new CCheat("fix")); w.Tick(); var s = w.Ships[0]; s.Target = "home/st1"; w.SetAutopilot(s, 2); Is(s.Autopilot == 0 && !s.Cleared, "docking began from afar"); w.RequestDock(s); Is(!s.Cleared, "cleared from afar"); s.Target = "home/st0"; s.Pos = w.SiteNow["home/st0"].pos + D3.Up * 14000; s.Vel = w.SiteNow["home/st0"].vel; w.SetAutopilot(s, 2); Is(s.Autopilot == 2 && s.Cleared, "refused within range");
+    var w = World.Create(7, "T", false, true); w.Submit("p1", new CCheat("fix")); w.Tick(); var s = w.Ships[0]; s.Target = "home/st1"; w.SetAutopilot(s, 2); Is(s.Autopilot == 2 && !s.Cleared, "the docking autopilot should fly in from afar, uncleared"); w.RequestDock(s); Is(!s.Cleared, "cleared from afar"); s.Target = "home/st0"; s.Pos = w.SiteNow["home/st0"].pos + D3.Up * 14000; s.Vel = w.SiteNow["home/st0"].vel; w.SetAutopilot(s, 2); Is(s.Autopilot == 2 && s.Cleared, "refused within range");
+});
+T("the docking autopilot flies in from outside clearance range and docks", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; var (c, v) = w.SiteNow["home/st0"]; s.Pos = c + new D3(1, 0.2, 0.4).Norm() * 40000; s.Vel = v; s.Target = "home/st0"; w.SetAutopilot(s, 2); Is(s.Autopilot == 2, "refused from 40 km");
+    double t = 0; while (s.Dock != DockState.Docked && t < 400) { Run(w, 1); t++; } Is(s.Dock == DockState.Docked, $"not docked after {t} s: {s.ApNote}, {(s.Pos - w.SiteNow["home/st0"].pos).Length:0} m"); Console.WriteLine($"        docked from 40 km in {t} s");
+});
+T("leaving a derelict, the autopilot goes round it rather than back through it", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; var wk = w.Sys.Sites.First(x => x.Def == "wreck"); var dest = w.Sys.Sites.Where(x => x.Def == "station").MaxBy(x => (w.SiteNow[x.Id].pos - w.SiteNow[wk.Id].pos).Length)!;
+    var to = (w.SiteNow[dest.Id].pos - w.SiteNow[wk.Id].pos).Norm(); s.Pos = w.SiteNow[wk.Id].pos - to * 1500; s.Vel = w.SiteNow[wk.Id].vel; s.Rot = Quat.Look(-to, D3.Up); s.Target = dest.Id; w.SetAutopilot(s, 1);
+    double near = 1e9, t = 0; bool cruised = false; while (t < 200 && !(cruised && (s.Pos - w.SiteNow[wk.Id].pos).Length > 30000)) { Run(w, 0.25); t += 0.25; if (s.Super == Sc.On) cruised = true; if (cruised) near = Math.Min(near, (s.Pos - w.SiteNow[wk.Id].pos).Length); Is(!(cruised && s.Super == Sc.Off && s.Autopilot == 1 && (s.Pos - w.SiteNow[wk.Id].pos).Length < 30000), $"dropped out by the wreck at {(s.Pos - w.SiteNow[wk.Id].pos).Length:0} m"); }
+    Is(cruised, $"never reached supercruise: {s.ApNote}"); Is(near > 4500, $"passed {near:0} m from the wreck"); Console.WriteLine($"        in supercruise after {t:0} s, passing the wreck at {near:0} m");
+});
+T("the airlock has no weight once it is pumped down", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.SuitOn = true; p.Walking = true; p.Up = D3.Up; p.Pos = new(1.7, 0.05, 0.1); p.Vel = D3.Zero; Run(w, 0.5); Is(p.Walking && s.Heavy(4), "standing in a full airlock");
+    s.Rooms[4].Gas = 0; s.Rooms[4].Valve = 0; Run(w, 1); Is(!p.Walking && !s.Heavy(4), "still weighed down in an empty airlock"); p.Boots = true; Run(w, 1.5); Is(p.Walking, "boots took hold");
+});
+T("the suit hangs back up in the locker, and the drill comes with it only once", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.Bag.Clear(); p.Grid.S.Clear(); p.Walking = true; p.Up = D3.Up; p.Pos = new(1.4, 0.05, 0.5); FaceTo(w, p, s.Def.Fix("locker").Box.Center);
+    void Press() { w.Submit("p1", new CInput(new() { Use = true })); Run(w, 1.2); w.Submit("p1", new CInput(default)); Run(w, 0.2); }
+    Press(); Is(p.SuitOn && p.Bag.GetValueOrDefault("drill") == 1 && s.LockerEmpty, "took suit and drill"); Press(); Is(!p.SuitOn && !p.Has("suit") && !s.LockerEmpty, $"hung up: on {p.SuitOn}, carried {p.Bag.GetValueOrDefault("suit")}");
+    Press(); Is(p.SuitOn && p.Bag.GetValueOrDefault("drill") == 1, "took it again, drills " + p.Bag.GetValueOrDefault("drill")); w.ToggleSuit(p); Is(p.Has("suit"), "off into the pack"); Press(); Is(!p.Has("suit") && !s.LockerEmpty, "hung up from the pack");
+});
+T("salvage contracts ask for parts their station does not sell", () =>
+{
+    var w = New(); int n = 0; for (int k = 0; k < 400; k++) { w.Econ.Tick(w.Sys, w.Now += 3600); foreach (var st in w.Sys.Sites.Where(x => x.Def == "station")) foreach (var c in w.Econ.St(st.Id).Board.Where(c => c.Title.StartsWith("Salvage a"))) { n++; Is(!w.Econ.St(st.Id).Target.ContainsKey(c.Good) || w.Econ.St(st.Id).Ask(c.Good) > c.Pay, $"{st.Name} sells the {c.Good} it wants salvaged, at {w.Econ.St(st.Id).Ask(c.Good)} for {c.Pay}"); } }
+    Is(n > 0, "no salvage contracts seen");
+});
+T("a finished supply job stops tracking its good", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; w.SetAutopilot(s, 2); for (int i = 0; i < 60 * 300 && s.Dock != DockState.Docked; i++) w.Tick(); var st = s.DockedAt; var c = new Contract { Id = "x1", Kind = "supply", Good = "pump", Qty = 1, To = st, From = st, Pay = 900, Title = "Salvage a coolant pump" };
+    w.Econ.St(st).Board.Add(c); w.Submit("p1", new CTrade("accept", "x1")); w.Tick(); Is(p.Tracked.Contains("pump"), "tracked on taking it"); p.Give("pump"); w.Submit("p1", new CTrade("deliver", "x1")); w.Tick(); Is(!p.Jobs.Contains(c) && !p.Tracked.Contains("pump"), $"still tracked: jobs {p.Jobs.Count}, tracked {string.Join(",", p.Tracked)}");
 });
 T("a closing door pushes people out instead of trapping them", () =>
 {

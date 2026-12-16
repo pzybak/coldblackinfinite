@@ -56,7 +56,7 @@ public abstract partial class HallView : StationView
             var r = head.Rotation; var n = new Vector3(Mathf.MoveToward(r.X, pitch, dt * 0.9f), Mathf.MoveToward(r.Y, yaw, dt * 1.1f), 0); if ((n - r).LengthSquared() > 1e-6f) head.Rotation = n; led.Visible = sees || Mathf.PosMod(T + par.Position.X, 2) < 1.6f;
         }
         // boards change about once a second, one of them at a time
-        if ((_tick += dt) > 0.12f) { _tick = 0; _turn++; var (l, room) = _screens[_turn % _screens.Count]; if (_seen[room]) l.Refresh(); Live_(dt, p, near, eye); }
+        Gates_(dt); if ((_tick += dt) > 0.12f) { _tick = 0; _turn++; var (l, room) = _screens[_turn % _screens.Count]; if (_seen[room]) l.Refresh(); Live_(dt, p, near, eye); }
         Motion(dt, p, near, eye);
     }
     protected virtual void Motion(float dt, Player p, bool near, Vector3 eye) { }
@@ -104,8 +104,30 @@ public abstract partial class HallView : StationView
         }
         foreach (var b in D.Berths)
         {
-            if (of != null) room = of(b); int i = D.Berths.IndexOf(b); float yaw = Pi / 2 + b.Turn * Pi / 2; var at = b.Place(new D3(16.4 + 0.045, y, 0)).V(); Screen(room, at, yaw, w, w * 0.205f, 1400, 287, p => Gate(p, i));
+            if (of != null) room = of(b); int i = D.Berths.IndexOf(b); float yaw = Pi / 2 + b.Turn * Pi / 2; var at = b.Place(new D3(16.4, y, 0)).V(); _gates.Add((Panel(room, at, yaw, w, w * 0.205f, 1400, 287, p => Gate(p, i)), i, "", 1));
             var c = b.Place(new D3(16.4 + out_, ny, nz)).V(); var k = new Kit(); bool ax = b.Turn % 2 == 0; k.Box(c, ax ? new(0.94f, 0.94f, 0.09f) : new(0.09f, 0.94f, 0.94f), Models.Mat(Frame_)); k.Box(c, ax ? new(0.98f, 0.98f, 0.05f) : new(0.05f, 0.98f, 0.98f), Models.Mat(Edge)); k.Cyl(b.Place(new D3(16.4, ny, nz)).V(), c, 0.03f, Models.Mat(Edge)); k.Build(_room[room]); foreach (var q in new[] { 0f, Pi }) { float a = q + (b.Turn % 2 == 0 ? 0 : Pi / 2); Set(room, Number(i + 1, NumberInk), c.X + Mathf.Sin(a) * 0.05f, c.Y, c.Z + Mathf.Cos(a) * 0.05f, a, 0.84f, 0.84f, 0, 0.9f); }
+        }
+    }
+    /// <summary>A display in its own case, standing off the wall on a bracket, so it reads as a thing that was hung there and lit, not as paint.</summary>
+    protected Live Panel(int room, Vector3 wall, float yaw, float w, float h, int px, int py, Action<Pen> draw)
+    {
+        var bs = new Basis(Vector3.Up, yaw); var k = new Kit { At = new Transform3D(bs, wall) }; const float d = 0.13f, rim = 0.07f;
+        k.Box(new(0, 0, 0.03f), new(w * 0.5f, h * 0.55f, 0.06f), Models.Mat("paint_dark"));   // the bracket
+        k.Box(new(0, 0, 0.06f + d / 2), new(w + rim * 2, h + rim * 2, d), Models.Mat("paint_dark"));   // the case
+        foreach (var (cx, cy, sx, sy) in new[] { (0f, h / 2 + rim / 2, w + rim * 2, rim), (0f, -h / 2 - rim / 2, w + rim * 2, rim), (-w / 2 - rim / 2, 0f, rim, h), (w / 2 + rim / 2, 0f, rim, h) }) k.Box(new(cx, cy, 0.06f + d + 0.006f), new(sx, sy, 0.012f), Models.Mat(Frame_));   // the bezel
+        k.Build(_room[room]); var led = new MeshInstance3D { Mesh = new BoxMesh { Size = new(0.022f, 0.022f, 0.01f) }, MaterialOverride = Mats.Glow("5fe08a", 2.2f), Position = wall + bs * new Vector3(w / 2 + rim / 2, -h / 2 - rim / 2, 0.06f + d + 0.014f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; _room[room].AddChild(led);
+        return Screen(room, wall + bs * new Vector3(0, 0, 0.06f + d + 0.002f), yaw, w, h, px, py, draw);
+    }
+    /// <summary>The berth displays, and what each showed last: a change redraws one at once, lighting it again from the top down.</summary>
+    readonly List<(Live l, int i, string was, float t)> _gates = new();
+    void Gates_(float dt)
+    {
+        for (int g = 0; g < _gates.Count; g++)
+        {
+            var (l, i, was, t) = _gates[g]; var (who, what, _) = State(i); var now = who + "|" + what;
+            if (now != was) { if (was != "") { t = 0; l.Mat.SetShaderParameter("wipe", 0f); } l.Refresh(); was = now; }
+            else if (t < 1) { t = Mathf.Min(1, t + dt / 0.8f); l.Mat.SetShaderParameter("wipe", t); }
+            _gates[g] = (l, i, was, t);
         }
     }
     protected static Texture2D Number(int n, string ink) => Art.Bake($"gate{n}{ink}", 400, 400, p => p.T(Type.Block, $"{n:00}", 200, 318, 340, new(ink), 0, 4));

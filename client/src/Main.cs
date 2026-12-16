@@ -52,7 +52,7 @@ public partial class Main : Node3D
         {
             var d = m.Relative * 0.0022f * Set.Sens; if (Set.InvertY) d.Y = -d.Y; if (P.Seated) { if (Looking) Free = new(Mathf.Clamp(Free.X - d.X, -2.2f, 2.2f), Mathf.Clamp(Free.Y - d.Y, -1, 1.2f)); else Stick = (Stick + d * 1.1f).LimitLength(1); } else if (!P.AtTerminal) _look -= d;
         }
-        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wh && !Ui.Open && !P.Seated && !P.AtTerminal && !P.Dead) { Hold((_slot + (wh.ButtonIndex == MouseButton.WheelUp ? 8 : 1)) % 9); return; }
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wh && !Ui.Open && !P.Seated && !P.AtTerminal && !P.Dead) { Cycle(wh.ButtonIndex == MouseButton.WheelUp ? -1 : 1); return; }
         bool pad = e is InputEventJoypadButton; if (e is not (InputEventKey { Pressed: true } or InputEventMouseButton { Pressed: true } or InputEventJoypadButton { Pressed: true })) return; var k = e as InputEventKey;
         if (P.AtTerminal) { if (k != null) { TermKey(k); GetViewport().SetInputAsHandled(); } return; }
         if (k is { Echo: true } || pad && Ui.Open) return; var c = P.Seated ? Binds.Ctx.Seat : Binds.Ctx.Foot; var hits = Binds.Hits(e, c); var key = k == null ? Key.None : k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
@@ -76,11 +76,18 @@ public partial class Main : Node3D
             case "tow": Ui.Confirm("Call for a tow?", $"Ansel Freight will deliver the ship to the nearest station. {World.RescueFee} cr is added to your debt.", () => Send(new CShip("tow"))); break;
         }
     }
+    /// <summary>Where the eyes go to use a terminal: in front of its screen, whichever ship or wreck it is in.</summary>
+    (Vector3 at, Vector3 face) TermView(World w, string frame)
+    {
+        var def = frame.StartsWith("ship") ? StructureDef.Kestrel : w.Site(frame) is { } site ? w.DefOf(site) : null; var f = def?.Fixtures.FirstOrDefault(x => x.Kind == Fx.Terminal && x.Idx == P.TermIdx) ?? def?.Fixtures.FirstOrDefault(x => x.Kind == Fx.Terminal);
+        if (f == null) return (new Vector3(0, 1.16f, -10.43f), Vector3.Back); var c = f.Box.Center; var face = f.Face.V(); return (new Vector3((float)c.X, (float)f.Box.Min.Y + 1.16f, (float)c.Z) + (frame.StartsWith("ship") ? Vector3.Zero : face * 0.12f), face);
+    }
+    Vector3 _setP, _setEye; Quaternion _setQ = Quaternion.Identity, _setView = Quaternion.Identity; float _setT; string _setFrame = ""; bool _setWalk; D3 _setUp;
     int _slot; bool _stale, _fUsed; /* F that stood up or woke is not also "use" until it is let go */ /// <summary>Takes a quick slot in hand.</summary>
     /// <summary>The next or previous quick slot.</summary>
     public int Slot => _slot;
-    public void Cycle(int d) { if (W == null || P.Seated || P.AtTerminal || P.Dead || Ui.Open) return; Hold((_slot + d + 9) % 9); }
-    void Hold(int i) { if (i != _slot) Snd.Play("click", 0.25f, 1.4f, true); _slot = i; Hud.Flash(); }
+    public void Cycle(int d) { if (W == null || P.Seated || P.AtTerminal || P.Dead || Ui.Open) return; Hold(_slot < 0 ? (d > 0 ? 0 : 8) : (_slot + d + 9) % 9); }
+    void Hold(int i) { if (i == _slot) i = -1; /* the same number again puts it away */ Snd.Play("click", 0.25f, 1.4f, true); _slot = i; Hud.Flash(); }
     /// <summary>The mouse looks round the cockpit: when asked to, and while the autopilot is flying somewhere, so a nudge cannot switch it off.</summary>
     bool Looking => Binds.Held("look", true) || P.Seated && W!.RoomOf(P).ship is { Autopilot: 1 or 2 };
     public void Auto(int m) { Throttle = 0; Stick = default; Send(new CShip("auto", m)); Snd.Play("click"); }
@@ -94,7 +101,7 @@ public partial class Main : Node3D
     {
         if (Curtain.On) { _look = default; return default; }   // nothing to steer with until there is something to see
         static float K(string a, string b) => Binds.Axis(a, b); var l = _look; _look = default; if (!Binds.Held("use") && !Binds.Held("stand", true)) _fUsed = false; bool click = Binds.Held("fire") || !Ui.Open && Input.GetJoyAxis(Pad.Dev, JoyAxis.TriggerRight) > 0.5f; if (Ui.Open || P.AtTerminal || P.Seated) { _stale = true; _click = false; return default; } _stale &= click; _click = click && !_stale; /* a click that began in a menu is not for the world */ bool fl = !P.Walking;
-        var ls = Pad.Stick(false); var mi = new MoveInput(Math.Clamp(K("left", "right") + ls.X, -1, 1), fl ? K("crouch", "jump") : 0, Math.Clamp(K("forward", "back") + ls.Y, -1, 1), fl ? K("rollleft", "rollright") : 0, l.X, l.Y, Binds.Held("run"), fl ? Binds.Held("run") : Binds.Held("crouch"), Binds.Held("jump"), Binds.Held("use") && !_fUsed, Binds.Held("alt") || Input.GetJoyAxis(Pad.Dev, JoyAxis.TriggerLeft) > 0.5f, click && !_stale, _slot + 1);
+        var ls = Pad.Stick(false); var mi = new MoveInput(Math.Clamp(K("left", "right") + ls.X, -1, 1), fl ? K("crouch", "jump") : 0, Math.Clamp(K("forward", "back") + ls.Y, -1, 1), fl ? K("rollleft", "rollright") : 0, l.X, l.Y, Binds.Held("run"), fl ? Binds.Held("run") : Binds.Held("crouch"), Binds.Held("jump"), Binds.Held("use") && !_fUsed, Binds.Held("alt") || Input.GetJoyAxis(Pad.Dev, JoyAxis.TriggerLeft) > 0.5f, click && !_stale, _slot < 0 ? 10 : _slot + 1);
         if (Lids.Busy) { float look = Lids.T < Wake.Look ? 0 : Mathf.Clamp((Lids.T - Wake.Look) / 2.5f, 0, 1) * 0.6f; mi = new MoveInput(0, 0, 0, 0, mi.LookX * look, mi.LookY * look, false, false, false, false, false); }   // waking: the eyes first, then the head, then the body
         return mi;
     }
@@ -158,6 +165,11 @@ public partial class Main : Node3D
     {
         var w = W!; float t = (float)(_acc / World.Dt); if (_a.Frame != _b.Frame) t = 1; var (fp, _, fr, _) = w.FramePose(_b.Frame); var inv = fr.Inv(); var eye = D3.Lerp(_a.Frame == _b.Frame ? _a.Eye : _b.Eye, _b.Eye, t); var view = P.View.Q();
         if (!P.Seated && !P.AtTerminal) view = P.Walking ? new Quaternion(P.Up.V(), _look.X) * view * new Quaternion(Vector3.Right, _look.Y) : view * new Quaternion(Vector3.Up, _look.X) * new Quaternion(Vector3.Right, _look.Y);
+        // boots taking hold of a surface, or letting go, or a floor coming back: the body is moved at once, and the eyes follow it over a moment
+        if (_b.Frame == _setFrame && (P.Walking != _setWalk || P.Up.Dot(_setUp) < 0.94)) { _setT = 1; _setP = _setEye - _b.Eye.V(); _setQ = _setView * view.Inverse(); }
+        _setFrame = _b.Frame; _setWalk = P.Walking; _setUp = P.Up; var settle = Vector3.Zero;
+        if (_setT > 0) { _setT = Mathf.Max(0, _setT - dt / 0.5f); float k = Mathf.SmoothStep(0, 1, _setT); eye = _b.Eye; settle = _setP * k; view = Quaternion.Identity.Slerp(_setQ, k) * view; }
+        _setEye = eye.V() + settle; _setView = view;
         (D3 p, Quat r) Rel(string id) { var b = _b.Rel[id]; if (_a.Frame != _b.Frame || !_a.Rel.TryGetValue(id, out var a)) return b; return (D3.Lerp(a.p, b.p, t), Quat.Slerp(a.r, b.r, t)); }
         var (ship, room) = w.RoomOf(P); bool built = false; foreach (var id in _b.Rel.OrderBy(x => (x.Value.p - _b.Eye).LengthSq).Select(x => x.Key))
         {
@@ -167,9 +179,9 @@ public partial class Main : Node3D
         foreach (var id in _ships.Keys.Where(k => !_b.Rel.ContainsKey(k)).ToList()) { _ships[id].QueueFree(); _ships.Remove(id); } foreach (var id in _sites.Keys.Where(k => !_b.Rel.ContainsKey(k)).ToList()) { _sites[id].QueueFree(); _sites.Remove(id); }
         Dropped(w); Others(w, dt);
         // --- camera: eyes, terminal close-up, cockpit head movement, shake
-        _term = Mathf.MoveToward(_term, P.AtTerminal && !Ui.Is("workbench") ? 1 : P.AtTerminal ? 1 : 0, dt * 3); var cp = eye.V(); float sp = (float)P.Vel.Length; if (P.Walking && !P.Seated && P.Grounded > 0 && Set.Bob) { _bob += dt * sp * 3.6f; cp += P.Up.V() * Mathf.Sin(_bob) * 0.018f * Mathf.Min(1, sp / 3); } var q = view;
+        _term = Mathf.MoveToward(_term, P.AtTerminal && !Ui.Is("workbench") ? 1 : P.AtTerminal ? 1 : 0, dt * 3); var cp = eye.V() + settle; float sp = (float)P.Vel.Length; if (P.Walking && !P.Seated && P.Grounded > 0 && Set.Bob) { _bob += dt * sp * 3.6f; cp += P.Up.V() * Mathf.Sin(_bob) * 0.018f * Mathf.Min(1, sp / 3); } var q = view;
         if (P.Seated) q = view * new Quaternion(Vector3.Up, Free.X) * new Quaternion(Vector3.Right, Free.Y); if (P.Seated && ship != null) { var a = ship.Felt.V(); cp += -a * 0.0022f; float rum = Mathf.Min(0.004f, a.Length() * 0.00016f) + (ship.Super == Sc.On ? 0.0012f : ship.Super == Sc.Charging ? (float)ship.ScCharge * 0.003f : 0); cp += new Vector3(GD.Randf() - 0.5f, GD.Randf() - 0.5f, 0) * rum; }
-        if (_term > 0 && (P.AtTerminal || _termFrom != null)) { if (P.AtTerminal) _termFrom = P.TermAt; var berth = P.Frame != _termFrom && w.Ship_(_termFrom!) is { Dock: DockState.Docked } ts ? w.BayOf(ts) : null; var (tp, tf) = _termFrom.StartsWith("ship") ? (new Vector3(2.05f, 1.16f, -3), Vector3.Left) : (new Vector3(0, 1.16f, -10.43f), Vector3.Back); if (berth != null) { tp = berth.Out(new D3(tp.X, tp.Y, tp.Z)).V(); tf = berth.OutDir(new D3(tf.X, tf.Y, tf.Z)).V(); } float e = Mathf.SmoothStep(0, 1, _term); cp = cp.Lerp(tp + tf * 0.62f, e); q = q.Slerp(new Quaternion(Basis.LookingAt(-tf, Vector3.Up)), e); if (_term <= 0.01f) _termFrom = null; }
+        if (_term > 0 && (P.AtTerminal || _termFrom != null)) { if (P.AtTerminal) _termFrom = P.TermAt; var berth = P.Frame != _termFrom && w.Ship_(_termFrom!) is { Dock: DockState.Docked } ts ? w.BayOf(ts) : null; var (tp, tf) = TermView(w, _termFrom!); if (berth != null) { tp = berth.Out(new D3(tp.X, tp.Y, tp.Z)).V(); tf = berth.OutDir(new D3(tf.X, tf.Y, tf.Z)).V(); } float e = Mathf.SmoothStep(0, 1, _term); cp = cp.Lerp(tp + tf * 0.62f, e); q = q.Slerp(new Quaternion(Basis.LookingAt(-tf, Vector3.Up)), e); if (_term <= 0.01f) _termFrom = null; }
         foreach (var arm in new Node3D[] { _drill, _torch, _carry.Hands, _inHand.Glove, _pistol }) Arms.Dress(arm, P.SuitOn); bool hands = !P.Seated && !P.AtTerminal && !P.Dead && !P.Asleep; _shake = Mathf.Max(_shake, _drill.Move(dt, hands && P.InHand == "drill", hands && Drill.Turns(P), P.HoldId.StartsWith("ore"))); _torch.Move(dt, hands && P.InHand == "torch", hands && Torch.Lit(P), Torch.Cuts(P)); _carry.Show(P, hands, dt); _inHand.Show(P, hands, dt); Gun(dt, hands); _shake = Mathf.MoveToward(_shake, 0, dt * 1.2f);
         // recoil: the view jumps up and a little aside, overshoots and settles in about a quarter of a second; it does not move the aim
         _punch.Step(Vector3.Zero, 170, 0.72f, Anim(dt)); var pk = _punch.X; q *= new Quaternion(Vector3.Right, pk.X * 0.6f) * new Quaternion(Vector3.Up, pk.Y * 0.6f) * new Quaternion(Vector3.Back, pk.Z * 0.6f); cp += q * new Vector3(0, 0, Mathf.Max(0, pk.X) * 0.15f); if (_shake > 0) { cp += new Vector3(GD.Randf() - 0.5f, GD.Randf() - 0.5f, GD.Randf() - 0.5f) * _shake * 0.12f; } _cam.Transform = new Transform3D(new Basis(q.Normalized()), cp); _cam.Fov = Mathf.Lerp(_cam.Fov, ship is { Super: Sc.On } && P.Seated ? Set.Fov + 7 : Set.Fov, dt * 3);

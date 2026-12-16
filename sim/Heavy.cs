@@ -24,7 +24,7 @@ public partial class World
     /// <summary>Puts down what the player carries, at arm's length, on the floor if there is weight and the room has one.</summary>
     void PutDown(Player p)
     {
-        if (p.Load is not { } d) return; p.Load = null; var z = SizeOf(d.Big); double r = Math.Max(z.X, z.Z) / 2; var eye = p.Eye; var dir = p.View * D3.Forward; bool weight = InStation(p) || RoomOf(p) is var (sh, rm) && sh != null && rm >= 0 && sh.GravityOn;
+        if (p.Load is not { } d) return; p.Load = null; var z = SizeOf(d.Big); double r = Math.Max(z.X, z.Z) / 2; var eye = p.Eye; var dir = p.View * D3.Forward; bool weight = InStation(p) || RoomOf(p) is var (sh, rm) && sh != null && sh.Heavy(rm);
         if (weight) { dir = dir.With(1, 0); dir = dir.Length < 0.1 ? p.Rot * D3.Forward : dir.Norm(); eye = p.Pos + D3.Up * (z.Y / 2 + 0.12); } GatherAll(p, 3); double t = 1.0 + r * 0.5; foreach (var b in _near) t = Math.Min(t, b.Ray(eye, dir) - r); foreach (var k in FrameDef(p.Frame).Rocks) for (double q = 0.2; q < t + r; q += 0.2) if (k.Touch(eye + dir * q).gap < 0.1) { t = q - r; break; }
         var at = eye + dir * Math.Max(0, t) - new D3(0, z.Y / 2, 0); if (weight) { double fall = 3; foreach (var x in new[] { -0.8, 0.8 }) foreach (var y in new[] { -0.8, 0.8 }) foreach (var b in _near) fall = Math.Min(fall, b.Ray(at + new D3(x * z.X / 2, 0.1, y * z.Z / 2), D3.Up * -1) - 0.1); if (fall < 3) at -= new D3(0, Math.Max(0, fall), 0); }
         d.Id = _nextDrop++; d.Frame = p.Frame; d.Pos = at; d.Turn = Math.Atan2(-dir.X, -dir.Z); d.Expires = Now + 3 * 86400;

@@ -48,7 +48,7 @@ public partial class World
     {
         p.Grid.Fix(p.Bag, PackSlots); var g = p.Grid.S; int i = g.FindIndex(s => s?.Id == id); if (i < 0) return false; if (i > 8) { int to = g.FindIndex(s => s == null); if (to is < 0 or > 8) to = 8; (g[i], g[to]) = (g[to], g[i]); i = to; } p.Slot = i; Event("slot", p.Id, i); return true;
     }
-    public static void Choose(Player p) { if (p.In.Pick is >= 1 and <= 9) p.Slot = p.In.Pick - 1; }
+    public static void Choose(Player p) { if (p.In.Pick is >= 1 and <= 9) p.Slot = p.In.Pick - 1; else if (p.In.Pick == 10) p.Slot = -1; }
     public const double UseTime = 0.7;
     /// <summary>Uses what is in hand on nothing in particular: eats it, wears it, runs it. False if there is nothing to do with it.</summary>
     bool Wield(Player p, double dt)
@@ -79,7 +79,7 @@ public partial class World
             case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5, p.Jobs.Any(c => c.Expires < Now + 8 * 3600) ? "a contract will expire before you wake" : "");
             case Fx.PilotSeat: return new(key, name, "sit");
             case Fx.Galley: return new(key, $"{name}  water {ship!.Water:0}%", "drink", 0, "C heat a ration from the hold");
-            case Fx.Locker: return new(key, name, p.SuitOn ? "hang up suit" : ship != null && !Taken(ship) ? "take suit and drill" : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "C take the emergency hull patch");
+            case Fx.Locker: return new(key, name, ship == null ? "" : (p.SuitOn || p.Has("suit")) && Taken(ship) ? "hang up suit" : !Taken(ship) ? (ship.DrillTaken ? "take suit" : "take suit and drill") : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "C take the emergency hull patch");
             case Fx.Charger: return new(key, $"{name}  battery {p.SuitBattery:0}%  oxygen {p.SuitO2:0}%", "", 0, p.SuitOn ? ship!.D("charger").Powered ? "charging while you stand here" : "no power" : "wear the suit to charge it");
             case Fx.Reactor: return new(key, $"{name}  {ship!.Breakers.Sum(b => b.Load):0.0}/{Ship.ReactorMax * ship.Reactor / 100:0} kW  fuel {ship.Fuel:0}%", "");
             case Fx.Battery: return new(key, $"{name}  {ship!.Battery / Ship.BatteryMax * 100:0}%", "");
@@ -153,7 +153,11 @@ public partial class World
             case Fx.Bunk: if (CantSleep(p) is { } why) Tell(p, why); else p.Asleep = true; break;
             case Fx.PilotSeat: if (People.Any(q => q.Seated && RoomOf(q).ship == s)) break; p.Seated = true; p.Walking = true; p.Vel = D3.Zero; PutAboard(p, s!, new(0, 0, -7.35)); p.Pitch = 0; p.Crouched = false; break;
             case Fx.Galley: if (s!.Water < 1) { Tell(p, "The tank is dry"); break; } s.Water -= 1; p.Water = Math.Min(100, p.Water + 35); Event("use", p.Id, 1); break;
-            case Fx.Locker: if (p.SuitOn) ToggleSuit(p); else if (!Taken(s!)) { if (!p.Fits("suit") || !p.Fits("drill")) { Tell(p, "Your pack is full"); break; } s!.LockerEmpty = true; p.Give("suit"); p.Give("drill"); ToggleSuit(p); Tell(p, "Work suit on. X toggles magnetic boots, G takes the suit off."); } break;
+            case Fx.Locker:
+                if (s == null) break;
+                if ((p.SuitOn || p.Has("suit")) && Taken(s)) { if (p.SuitOn) { p.SuitOn = p.Boots = false; Event("suit", p.Id, 0.6); } else p.Give("suit", -1); s.LockerEmpty = false; s.DrillTaken = true; Tell(p, "Suit hung up in the locker"); break; }   // back on its hook, not into the pack
+                if (p.SuitOn) { Tell(p, "There is a suit on the hook already"); break; }
+                if (!Taken(s)) { bool drill = !s.DrillTaken; if (!p.Fits("suit") || drill && !p.Fits("drill")) { Tell(p, "Your pack is full"); break; } s.LockerEmpty = true; p.Give("suit"); if (drill) { p.Give("drill"); s.DrillTaken = true; } ToggleSuit(p); Tell(p, "Work suit on. X toggles magnetic boots, G takes the suit off."); } break;
             case Fx.Slot: { var sl = s!.Slots[i]; if (sl.Module == "medbay") { if (!s.D("slot" + i).Powered) { Tell(p, "No power"); break; } p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; Event("use", p.Id, 1); } else if (sl.Module != "") Event("ui", p.Id, i, "machine"); break; }
             case Fx.Hold: Event("ui", p.Id, 0, "hold"); break;
             case Fx.Container: Event("ui", p.Id, i, "loot"); break;

@@ -61,7 +61,7 @@ public partial class InHand : Node3D
     public void Show(Player p, bool show, float dt)
     {
         _t += dt; var id = show && p.InHand is not ("drill" or "torch" or "pistol") ? p.InHand : ""; if (id != _id) { _up = Mathf.MoveToward(_up, 0, dt * 9); if (_up <= 0 || _id == "") { _m?.QueueFree(); _m = null; _id = id; if (id != "") { _m = ItemArt.Model(id); AddChild(_m); Carry.Flat(_m); float z = Size(id); _m.Scale = Vector3.One * z; _m.Rotation = new(0, -0.5f, 0); _glove.Position = new(z * 0.5f, z * 0.3f, 0.02f); } } }
-        else _up = Mathf.MoveToward(_up, id == "" ? 0 : 1, dt * 5); Visible = _m != null; if (!Visible) return; bool uses = p.Hold > 0 && p.HoldId != ""; _eat = Mathf.MoveToward(_eat, uses ? 1 : 0, dt * 4);
+        else _up = Mathf.MoveToward(_up, id == "" ? 0 : 1, dt * 5); Visible = _m != null; if (!Visible) return; bool uses = p.Hold > 0 && p.HoldId.StartsWith("hand:");   /* holding F on a door is not using what is in hand */ _eat = Mathf.MoveToward(_eat, uses ? 1 : 0, dt * 4);
         float e = Mathf.SmoothStep(0, 1, _up), u = Mathf.SmoothStep(0, 1, _eat), sp = (float)p.Vel.Length; var at = new Vector3(0.27f, -0.36f, -0.62f) + new Vector3(0.04f, -0.4f, 0.1f) * (1 - e) + new Vector3(-0.15f, 0.09f, -0.06f) * u + new Vector3(Mathf.Sin(_t * 1.2f), Mathf.Sin(_t * 1.8f) + (p.Walking ? Mathf.Sin(_t * 7) * Mathf.Min(1, sp / 2) : 0) + Mathf.Sin(_t * 12) * 2 * u, 0) * 0.004f; Position = at * Small; Rotation = new(0.1f, 0.05f, 0); Scale = Vector3.One * Small;
     }
 }

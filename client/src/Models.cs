@@ -18,7 +18,7 @@ public static class Models
     static ShaderMaterial Stone(string scan, float size, string tint, float rough, float dirt = 0.35f) => S(scan, size, tint, ("rough_mul", rough), ("dirt", dirt), ("bump", 0.35f));
     /// <summary>Work clothes: a close weave, a little dirt in the folds.</summary>
     static ShaderMaterial Wear(string tint) => S("fabric", 0.1f, tint, ("recolor", true), ("rough_add", 0.12f), ("dirt", 0.55f), ("bump", 0.6f));
-    static StandardMaterial3D Skin(string c) => new() { AlbedoColor = new(c), Roughness = 0.52f, SubsurfScatterEnabled = true, SubsurfScatterStrength = 0.25f, SubsurfScatterSkinMode = true, RimEnabled = true, Rim = 0.15f };
+    static StandardMaterial3D Skin(string c) => new() { AlbedoColor = new(c), Roughness = 0.74f, MetallicSpecular = 0.3f, SubsurfScatterEnabled = true, SubsurfScatterStrength = 0.25f, SubsurfScatterSkinMode = true };   // skin is matte up close: a wet sheen reads as plastic
     static ShaderMaterial Hide(string tint) => S("leather", 0.36f, tint, ("recolor", true), ("rough_add", 0.06f), ("dirt", 0.6f));
     static ShaderMaterial Clad(string tint, float chips) => Paint(tint, chips, 0.8f, ("size", 9f), ("edges", 0.5f));
     static StandardMaterial3D Sheet(string c, float alpha, float rough = 0.05f) => new() { AlbedoColor = new Color(new Color(c), alpha), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = rough, Metallic = 0.1f, MetallicSpecular = 0.6f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };

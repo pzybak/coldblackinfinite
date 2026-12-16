@@ -91,6 +91,7 @@ public class Economy
     static readonly string[] Stocked = { "ration", "water", "feast", "bandage", "splint", "medkit", "patch", "cable", "sealant", "parts", "o2can", "cell", "icell", "suit", "drill", "torch", "pistol", "rounds", "ferrite", "cuprite", "rareearth", "scrap", "steel", "wire", "polymer", "chem", "organics", "textile", "electronics", "machine", "spirits" };
 
     /// <summary>What each kind of station deals in besides: extractors, and machinery out of wrecks.</summary>
+    static readonly string[] Parts = { "pump", "avionics", "capacitor", "thruster" };
     static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" } };
 
     public static Economy Create(StarSystem sys)
@@ -162,7 +163,7 @@ public class Economy
         {
             c.Kind = "supply"; c.Good = R.Pick(shorts); c.To = s.Id; c.Qty = (int)R.Int(4, 14); c.Pay = (int)(s.Mid(c.Good) * c.Qty * 1.35 + 250); c.Title = $"Supply {c.Qty}x {Items.Get(c.Good).Name} to {site.Name}";
         }
-        else if (roll >= 41 && roll < 46 && Deals[site.Type].Where(g => g != "extractor").ToList() is var big)
+        else if (roll >= 41 && roll < 46 && Parts.Except(Deals[site.Type]).ToList() is { Count: > 0 } big)   // a part the station has no source for: strip one from a derelict, or buy it elsewhere and carry it
         {
             c.Kind = "supply"; c.Good = R.Pick(big); c.To = s.Id; c.Qty = 1; c.Pay = (int)(Items.Get(c.Good).Price * 1.45 + R.Int(2, 6) * 100); c.Title = $"Salvage a {Items.Get(c.Good).Name.ToLower()} for {site.Name}";
         }
