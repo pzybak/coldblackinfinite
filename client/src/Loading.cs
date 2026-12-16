@@ -35,17 +35,21 @@ public partial class Loading : Control
     public bool On => _on;
     public override void _Ready()
     {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; Visible = false;
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; Visible = false; ProcessMode = ProcessModeEnum.Always;
         _mark = new Wordmark(); AddChild(_mark); _mark.Mat.SetShaderParameter("light", 0.55f); _mark.Mat.SetShaderParameter("sun", new Vector2(0.86f, 0.2f)); _line = (int)(GD.Randi() % Lines.Length);
         _cancel = new Button { Text = "Cancel", Flat = true, Visible = false, FocusMode = FocusModeEnum.None }; _cancel.AddThemeFontOverride("font", Type.Menu); _cancel.AddThemeFontSizeOverride("font_size", 18); _cancel.AddThemeColorOverride("font_color", Soft); _cancel.Pressed += () => Cancel?.Invoke(); AddChild(_cancel);
     }
-    public override void _Input(InputEvent e) { if (_on && Cancel != null && e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { GetViewport().SetInputAsHandled(); Cancel(); } }
+    /// <summary>Keys go nowhere while it is up: nothing under it may open a menu or pause the game unseen. Esc calls a join off.</summary>
+    public override void _Input(InputEvent e) { if (!_on || e is not InputEventKey k) return; GetViewport().SetInputAsHandled(); if (k.Pressed && !k.Echo && k.Keycode == Key.Escape) Cancel?.Invoke(); }
     /// <summary>Covers everything at once, saying what for.</summary>
-    public void Begin(string what, Action? cancel = null) { Cancel = cancel; _on = true; _a = 1; _p = 0; _shown = 0; _what = what; _step = ""; Visible = true; _lineAt = 0; _line = (_line + 1) % Lines.Length; QueueRedraw(); }
+    public void Begin(string what, Action? cancel = null) { Cancel = cancel; _on = true; _a = 1; _p = 0; _shown = 0; _what = what; _step = ""; Visible = true; _last = Time.GetTicksUsec(); GetViewport()?.GuiReleaseFocus(); _lineAt = 0; _line = (_line + 1) % Lines.Length; QueueRedraw(); }
     public void Step(string step, float progress) { _step = step; _p = Mathf.Max(_p, progress); QueueRedraw(); }
     public void End() { _on = false; _p = 1; Cancel = null; }
-    public override void _Process(double dt)
+    ulong _last;
+    public override void _Process(double _)
     {
+        // on the wall clock: a paused game stops the engine's, and this must still fade
+        var now = Time.GetTicksUsec(); double dt = Math.Min((now - _last) / 1e6, 0.1); _last = now;
         if (!Visible) return; _a = _on ? 1 : Mathf.MoveToward(_a, 0, (float)dt * 2.2f); _shown = Mathf.MoveToward(_shown, _p, (float)dt * 1.6f); _lineAt += dt; if (_lineAt > 9) { _lineAt = 0; _line = (_line + 1) % Lines.Length; }
         if (!Up) Visible = false; Modulate = new Color(1, 1, 1, _a); QueueRedraw();
     }

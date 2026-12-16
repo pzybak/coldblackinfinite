@@ -120,6 +120,8 @@ public partial class Ui
         catch (Exception) { r = (System.IO.Path.GetFileNameWithoutExtension(f), "This save could not be read"); }
         _known[f] = (at, r.Item1, r.Item2); return r;
     }
+    /// <summary>Something went wrong getting into a game: say what, and offer the way back.</summary>
+    public void Failed(string title, Exception e) => Show("error", title, 760, 200, () => { Para(_body, e.Message); B((Container)_foot, "Back", MainMenu); });
     void LoadSave(string f) { var key = M.MyKey; M.Open(System.IO.Path.GetFileNameWithoutExtension(f), () => World.Load(System.IO.File.ReadAllText(f), true, key), f, null, e => Show("error", "This save could not be read", 760, 200, () => { Para(_body, e.Message); B((Container)_foot, "Back", MainMenu); })); }
 
     public void MainMenu()

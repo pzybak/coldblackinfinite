@@ -113,9 +113,9 @@ public partial class Main : Node3D
     /// <summary>Puts the loading screen up, makes or reads the world away from the screen's thread, and starts it.</summary>
     public async void Open(string what, Func<World> make, string path, Action? after = null, Action<Exception>? fail = null)
     {
-        Curtain.Begin(what); Curtain.Step("Getting ready", 0.05f); for (int i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);   // drawn before the work starts
+        if (Curtain.On) return; Curtain.Begin(what); Curtain.Step("Getting ready", 0.05f); fail ??= e => Ui.Failed("This game could not be started", e); for (int i = 0; i < 2; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);   // drawn before the work starts
         World w; try { Curtain.Step(path == "" ? "Charting the system" : "Reading the save", 0.2f); w = await System.Threading.Tasks.Task.Run(make); } catch (Exception e) { Curtain.End(); GD.PushError(e.ToString()); fail?.Invoke(e); return; }
-        Curtain.Step("Building the ship", 0.45f); Start(w, path); after?.Invoke();
+        Curtain.Step("Building the ship", 0.45f); try { Start(w, path); after?.Invoke(); } catch (Exception e) { GD.PushError(e.ToString()); Curtain.End(); W = null; Clear(); fail(e); }
     }
     bool _still, _fresh; long _at; /// <summary>Seconds since the last frame, whether or not the game stands still. Menus run on this.</summary>
     public double Real; double Tick_() { var n = System.Diagnostics.Stopwatch.GetTimestamp(); Real = _at == 0 ? 0 : (n - _at) / (double)System.Diagnostics.Stopwatch.Frequency; _at = n; return Engine.TimeScale == 1 ? GetProcessDeltaTime() : Real; }
@@ -208,7 +208,7 @@ public partial class Main : Node3D
         if ((_breath -= GetProcessDeltaTime()) > 0 || P.SuitOn || P.Dead || P.Seated) return; _breath = 3.4 + GD.Randf() * 0.8; if (!W!.Breathable(P, out _, out var temp) || temp > 9) return;
         if (_cam.GetParent() is Node3D world) Gunfire.Smoke(world, _cam.Transform * new Vector3(0, -0.09f, -0.26f), _cam.Basis * new Vector3(0, -0.2f, -1).Normalized());
     }
-    double _breath = 2; bool _radioWas; /* radio lines wait for the one before, and for the loading screen to lift */ readonly Queue<string> _radio = new();
+    double _breath = 2; bool _radioWas; /* radio lines wait for the one before, and for the loading screen to lift */ readonly Queue<string> _radio = new(); public int RadioWaiting => _radio.Count;
     int _bits; double _ring; bool _chg; public void Lamp(bool on) => _lamp.Visible = on;
 }
 
