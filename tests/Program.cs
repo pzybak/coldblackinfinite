@@ -162,6 +162,18 @@ T("the autopilot reaches every station in good time", () =>
     var w = World.Create(3, "T", false, true); var p = w.Players[0]; void Do(string l) { w.Submit("p1", new CCheat(l)); w.Tick(); } Do("god"); Do("fix"); var s = w.Ships[0]; var ids = w.Econ.Stations.Select(x => x.Id).ToList(); double worst = 0;
     foreach (var a in ids) foreach (var b in ids) if (a != b) { Do("dock " + a); Do("fill"); Run(w, 0.5); s.Target = b; double t0 = w.Now; w.Launch(s); Run(w, 14); w.SetAutopilot(s, 1); for (int i = 0; i < 60 * 900 && s.Dock != DockState.Docked; i++) { if (s.Autopilot != 2 && s.Super == Sc.Off && (w.TargetPos(s) - s.Pos).Length < World.DockRange) w.SetAutopilot(s, 2); w.Tick(); } Is(s.DockedAt == b, $"{a} to {b} after {w.Now - t0:0} s: {s.ApNote}"); worst = Math.Max(worst, w.Now - t0); } Console.WriteLine($"        slowest trip {worst:0} s");
 });
+T("the autopilot never loops in and out of supercruise, between any two places", () =>
+{
+    var w = World.Create(3, "T", false, true); void Do(string l) { w.Submit("p1", new CCheat(l)); w.Tick(); } Do("god"); Do("fix"); var s = w.Ships[0]; Do("dock " + w.Econ.Stations[0].Id); Do("fill"); Run(w, 0.5); w.Launch(s); for (int i = 0; i < 60 * 120 && s.Dock != DockState.Free; i++) w.Tick(); Is(s.Dock == DockState.Free, "never launched: " + s.Dock); Run(w, 5); var sites = w.Sys.Sites.Select(x => x.Id).ToList(); int most = 0; string worst = ""; var r = new Random(5);
+    foreach (var a in sites) foreach (var b in sites) if (a != b)
+    {
+        s.Fuel = 100; s.Hull = 100; var (c, v) = w.SiteNow[a]; var dir = new D3(r.NextDouble() - 0.5, r.NextDouble() - 0.5, r.NextDouble() - 0.5).Norm(); s.Pos = c + dir * 2500; s.Vel = s.RefVel = v; s.Rot = Quat.Look(new D3(r.NextDouble() - 0.5, r.NextDouble() - 0.5, r.NextDouble() - 0.5), D3.Up); s.Super = Sc.Off; s.Target = b; w.SetAutopilot(s, 1);
+        int engaged = 0; var was = s.Super; double t0 = w.Now; for (int i = 0; i < 60 * 900 && s.Autopilot == 1; i++) { w.Tick(); if (s.Super == Sc.On && was != Sc.On) engaged++; was = s.Super; }
+        Is(s.Autopilot == 3, $"{a} to {b}: not there after {w.Now - t0:0} s, {engaged} engagements, {s.ApNote}, {(w.TargetPos(s) - s.Pos).Length:0} m out"); Is(engaged <= 2, $"{a} to {b}: supercruise engaged {engaged} times");
+        if (engaged > most) { most = engaged; worst = $"{a} to {b}"; }
+    }
+    Console.WriteLine($"        {sites.Count * (sites.Count - 1)} trips, at most {most} supercruise engagements ({worst})");
+});
 T("supercruise does not cut out beside the station it started from", () =>
 {
     foreach (var ang in new[] { 0.0, 60, 90, 120, 180 }) foreach (var mine in new[] { true, false })

@@ -131,7 +131,7 @@ public partial class World
         double want = Math.Max(3000, Math.Max(0, thr) * limit); s.ScSpeed = want < s.ScSpeed ? s.ScSpeed + (want - s.ScSpeed) * Math.Min(1, 3 * dt) : Math.Min(want, s.ScSpeed * (1 + 1.1 * dt));
         s.Pos += s.Rot * D3.Forward * (s.ScSpeed * dt) ; _grav.Remove(s.Id);
         // the bubble rides along with the target or nearest body, so a moving planet does not slide away
-        var fr = Site(s.Target) is { } ts && (SiteNow[ts.Id].pos - s.Pos).Length < 5e8 ? SiteNow[ts.Id].vel : Sys.BodyVel(Escort(s), Now); s.Pos += fr * dt; s.RefVel = fr; s.Vel = fr;
+        var fr = s.ScFrom != "" && SiteNow.ContainsKey(s.ScFrom) ? SiteNow[s.ScFrom].vel : Site(s.Target) is { } ts && (SiteNow[ts.Id].pos - s.Pos).Length < 5e8 ? SiteNow[ts.Id].vel : Sys.BodyVel(Escort(s), Now); /* until it is clear of the place it left, it keeps that place's pace, so the place does not swing into it */ s.Pos += fr * dt; s.RefVel = fr; s.Vel = fr;
     }
 
     /// <summary>The body supercruise keeps pace with. Close to one it has to be that one: a moon overtakes a ship that follows its planet instead.</summary>
@@ -171,7 +171,7 @@ public partial class World
             D3 dir = D3.Zero; string why = ""; var dep = s.Super == Sc.Charging ? null : Nearest(s.Pos, Clear + 2000);
             if (dep != null && dep.Id != s.Target)
             {
-                var r = s.Pos - SiteNow[dep.Id].pos; var th = to.Norm(); double al = r.Dot(th); var side = r - th * al;
+                var r = s.Pos - SiteNow[dep.Id].pos; var th = aim.Norm(); /* the way the drive will point, bent round any planet */ double al = r.Dot(th); var side = r - th * al;
                 if (al < 0 && side.Length < Clear) { dir = side.Length > 1 ? side.Norm() : th.Perp(); if (r.Length < 5000) dir = (dir + r.Norm() * 0.3).Norm(); why = $"Going round {dep.Name}"; }
                 else if (r.Length < 5000) { dir = (th + r.Norm()).Norm(); why = $"Clearing mass lock: {dep.Name}"; }
             }
