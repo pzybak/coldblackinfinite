@@ -53,15 +53,27 @@ public partial class Main : Node3D
             var d = m.Relative * 0.0022f * Set.Sens; if (Set.InvertY) d.Y = -d.Y; if (P.Seated) { if (Looking) Free = new(Mathf.Clamp(Free.X - d.X, -2.2f, 2.2f), Mathf.Clamp(Free.Y - d.Y, -1, 1.2f)); else Stick = (Stick + d * 1.1f).LimitLength(1); } else if (!P.AtTerminal) _look -= d;
         }
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wh && !Ui.Open && !P.Seated && !P.AtTerminal && !P.Dead) { Hold((_slot + (wh.ButtonIndex == MouseButton.WheelUp ? 8 : 1)) % 9); return; }
-        if (e is not InputEventKey { Pressed: true } k) return;
-        if (P.AtTerminal) { TermKey(k); GetViewport().SetInputAsHandled(); return; }
-        if (k.Echo) return; if (k.PhysicalKeycode == Key.F8 && !Ui.Is("jot") && !Ui.Is("chat")) { Ui.TakeNote(); return; } if (P.Asleep && !Ui.Open && k.PhysicalKeycode == Key.F) { Send(new CItem("wake")); _fUsed = true; return; } if (Ui.Open) { if (Ui.SlotKey(k.PhysicalKeycode)) return; if (k.Keycode is Key.Escape or Key.Tab || k.Keycode is Key.T or Key.M && Ui.Current == "nav" || k.Keycode == Key.K && Ui.Current == "contracts") Ui.Close(); return; } if (P.Dead) return;
-        switch (k.PhysicalKeycode)
+        bool pad = e is InputEventJoypadButton; if (e is not (InputEventKey { Pressed: true } or InputEventMouseButton { Pressed: true } or InputEventJoypadButton { Pressed: true })) return; var k = e as InputEventKey;
+        if (P.AtTerminal) { if (k != null) { TermKey(k); GetViewport().SetInputAsHandled(); } return; }
+        if (k is { Echo: true } || pad && Ui.Open) return; var c = P.Seated ? Binds.Ctx.Seat : Binds.Ctx.Foot; var hits = Binds.Hits(e, c); var key = k == null ? Key.None : k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
+        if (hits.Contains("note") && !Ui.Is("jot") && !Ui.Is("chat")) { Ui.TakeNote(); return; } if (P.Asleep && !Ui.Open && hits.Contains("use")) { Send(new CItem("wake")); _fUsed = true; return; }
+        if (Ui.Open) { if (k != null && Ui.SlotKey(key)) return; if (key == Key.Escape || hits.Contains("pack") || hits.Any(h => h is "map" or "map_s") && Ui.Current == "nav" || hits.Contains("contracts") && Ui.Current == "contracts") Ui.Close(); return; } if (P.Dead) return;
+        if (key == Key.Escape) { Ui.Pause(); return; } if (key is Key.Quoteleft or Key.F1 && W.Debug) { Ui.Console(); return; }
+        foreach (var h in hits) Do(h, pad);
+    }
+    /// <summary>One job, asked for by a key, mouse button or controller button.</summary>
+    void Do(string job, bool pad)
+    {
+        switch (job)
         {
-            case Key.Escape: Ui.Pause(); break; case Key.Tab: Ui.Pack(); break; case Key.Enter or Key.KpEnter when Shared || Hosting: Ui.Chat(); break; case Key.P when Shared || Hosting: Ui.Players(); break; case Key.L when !P.Seated: _lamp.Visible = !_lamp.Visible; Send(new CItem("lamp", "", _lamp.Visible ? 1 : 0)); Snd.Play("click", 0.6f); break; case Key.H: Ui.Help(); break; case Key.Quoteleft or Key.F1 when W.Debug: Ui.Console(); break; case Key.M: Ui.Nav(); break; case Key.K: Ui.Contracts(); break; case >= Key.Key1 and <= Key.Key9 when !P.Seated: Hold((int)(k.PhysicalKeycode - Key.Key1)); break; case Key.F5: if (Remote) Hud.Msg("The server saves this game"); else { SaveNow(); Hud.Msg("Saved"); } break; case Key.F11: Set.Full = !Set.Full; Set.Apply(this); break;
-            case Key.G when !P.Seated: Send(new CItem("suit")); break; case Key.R when !P.Seated: Send(new CItem("reload")); break; case Key.X when !P.Seated: Send(new CItem("boots")); break;
-            case Key.F when P.Seated: Send(new CShip("stand")); Free = Stick = default; _fUsed = true; break; case Key.T when P.Seated: Ui.Nav(); break; case Key.Z when P.Seated: Send(new CShip("assist")); Snd.Play("click"); break; case Key.J when P.Seated: Send(new CShip("super")); break; case Key.X when P.Seated: Throttle = 0; break; case Key.C when P.Seated: Send(new CShip("dock")); break;
-            case Key.L when P.Seated: Send(new CShip("launch")); break; case Key.Key1 when P.Seated: Auto(1); break; case Key.Key2 when P.Seated: Auto(2); break; case Key.Key3 when P.Seated: Auto(3); break; case Key.Key0 when P.Seated: Auto(0); break; case Key.B when P.Seated: Ui.Confirm("Call for a tow?", $"Ansel Freight will deliver the ship to the nearest station. {World.RescueFee} cr is added to your debt.", () => Send(new CShip("tow"))); break;
+            case "pack": Ui.Pack(); break; case "chat" when Shared || Hosting: Ui.Chat(); break; case "players" when Shared || Hosting: Ui.Players(); break; case "help": Ui.Help(); break; case "map" or "map_s": Ui.Nav(); break; case "contracts": Ui.Contracts(); break;
+            case "save": if (Remote) Hud.Msg("The server saves this game"); else { SaveNow(); Hud.Msg("Saved"); } break; case "full": Set.Full = !Set.Full; Set.Apply(this); break;
+            case "lamp": _lamp.Visible = !_lamp.Visible; Send(new CItem("lamp", "", _lamp.Visible ? 1 : 0)); Snd.Play("click", 0.6f); break; case "suit": Send(new CItem("suit")); break; case "reload": Send(new CItem("reload")); break; case "boots": Send(new CItem("boots")); break;
+            case var s when s.StartsWith("slot"): Hold(s[4] - '1'); break; case "next": Cycle(1); break; case "prev": Cycle(-1); break;
+            case "rollleft" or "rollright" when pad && P.Walking: Cycle(job == "rollright" ? 1 : -1); break;   // on the floor the shoulder buttons choose what is in hand
+            case "stand": Send(new CShip("stand")); Free = Stick = default; _fUsed = true; break; case "assist": Send(new CShip("assist")); Snd.Play("click"); break; case "cruise": Send(new CShip("super")); break; case "stop": Throttle = 0; break;
+            case "clearance": Send(new CShip("dock")); break; case "launch": Send(new CShip("launch")); break; case "approach": Auto(1); break; case "dockauto": Auto(2); break; case "holdauto": Auto(3); break; case "autooff": Auto(0); break;
+            case "tow": Ui.Confirm("Call for a tow?", $"Ansel Freight will deliver the ship to the nearest station. {World.RescueFee} cr is added to your debt.", () => Send(new CShip("tow"))); break;
         }
     }
     int _slot; bool _stale, _fUsed; /* F that stood up or woke is not also "use" until it is let go */ /// <summary>Takes a quick slot in hand.</summary>
@@ -70,7 +82,7 @@ public partial class Main : Node3D
     public void Cycle(int d) { if (W == null || P.Seated || P.AtTerminal || P.Dead || Ui.Open) return; Hold((_slot + d + 9) % 9); }
     void Hold(int i) { if (i != _slot) Snd.Play("click", 0.25f, 1.4f, true); _slot = i; Hud.Flash(); }
     /// <summary>The mouse looks round the cockpit: when asked to, and while the autopilot is flying somewhere, so a nudge cannot switch it off.</summary>
-    bool Looking => Input.IsKeyPressed(Key.Alt) || Input.IsMouseButtonPressed(MouseButton.Right) || P.Seated && W!.RoomOf(P).ship is { Autopilot: 1 or 2 };
+    bool Looking => Binds.Held("look", true) || P.Seated && W!.RoomOf(P).ship is { Autopilot: 1 or 2 };
     public void Auto(int m) { Throttle = 0; Stick = default; Send(new CShip("auto", m)); Snd.Play("click"); }
     void TermKey(InputEventKey k)
     {
@@ -81,17 +93,17 @@ public partial class Main : Node3D
     MoveInput Gather()
     {
         if (Curtain.On) { _look = default; return default; }   // nothing to steer with until there is something to see
-        static float K(Key a, Key b) => (Input.IsPhysicalKeyPressed(b) ? 1 : 0) - (Input.IsPhysicalKeyPressed(a) ? 1 : 0); var l = _look; _look = default; if (!Input.IsPhysicalKeyPressed(Key.F)) _fUsed = false; bool click = Input.IsMouseButtonPressed(MouseButton.Left); if (Ui.Open || P.AtTerminal || P.Seated) { _stale = true; _click = false; return default; } _stale &= click; _click = click && !_stale; /* a click that began in a menu is not for the world */ bool fl = !P.Walking;
-        var ls = Pad.Stick(false); var mi = new MoveInput(Math.Clamp(K(Key.A, Key.D) + ls.X, -1, 1), fl ? K(Key.Ctrl, Key.Space) : 0, Math.Clamp(K(Key.W, Key.S) + ls.Y, -1, 1), fl ? K(Key.Q, Key.E) : 0, l.X, l.Y, Input.IsPhysicalKeyPressed(Key.Shift), fl ? Input.IsPhysicalKeyPressed(Key.Shift) : Input.IsPhysicalKeyPressed(Key.Ctrl), Input.IsPhysicalKeyPressed(Key.Space), Input.IsPhysicalKeyPressed(Key.F) && !_fUsed, Input.IsPhysicalKeyPressed(Key.C), click && !_stale, _slot + 1);
+        static float K(string a, string b) => Binds.Axis(a, b); var l = _look; _look = default; if (!Binds.Held("use") && !Binds.Held("stand", true)) _fUsed = false; bool click = Binds.Held("fire") || !Ui.Open && Input.GetJoyAxis(Pad.Dev, JoyAxis.TriggerRight) > 0.5f; if (Ui.Open || P.AtTerminal || P.Seated) { _stale = true; _click = false; return default; } _stale &= click; _click = click && !_stale; /* a click that began in a menu is not for the world */ bool fl = !P.Walking;
+        var ls = Pad.Stick(false); var mi = new MoveInput(Math.Clamp(K("left", "right") + ls.X, -1, 1), fl ? K("crouch", "jump") : 0, Math.Clamp(K("forward", "back") + ls.Y, -1, 1), fl ? K("rollleft", "rollright") : 0, l.X, l.Y, Binds.Held("run"), fl ? Binds.Held("run") : Binds.Held("crouch"), Binds.Held("jump"), Binds.Held("use") && !_fUsed, Binds.Held("alt") || Input.GetJoyAxis(Pad.Dev, JoyAxis.TriggerLeft) > 0.5f, click && !_stale, _slot + 1);
         if (Lids.Busy) { float look = Lids.T < Wake.Look ? 0 : Mathf.Clamp((Lids.T - Wake.Look) / 2.5f, 0, 1) * 0.6f; mi = new MoveInput(0, 0, 0, 0, mi.LookX * look, mi.LookY * look, false, false, false, false, false); }   // waking: the eyes first, then the head, then the body
         return mi;
     }
     void FlyInput(float dt)
     {
-        static float K(Key a, Key b) => (Input.IsPhysicalKeyPressed(b) ? 1 : 0) - (Input.IsPhysicalKeyPressed(a) ? 1 : 0); static float J(JoyAxis a) { var v = Input.GetJoyAxis(Pad.Dev, a); return Mathf.Abs(v) < 0.12f ? 0 : v; }
-        bool ui = Ui.Open; var ship = W!.RoomOf(P).ship; if (!ui) { Throttle = Math.Clamp(Throttle + (K(Key.S, Key.W) + Pad.Throttle()) * dt * 0.7, ship is { Super: Sc.On } ? 0 : -0.5, 1); } Stick = Stick.MoveToward(Vector2.Zero, dt * (0.35f + Stick.Length() * 0.5f)); if (!Looking) Free = Free.Lerp(Vector2.Zero, Mathf.Min(1, dt * 6));
-        static float C(float v) => Mathf.Sign(v) * v * v; float jx = J(JoyAxis.LeftX), jy = J(JoyAxis.LeftY), jr = Looking ? 0 : J(JoyAxis.RightX), mx = C(Stick.X), my = C(Stick.Y), keyYaw = ui ? 0 : K(Key.D, Key.A), yaw = keyYaw, roll = 0; if (Set.MouseRoll) roll = -mx; else { yaw -= mx; roll = ui ? 0 : K(Key.Right, Key.Left); }
-        if (ship is { Autopilot: > 0 }) Throttle = 0; var f = new CFly(Throttle, ui ? 0 : K(Key.Q, Key.E), ui ? 0 : K(Key.Ctrl, Key.Space), Mathf.Clamp(-my - jy, -1, 1), Mathf.Clamp(yaw - jr, -1, 1), Mathf.Clamp(roll - jx, -1, 1)); if (Remote) _fly = f; else Send(f);
+        static float K(string a, string b) => Binds.Axis(a, b, true); static float J(JoyAxis a) { var v = Input.GetJoyAxis(Pad.Dev, a); return Mathf.Abs(v) < 0.12f ? 0 : v; }
+        bool ui = Ui.Open; var ship = W!.RoomOf(P).ship; if (!ui) { Throttle = Math.Clamp(Throttle + (K("throttledown", "throttleup") + Pad.Throttle()) * dt * 0.7, ship is { Super: Sc.On } ? 0 : -0.5, 1); } Stick = Stick.MoveToward(Vector2.Zero, dt * (0.35f + Stick.Length() * 0.5f)); if (!Looking) Free = Free.Lerp(Vector2.Zero, Mathf.Min(1, dt * 6));
+        static float C(float v) => Mathf.Sign(v) * v * v; float jx = J(JoyAxis.LeftX), jy = J(JoyAxis.LeftY), jr = Looking ? 0 : J(JoyAxis.RightX), mx = C(Stick.X), my = C(Stick.Y), keyYaw = ui ? 0 : K("yawright", "yawleft"), yaw = keyYaw, roll = 0; if (Set.MouseRoll) roll = -mx; else { yaw -= mx; roll = ui ? 0 : K("rollright_s", "rollleft_s"); }
+        if (ship is { Autopilot: > 0 }) Throttle = 0; var f = new CFly(Throttle, ui ? 0 : K("strafeleft", "straferight"), ui ? 0 : K("down", "up"), Mathf.Clamp(-my - jy, -1, 1), Mathf.Clamp(yaw - jr, -1, 1), Mathf.Clamp(roll - jx, -1, 1)); if (Remote) _fly = f; else Send(f);
     }
 
     public void Advance(double dt) { if (Remote) { AdvanceRemote(dt); return; } _acc += dt; int n = 0; while (_acc >= World.Dt && n++ < 8) { Srv?.Before(); if (_test is not { Real: false }) Send(new CInput(Gather())); else _test.Input(); W!.Tick(); Srv?.After(); _acc -= World.Dt; _a = _b; _b = Take(); Events(); } if (n >= 8) _acc = 0; }
@@ -221,6 +233,8 @@ public static class Local { public static string Id = "p1"; public static Player
 
 public class Settings
 {
+    /// <summary>The player's changes to the controls: job to keys (two at most, split by |) and job to controller button.</summary>
+    public Dictionary<string, string> Keys = new(), Pads = new();
     public float PadSens = 1, Sens = 1, Vol = 0.8f, Ambience = 0.5f, Fov = 78; public string Name = "", HostName = "", HostPass = ""; public int HostMax = 8, HostPort = Net.Protocol.Port; public bool HostShown = true; public List<KnownServer> Servers = new(); public List<string> Banned = new(); public bool InvertY, MouseRoll = true, Bob = true, Full, Fog = true; public int Tint; /* 2 high, 1 medium, 0 low */ public int Detail = 2; public float Scale = 1; static string Path => ProjectSettings.GlobalizePath("user://settings.json");
     public static readonly (string name, string col)[] Tints = { ("Sodium", "ffcf98"), ("Neutral", "fff3e2"), ("Cold", "bcd8ff"), ("Green", "c4ffcf"), ("Rose", "ffb3c6") };
     /// <summary>How much work the graphics card is given. High is how the game is meant to look.</summary>
@@ -229,6 +243,6 @@ public class Settings
         Detail = Math.Clamp(Detail, 0, 2); Scale = Mathf.Clamp(Scale, 0.5f, 1); SpaceView.Detail = Detail; v.Msaa3D = Detail switch { 2 => Viewport.Msaa.Msaa4X, 1 => Viewport.Msaa.Msaa2X, _ => Viewport.Msaa.Disabled }; v.Scaling3DMode = Scale < 1 ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear; v.Scaling3DScale = Scale;
         var q = Detail switch { 2 => RenderingServer.ShadowQuality.SoftMedium, 1 => RenderingServer.ShadowQuality.SoftVeryLow, _ => RenderingServer.ShadowQuality.Hard }; RenderingServer.PositionalSoftShadowFilterSetQuality(q); RenderingServer.DirectionalSoftShadowFilterSetQuality(q);
     }
-    public static Settings Load() { try { return System.Text.Json.JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(Path), World.Json) ?? new(); } catch { return new(); } }
+    public static Settings Load() { Settings s; try { s = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(Path), World.Json) ?? new(); } catch { s = new(); } Binds.Load(s); return s; }
     public void Apply(Main m) { try { System.IO.File.WriteAllText(Path, System.Text.Json.JsonSerializer.Serialize(this, World.Json)); } catch (System.IO.IOException) { } AudioServer.SetBusVolumeDb(0, Mathf.LinearToDb(Mathf.Max(0.0001f, Vol))); Picture(m.GetViewport()); m.Freshen(); ShipView.CabinTint = new(Tints[Math.Clamp(Tint, 0, Tints.Length - 1)].col); if (DisplayServer.GetName() != "headless") DisplayServer.WindowSetMode(Full ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed); }
 }

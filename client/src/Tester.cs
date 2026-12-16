@@ -56,7 +56,7 @@ public partial class Tester : Node
         M.Ui.Close(); var p = M.P; var s = M.W!.Ships[0]; s.D("heater").Circuit = 1; s.Breakers[2].Closed = true; await Frames(30); p.Frame = s.Id; p.Walking = true; p.Seated = false; p.Pos = new(0.8, 0.02, -5.2); Aim2(p, new(0.8, 1.2, -8)); await Frames(20);
         var a = p.Pos; await Axis(JoyAxis.LeftY, -1, 0.7); Check(Pad.On && (p.Pos - a).Length > 0.2, $"left stick walks {(p.Pos - a).Length:0.00} m");
         var v0 = p.View; await Axis(JoyAxis.RightX, 1, 0.5); Check((v0.Inv() * p.View).ToVec().Length > 0.3, "right stick looks round");
-        Check(M.Pad.Key_("F") == "X" && M.Pad.Key_("LEFT MOUSE") == "RT", "prompts name the controller's buttons: " + M.Pad.Key_("F"));
+        Check(Binds.Label("use") == "X" && Binds.Label("fire") == "RT", "prompts name the controller's buttons: " + Binds.Label("use"));
         await Btn(JoyButton.Back); Check(M.Ui.Is("pack"), "View opens the pack"); await Btn(JoyButton.B); Check(!M.Ui.Open, "B closes it");
         await Btn(JoyButton.Start); await Frames(10); Check(M.Ui.Is("pause") && GetViewport().GuiGetFocusOwner() != null, "Menu pauses, with a button to start from"); Check(Find(M.Ui, "Map") != null, "and the pause menu reaches the map");
         M.Ui.Help(); await Frames(20); Save("pad-help"); await Btn(JoyButton.B); await Frames(5); if (M.Ui.Open) await Btn(JoyButton.B); Check(!M.Ui.Open, "B backs out of the menus"); await Btn(JoyButton.Start); await Frames(10); await Btn(JoyButton.A); await Frames(10); Check(!M.Ui.Open && !M.Paused, "A presses the button in focus (Resume)");
@@ -66,6 +66,15 @@ public partial class Tester : Node
         await Btn(JoyButton.X, 0.12); await Frames(10); Check(!p.Seated, "X leaves the seat");
         p.Give("pistol"); p.Give("rounds", 8); p.Mag = 8; M.W.Ready(p, "pistol"); await Frames(20); Aim2(p, new(1.2, 1.2, 0)); await Frames(5); await Axis(JoyAxis.TriggerRight, 1, 0.4); Check(p.Mag == 7, "RT fires the pistol: " + p.Mag); await Btn(JoyButton.Y); await Frames(90); Check(p.Mag == 8, "Y reloads: " + p.Mag);
         await Key_(Key.W, 0.05); Check(!Pad.On, "a key brings the keyboard prompts back");
+        // changing the controls, through the page
+        await Key_(Key.Escape); await Click("Settings"); await Click("Change controls"); await Frames(10); Check(M.Ui.Is("binds"), "Settings has a page to change the controls"); Save("binds");
+        await Click("F"); await Frames(4); await Key_(Key.V); await Frames(6); Check(Binds.KeysOf("use")[0] == "V" && M.Set.Keys.ContainsKey("use"), "a key chosen on the page does the job, and is kept: " + string.Join(",", Binds.KeysOf("use")));
+        await Click("V"); await Frames(4); await Key_(Key.G); await Frames(6); Check(Binds.KeysOf("use")[0] == "G" && Binds.KeysOf("suit").Contains("V"), "a key already in use swaps: suit now " + string.Join(",", Binds.KeysOf("suit"))); Save("binds-swap");
+        await Click("Y"); await Frames(4); await Btn(JoyButton.LeftShoulder); await Frames(6); Check(Binds.PadOf("reload") == "LeftShoulder" && Binds.PadOf("rollleft") == "Y", "a controller button too: reload " + Binds.PadOf("reload") + ", roll " + Binds.PadOf("rollleft"));
+        await Click("R"); await Frames(4); await Key_(Key.Escape); await Frames(4); Check(Binds.KeysOf("reload")[0] == "R" && M.Ui.Is("binds"), "ESC calls a choice off and stays on the page");
+        await Click("Back"); await Click("Back"); await Key_(Key.Escape); await Frames(10); Check(!M.Ui.Open, "back in the game");
+        p.Mag = 3; var mag0 = p.Mag; await Key_(Key.G); await Frames(4); Check(p.Mag == mag0, "R still reloads, G is use now"); Binds.Bind("reload", 0, "V"); await Key_(Key.V); await Frames(90); Check(p.Mag == 8, "a rebound key works in play: " + p.Mag);
+        Binds.Reset(); M.Set.Apply(M); Check(Binds.KeysOf("use")[0] == "F" && Binds.KeysOf("reload")[0] == "R" && M.Set.Keys.Count == 0 && M.Set.Pads.Count == 0, "reset puts everything back");
     }
     /// <summary>A paused game stands perfectly still: the same place twice, apart from noise too faint to see.</summary>
     async Task Still()

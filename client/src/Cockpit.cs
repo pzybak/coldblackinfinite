@@ -12,7 +12,7 @@ public partial class ShipView
     static Vector3 Mir(Vector3 v) => new(-v.X, v.Y, v.Z);
 
     /// <summary>The soft-key labels under the screens, in the controller's buttons.</summary>
-    static string[] PadSoft() { static string N(JoyButton b) => ColdBlack.Client.Pad.Name(b); var Y = ColdBlack.Client.Pad.Name(JoyButton.Y) + "+"; return new[] { $"{N(JoyButton.DpadLeft)} clearance   {N(JoyButton.DpadRight)} launch   {Y}{N(JoyButton.B)} tow", $"{N(JoyButton.X)} leave seat   {N(JoyButton.Start)} menu", $"{Y}{N(JoyButton.DpadUp)} assist   L3 stop   R3 cruise", $"{N(JoyButton.DpadUp)} map   {N(JoyButton.DpadDown)} go   {Y}{N(JoyButton.DpadDown)} dock   {Y}{N(JoyButton.DpadLeft)} hold" }; }
+    static string[] PadSoft() { static string L(string id) => Binds.Label(id); return new[] { $"{L("clearance")} clearance   {L("launch")} launch   {L("tow")} tow", ColdBlack.Client.Pad.On ? $"{L("stand")} leave seat   {ColdBlack.Client.Pad.Name(JoyButton.Start)} menu" : $"{L("stand")} leave seat   {L("help")} controls", $"{L("assist")} assist   {L("stop")} stop   {L("cruise")} cruise", $"{L("map_s")} map   {L("approach")} go   {L("dockauto")} dock   {L("holdauto")} hold" }; }
     void Cockpit()
     {
         var inside = new Vector3(0, 1.1f, -7.5f); var k = new Kit(); var g = new Kit(); var glass = Mats.Get("glass");
@@ -27,11 +27,11 @@ public partial class ShipView
         Pane(g, glass, Low_[2], Mir(Low_[2]), Mir(High_[2]), High_[2]); Pane(g, glass, High_[1], High_[2], Mir(High_[2]), Mir(High_[1]));
         k.B(-1.4f, 1.4f, 2.32f, 2.5f, -7.75f, -6.2f, "hull");
         var set = Models.Make("cockpit", _rooms[0]); _stickN = Models.Part(set, "stick"); _leverN = Models.Part(set, "lever");
-        string[] soft = { "C clearance   L launch   B tow", "F leave seat   H controls", "Z assist   X stop   J cruise", "T map   1 go   2 dock   3 hold", "ship computer" }; Action<Pen>[] draw = { DrawComms, DrawSystems, DrawFlight, DrawNav, _ => { } };
+        Action<Pen>[] draw = { DrawComms, DrawSystems, DrawFlight, DrawNav, _ => { } };
         for (int i = 0; i < 5; i++)
         {
             int o = Math.Abs(i - 2); float a = (i - 2) * 0.57f, R = 0.9f; float w = 0.44f, h = 0.258f; var c = new Vector3(Mathf.Sin(a) * R, 0.715f + (o == 1 ? 0.025f : o == 2 ? 0.1f : 0), PilotEye.Z - Mathf.Cos(a) * R); var to = (PilotEye - c).Normalized(); var b = Basis.LookingAt(-to, Vector3.Up); var at = new Transform3D(b, c + b.Z * 0.002f);
-            if (i == 4) { TermDraw.Make(_rooms[0], Vector3.Zero, Vector3.Back, 0.1f, 0.1f, 0, null, false).mesh.Visible = false; var (m, d, mat) = TermDraw.Make(_rooms[0], Vector3.Zero, Vector3.Back, w, h, 0, S.Mfd, true, new Rect2(0, 0, 30, 9)); m.Transform = at; Mfd = d; _mfdMat = mat; } else { int n = i; var d = draw[i]; _screens.Add(Live.Make(this, at, w, h, 600, 352, p => { p.R(0, 0, p.W, p.H, new("04080b")); d(p); p.R(0, p.H - 30, p.W, 30, new Color(CInk, 0.06f)); p.T(Type.Text, ColdBlack.Client.Pad.On ? PadSoft()[n] : soft[n], p.W / 2, p.H - 8, 22, CDim, 0, 1); })); }
+            if (i == 4) { TermDraw.Make(_rooms[0], Vector3.Zero, Vector3.Back, 0.1f, 0.1f, 0, null, false).mesh.Visible = false; var (m, d, mat) = TermDraw.Make(_rooms[0], Vector3.Zero, Vector3.Back, w, h, 0, S.Mfd, true, new Rect2(0, 0, 30, 9)); m.Transform = at; Mfd = d; _mfdMat = mat; } else { int n = i; var d = draw[i]; _screens.Add(Live.Make(this, at, w, h, 600, 352, p => { p.R(0, 0, p.W, p.H, new("04080b")); d(p); p.R(0, p.H - 30, p.W, 30, new Color(CInk, 0.06f)); p.T(Type.Text, PadSoft()[n], p.W / 2, p.H - 8, 22, CDim, 0, 1); })); }
         }
         // annunciators along the top of the dash
         _lampsRow = Live.Make(this, new Transform3D(Basis.LookingAt(-(PilotEye - new Vector3(0, 0.911f, -8.25f)).Normalized(), Vector3.Up), new(0, 0.911f, -8.25f)), 0.54f, 0.063f, 720, 84, DrawLamps);
