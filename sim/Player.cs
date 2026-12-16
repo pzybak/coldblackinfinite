@@ -44,7 +44,9 @@ public partial class World
     {
         var q = p.Pos + p.Up * (p.Walking ? 0.6 : 0); if (Ship_(p.Frame) is { } s) return (s, s.Def.RoomAt(q)); if (Beside(p) is { } b && b.Def.RoomAt(BayOf(b).In(q)) is >= 0 and var r) return (b, r); return (null, -1);
     }
-    bool DoorIsOpen(string frame, int i) => Ship_(frame) is { } s ? s.DoorOpen[i] : FrameDef(frame).Doors[i].Hole || Wrecks.FirstOrDefault(w => w.Id == frame) is { VaultOpen: true };
+    public bool DoorIsOpen(string frame, int i) => Ship_(frame) is { } s ? s.DoorOpen[i] : FrameDef(frame).Doors[i] is var d && (d.Hole || BayOf(frame, d.B) is { } bay && BayAir(frame, bay) >= 0.98) || Wrecks.FirstOrDefault(w => w.Id == frame) is { VaultOpen: true };
+    /// <summary>Which berth of a station a room is, if it is one.</summary>
+    public int? BayOf(string frame, int room) { if (Site(frame)?.Def != "station") return null; var bs = DefOf(Site(frame)!).Berths; for (int k = 0; k < bs.Count; k++) if (bs[k].Room == room) return k; return null; }
 
     readonly List<Box> _near = new();
     /// <summary>Everything solid near a point. A docked ship is gathered through the berth it stands in, so its boxes come out in the station's axes.</summary>
@@ -102,7 +104,7 @@ public partial class World
     {
         var (s, room) = RoomOf(p); if (s != null && room >= 0) { pressure = s.P(room); temp = s.Rooms[room].Temp; return pressure > 0.45; }
         if (DenAirAt(p) is >= 0 and var den) { pressure = den; temp = 14; return den > 0.45; }
-        if (InStation(p)) { pressure = 1; temp = 19; return true; }
+        if (InStation(p)) { pressure = BayOf(p.Frame, DefOf(Site(p.Frame)!).RoomAt(p.Pos)) is { } bay ? BayAir(p.Frame, bay) : 1; temp = 19 - 60 * (1 - pressure); return pressure > 0.45; }   // a bay is only as full as its pumps have made it
         pressure = 0; temp = -120; return false;
     }
 

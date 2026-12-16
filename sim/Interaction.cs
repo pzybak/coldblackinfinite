@@ -101,7 +101,7 @@ public partial class World
     }
     Aim Door(Player p, string key, string frame, int i)
     {
-        var d = FrameDef(frame).Doors[i]; bool open = DoorIsOpen(frame, i); if (Ship_(frame) is not { } s) return new(key, $"{d.Name} door", "", 0, "sealed by the bridge computer"); double dp = Math.Abs(s.P(d.A) - s.P(d.B)); string warn = dp > 0.1 ? $"  pressure difference {dp * 100:0}%" : "";
+        var d = FrameDef(frame).Doors[i]; bool open = DoorIsOpen(frame, i); if (Ship_(frame) is not { } s) return BayOf(frame, d.B) is { } bay ? new(key, $"{d.Name} door  {BayAir(frame, bay):0.00} atm inside", "", 0, "opens when the bay is at pressure") : new(key, $"{d.Name} door", "", 0, "sealed by the bridge computer"); double dp = Math.Abs(s.P(d.A) - s.P(d.B)); string warn = dp > 0.1 ? $"  pressure difference {dp * 100:0}%" : "";
         if (Cycles(p, s, i, dp)) return s.LockCycle ? new(key, $"{d.Name} door  pumping out, {s.P(4) * 100:0}% atm", "", 0, "opens when empty") : new(key, $"{d.Name} door{warn}", "cycle airlock");
         if (!open && dp > 0.25) return new(key, $"{d.Name} door{warn}", "force open", 2.5); return new(key, $"{d.Name} door{warn}", open ? "close" : "open", s.D("doors").Powered ? 0 : 1.6, s.D("doors").Powered ? "" : "no power, cranking by hand");
     }

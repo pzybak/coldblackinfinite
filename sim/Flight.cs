@@ -71,7 +71,22 @@ public partial class World
     {
         if (s.Dock != DockState.Docked) return; if (Who(s.Owner)?.Loan is { Missed: >= 3 } debt) { Say(s, $"Docking clamps locked. {debt.Lender} has impounded this ship until the arrears are paid"); return; }
         if (!s.D("flight").Powered) { Say(s, "Flight controls have no power"); return; }
-        s.ToStore = false; s.DoorOpen[4] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0;
+        if (s.Venting) return; s.ToStore = false; s.DoorOpen[4] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Venting = true; s.Held = false; Say(s, $"{Site(s.DockedAt)!.Name} control: pumping down {BayOf(s).Name.ToLower()}. Clear the floor.");
+    }
+    /// <summary>The bay's air goes back into the station's tanks before the lift moves, and comes out of them after; nobody unsuited may be on the floor while it is out.</summary>
+    public const double BayVent = 7, BayPump = 14;
+    bool Pump(Ship s, double to, double dt)
+    {
+        if (to < s.BayP && OnBayFloor(s) is { } who) { if (!s.Held) Say(s, $"{Site(s.DockedAt)!.Name} control: holding. {who} is on the floor of {BayOf(s).Name.ToLower()} without a suit."); s.Held = true; return false; }
+        s.Held = false; s.BayP = to < s.BayP ? Math.Max(to, s.BayP - dt / BayVent) : Math.Min(to, s.BayP + dt / BayPump); return s.BayP == to;
+    }
+    /// <summary>Someone who would be hurt by the bay being emptied: in it, outside the ship, with no working suit.</summary>
+    string? OnBayFloor(Ship s) { var b = BayOf(s); var def = DefOf(Site(s.DockedAt)!); return Players.FirstOrDefault(p => !p.Dead && p.Frame == s.DockedAt && def.RoomAt(p.Pos) == b.Room && !InShipEnvelope(p) && !SuitWorks(p))?.Name; }
+    /// <summary>The air in a station's bay: whatever the ship in it has made of it, nothing while a lift is moving, otherwise full.</summary>
+    public double BayAir(string st, int i)
+    {
+        if (InBay(st, i) is { } s) return s.Dock switch { DockState.Lowering or DockState.Raising or DockState.Recall => 0, DockState.Docked or DockState.Settling => s.BayP, _ => 1 };
+        return CallerIn(st, i) is { Call: Visit.Lowering or Visit.Raising } ? 0 : 1;
     }
     void Drop(Ship s, bool hard)
     {
@@ -201,14 +216,18 @@ public partial class World
         var b = BayOf(s); if (s.Dock != DockState.Settling) s.Rot = b.Rot;
         switch (s.Dock)
         {
-            case DockState.Settling: { var f = Ease(s.DockT / 2.5); s.Pos = pos + D3.Lerp(s.DockFrom, b.Pad, f); s.Rot = Quat.Slerp(s.DockRot, b.Rot, f); if (f >= 1) { s.Dock = DockState.Lowering; s.DockT = 0; } break; }
-            case DockState.Recall: s.Pos = pos + b.Pad; if (s.DockT > 25) { s.Dock = DockState.Lowering; s.DockT = 0; } break;
-            case DockState.Lowering: { var f = Ease(s.DockT / LowerTime); s.Pos = pos + b.Ship + D3.Up * (StructureDef.ShaftDrop * (1 - f)); if (f >= 1) { s.Dock = DockState.Docked; s.SeenAt = Now; if (!Mirror) Arrive(s, st); } break; }
-            case DockState.Docked: s.Pos = pos + b.Ship; break;
+            case DockState.Settling: { var f = Ease(s.DockT / 2.5); s.Pos = pos + D3.Lerp(s.DockFrom, b.Pad, f); s.Rot = Quat.Slerp(s.DockRot, b.Rot, f); if (f >= 1 && (s.BayP <= 0 || Pump(s, 0, dt))) { s.Dock = DockState.Lowering; s.DockT = 0; } break; }   // on the pad while the bay below is pumped down
+            case DockState.Recall: s.Pos = pos + b.Pad; s.BayP = 0; if (s.DockT > 25) { s.Dock = DockState.Lowering; s.DockT = 0; } break;
+            case DockState.Lowering: { s.BayP = 0; var f = Ease(s.DockT / LowerTime); s.Pos = pos + b.Ship + D3.Up * (StructureDef.ShaftDrop * (1 - f)); if (f >= 1) { s.Dock = DockState.Docked; s.SeenAt = Now; if (!Mirror) Say(s, $"{st.Name} control: shutters closed. Pressurising {b.Name.ToLower()}."); } break; }
+            case DockState.Docked:
+                s.Pos = pos + b.Ship;
+                if (s.Venting) { if (Pump(s, 0, dt)) { s.Venting = false; s.DoorOpen[4] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0; } }
+                else if (s.BayP < 1 && Pump(s, 1, dt) && !Mirror) Arrive(s, st);
+                break;
             case DockState.Raising:
                 {
                     var f = Ease(s.DockT / RaiseTime); s.Pos = pos + b.Ship + D3.Up * (StructureDef.ShaftDrop * f); if (f < 1) break; if (s.ToStore) { s.ToStore = false; s.Dock = DockState.Stored; s.Bay = -1; break; }
-                    s.Dock = DockState.Free; s.Vel = vel + D3.Up * 6; s.Pos += D3.Up * 0.5; s.Throttle = 0; s.Autopilot = 0; s.Cleared = false; s.Grace = Now + 6; _grav.Remove(s.Id); if (s.Target == st.Id) s.Target = ""; Say(s, $"{st.Name} control: clamps released. Safe flying."); break;
+                    s.BayP = 1; s.Dock = DockState.Free; s.Vel = vel + D3.Up * 6; s.Pos += D3.Up * 0.5; s.Throttle = 0; s.Autopilot = 0; s.Cleared = false; s.Grace = Now + 6; _grav.Remove(s.Id); if (s.Target == st.Id) s.Target = ""; Say(s, $"{st.Name} control: clamps released. Safe flying."); break;
                 }
         }
     }

@@ -23,7 +23,36 @@ public partial class BayView : Node3D
         // the pad: running lights, floodlights, its number on the wall it faces
         for (int i = 0; i < 24; i++) { float a = Mathf.Tau * i / 24; var m = new MeshInstance3D { Mesh = new BoxMesh { Size = new(0.35f, 0.3f, 0.35f) }, Position = new(Mathf.Cos(a) * 12.4f, 15.15f, 1 + Mathf.Sin(a) * 15.4f), MaterialOverride = Mats.Glow("ffb347", 8) }; Pad.AddChild(m); _run.Add(m); }
         foreach (var (x, z) in new[] { (-12.4f, -14.4f), (12.4f, 16.4f) }) { var sp = new SpotLight3D { SpotRange = 40, SpotAngle = 52, LightEnergy = 16, LightColor = new("ffe8cc"), LightSpecular = 0 }; Pad.AddChild(sp); _flood.Add(sp); sp.Transform = new Transform3D(Basis.LookingAt(new Vector3(0, 15, 1) - new Vector3(x, 19.2f, z), Vector3.Up), new(x, 19.2f, z)); }
-        Style.Signs?.Invoke(this);
+        Style.Signs?.Invoke(this); PressureDoor();
+    }
+    // the bay door: shut whenever the bay is not at pressure, with a lamp each side saying why
+    Node3D _dL = null!, _dR = null!; MeshInstance3D[] _lamps = null!; CpuParticles3D _fog = null!; float _door = 1, _air = 1; int _di = -1; bool _red;
+    void PressureDoor()
+    {
+        AddChild(_dL = new()); AddChild(_dR = new()); const float X = 16.2f, W = 2.04f, H = 3.24f, T = 0.26f;
+        foreach (var (n, q) in new[] { (_dL, -1f), (_dR, 1f) })
+        {
+            var k = new Kit(); float e = q * W / 2;   // each leaf in the doorway's axes, its meeting edge at z 0
+            k.B(X - T / 2, X + T / 2, 0, H, Mathf.Min(0, q * W), Mathf.Max(0, q * W), Models.Mat("paint_grey"));
+            foreach (var f in new[] { -1f, 1f }) { float x = X + f * (T / 2 + 0.006f); k.B(x - 0.006f, x + 0.006f, 0.08f, 0.5f, Mathf.Min(0, q * W) + 0.05f, Mathf.Max(0, q * W) - 0.05f, Models.Mat("hazard")); k.B(x - 0.008f, x + 0.008f, 1.35f, 1.95f, Mathf.Min(e, q * 0.12f) + q * 0.0f, Mathf.Max(e, q * 0.12f), Models.Mat("paint_dark")); }   // kick plate stripes, a dark push band
+            k.B(X - T / 2 - 0.02f, X + T / 2 + 0.02f, 0, H, q * 0.05f - 0.03f, q * 0.05f + 0.03f, Models.Mat("rubber"));   // the seal where they meet
+            k.Build(n);
+        }
+        _lamps = new MeshInstance3D[2]; for (int i = 0; i < 2; i++) { float f = i == 0 ? -1 : 1; _lamps[i] = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.09f, BottomRadius = 0.11f, Height = 0.16f }, Position = new(16.2f + f * 0.32f, 3.55f, 0), Rotation = new(0, 0, f * Pi / 2), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(_lamps[i]); }
+        _fog = new CpuParticles3D { Emitting = false, Amount = 220, Lifetime = 4f, Position = new(2, 10.4f, 1), EmissionShape = CpuParticles3D.EmissionShapeEnum.Box, EmissionBoxExtents = new(8, 0.2f, 11), Direction = Vector3.Down, Spread = 50, InitialVelocityMin = 1.2f, InitialVelocityMax = 3.5f, Gravity = new(0, -0.4f, 0), DampingMin = 0.6f, DampingMax = 1.2f, ScaleAmountMin = 5, ScaleAmountMax = 10,
+            Mesh = new QuadMesh { Size = new(1, 1), Material = new StandardMaterial3D { BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.PerPixel, AlbedoColor = new(0.86f, 0.89f, 0.9f, 0.1f), VertexColorUseAsAlbedo = true, Roughness = 1, ProximityFadeEnabled = true, ProximityFadeDistance = 0.6f, AlbedoTexture = new GradientTexture2D { Width = 64, Height = 64, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new(0.5f, 0.5f), FillTo = new(0.95f, 0.5f), Gradient = new Gradient { Colors = new[] { new Color(1, 1, 1, 0.5f), new Color(1, 1, 1, 0) }, Offsets = new[] { 0f, 1f } } } } }, ColorRamp = new Gradient { Colors = new[] { new Color(1, 1, 1, 0), new Color(1, 1, 1, 1), new Color(1, 1, 1, 0) }, Offsets = new[] { 0, 0.2f, 1f } } };
+        In.AddChild(_fog);
+    }
+    void Pressure(World w, float dt, bool see, bool here)
+    {
+        var st = At.Site.Id; if (_di < 0) _di = w.DefOf(At.Site).Doors.FindIndex(d => d.B == B.Room); double air = w.BayAir(st, I); bool open = w.DoorIsOpen(st, _di);
+        float was = _door; _door = Mathf.MoveToward(_door, open ? 1 : 0, dt * 0.7f); if (was != _door && (was == 0 || was == 1) && here) StationView.Sound?.Invoke("door", 0.9f);
+        float o = Mathf.SmoothStep(0, 1, _door) * 2.0f; _dL.Position = new(0, 0, -o); _dR.Position = new(0, 0, o);
+        bool red = air < 0.98; if (red != _red || _lamps[0].MaterialOverride == null) { _red = red; foreach (var l in _lamps) l.MaterialOverride = Mats.Glow(red ? "ff3a1c" : "3fd06a", red ? 5 : 1.6f); }
+        if (red) foreach (var l in _lamps) l.Visible = Mathf.PosMod(_t, 1.1f) < 0.7f; else foreach (var l in _lamps) l.Visible = true;
+        // the air going out takes its water with it as fog; coming back in, it pours from the vents
+        float d = (float)(air - _air) / Mathf.Max(dt, 1e-3f); _air = (float)air; _fog.Emitting = see && Mathf.Abs(d) > 0.01f && air is > 0.02 and < 0.97; if (_fog.Emitting) _fog.Direction = d > 0 ? Vector3.Down : Vector3.Up;
+        _warn.LightEnergy = Mathf.Max(_warn.LightEnergy, red && air > 0.01 && air < 0.98 ? 3 * Mathf.Max(0, Mathf.Sin(_t * 3)) : 0);
     }
     public static Texture2D Numeral(string n) => Art.Bake("padno" + n, 900, 600, p => p.T(Type.Block, n, 450, 520, 560, new("d8d2bf"), 0, 10));
     public void Sign(Texture2D t, float x, float y, float z, float yaw, float w, float h, float worn = 0, float glow = 0) => Art.Put(In, t, new(x, y, z), yaw, w, h, worn, glow);
@@ -39,6 +68,7 @@ public partial class BayView : Node3D
         down = Mathf.Clamp(down, -Drop, 0); drop = -down / Drop; _lift.Position = new(0, down + (down < -14.9f ? 0.012f : 0), 0); foreach (var l in _flood) l.LightEnergy = 16 * Mathf.Clamp(1 + down / 8, 0, 1);
         _open = Mathf.MoveToward(_open, busy && drop < 0.8 ? 1 : 0, dt * 0.5f); if (busy) _open = Mathf.Max(_open, drop < 0.85 ? 1 : 0); _shL.Position = new(-_open * 9.2f, 0, 0); _shR.Position = new(_open * 9.2f, 0, 0); _warn.LightEnergy = busy ? 5 * Mathf.Max(0, Mathf.Sin(_t * 5)) : 0;
         bool see = show || outside && _open > 0.01f; In.Visible = see; _blind.Visible = !see; Pad.Visible = outside; _lift.Visible = see || outside; foreach (var l in _keys) l.ShadowEnabled = here; if (see && _settle < 3 && ++_settle == 3) _probe.OriginOffset += new Vector3(0, 0.001f, 0);
+        Pressure(w, dt, see, here);
         if (Pad.Visible) for (int i = 0; i < _run.Count; i++) _run[i].Visible = Mathf.PosMod(_t * 14 - i, 24) < 16;
         // a trader's ship, if one is calling
         var want = t == null ? "" : t.Name; if (want != _who) { _who = want; _hull?.QueueFree(); _hull = null; if (t != null) { At.AddChild(_hull = new Node3D()); Traders.Dress(_hull, t); } }

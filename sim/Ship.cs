@@ -72,7 +72,9 @@ public class Ship
     public static readonly double[] Ratings = { 10, 12, 10, 18, 9, 9 };
     public Dev D(string id) => Devs[Array.FindIndex(StructureDef.ShipDevices, d => d.Id == id)];
     public double P(int room) => room < 0 ? ExtP : Rooms[room].Gas / Def.Rooms[room].Box.Volume;
-    [JsonIgnore] public double ExtP => Dock == DockState.Docked ? 1 : 0;
+    /// <summary>The air in the bay it stands in, 0 to 1 atm: pumped down before the lift moves and up again after it, while docked or on the pad.</summary>
+    public double BayP = 1; /* set when it has asked to leave: the bay is being pumped down under it */ public bool Venting; [JsonIgnore, Net] public bool Held;
+    [JsonIgnore] public double ExtP => Dock == DockState.Docked ? BayP : 0;
     [JsonIgnore] public bool GravityOn => D("grav").Powered || Dock == DockState.Docked;
     /// <summary>Whether a room has weight. The airlock's floor plates cut out when it is pumped down, so nobody is thrown at the outer door when it opens: boots, or float.</summary>
     public bool Heavy(int room) => GravityOn && room >= 0 && (room != 4 || P(4) > 0.3);

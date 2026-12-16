@@ -125,16 +125,17 @@ public abstract partial class HallView : StationView
         for (int g = 0; g < _gates.Count; g++)
         {
             var (l, i, was, t) = _gates[g]; var (who, what, _) = State(i); var now = who + "|" + what;
-            if (now != was) { if (was != "") { t = 0; l.Mat.SetShaderParameter("wipe", 0f); } l.Refresh(); was = now; }
+            if (now != was) { if (was != "" && Kind(now) != Kind(was)) { t = 0; l.Mat.SetShaderParameter("wipe", 0f); } l.Refresh(); was = now; }
             else if (t < 1) { t = Mathf.Min(1, t + dt / 0.8f); l.Mat.SetShaderParameter("wipe", t); }
             _gates[g] = (l, i, was, t);
         }
     }
+    static string Kind(string s) => new(s.Where(c => !char.IsDigit(c) && c != '.').ToArray());   // what a display says, without its readings
     protected static Texture2D Number(int n, string ink) => Art.Bake($"gate{n}{ink}", 400, 400, p => p.T(Type.Block, $"{n:00}", 200, 318, 340, new(ink), 0, 4));
     /// <summary>What a bay is doing, in a few words.</summary>
     protected (string who, string what, Color c) State(int i)
     {
-        var s = _w.InBay(Site.Id, i); if (s != null) return (s.Name, s.Dock switch { DockState.Free => "Cleared to land", DockState.Settling or DockState.Lowering => "Coming down", DockState.Recall => "Coming up from storage", DockState.Raising => "Leaving", _ => "In berth" }, s.Dock == DockState.Docked ? Up : Amber); var t = _w.CallerIn(Site.Id, i); if (t == null) return ("", "Free", new Color(Cream, 0.55f)); int m = Math.Max(1, (int)((t.Leaves - _w.Now) / 60));
+        var s = _w.InBay(Site.Id, i); if (s != null) return (s.Name, s.Dock switch { DockState.Free => "Cleared to land", DockState.Settling or DockState.Lowering => "Coming down", DockState.Recall => "Coming up from storage", DockState.Raising => "Leaving", _ => s.Venting ? (s.Held ? "Vent held: person in bay" : $"Pumping down  {s.BayP:0.0} atm") : s.BayP < 1 ? $"Pressurising  {s.BayP:0.0} atm" : "In berth" }, s.Dock == DockState.Docked && s.BayP >= 1 && !s.Venting ? Up : s.Held ? Down : Amber); var t = _w.CallerIn(Site.Id, i); if (t == null) return ("", "Free", new Color(Cream, 0.55f)); int m = Math.Max(1, (int)((t.Leaves - _w.Now) / 60));
         return (t.Name, t.Call switch { Visit.Inbound => "Cleared to land", Visit.Lowering => "Coming down", Visit.Raising or Visit.Outbound => "Leaving", _ => t.Port == t.From && t.Leaves > _w.Now ? $"Leaves in {m} min" : "Unloading" }, t.Call == Visit.Berthed ? Sky : Amber);
     }
     protected void Gate(Pen p, int i) { var (who, what, c) = State(i); p.R(0, 0, p.W, p.H, Night); p.R(0, 0, 270, p.H, Bar_); p.T(Type.Block, $"{i + 1:00}", 135, 235, 260, Cream, 0, 4); if (who == "") p.T(Type.Bold, "FREE", 320, 190, 150, c, -1, 6); else { p.T(Type.Bold, who, 320, 130, Pen.Fit(Type.Bold, who, 1040, 120), Cream); p.T(Type.Text, what, 322, 230, 78, c); } }

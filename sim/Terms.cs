@@ -33,7 +33,7 @@ public partial class World
         foreach (var p in People)
         {
             var d = p.Loan; if (d.Debt <= 0 || d.Shown.Contains("power") && d.Shown.Contains("hull") && d.Shown.Contains("dock")) continue; var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) continue;
-            if (s.GravityOn) Showed(p, "power"); if (!s.Faults.Any(f => f.Kind == "breach")) Showed(p, "hull"); if (s.Dock == DockState.Docked) Showed(p, "dock");
+            if (s.GravityOn) Showed(p, "power"); if (!s.Faults.Any(f => f.Kind == "breach")) Showed(p, "hull"); if (s.Dock == DockState.Docked && s.BayP >= 1) Showed(p, "dock");
         }
     }
     /// <summary>What to try next, or null when every term is met.</summary>

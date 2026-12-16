@@ -30,7 +30,7 @@ public partial class StructureDef
     public static readonly Box[] BayWindows = { Box.Of(16, 16.4, 0.95, 3.1, 3.75, 8.15), Box.Of(16, 16.4, 0.95, 3.1, -8.15, -3.75) };
     /// <summary>Openings to cut for all bays, then what stands in them. hall is the room every bay opens onto.</summary>
     IEnumerable<Box> BayCuts() => Berths.SelectMany(b => BayWindows.Append(BayShaft).Select(b.Place));
-    void AddBay(D3 at, int turn, int hall) { var b = new BerthDef($"Bay {Berths.Count + 1}", at, turn, Rooms.Count); Berths.Add(b); Rooms.Add(new(b.Name, b.Place(BayRoom))); Doors.Add(new(b.Name, hall, b.Room, b.Place(BayDoor), true)); }
+    void AddBay(D3 at, int turn, int hall) { var b = new BerthDef($"Bay {Berths.Count + 1}", at, turn, Rooms.Count); Berths.Add(b); Rooms.Add(new(b.Name, b.Place(BayRoom))); Doors.Add(new(b.Name, hall, b.Room, b.Place(BayDoor))); }   // a real door: shut while the bay is not at pressure
     /// <summary>Cargo standing about in a bay: one of three arrangements, so neighbours differ.</summary>
     public static readonly Box[][] BayStores = {
         new[] { Box.Of(10.2, 15.3, 0, 2.5, -15.7, -13.3), Box.Of(12.6, 15.2, 0, 1.3, -12.3, -10.9), Box.Of(-11.4, -9, 0, 2.5, 9.4, 13.6), Box.Of(10.2, 12, 0, 1.2, 13.4, 15.2), Box.Of(-11.4, -10, 0, 1.7, -13.4, -9.4), Box.Of(12.5, 14.1, 0, 1.15, 10, 12.9), Box.Of(12.5, 14.1, 1.15, 2, 10, 11.3) },
@@ -124,7 +124,7 @@ public partial class World
     {
         s.Cleared = false; s.Queued = ""; s.DockedAt = ""; s.Dock = DockState.Free; s.Bay = -1; if (bay < 0 || !BayFree(sid, bay)) bay = FirstFree(sid);
         if (bay < 0 && Econ.Traders.Where(t => t.Port == sid && t.Call != Visit.Away).MinBy(t => t.Leaves) is { } guest) { bay = guest.Bay; guest.Call = Visit.Away; guest.Bay = -1; }
-        s.Dock = bay < 0 ? DockState.Stored : DockState.Docked; s.DockedAt = sid; s.Bay = bay; s.SeenAt = Now; s.Super = Sc.Off; s.Autopilot = 0; s.AngVel = D3.Zero; s.Vel = SiteNow[sid].vel; Seat(s); foreach (var b in s.Breakers) b.Closed = true;
+        s.Dock = bay < 0 ? DockState.Stored : DockState.Docked; s.BayP = 1; s.Venting = s.Held = false; s.DockedAt = sid; s.Bay = bay; s.SeenAt = Now; s.Super = Sc.Off; s.Autopilot = 0; s.AngVel = D3.Zero; s.Vel = SiteNow[sid].vel; Seat(s); foreach (var b in s.Breakers) b.Closed = true;
         foreach (var p in Players.Where(p => p.Frame == s.Id).ToList()) if (bay >= 0) ToStationFrame(p, s); else { p.Frame = sid; p.Seated = p.Asleep = p.AtTerminal = false; p.Pos = DefOf(Site(sid)!).Clinic; p.Rot = Quat.Identity; p.Up = D3.Up; p.Walking = true; }   // a full station takes the ship below and lets its people out first
     }
     void Seat(Ship s) { if (s.Dock == DockState.Docked) { var b = BayOf(s); s.Pos = SiteNow[s.DockedAt].pos + b.Ship; s.Rot = b.Rot; } else s.Pos = SiteNow[s.DockedAt].pos; }
