@@ -38,7 +38,7 @@ public partial class World
     /// <summary>A world nobody has come to yet.</summary>
     public static World Empty(ulong seed, bool permadeath, bool debug = false)
     {
-        var w = new World(seed) { Permadeath = permadeath, Debug = debug }; w.Econ = Economy.Create(w.Sys); for (int i = 0; i < 600; i++) w.Econ.Tick(w.Sys, i * 60 - 36000); w.Econ.NextTick = 0; foreach (var t in w.Econ.Traders) t.Eta = Math.Max(0, t.Eta); w.Traffic(true);
+        var w = new World(seed) { Permadeath = permadeath, Debug = debug }; w.Econ = Economy.Create(w.Sys); foreach (var t in w.Econ.Traders) t.Eta = t.Leaves = -36000 + w.Econ.R.Int(0, 3600); /* the traders work through the ten hours before the game too, or every shelf they stock is bare on day one */ for (int i = 0; i < 600; i++) w.Econ.Tick(w.Sys, i * 60 - 36000); w.Econ.NextTick = 0; foreach (var t in w.Econ.Traders) t.Eta = Math.Max(0, t.Eta); w.Traffic(true);
         var home = w.Site(w.Sys.Ref("st0"))!; w._nextShip = 1;
         foreach (var s in w.Sys.Sites.Where(s => s.Def == "wreck")) { w.Wrecks.Add(w.NewWreck(s)); w.Occupy(s); }
         return w;
@@ -126,12 +126,12 @@ public partial class World
             case "buy":
                 if (!Items.Has(t.Id) || !st.Stock.ContainsKey(t.Id)) return; n = Math.Min(n, (int)st.Stock[t.Id]); if (n < 1) { Tell(p, "Sold out"); return; }
                 { if (!t.Hold && Items.Get(t.Id).Heavy) { Tell(p, "Too big for a pack. Buy it into your hold"); return; } var bulk = Items.Get(t.Id).Bulk; double room = t.Hold ? ship == null ? 0 : Ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk(); n = Math.Min(n, (int)(room / bulk + 1e-6)); if (n < 1) { Tell(p, t.Hold ? "No room in the hold" : "No room in your pack"); return; } }
-                { int each = st.Ask(t.Id); n = Math.Min(n, p.Credits / each); if (n < 1) { Tell(p, "Not enough credits"); return; } Pay(each * n); st.Stock[t.Id] -= n; if (p.Loan.Debt > 0 && !p.Loan.Shown.Contains("trade")) p.Loan.Bought[t.Id] = sid; if (t.Hold) AddCargo(ship!, t.Id, n); else p.Give(t.Id, n); }
+                { n = st.Afford(t.Id, n, p.Credits); if (n < 1) { Tell(p, "Not enough credits"); return; } Pay((int)st.BuyCost(t.Id, n)); st.Stock[t.Id] -= n; if (p.Loan.Debt > 0 && !p.Loan.Shown.Contains("trade")) p.Loan.Bought[t.Id] = sid; if (t.Hold) AddCargo(ship!, t.Id, n); else p.Give(t.Id, n); }
                 break;
             case "sell":
                 {
                     if (!Items.Has(t.Id)) return; int have = Spare(p, ship, t.Id, t.Hold); if (have < 1 && SealedOf(p, t.Id) > 0) { Tell(p, "That cargo belongs to a client"); return; } n = Math.Min(n, have); int bid = st.Bid(t.Id); if (n < 1 || bid < 1) return;
-                    if (t.Hold) AddCargo(ship!, t.Id, -n); else p.Give(t.Id, -n); p.Credits += bid * n; st.Stock[t.Id] += n; Event("cash", p.Id, 1); if (p.Loan.Bought.TryGetValue(t.Id, out var from) && from != sid) { Showed(p, "trade"); p.Loan.Bought.Clear(); } break;
+                    if (t.Hold) AddCargo(ship!, t.Id, -n); else p.Give(t.Id, -n); p.Credits += (int)st.SellValue(t.Id, n); st.Stock[t.Id] += n; Event("cash", p.Id, 1); if (p.Loan.Bought.TryGetValue(t.Id, out var from) && from != sid) { Showed(p, "trade"); p.Loan.Bought.Clear(); } break;
                 }
             case "fuel": if (ship == null) return; { int u = (int)Math.Ceiling(100 - ship.Fuel); u = Math.Min(u, p.Credits / FuelPrice); if (u > 0 && Pay(u * FuelPrice)) { ship.Fuel = Math.Min(100, ship.Fuel + u); Showed(p, "fuel"); } ship.Air = Ship.AirMax; ship.Water = 100; } break;
             case "repair": if (ship == null) return; { var c = RepairCost(ship); if (c > 0 && Pay(c)) { ship.Hull = 100; foreach (var f in ship.Faults.ToList()) ship.Repair(f); foreach (var d in ship.Devs) { d.Health = 100; d.Cable = true; } ship.Reactor = 100; ship.Note(Now, $"Yard repairs at {Site(sid)!.Name}"); } } break;

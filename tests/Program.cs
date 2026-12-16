@@ -6,6 +6,7 @@ if (args.Length == 2 && args[0] == "--solids")
     for (int i = 0; i < 3; i++) { var b = StructureDef.Exchange.Berths[i]; string J(IEnumerable<Box> l) => "[" + string.Join(",", l.Select(x => b.Bay(x)).Select(b => FormattableString.Invariant($"[{b.Min.X},{b.Min.Y},{b.Min.Z},{b.Max.X},{b.Max.Y},{b.Max.Z}]"))) + "]"; var all = StructureDef.Exchange; var t = J(all.Solids.Where(s => s.Mat != "shaft").Select(s => s.Box).Concat(all.Glass.Select(g => g.Box)).Concat(all.Doors.Select(d => d.Box)).Where(x => b.Place(StructureDef.BayRoom).Grow(1).Hits(x))); File.WriteAllText(Path.Combine(args[1], $"bay{i}.json"), t); if (i == 0) File.WriteAllText(Path.Combine(args[1], "bay.json"), t); }
     return 0;
 }
+if (args.Length > 0 && args[0] == "--career") return Career.Run(args.Length > 1 ? double.Parse(args[1]) : 3, args.Length > 2 ? ulong.Parse(args[2]) : 7);
 if (args.Length > 0 && args[0] == "--soak") return Soak.Run(args.Length > 1 ? double.Parse(args[1]) : 10, args.Length > 2 ? int.Parse(args[2]) : 10, true).Count == 0 ? 0 : 1;
 if (args.Length >= 2 && args[0] == "--load") return Load.Run(args[1], args.Length > 2 ? int.Parse(args[2]) : 100, args.Length > 3 ? int.Parse(args[3]) : 40, args.Length > 4 ? args[4] : "");
 int bad = 0, ok = 0; var filter = args.FirstOrDefault() ?? "";

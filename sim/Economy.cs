@@ -46,8 +46,15 @@ public class StationState
     public List<Contract> Board = new();
     public double Ratio(string g) => Stock.GetValueOrDefault(g) / Math.Max(1, Target.GetValueOrDefault(g));
     /// <summary>Local mid price. Scarcity raises it, glut lowers it; there is no global price list.</summary>
-    public double Mid(string g) => Items.Get(g).Price * Math.Clamp(Math.Pow(1 / Math.Max(0.02, Ratio(g)), 0.45), 0.4, 3.2);
+    public double Mid(string g) => MidAt(g, Stock.GetValueOrDefault(g));
+    double MidAt(string g, double stock) => Items.Get(g).Price * Math.Clamp(Math.Pow(1 / Math.Max(0.02, stock / Math.Max(1, Target.GetValueOrDefault(g))), 0.45), 0.4, 3.2);
     public int Ask(string g) => (int)Math.Ceiling(Mid(g) * 1.04); public int Bid(string g) => Target.ContainsKey(g) ? (int)(Mid(g) * 0.94) : 0;
+    /// <summary>What a load fetches, unit by unit: each one sold fills the shelf a little and makes the next worth less. Without this a hold full of anything sold at the price of the first, wherever shelves were bare.</summary>
+    public long SellValue(string g, int n) { if (!Target.ContainsKey(g)) return 0; long sum = 0; double s0 = Stock.GetValueOrDefault(g); for (int k = 0; k < n; k++) sum += (int)(MidAt(g, s0 + k) * 0.94); return sum; }
+    /// <summary>What a load costs, unit by unit: each one bought empties the shelf a little and makes the next dearer.</summary>
+    public long BuyCost(string g, int n) { long sum = 0; double s0 = Stock.GetValueOrDefault(g); for (int k = 0; k < n; k++) sum += (int)Math.Ceiling(MidAt(g, s0 - k) * 1.04); return sum; }
+    /// <summary>How many can be bought with so much money, the price rising as they go.</summary>
+    public int Afford(string g, int n, long credits) { double s0 = Stock.GetValueOrDefault(g); long sum = 0; for (int k = 0; k < n; k++) { sum += (int)Math.Ceiling(MidAt(g, s0 - k) * 1.04); if (sum > credits) return k; } return n; }
 }
 public class Trader { public string Name = "", Company = "", From = "", To = "", Good = ""; public int Qty, Hold; public double Eta, Credits;
     /// <summary>The visit to a port: which, which bay, how far along, and when it casts off.</summary>
@@ -134,7 +141,7 @@ public class Economy
         foreach (var t in Traders)
         {
             if (now < t.Eta) continue;
-            var here = St(t.To); if (t.Qty > 0) { t.Credits += here.Bid(t.Good) * t.Qty; here.Stock[t.Good] += t.Qty; t.Qty = 0; }
+            var here = St(t.To); if (t.Qty > 0) { t.Credits += here.SellValue(t.Good, t.Qty); here.Stock[t.Good] += t.Qty; t.Qty = 0; }
             t.From = t.To; double best = 25; string? good = null, dest = null; int qty = 0;
             foreach (var d in Stations)
             {
@@ -150,7 +157,7 @@ public class Economy
                 }
             }
             if (good == null) { if (R.Chance(4)) { t.To = R.Pick(Stations).Id; t.Eta = now + R.Int(1800, 5400); t.Leaves = now + 300; } else t.Leaves = t.Eta = now + 300; t.Credits = Math.Max(t.Credits, 8000); continue; }
-            t.Credits -= here.Ask(good) * qty; here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; t.Eta = now + R.Int(2400, 6600); t.Leaves = now + Math.Min(2400, (t.Eta - now) * 0.42);
+            t.Credits -= here.BuyCost(good, qty); here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; t.Eta = now + R.Int(2400, 6600); t.Leaves = now + Math.Min(2400, (t.Eta - now) * 0.42);
         }
         foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600); while (s.Board.Count < 6) s.Board.Add(MakeContract(sys, s, now)); }
     }
