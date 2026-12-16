@@ -61,7 +61,7 @@ public partial class StructureDef
         foreach (var z in new[] { -20.2, -23.4 }) S(23.2, 31.6, 0, 0.46, z - 0.35, z + 0.35); for (int i = 0; i < 5; i++) S(33.8, 35.4, 0, 2.2, -26.8 + i * 2.2, -26.68 + i * 2.2); S(22.4, 32.4, 0, 1.0, -26.8, -26.2); S(26.5, 32.5, 0, 1.95, -17.35, -16.8);
 
         void Npc(int i, double x, double y, double z, D3 face, int room, string n) => d.Prop($"npc{i}", Fx.Npc, Box.Of(x - 0.3, x + 0.3, y, y + 1.8, z - 0.3, z + 0.3), face, n, room, i);
-        var hand = d.Berths[0].Place(new D3(10, 0, 4.6)); Npc(0, hand.X, 0, hand.Z, NX, d.Berths[0].Room, "Dockhand"); Npc(1, 6.2, 0, -7.2, NX, 0, "Furnace hand"); Npc(2, 28.5, 0, 25.6, NZ, 1, "Cook"); Npc(3, -15.8, 0, -11.6, NX, 0, "Security"); Npc(4, 33.4, 0, 19.6, NX, 1, "Drunk"); Npc(5, -29.4, 0, -20.9, PX, 3, "Loan officer"); Npc(6, 16.2, 0, 8.8, PX, 0, "Ore buyer");
+        var (hand, hr, hf) = d.Dockside(); Npc(0, hand.X, 0, hand.Z, hf, hr, "Dockhand"); Npc(1, 6.2, 0, -7.2, NX, 0, "Furnace hand"); Npc(2, 28.5, 0, 25.6, NZ, 1, "Cook"); Npc(3, -15.8, 0, -11.6, NX, 0, "Security"); Npc(4, 33.4, 0, 19.6, NX, 1, "Drunk"); Npc(5, -29.4, 0, -20.9, PX, 3, "Loan officer"); Npc(6, 16.2, 0, 8.8, PX, 0, "Ore buyer");
         Npc(7, -7.4, L, 10.2, PZ, 0, "Caster"); Npc(8, -26.5, 0, 21.4, PZ, 2, "Nurse"); Npc(9, -15.6, 0, -20.5, PZ, 0, "Berth clerk"); Npc(10, 24.4, 0, -25.2, PZ, 4, "Furnace hand, off shift"); Npc(11, -8.1, U, 3, PX, 0, "Charger");
 
         // ---- outside: a cross of bays, the hall standing out of the middle with a chimney at each corner, ore silos hanging below

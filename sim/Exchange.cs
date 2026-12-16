@@ -67,7 +67,7 @@ public partial class StructureDef
         Sides(53.6, 59.4, GalY, GalY + 2.5, 4.55, 5); S(59.4, 60, GalY, GalY + 2.7, -1.35, 1.35);
 
         void Npc(int i, double x, double y, double z, D3 f, int room, string n) => d.Prop($"npc{i}", Fx.Npc, Box.Of(x - 0.3, x + 0.3, y, y + 1.8, z - 0.3, z + 0.3), f, n, room, i);
-        var hand = d.Berths[0].Place(new D3(10, 0, 4.6)); Npc(0, hand.X, 0, hand.Z, NX, d.Berths[0].Room, "Dockhand"); Npc(9, 9.5, 0, -3.1, PX, 0, "Berth clerk"); Npc(10, 15.5, 0, 19.3, NX, 0, "Waiting passenger"); Npc(11, 9.6, 0, 33.4, PX, 0, "Porter"); Npc(12, 15.5, 0, -19.6, NX, 0, "Shipping agent"); Npc(1, 31.6, 0, 3.4, PX, 2, "Off-shift hauler"); Npc(2, 42.8, 0, 18.15, NZ, 4, "Bartender"); Npc(3, 21.4, 0, -1.9, NX, 1, "Security"); Npc(4, 37.3, 0, 13.6, PX, 4, "Drunk"); Npc(5, 58.2, GalY, 0, NX, 5, "Loan officer");
+        var (hand, hr, hf) = d.Dockside(); Npc(0, hand.X, 0, hand.Z, hf, hr, "Dockhand"); Npc(9, 9.5, 0, -3.1, PX, 0, "Berth clerk"); Npc(10, 15.5, 0, 19.3, NX, 0, "Waiting passenger"); Npc(11, 9.6, 0, 33.4, PX, 0, "Porter"); Npc(12, 15.5, 0, -19.6, NX, 0, "Shipping agent"); Npc(1, 31.6, 0, 3.4, PX, 2, "Off-shift hauler"); Npc(2, 42.8, 0, 18.15, NZ, 4, "Bartender"); Npc(3, 21.4, 0, -1.9, NX, 1, "Security"); Npc(4, 37.3, 0, 13.6, PX, 4, "Drunk"); Npc(5, 58.2, GalY, 0, NX, 5, "Loan officer");
         Npc(6, 35, 0, 3.3, NZ, 2, "Broker"); Npc(7, 39, GalY, 9.3, NZ, 2, "Clerk on a break"); Npc(8, 30.5, 0, -16.1, PZ, 3, "Nurse");
 
         // ---- outside: a stepped tower on the block the bay is sunk in, its root below, and the ring

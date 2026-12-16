@@ -47,6 +47,13 @@ public partial class StructureDef
         }
     }
     public List<BerthDef> Berths = new();
+    /// <summary>Bays that are never pressurised: a flexible tube runs from the concourse door to the ship's airlock instead.</summary>
+    public bool Tubes;
+    /// <summary>Inside a docking tube, in a bay's own axes: from the ship's airlock, over the platform and down its steps, to the door.</summary>
+    public static readonly Box TubeIn = Box.Of(2.9, 16, -0.3, 3.5, -1.5, 1.5);
+    public static readonly Box[] TubeWalls = { Box.Of(2.9, 16, 0, 3.6, -1.62, -1.5), Box.Of(2.9, 16, 0, 3.6, 1.5, 1.62), Box.Of(2.9, 16, 3.5, 3.62, -1.62, 1.62) };
+    /// <summary>Where the dockhand waits: on the concourse beside the first bay's door, out of the way of its air.</summary>
+    public (D3 at, int room, D3 face) Dockside() { var b = Berths[0]; return (b.Place(new D3(17.3, 0, -3.0)), Doors.First(d => d.B == b.Room).A, b.OutDir(new D3(0, 0, 1))); }
     /// <summary>Simple outlines of the ships that call, for other ships to bump into. The first is the Kestrel's.</summary>
     public static readonly Box[][] Outline = { new[] { Box.Of(-2.95, 2.95, -0.55, 2.95, -9.95, 12.55), Box.Of(-5.4, 5.4, 0.1, 2.1, 4.6, 13) }, new[] { Box.Of(-2.95, 2.95, -0.7, 5.4, -12.2, 14.2), Box.Of(-5.6, 5.6, 0.2, 4.2, 3.4, 13.6), Box.Of(-5.2, 5.2, 0.4, 3.8, -11, -3.2) } };
 }
@@ -124,7 +131,7 @@ public partial class World
     {
         s.Cleared = false; s.Queued = ""; s.DockedAt = ""; s.Dock = DockState.Free; s.Bay = -1; if (bay < 0 || !BayFree(sid, bay)) bay = FirstFree(sid);
         if (bay < 0 && Econ.Traders.Where(t => t.Port == sid && t.Call != Visit.Away).MinBy(t => t.Leaves) is { } guest) { bay = guest.Bay; guest.Call = Visit.Away; guest.Bay = -1; }
-        s.Dock = bay < 0 ? DockState.Stored : DockState.Docked; s.BayP = 1; s.Venting = s.Held = false; s.DockedAt = sid; s.Bay = bay; s.SeenAt = Now; s.Super = Sc.Off; s.Autopilot = 0; s.AngVel = D3.Zero; s.Vel = SiteNow[sid].vel; Seat(s); foreach (var b in s.Breakers) b.Closed = true;
+        s.Dock = bay < 0 ? DockState.Stored : DockState.Docked; s.BayP = 1; s.Tube = DefOf(Site(sid)!).Tubes ? 1 : 0; s.Venting = s.Held = false; s.DockedAt = sid; s.Bay = bay; s.SeenAt = Now; s.Super = Sc.Off; s.Autopilot = 0; s.AngVel = D3.Zero; s.Vel = SiteNow[sid].vel; Seat(s); foreach (var b in s.Breakers) b.Closed = true;
         foreach (var p in Players.Where(p => p.Frame == s.Id).ToList()) if (bay >= 0) ToStationFrame(p, s); else { p.Frame = sid; p.Seated = p.Asleep = p.AtTerminal = false; p.Pos = DefOf(Site(sid)!).Clinic; p.Rot = Quat.Identity; p.Up = D3.Up; p.Walking = true; }   // a full station takes the ship below and lets its people out first
     }
     void Seat(Ship s) { if (s.Dock == DockState.Docked) { var b = BayOf(s); s.Pos = SiteNow[s.DockedAt].pos + b.Ship; s.Rot = b.Rot; } else s.Pos = SiteNow[s.DockedAt].pos; }

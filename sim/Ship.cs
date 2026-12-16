@@ -73,8 +73,10 @@ public class Ship
     public Dev D(string id) => Devs[Array.FindIndex(StructureDef.ShipDevices, d => d.Id == id)];
     public double P(int room) => room < 0 ? ExtP : Rooms[room].Gas / Def.Rooms[room].Box.Volume;
     /// <summary>The air in the bay it stands in, 0 to 1 atm: pumped down before the lift moves and up again after it, while docked or on the pad.</summary>
-    public double BayP = 1; /* set when it has asked to leave: the bay is being pumped down under it */ public bool Venting; [JsonIgnore, Net] public bool Held;
+    public double BayP = 1; /* set when it has asked to leave: the bay is being pumped down under it */ public bool Venting; /* how far a docking tube has reached out to it, 0 to 1 */ public double Tube; [JsonIgnore, Net] public bool Held;
     [JsonIgnore] public double ExtP => Dock == DockState.Docked ? BayP : 0;
+    /// <summary>What a hole in the hull lets in: the bay's air, but only a tube's air at the airlock, the rest of the hull still being in vacuum.</summary>
+    [JsonIgnore] public double Around => Tube > 0 ? 0 : ExtP;
     [JsonIgnore] public bool GravityOn => D("grav").Powered || Dock == DockState.Docked;
     /// <summary>Whether a room has weight. The airlock's floor plates cut out when it is pumped down, so nobody is thrown at the outer door when it opens: boots, or float.</summary>
     public bool Heavy(int room) => GravityOn && room >= 0 && (room != 4 || P(4) > 0.3);
@@ -137,7 +139,7 @@ public class Ship
         {
             var r = Rooms[i]; double p = P(i); bool duct = !(i == 4 && lockShut) && !Faults.Any(f => f.Kind == "duct" && f.Room == i);
             if (duct && r.Valve > 0.02 && p < 0.998 && Air > 0) { var f = Math.Min(Math.Min(Air, 4 * r.Valve * dt), (1 - p) * V(i)); r.Gas += f; Air -= f; }
-            foreach (var f in Faults) if (f.Kind == "breach" && f.Room == i) r.Gas += (ExtP - p) * Math.Min(1.2 * f.Sev * dt, V(i) * 0.5);
+            foreach (var f in Faults) if (f.Kind == "breach" && f.Room == i) r.Gas += (Around - p) * Math.Min(1.2 * f.Sev * dt, V(i) * 0.5);
             if (D("heater").Powered && D("heater").Work > 0 && r.Valve > 0.02 && p > 0.2 && r.Temp < 22) r.Temp += 0.12 * dt;
             if (i == 6 && Fuel > 0 && r.Temp < 24) r.Temp += 0.02 * dt;
             double amb = Dock == DockState.Docked ? 19 : -90; r.Temp += (amb - r.Temp) * dt / (p < 0.1 ? 500 : 3600);

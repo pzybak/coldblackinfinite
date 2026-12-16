@@ -221,6 +221,23 @@ T("a finished supply job stops tracking its good", () =>
     var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; w.SetAutopilot(s, 2); for (int i = 0; i < 60 * 300 && s.Dock != DockState.Docked; i++) w.Tick(); var st = s.DockedAt; var c = new Contract { Id = "x1", Kind = "supply", Good = "pump", Qty = 1, To = st, From = st, Pay = 900, Title = "Salvage a coolant pump" };
     w.Econ.St(st).Board.Add(c); w.Submit("p1", new CTrade("accept", "x1")); w.Tick(); Is(p.Tracked.Contains("pump"), "tracked on taking it"); p.Give("pump"); w.Submit("p1", new CTrade("deliver", "x1")); w.Tick(); Is(!p.Jobs.Contains(c) && !p.Tracked.Contains("pump"), $"still tracked: jobs {p.Jobs.Count}, tracked {string.Join(",", p.Tracked)}");
 });
+T("at the Warren a tube runs out to the airlock; the bay stays in vacuum", () =>
+{
+    var w = World.Create(3, "T", false, true); void Do(string l) { w.Submit("p1", new CCheat(l)); w.Tick(); } Do("fix"); var s = w.Ships[0]; var p = w.Players[0]; var wa = w.Sys.Sites.First(x => x.Def == "station" && w.DefOf(x).Tubes); var def = w.DefOf(wa);
+    Do("dock " + wa.Id); Do("fill"); Run(w, 0.5); int bay = s.Bay; var b = def.Berths[bay]; int door = def.Doors.FindIndex(d => d.B == b.Room);
+    Is(s.Tube == 1 && s.ExtP == 1 && s.Around == 0 && w.BayAir(wa.Id, bay) == 0 && w.TubeAir(wa.Id, bay) == 1 && w.DoorIsOpen(wa.Id, door), $"moored without a tube: {s.Tube} {w.TubeAir(wa.Id, bay)}");
+    // breathing in the tube, not beside it
+    p.Frame = wa.Id; p.Walking = true; p.Up = D3.Up; p.SuitOn = false; p.Pos = b.Place(new D3(12, 0.05, 0)); Run(w, 0.2); Is(p.Env > 0.95, "no air in the tube: " + p.Env);
+    p.Pos = b.Place(new D3(12, 0.05, 6)); Run(w, 0.2); Is(p.Env == 0, "air in a tube station's bay: " + p.Env);
+    // walking out of the tube is stopped by its wall
+    p.Pos = b.Place(new D3(12, 0.05, 0)); Run(w, 0.2); var side = b.Place(new D3(12, 0, 4)); Walk(w, p, side.X, side.Z, 3); Is(b.Place(StructureDef.TubeIn).Has(p.Pos), "walked through the tube wall to " + b.In(p.Pos));
+    // leaving: held while somebody unsuited is in it, then emptied, drawn in, and up
+    w.Launch(s); Run(w, 5); Is(s.Venting && s.BayP == 1 && s.Held, $"emptied the tube round somebody: {s.BayP:0.00}");
+    p.Pos = b.Place(new D3(20, 0.05, 0)); for (int i = 0; i < 60 * 30 && s.Dock == DockState.Docked; i++) w.Tick(); Is(s.Dock == DockState.Raising && s.Tube == 0 && !w.DoorIsOpen(wa.Id, door), $"did not leave cleanly: {s.Dock} tube {s.Tube:0.00}");
+    // coming back: the tube reaches out, seals, fills, and only then is it docked
+    for (int i = 0; i < 60 * 30 && s.Dock != DockState.Free; i++) w.Tick(); w.Submit("p1", new CCheat("god")); w.Tick(); s.Target = wa.Id; w.SetAutopilot(s, 2); for (int i = 0; i < 60 * 300 && s.Dock != DockState.Docked; i++) w.Tick(); Is(s.Dock == DockState.Docked && s.Tube < 0.1 && !w.DoorIsOpen(wa.Id, def.Doors.FindIndex(d => d.B == def.Berths[s.Bay].Room)), $"back: {s.Dock} tube {s.Tube:0.00}");
+    for (int i = 0; i < 60 * 20 && s.BayP < 1; i++) w.Tick(); Is(s.Tube == 1 && s.BayP == 1 && s.Log.Any(l => l.Contains("tube sealed")), $"tube never filled: {s.Tube:0.00} {s.BayP:0.00}"); Is(w.BayAir(wa.Id, s.Bay) == 0, "bay filled");
+});
 T("a bay is pumped down before its lift moves and up again after, with its door shut meanwhile", () =>
 {
     var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; w.SetAutopilot(s, 2); for (int i = 0; i < 60 * 300 && s.Dock != DockState.Lowering; i++) w.Tick(); Is(s.Dock == DockState.Lowering && s.BayP == 0, $"lowered into a full bay: {s.Dock} {s.BayP:0.00}");
@@ -303,7 +320,7 @@ T("the Exchange: every counter, the stairs, the gallery and the rooms off it, on
     return (w, p, (x, z) => { Is(Walk(w, p, x, z, 40), $"stuck at {p.Pos} on the way to {x}, {z}"); return true; }, (key, ui) => { w.Events.Clear(); Use(w, p, key, f); Is(w.Events.Any(e => e.Text == ui), $"{key} from {p.Pos}: {w.Look(p)}"); });
 }
 /// Walks into every bay from the hall, if the door can be reached in a straight line from (x, z) beside it.
-void Bays(World w, Player p, StructureDef d, Func<BerthDef, IEnumerable<D3>> way) { foreach (var b in d.Berths) { foreach (var q in way(b)) Is(Walk(w, p, q.X, q.Z, 60), $"{b.Name}: stuck at {p.Pos} on the way to {q}"); foreach (var q in new[] { new D3(18, 0, 0), new D3(12, 0, 0), new D3(12, 0, 6), new D3(8, 0, 12), new D3(12, 0, 6), new D3(12, 0, 0), new D3(18, 0, 0) }.Select(b.Place)) Is(Walk(w, p, q.X, q.Z), $"{b.Name}: stuck at {p.Pos}"); } }
+void Bays(World w, Player p, StructureDef d, Func<BerthDef, IEnumerable<D3>> way) { foreach (var b in d.Berths) { foreach (var q in way(b)) Is(Walk(w, p, q.X, q.Z, 60), $"{b.Name}: stuck at {p.Pos} on the way to {q}"); if (d.Tubes) { Is(w.InBay(p.Frame, d.Berths.IndexOf(b)) is { Tube: >= 1 } || !w.DoorIsOpen(p.Frame, d.Doors.FindIndex(x => x.B == b.Room)), $"{b.Name}: open onto vacuum with no tube"); continue; } foreach (var q in new[] { new D3(18, 0, 0), new D3(12, 0, 0), new D3(12, 0, 6), new D3(8, 0, 12), new D3(12, 0, 6), new D3(12, 0, 0), new D3(18, 0, 0) }.Select(b.Place)) Is(Walk(w, p, q.X, q.Z), $"{b.Name}: stuck at {p.Pos}"); } }
 T("the Smelter: every counter, the bridges, the stairs both ways and the rooms off it, on foot", () => {
     var d = StructureDef.Smelter; const double L = StructureDef.SmLow, U = StructureDef.SmTop; var (w, p, Go, Ui) = Visit_(d, "home/st1", new(18, 0.05, 0)); void Y(double y, string what) => Is(Math.Abs(p.Pos.Y - y) < 0.1, $"{what}: {p.Pos}");
     Go(18, 12); Go(18.4, 18.4); Ui("market", "market"); Go(22.6, 18.4); Go(22.6, 23.2); Go(28.5, 23.2); FaceTo(w, p, new(28.5, 1.6, 25.6)); Is(w.Look(p)?.Key == "npc2", "cook " + w.Look(p)); Go(22.6, 23.2); Go(22.6, 18.4); Go(18.4, 18.4); Go(0, 18.2); Go(-18.4, 18.4); Ui("board", "board"); Go(-24, 18.4); Go(-26.5, 20.2); Go(-28.7, 21.6); Go(-28.7, 23); Ui("clinic", "clinic"); Go(-28.7, 21.6); Go(-26.5, 20.2); Go(-24, 18.4); Go(-18.4, 18.4);

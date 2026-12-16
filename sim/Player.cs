@@ -44,7 +44,7 @@ public partial class World
     {
         var q = p.Pos + p.Up * (p.Walking ? 0.6 : 0); if (Ship_(p.Frame) is { } s) return (s, s.Def.RoomAt(q)); if (Beside(p) is { } b && b.Def.RoomAt(BayOf(b).In(q)) is >= 0 and var r) return (b, r); return (null, -1);
     }
-    public bool DoorIsOpen(string frame, int i) => Ship_(frame) is { } s ? s.DoorOpen[i] : FrameDef(frame).Doors[i] is var d && (d.Hole || BayOf(frame, d.B) is { } bay && BayAir(frame, bay) >= 0.98) || Wrecks.FirstOrDefault(w => w.Id == frame) is { VaultOpen: true };
+    public bool DoorIsOpen(string frame, int i) => Ship_(frame) is { } s ? s.DoorOpen[i] : FrameDef(frame).Doors[i] is var d && (d.Hole || BayOf(frame, d.B) is { } bay && (FrameDef(frame).Tubes ? TubeAir(frame, bay) : BayAir(frame, bay)) >= 0.98) || Wrecks.FirstOrDefault(w => w.Id == frame) is { VaultOpen: true };
     /// <summary>Which berth of a station a room is, if it is one.</summary>
     public int? BayOf(string frame, int room) { if (Site(frame)?.Def != "station") return null; var bs = DefOf(Site(frame)!).Berths; for (int k = 0; k < bs.Count; k++) if (bs[k].Room == room) return k; return null; }
 
@@ -55,6 +55,7 @@ public partial class World
         if (clear) _near.Clear(); var def = FrameDef(frame); if (via != null) at = via.In(at); var q = Box.At(at, r * 2, r * 2, r * 2); bool inside = def.Exterior.Count == 0 || def.Envelope.Grow(0.5).Has(at); void Add(in Box b) { if (b.Hits(q)) _near.Add(via?.Out(b) ?? b); }
         foreach (var b in inside ? def.Solids : def.Exterior) Add(b.Box); if (!inside) return;
         if (Ship_(frame) is { Crates.Count: > 0 } cs) { var me = People.Where(x => x.Frame == frame || via != null && x.Frame == cs.DockedAt).Select(x => (x.Walking ? Body(x.Pos, x.Up, 1.75) : Box.At(x.Pos, 0.7, 0.7, 0.7)) is var b && x.Frame == frame ? b : via!.In(b)).ToList(); foreach (var k in cs.Crates) if (!me.Any(m => m.Grow(-1e-4).Hits(k.Box))) Add(k.Box); }  // cargo loaded onto somebody lets them walk out of it
+        if (def.Tubes && via == null) for (int k = 0; k < def.Berths.Count; k++) if (InBay(frame, k) is { Dock: DockState.Docked, Tube: >= 1 }) foreach (var t in StructureDef.TubeWalls) Add(def.Berths[k].Place(t));   // a tube that has reached its ship
         foreach (var b in def.Glass) Add(b.Box); if (def.Patches.Count > 0 && HasDen(frame)) foreach (var b in def.Patches) Add(b);
         for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i)) Add(def.Doors[i].Box);
         if (def.Parts.Count > 0) foreach (var f in def.Fixtures) if (f.Kind == Fx.Part && !PartGone(frame, f.Idx)) Add(f.Box);
@@ -104,7 +105,7 @@ public partial class World
     {
         var (s, room) = RoomOf(p); if (s != null && room >= 0) { pressure = s.P(room); temp = s.Rooms[room].Temp; return pressure > 0.45; }
         if (DenAirAt(p) is >= 0 and var den) { pressure = den; temp = 14; return den > 0.45; }
-        if (InStation(p)) { pressure = BayOf(p.Frame, DefOf(Site(p.Frame)!).RoomAt(p.Pos)) is { } bay ? BayAir(p.Frame, bay) : 1; temp = 19 - 60 * (1 - pressure); return pressure > 0.45; }   // a bay is only as full as its pumps have made it
+        if (InStation(p)) { pressure = BayOf(p.Frame, DefOf(Site(p.Frame)!).RoomAt(p.Pos)) is { } bay ? DefOf(Site(p.Frame)!) is { Tubes: true } td && td.Berths[bay].Place(StructureDef.TubeIn).Has(p.Pos) ? TubeAir(p.Frame, bay) : BayAir(p.Frame, bay) : 1; temp = 19 - 60 * (1 - pressure); return pressure > 0.45; }   // a bay is only as full as its pumps have made it
         pressure = 0; temp = -120; return false;
     }
 

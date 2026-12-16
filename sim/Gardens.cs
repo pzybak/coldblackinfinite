@@ -47,7 +47,7 @@ public partial class StructureDef
         d.Prop("finance", Fx.Finance, Box.Of(6.8, 9.2, 0, 1.2, 16, 17), PZ, "Loan officer", 8); S(0.2, 0.8, 0, 2.4, 13, 19); foreach (var x in new[] { 6.6, 8.8 }) S(x, x + 0.6, 0, 0.46, 18.3, 18.9); S(11.2, C, 0, 2.4, 13, 22);
 
         void Npc(int i, double x, double y, double z, D3 face, int room, string n) => d.Prop($"npc{i}", Fx.Npc, Box.Of(x - 0.3, x + 0.3, y, y + 1.8, z - 0.3, z + 0.3), face, n, room, i);
-        var hand = d.Berths[0].Place(new D3(10, 0, 4.6)); Npc(0, hand.X, 0, hand.Z, NX, d.Berths[0].Room, "Dockhand"); Npc(1, -18.3, 0, 12.4, PX, 0, "Grower"); Npc(2, -9.4, 0, 20.9, NZ, 7, "Tea keeper"); Npc(3, -13.4, 0, -3.4, NX, 0, "Security"); Npc(4, 6.6, 0, -7.0, NX, 4, "Man asleep on his feet"); Npc(5, 8, 0, 15.2, PZ, 8, "Loan officer");
+        var (hand, hr, hf) = d.Dockside(); Npc(0, hand.X, 0, hand.Z, hf, hr, "Dockhand"); Npc(1, -18.3, 0, 12.4, PX, 0, "Grower"); Npc(2, -9.4, 0, 20.9, NZ, 7, "Tea keeper"); Npc(3, -13.4, 0, -3.4, NX, 0, "Security"); Npc(4, 6.6, 0, -7.0, NX, 4, "Man asleep on his feet"); Npc(5, 8, 0, 15.2, PZ, 8, "Loan officer");
         Npc(6, -6, 0, -19.2, PZ, 5, "Seed keeper"); Npc(7, 18.3, 0, 22.8, NX, 2, "Picker"); Npc(8, 6.6, 0, -19.4, PX, 6, "Herbalist"); Npc(9, 2.7, 0, -24.15, NZ, 1, "Berth clerk"); Npc(10, -8.2, 0, 24.2, PZ, 3, "Nurseryman"); Npc(11, -10.9, G, -4, PX, 4, "Visitor");
 
         // ---- outside: the bays like petals round the glass ring, a dome over the court, mirrors spread below to catch the sun

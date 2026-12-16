@@ -21,6 +21,7 @@
 - **Emergency patch:** one hull patch in the airlock locker, replaced at every dock.
 - **Suit locker:** the suit comes with the hand drill the first time. Using the locker again, worn or carried, hangs the suit back on its hook.
 - **Bay air:** a bay is pumped down before its lift moves and pumped back up after it lands (about 7 s out, 14 s in). Its door to the concourse stays shut until it is at pressure, with a red lamp over it and the reading on the berth display. The vent waits while anyone unsuited is on the bay floor. Opening the ship's airlock early meets the bay's real pressure.
+- **Docking tubes:** the Warren cannot afford to fill its bays. They stay in vacuum, and once a ship is down a ribbed tube runs from the concourse door to its airlock (6 s), seals and fills (5 s). Leaving, the tube is emptied and drawn back before the lift rises. Dockhands at every station now wait on the concourse beside bay 1, not on its floor.
 - **Airlock weight:** the airlock's floor has no weight once it is below 0.3 atm (`Ship.Heavy`), so people float or use their boots there.
 - **Debug mode:** a tick box on the New game page. No debt, and `` ` `` or F1 opens a console. Commands are in `sim/Cheats.cs` and are refused in normal games.
 - **Supercruise limits:** engages 5 km from a station, ignores the station it started beside until 15 km out, and ends 12 km short of the target. Docking is only offered within 15 km (`DropOut`, `DockRange` in `sim/Flight.cs`).

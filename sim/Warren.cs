@@ -10,7 +10,7 @@ public partial class StructureDef
     public const int WaSteps = 14; public const double WaTread = 0.28;
     static StructureDef MakeWarren()
     {
-        const double X = WaX, Z = WaZ, A = WaWX, B = WaWZ, U = WaG1, V = WaG2, L = WaLane, G = WaGal, E = 24.6; var d = new StructureDef { Id = "warren", Gravity = true, Air = true, Envelope = Box.Of(-46.8, 46.8, -0.2, WaTop + 0.2, -58.8, 58.8), Clinic = new(-11.3, 0.05, -3.6), ClinicYaw = Math.PI / 2 };
+        const double X = WaX, Z = WaZ, A = WaWX, B = WaWZ, U = WaG1, V = WaG2, L = WaLane, G = WaGal, E = 24.6; var d = new StructureDef { Id = "warren", Tubes = true, Gravity = true, Air = true, Envelope = Box.Of(-46.8, 46.8, -0.2, WaTop + 0.2, -58.8, 58.8), Clinic = new(-11.3, 0.05, -3.6), ClinicYaw = Math.PI / 2 };
         d.Room("Light well", -A, A, 0, WaTop, -B, B); d.Room("East lane", L, X, 0, 9, -E, E); d.Room("West lane", -X, -L, 0, 9, -E, E); d.Room("North lane", -X, X, 0, 7, -Z, -25); d.Room("South lane", -X, X, 0, 7, 25, Z);
         d.Room("East alley", 7.4, 12.6, 0, 3, -5, -3.2); d.Room("West alley", -12.6, -7.4, 0, 3, 3.2, 5); d.Room("North alley", -3, -1.2, 0, 3.1, -E, -12.4); d.Room("South alley", 1.2, 3, 0, 3.1, 12.4, E);
         d.Room("Noodle bar", 7.4, 12.6, 0, 3, 1, 9); d.Room("Clinic", -12.6, -7.4, 0, 2.8, -9, -2); d.Room("Pawnshop", -12.6, -6.6, 0, 2.8, 13.4, 20.6); d.Room("Repair shop", 2.8, 12.6, 0, 3.4, -23, -14.6); d.Room("Flat", 7.4, 12.6, U, 5.8, 3, 8.4); d.Room("Cage homes", -12.6, -7.4, V, 9.2, -6, 4);
@@ -60,7 +60,7 @@ public partial class StructureDef
         S(-12.6, -11.5, V, V + 2.3, -6, 4); S(-8.5, -7.4, V, V + 2.3, -6, -2); S(-8.5, -7.4, V, V + 2.3, 0.6, 4);
 
         void Npc(int i, double x, double y, double z, D3 face, int room, string n) => d.Prop($"npc{i}", Fx.Npc, Box.Of(x - 0.3, x + 0.3, y, y + 1.8, z - 0.3, z + 0.3), face, n, room, i);
-        var hand = d.Berths[0].Place(new D3(10, 0, 4.6)); Npc(0, hand.X, 0, hand.Z, PX, d.Berths[0].Room, "Dockhand"); Npc(1, 14.5, 0, -10.2, PX, 1, "Stallkeeper"); Npc(2, 9.6, 0, 6.2, NZ, 9, "Cook"); Npc(3, -16.8, 0, -8.4, PX, 2, "Block warden"); Npc(4, 11.6, 0, 1.5, PZ, 9, "Drunk"); Npc(5, -8.2, 0, 17, NX, 11, "Loan officer"); Npc(6, 16.5, 0, 4.9, PX, 1, "Customer");
+        var (hand, hr, hf) = d.Dockside(); Npc(0, hand.X, 0, hand.Z, hf, hr, "Dockhand"); Npc(1, 14.5, 0, -10.2, PX, 1, "Stallkeeper"); Npc(2, 9.6, 0, 6.2, NZ, 9, "Cook"); Npc(3, -16.8, 0, -8.4, PX, 2, "Block warden"); Npc(4, 11.6, 0, 1.5, PZ, 9, "Drunk"); Npc(5, -8.2, 0, 17, NX, 11, "Loan officer"); Npc(6, 16.5, 0, 4.9, PX, 1, "Customer");
         Npc(7, -9.1, 0, -6.4, NX, 10, "Dentist"); Npc(8, -4.3, 0, -5.4, PX, 0, "Tile player"); Npc(9, -14.4, 0, -16.2, NX, 2, "Berth clerk"); Npc(10, 5.6, 0, -19, PX, 12, "Repairer"); Npc(11, 4.2, 0, 10.9, NZ, 0, "Water carrier"); Npc(12, 6.55, U, 8.8, NX, 0, "Neighbour"); Npc(13, 10.6, U, 4.2, NX, 13, "Tenant"); Npc(14, -10.2, V, 1.5, NZ, 14, "Lodger"); Npc(15, -6.3, 0, 26.6, PZ, 4, "Off-shift hauler");
         Npc(16, 6.5, V, 8.6, NX, 0, "Man asleep on his feet"); Npc(17, 8.4, 0, -26.6, NZ, 3, "Scrap sorter"); Npc(18, -3.2, 0, 3.2, NX, 0, "Shrine keeper");
 
