@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode unshaded, shadows_disabled;
 uniform vec3 sun_dir; uniform vec3 sun_col : source_color = vec3(1.0);
 uniform int kind = 1; uniform float seed = 0.0; uniform mat3 spin; uniform float atmo = 0.0; uniform vec3 atmo_col : source_color = vec3(0.4, 0.6, 1.0);
+// a landable body wears a map baked from its own ground (client/src/GroundView.cs), lit like the chunks that take over from it
+uniform bool use_map = false; uniform sampler2D albedo_map : source_color, filter_linear_mipmap, repeat_enable; uniform sampler2D normal_map : filter_linear_mipmap, repeat_enable; uniform float map_gain = 2.6;
 uniform vec3 c0 : source_color; uniform vec3 c1 : source_color; uniform vec3 c2 : source_color; uniform float time = 0.0;
 varying vec3 obj; varying vec3 wn; varying vec3 wp;
 float h31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -17,6 +19,9 @@ void fragment() {
 	if (kind == 6 || kind == 7) {
 		float turb = fb(p * vec3(3.0, 9.0, 3.0) + seed + time * 0.002); float b = fb(vec3(p.y * 7.0 + turb * 0.9, seed, 1.0)); float fine = fb(vec3(p.y * 30.0 + turb * 3.0, seed, 4.0));
 		col = mix(c0, c1, smoothstep(0.3, 0.65, b)); col = mix(col, c2, smoothstep(0.45, 0.75, fine) * 0.6); if (kind == 7) col = mix(col, c0, 0.55);
+	} else if (use_map) {
+		float u1 = atan(p.x, p.z) / 6.2831853 + 0.5, u2 = fract(u1 + 0.5) - 0.5; vec2 uv = vec2(u1, acos(clamp(p.y, -1.0, 1.0)) / 3.14159265); vec2 gx = vec2(abs(dFdx(u1)) < abs(dFdx(u2)) ? dFdx(u1) : dFdx(u2), dFdx(uv.y)), gy = vec2(abs(dFdy(u1)) < abs(dFdy(u2)) ? dFdy(u1) : dFdy(u2), dFdy(uv.y));   /* the smaller of the two longitudes' steps, so the seam does not pick the smallest mip */
+		col = textureGrad(albedo_map, uv, gx, gy).rgb; n = normalize(transpose(spin) * (textureGrad(normal_map, uv, gx, gy).rgb * 2.0 - 1.0));
 	} else {
 		float h = terrain(p); const float e = 0.012; vec3 tx = normalize(cross(p, vec3(0.1, 1.0, 0.2))), ty = cross(p, tx); vec3 g = tx * (terrain(p + tx * e) - h) + ty * (terrain(p + ty * e) - h);
 		float crater = 0.0; if (atmo < 0.1) { vec3 q = p * 9.0 + seed; vec3 i = floor(q); float dd = length(fract(q) - 0.5 - (vec3(h31(i), h31(i + 5.0), h31(i + 9.0)) - 0.5) * 0.3); crater = smoothstep(0.34, 0.3, dd) * 0.25 - smoothstep(0.05, 0.0, abs(dd - 0.33)) * 0.3; }
@@ -28,6 +33,7 @@ void fragment() {
 		if (atmo > 0.3) { float c = fb(p * vec3(3.5, 6.0, 3.5) + seed * 3.0 + fb(p * 4.0 + time * 0.001) * 1.2); float cv = smoothstep(0.5, 0.74, c) * (kind == 3 ? 0.85 : 0.35); col = mix(col, vec3(0.72), cv); n = normalize(mix(n, normalize(wn), cv)); spec *= 1.0 - cv; }
 	}
 	float l = dot(n, sun_dir), geo = dot(normalize(wn), sun_dir); float day = max(l, 0.0) * smoothstep(-0.08, 0.12, geo); vec3 lit = col * sun_col * day * 1.5 + glow + col * vec3(0.004, 0.005, 0.007);
+	if (use_map) { float lm = max(l, 0.0), nv = max(dot(normalize(wn), v), 0.08); lit = col * sun_col * mix(lm, 2.0 * lm / (lm + nv), 0.6) * smoothstep(-0.03, 0.05, geo) * map_gain + col * 0.0025; }
 	lit += spec * sun_col * pow(max(dot(reflect(-sun_dir, normalize(wn)), v), 0.0), 60.0) * 0.8 * smoothstep(0.0, 0.2, geo);
 	if (atmo > 0.0) { float rim = pow(1.0 - max(dot(normalize(wn), v), 0.0), 3.0); float tw = smoothstep(-0.25, 0.3, geo); vec3 ac = mix(vec3(1.0, 0.42, 0.18), atmo_col, smoothstep(-0.1, 0.35, geo)); lit = mix(lit, ac * sun_col * tw, rim * atmo * 0.75); }
 	ALBEDO = lit;

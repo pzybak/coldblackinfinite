@@ -1,0 +1,182 @@
+using Godot; using ColdBlack.Sim; using System.Collections.Concurrent;
+namespace ColdBlack.Client;
+
+/// <summary>The ground of a landable body, once the eye is low over it: a cube split into a quadtree of chunks on each face and bent into a sphere, finer near the eye.
+/// Each chunk is a mesh built on a worker thread from <see cref="Terrain"/>, the same heights the server collides with, with skirts hanging from its edges to hide cracks between levels.
+/// Chunks are placed relative to the eye from doubles every frame, so single precision holds up at any distance. Far off, the whole body is drawn by chunks scaled in toward the eye to fit the depth range, as <see cref="SpaceView"/> does with spheres;
+/// further still, the sphere takes over, wearing a map baked from the same heights and colours, so the hand-over does not show.</summary>
+public partial class GroundView : Node3D
+{
+    // ---- tuning
+    /// <summary>Quads along a chunk's edge.</summary>
+    public const int Seg = 32;
+    /// <summary>A chunk splits in four when the eye is nearer than this many of its own widths: higher is finer and costlier. Set from the picture detail.</summary>
+    public static double SplitK = 2.2;
+    /// <summary>Chunks take over from the far sphere below this height, as a fraction of the body's radius, and give it back above Leave.</summary>
+    public const double Take = 0.3, Leave = 0.36;
+    /// <summary>Far ground is drawn scaled toward the eye so that it ends within this distance; other bodies are pushed out to just beyond it.</summary>
+    public const double FarFit = 215000, Behind = 232000;
+    /// <summary>The finest chunk's vertex spacing, metres.</summary>
+    public const double Finest = 0.8;
+    /// <summary>Most finished chunks handed to the renderer in one frame, and most built at once.</summary>
+    public const int ApplyPerFrame = 6; static readonly int Workers = Math.Clamp(System.Environment.ProcessorCount - 2, 1, 6);
+    /// <summary>Size of the baked map the far sphere and the far chunks wear.</summary>
+    public const int MapW = 2048, MapH = 1024;
+    /// <summary>A chunk is rebuilt when the sun has moved this far (radians) across its sky since its shadows were worked out.</summary>
+    public const double SunDrift = 0.006;
+
+    World _w = null!; SpaceView _space = null!; int _body = -1; Terrain _t = null!; Patch[] _roots = Array.Empty<Patch>(); ShaderMaterial _mat = null!; readonly Dictionary<int, ShaderMaterial> _mats = new();
+    readonly ConcurrentQueue<Job> _done = new(); readonly List<Patch> _want = new(); int _running; ulong _frame; readonly Stack<Chunk> _pool = new(); readonly List<Patch> _live = new();
+    readonly Dictionary<int, (Image a, Image n)?> _maps = new(); readonly ConcurrentQueue<(int id, Image a, Image n)> _baked = new();
+    D3 _relA, _relB; Quat _rotA, _rotB; double _tick = -1; string _frameId = ""; D3 _sunL;
+    /// <summary>Chunks waiting to be built or being built, for pictures that wait until the ground has settled.</summary>
+    public static int Busy; public static double BuildMs, LastBuildMs; public static int Built, Shown;
+
+    sealed class Patch { public int Face, Level; public long X, Y; public Patch[]? Kids; public D3 Mid; public double Size; public Chunk? Mesh; public Job? Job; public ulong Seen, Wanted, Split; public D3 Sun; public D3 Origin; }
+    sealed class Chunk { public MeshInstance3D M = null!; public ArrayMesh A = null!; }
+    sealed class Job { public Patch P = null!; public D3 Sun; public volatile bool Cancel; public Vector3[] V = null!, N = null!; public Color[] C = null!; public Vector2[] Uv = null!, Uv2 = null!; public D3 Origin; public double Ms; }
+
+    public void Setup(World w, SpaceView space) { _w = w; _space = space; }
+
+    /// <summary>Picks the body, keeps the quadtree right for the eye, starts builds, takes in finished ones and places every chunk.</summary>
+    /// <param name="frame">the frame everything is drawn in, and its</param><param name="fp">position and</param><param name="fr">rotation at the latest tick</param><param name="eye">the eye in frame axes, as drawn</param><param name="cp">the camera as drawn</param><param name="t">how far between the last two ticks this frame is drawn</param>
+    public void Sync(World w, string frame, D3 fp, Quat fr, D3 eye, Vector3 cp, float t)
+    {
+        _w = w; _frame++; var inv = fr.Inv(); var eyeW = fp + fr * eye; SplitK = SpaceView.Detail switch { 2 => 2.2, 1 => 1.8, _ => 1.4 };
+        foreach (var b in w.Sys.Bodies) if (b.Landable && !_maps.ContainsKey(b.Id) && (w.BodyNow[b.Id] - eyeW).Length < b.R * 120) { _maps[b.Id] = null; var bb = b; System.Threading.Tasks.Task.Run(() => { var (a, n) = Bake(bb); _baked.Enqueue((bb.Id, a, n)); }); }
+        while (_baked.TryDequeue(out var m)) { _maps[m.id] = (m.a, m.n); var at = ImageTexture.CreateFromImage(m.a); var nt = ImageTexture.CreateFromImage(m.n); _space.Map(m.id, at, nt); Mat(m.id).SetShaderParameter("albedo_map", at); Mat(m.id).SetShaderParameter("normal_map", nt); Mat(m.id).SetShaderParameter("has_map", true); }
+        // the body: the nearest landable one low enough, kept until the eye is clearly away
+        int want = _body; if (_body >= 0 && ((w.BodyNow[_body] - eyeW).Length - w.Sys.Bodies[_body].R) > w.Sys.Bodies[_body].R * Leave) want = -1;
+        if (want < 0) foreach (var b in w.Sys.Bodies) if (b.Landable && (w.BodyNow[b.Id] - eyeW).Length - b.R < b.R * Take) want = b.Id;
+        if (want != _body) Switch(want);
+        if (_body < 0) { _space.Under = -1; _space.Behind = 0; Busy = 0; return; }
+        var body = w.Sys.Bodies[_body];
+        // where the body is, in frame axes, between the last two ticks: the ground near a moving ship must not step at the tick rate
+        if (w.Now != _tick || _frameId != frame) { _relA = _tick < 0 ? inv * (w.BodyNow[_body] - fp) : _relB; _rotA = _tick < 0 ? inv * w.BodyRot(_body, w.Now) : _rotB; _relB = inv * (w.BodyNow[_body] - fp); _rotB = inv * w.BodyRot(_body, w.Now); if (w.Now - _tick > World.Dt * 1.5 || _tick < 0 || _frameId != frame) { _relA = _relB; _rotA = _rotB; } _tick = w.Now; _frameId = frame; }
+        var rel = D3.Lerp(_relA, _relB, t); var rot = Quat.Slerp(_rotA, _rotB, t); var toBody = rot.Inv(); var camL = toBody * (eye - rel); _sunL = (w.BodyRot(_body, w.Now).Inv() * (w.BodyNow[0] - w.BodyNow[_body])).Norm();
+        // the quadtree
+        _want.Clear(); foreach (var r in _roots) Walk(r, camL, true);
+        bool ready = _roots.All(r => r.Mesh != null); _space.Under = ready ? _body : -1;
+        foreach (var p in _want.OrderBy(p => p.Level).ThenBy(p => (p.Mid - camL).Length / p.Size)) { if (_running >= Workers) break; Start(p); }
+        Busy = _want.Count + _running;
+        for (int k = 0; k < ApplyPerFrame && _done.TryDequeue(out var j); k++) Apply(j);
+        // scale: the far ground is pulled in toward the eye so that it ends inside the depth range, and everything else in the sky is pushed out behind it
+        double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, Math.Pow(body.R + _t.Relief, 2) - rin * rin)); double k2 = Math.Min(1, FarFit / Math.Max(1, far));
+        _space.Behind = ready ? (float)Behind : 0; _mat.SetShaderParameter("scale", (float)k2); var cpd = new D3(cp.X, cp.Y, cp.Z); Shown = 0;
+        foreach (var p in _live) if (p.Mesh != null && p.Mesh.M.Visible) { Shown++; var at = rel + rot * p.Origin; var dp = cpd + (at - cpd) * k2; p.Mesh.M.Transform = new Transform3D(new Basis(rot.Q()).Scaled(Vector3.One * (float)k2), dp.V()); }
+        // let go of chunks nobody has needed for a while
+        if (_frame % 30 == 0) foreach (var p in _live.Where(p => _frame - p.Seen > 120).ToList()) { if (p.Job != null) { p.Job.Cancel = true; p.Job = null; } p.Mesh!.M.Visible = false; _pool.Push(p.Mesh); p.Mesh = null; _live.Remove(p); }
+    }
+
+    ShaderMaterial Mat(int id) { if (!_mats.TryGetValue(id, out var m)) { m = new ShaderMaterial { Shader = Mats.Sh("ground") }; var b = _w.Sys.Bodies[id]; double texel = b.R * Math.PI / MapH; m.SetShaderParameter("map_from", (float)(texel * Seg * SplitK * 0.7)); m.SetShaderParameter("map_full", (float)(texel * Seg * SplitK * 1.6)); _mats[id] = m; } return m; }
+
+    void Switch(int body)
+    {
+        foreach (var r in _roots) Drop(r); foreach (var p in _live.ToList()) Drop(p); _live.Clear(); _roots = Array.Empty<Patch>(); _body = body; _tick = -1; if (body < 0) return;
+        var b = _w.Sys.Bodies[body]; _t = b.Land; _mat = Mat(body); _roots = Enumerable.Range(0, 6).Select(f => NewPatch(f, 0, 0, 0)).ToArray();
+    }
+    Patch NewPatch(int f, int level, long x, long y) { double n = 1L << level, a = -1 + 2 * (x + 0.5) / n, c = -1 + 2 * (y + 0.5) / n; var d = Dir(f, a, c); var size = _t.R * Math.PI / 2 / n; return new Patch { Face = f, Level = level, X = x, Y = y, Size = size, Mid = d * (_t.R + _t.Height(d, size / 4)) }; }
+
+    /// <summary>Shows a patch or its four children, never neither: a patch stays up until all its children are built.</summary>
+    void Walk(Patch p, D3 cam, bool show)
+    {
+        p.Seen = _frame; double dist = Math.Max(0, (cam - p.Mid).Length - p.Size * 0.75); bool split = p.Level < 24 && p.Size / Seg > Finest && dist < p.Size * SplitK;
+        if (p.Mesh == null) Need(p);
+        if (split)
+        {
+            p.Kids ??= new[] { NewPatch(p.Face, p.Level + 1, p.X * 2, p.Y * 2), NewPatch(p.Face, p.Level + 1, p.X * 2 + 1, p.Y * 2), NewPatch(p.Face, p.Level + 1, p.X * 2, p.Y * 2 + 1), NewPatch(p.Face, p.Level + 1, p.X * 2 + 1, p.Y * 2 + 1) };
+            p.Split = _frame; bool kids = p.Kids.All(k => k.Mesh != null); Show(p, show && !kids); foreach (var k in p.Kids) Walk(k, cam, show && kids);
+        }
+        else { Show(p, show); if (show && p.Mesh != null && (p.Sun - _sunL).Length > SunDrift) Need(p); if (p.Kids != null) { foreach (var k in p.Kids) Hide(k); if (_frame - p.Split > 240) { foreach (var k in p.Kids) Drop(k); p.Kids = null; } } }
+    }
+    void Hide(Patch p) { Show(p, false); if (p.Kids != null) foreach (var k in p.Kids) Hide(k); }
+    void Show(Patch p, bool on) { if (p.Mesh != null && p.Mesh.M.Visible != on) p.Mesh.M.Visible = on; }
+    void Need(Patch p) { if (p.Job == null && p.Wanted != _frame) { p.Wanted = _frame; _want.Add(p); } }
+    /// <summary>Gives a patch's mesh back to the pool, and its children's.</summary>
+    void Drop(Patch p) { if (p.Job != null) { p.Job.Cancel = true; p.Job = null; } if (p.Mesh != null) { p.Mesh.M.Visible = false; _pool.Push(p.Mesh); p.Mesh = null; _live.Remove(p); } if (p.Kids != null) { foreach (var k in p.Kids) Drop(k); p.Kids = null; } }
+
+    void Start(Patch p)
+    {
+        var j = new Job { P = p, Sun = _sunL }; p.Job = j; _running++; var t = _t; var ld = (p.Face, p.Level, p.X, p.Y, p.Size);
+        System.Threading.Tasks.Task.Run(() => { try { if (!j.Cancel) Build(j, t, ld.Face, ld.Level, ld.X, ld.Y, ld.Size); } catch (Exception e) { GD.PrintErr(e); } _done.Enqueue(j); });
+    }
+    void Apply(Job j)
+    {
+        _running--; var p = j.P; if (p.Job != j) return; p.Job = null; if (j.Cancel || j.V == null) return; BuildMs += j.Ms; LastBuildMs = j.Ms; Built++;
+        var c = p.Mesh ?? (_pool.Count > 0 ? _pool.Pop() : null); if (c == null) { c = new Chunk { A = new ArrayMesh() }; c.M = new MeshInstance3D { Mesh = c.A, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; AddChild(c.M); }
+        c.A.ClearSurfaces(); var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = j.V; arr[(int)Mesh.ArrayType.Normal] = j.N; arr[(int)Mesh.ArrayType.Color] = j.C; arr[(int)Mesh.ArrayType.TexUV] = j.Uv; arr[(int)Mesh.ArrayType.TexUV2] = j.Uv2; arr[(int)Mesh.ArrayType.Index] = Index;
+        c.A.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); c.A.SurfaceSetMaterial(0, _mat); c.M.Visible = false; if (p.Mesh == null) _live.Add(p); p.Mesh = c; p.Sun = j.Sun; p.Origin = j.Origin;
+    }
+
+    // ------------------------------------------------------------------ building a chunk, on a worker thread
+    static readonly (D3 n, D3 u, D3 v)[] Faces = { (D3.Right, D3.Up, new(0, 0, 1)), (-D3.Right, new(0, 0, 1), D3.Up), (D3.Up, new(0, 0, 1), D3.Right), (-D3.Up, D3.Right, new(0, 0, 1)), (new(0, 0, 1), D3.Right, D3.Up), (new(0, 0, -1), D3.Up, D3.Right) };
+    /// <summary>Unit direction at face coordinates a, b in [-1, 1]; the tangent warp spreads the cube's cells evenly over the sphere.</summary>
+    static D3 Dir(int f, double a, double b) { var (n, u, v) = Faces[f]; return (n + u * Math.Tan(a * Math.PI / 4) + v * Math.Tan(b * Math.PI / 4)).Norm(); }
+    static readonly int[] Index = MakeIndex();
+    const int G = Seg + 1, Rim = 4 * Seg;
+    static int[] MakeIndex()
+    {
+        var l = new List<int>(); for (int i = 0; i < Seg; i++) for (int j = 0; j < Seg; j++) { int a = i * G + j, b = a + G, c = a + 1, d = b + 1; l.AddRange(new[] { a, c, b, b, c, d }); }
+        var ring = Ring(); for (int k = 0; k < Rim; k++) { int a = ring[k], b = ring[(k + 1) % Rim], c = G * G + k, d = G * G + (k + 1) % Rim; l.AddRange(new[] { a, b, c, b, d, c }); }
+        return l.ToArray();
+    }
+    /// <summary>The edge vertices in order round the chunk, for the skirt.</summary>
+    static int[] Ring() { var r = new List<int>(); for (int j = 0; j < Seg; j++) r.Add(j); for (int i = 0; i < Seg; i++) r.Add(i * G + Seg); for (int j = Seg; j > 0; j--) r.Add(Seg * G + j); for (int i = Seg; i > 0; i--) r.Add(i * G); return r.ToArray(); }
+    static readonly int[] RingIdx = Ring();
+
+    static void Build(Job j, Terrain t, int f, int level, long x, long y, double size)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew(); double n = 1L << level, a0 = -1 + 2 * x / n, b0 = -1 + 2 * y / n, ext = 2 / n, sp = size / Seg; int W = Seg + 3; var pos = new D3[W * W]; var dir = new D3[W * W]; var spot = new Terrain.Spot[W * W];
+        for (int i = 0; i < W; i++) for (int k = 0; k < W; k++) { if (j.Cancel) return; var d = Dir(f, a0 + ext * (i - 1) / Seg, b0 + ext * (k - 1) / Seg); var s = t.At(d, sp); int q = i * W + k; dir[q] = d; spot[q] = s; pos[q] = d * (t.R + s.H); }
+        var origin = pos[(Seg / 2 + 1) * W + Seg / 2 + 1]; j.Origin = origin; int nv = G * G + Rim; var V = new Vector3[nv]; var N = new Vector3[nv]; var C = new Color[nv]; var U = new Vector2[nv]; var U2 = new Vector2[nv];
+        for (int i = 0; i < G; i++) for (int k = 0; k < G; k++)
+        {
+            if (j.Cancel) return; int q = (i + 1) * W + k + 1, v = i * G + k; var d = dir[q]; var nn = (pos[q + W] - pos[q - W]).Cross(pos[q + 1] - pos[q - 1]).Norm(); if (nn.Dot(d) < 0) nn = -nn;
+            V[v] = (pos[q] - origin).V(); N[v] = nn.V(); C[v] = Paint(spot[q], 1 - nn.Dot(d), t.Tone(d, sp), t.Icy); U[v] = new((float)d.X, (float)d.Y); U2[v] = new((float)d.Z, i % 2 == 0 && k % 2 == 0 ? Shade(t, pos[q], d, nn, j.Sun, sp, size) : 0);
+        }
+        // shadows were worked out at every other vertex; the rest take the mean of their worked-out neighbours
+        for (int i = 0; i < G; i++) for (int k = 0; k < G; k++) { if (i % 2 == 0 && k % 2 == 0) continue; float a = 0; int c = 0; for (int di = -1; di <= 1; di++) for (int dk = -1; dk <= 1; dk++) { int ii = i + di, kk = k + dk; if (ii < 0 || kk < 0 || ii >= G || kk >= G || ii % 2 != 0 || kk % 2 != 0) continue; a += U2[ii * G + kk].Y; c++; } U2[i * G + k].Y = c > 0 ? a / c : 1; }
+        double skirt = sp * 4 + 2; for (int k = 0; k < Rim; k++) { int e = RingIdx[k], v = G * G + k; var d = new D3(U[e].X, U[e].Y, U2[e].X); V[v] = V[e] - (d * skirt).V(); N[v] = N[e]; C[v] = C[e]; U[v] = U[e]; U2[v] = U2[e]; }
+        j.V = V; j.N = N; j.C = C; j.Uv = U; j.Uv2 = U2; j.Ms = sw.Elapsed.TotalMilliseconds;
+    }
+    /// <summary>How much of the sun a point of ground sees, 0 to 1: steps toward the sun in growing strides, each against coarser ground, keeping the lowest angle above it. The sun is half a degree wide, so the edge is that soft.</summary>
+    static float Shade(Terrain t, D3 p, D3 up, D3 n, D3 sun, double sp, double size)
+    {
+        double el = up.Dot(sun); if (el < -0.03) return 0; if (el > 0.75) return 1; double low = 1, top = t.R + t.Peak, step = sp * 0.75, reach = Math.Min(t.R * 0.15, Math.Max(size * 60, 20000));
+        for (double s = step; s < reach; s *= 1.45)
+        {
+            var q = p + sun * s; double ql = q.Length; if (ql > top) break; double h = t.Height(q / ql, Math.Max(sp, s * 0.08)); low = Math.Min(low, (ql - t.R - h) / s); if (low < -0.006) return 0;
+        }
+        return (float)Math.Clamp(0.5 + low / 0.0093, 0, 1);
+    }
+
+    // ------------------------------------------------------------------ colour, shared by the chunks and the baked map
+    /// <summary>The ground's colour in sRGB: highland grey, darker smoother basalt in the flooded basins, bright fresh ejecta round young craters, a little darker and browner on steep slopes where rock shows through, and patches of soil of differing age.</summary>
+    public static Color Paint(Terrain.Spot s, double slope, double tone, bool icy)
+    {
+        float r, g, b; if (icy) { r = 0.72f; g = 0.75f; b = 0.79f; } else { r = 0.46f; g = 0.445f; b = 0.425f; }
+        float m = (float)s.Mare; if (m > 0) { var (mr, mg, mb) = icy ? (0.47f, 0.52f, 0.57f) : (0.285f, 0.282f, 0.276f); r += (mr - r) * m; g += (mg - g) * m; b += (mb - b) * m; }
+        float fr = (float)Math.Min(1, s.Fresh) * 0.8f; if (fr > 0) { var (cr, cg, cb) = icy ? (0.93f, 0.95f, 0.97f) : (0.66f, 0.65f, 0.63f); r += (cr - r) * fr; g += (cg - g) * fr; b += (cb - b) * fr; }
+        float st = (float)Math.Clamp((slope - 0.1) / 0.45, 0, 1); float k = 1 - 0.2f * st + 0.06f * (float)tone; return new(r * k * (1 + 0.03f * st), g * k, b * k * (1 - 0.04f * st));
+    }
+    /// <summary>The far sphere's maps: colour (sRGB) and the ground's normal in the body's axes, one texel per step of longitude and latitude, from heights at the texel's own scale.</summary>
+    static (Image a, Image n) Bake(Body b)
+    {
+        var t = b.Land; double texel = b.R * Math.PI / MapH; var h = new double[MapW * MapH]; var sp = new Terrain.Spot[MapW * MapH]; var tone = new double[MapW * MapH];
+        static D3 At(int x, int y) { double th = (y + 0.5) / MapH * Math.PI, ph = ((x + 0.5) / MapW - 0.5) * 2 * Math.PI; return new(Math.Sin(th) * Math.Sin(ph), Math.Cos(th), Math.Sin(th) * Math.Cos(ph)); }
+        System.Threading.Tasks.Parallel.For(0, MapH, y => { for (int x = 0; x < MapW; x++) { var d = At(x, y); var s = t.At(d, texel * 2.5); sp[y * MapW + x] = s; h[y * MapW + x] = s.H; tone[y * MapW + x] = t.Tone(d, texel); } });
+        var ca = new byte[MapW * MapH * 3]; var cn = new byte[MapW * MapH * 3];
+        System.Threading.Tasks.Parallel.For(0, MapH, y =>
+        {
+            for (int x = 0; x < MapW; x++)
+            {
+                D3 P(int i, int k) { k = Math.Clamp(k, 0, MapH - 1); i = (i + MapW) % MapW; return At(i, k) * (b.R + h[k * MapW + i]); }
+                var d = At(x, y); var nn = (P(x + 1, y) - P(x - 1, y)).Cross(P(x, y + 1) - P(x, y - 1)).Norm(); if (nn.Dot(d) < 0) nn = -nn; if (!nn.Finite || nn.Length < 0.5) nn = d;
+                var c = Paint(sp[y * MapW + x], 1 - nn.Dot(d), tone[y * MapW + x], t.Icy); int q = (y * MapW + x) * 3;
+                ca[q] = (byte)Math.Clamp(c.R * 255 + 0.5, 0, 255); ca[q + 1] = (byte)Math.Clamp(c.G * 255 + 0.5, 0, 255); ca[q + 2] = (byte)Math.Clamp(c.B * 255 + 0.5, 0, 255);
+                cn[q] = (byte)Math.Clamp((nn.X * 0.5 + 0.5) * 255 + 0.5, 0, 255); cn[q + 1] = (byte)Math.Clamp((nn.Y * 0.5 + 0.5) * 255 + 0.5, 0, 255); cn[q + 2] = (byte)Math.Clamp((nn.Z * 0.5 + 0.5) * 255 + 0.5, 0, 255);
+            }
+        });
+        var ia = Image.CreateFromData(MapW, MapH, false, Image.Format.Rgb8, ca); var inn = Image.CreateFromData(MapW, MapH, false, Image.Format.Rgb8, cn); ia.GenerateMipmaps(); inn.GenerateMipmaps(); return (ia, inn);
+    }
+}

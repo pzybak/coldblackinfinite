@@ -18,6 +18,7 @@
 - **Map and prices:** one system. Stations broadcast prices hourly, rock clusters are surveyed by flying within 80 km, and goods can be tracked.
 - **Main menu:** a live scene (`MenuScene` in `client/src/Menu.cs`) using the game's own sky, planet and ship, with the logotype drawn in code (`Wordmark`). Works with mouse, arrow keys or gamepad. The pause, settings, controls and death pages share the style. Render every page with `tools/shots.sh OUTDIR menu`.
 - **Airlock:** pumping it out also holds its supply valve shut until it is filled again or the inner door opens. From outside, the outer door cycles the airlock. A door cranked open by hand resists the interlock for 4 seconds (`Ship.ForcedHold`).
+- **Down to a moon:** airless moons and small rocky bodies have real ground (`sim/Terrain.cs`: basins, maria, craters in 13 sizes, ridges, fine noise; the same heights for flight, collision and drawing). Supercruise goes down to 25 km over them and slows with height; below 60 km flight assist holds against the turning ground and the navigation display shows height over the ground, sink rate and slope. The hull hits the ground like a station wall. Drawn as a chunked cube sphere with sun shadows marched through the heights (`client/src/GroundView.cs`), and from afar as a sphere wearing a map baked from the same heights. Air is worked out for every body (`sim/Air.cs`) but nothing lands in it yet. Playtest `test moon`, scenes `gr-`. Details and tuning in `docs/planets.md`.
 - **Collision warning:** `Ahead` in `sim/Flight.cs` steps along the ship's path and warns when braking should start. Silent under autopilot. The glass and the navigation display also show closing speed, and the flight display shows how far is left before supercruise works.
 - **Emergency patch:** one hull patch in the airlock locker, replaced at every dock.
 - **Suit locker:** the suit comes with the hand drill the first time. Using the locker again, worn or carried, hangs the suit back on its hook.
@@ -56,7 +57,7 @@
 - **Star system:** generated from a seed; five stations with interiors, derelicts, asteroid mining, 30 NPC traders, supply chains, contracts, the loan.
 
 ## Not built
-- Landing on planets, surfaces, vehicles, bases. Planets can be seen and orbited only.
+- Setting down and walking on a body, vehicles, bases (stage 2 of `docs/planets.md`). Landing on bodies with air.
 - Ship-to-ship combat, boarding, armour, other weapons; people living in wrecks do not yet leave them or chase anyone outside.
 - Factions as a simulation: reputation, borders, wars, law.
 - Other star systems, gates, jump drives. The map therefore covers one system; there is no galaxy map yet.

@@ -16,6 +16,7 @@ public partial class World
         new("sell", "What it all sells for", "Docked with ore and salvage in the hold. Do the prices feel right for the work?"),
         new("dock", "Flying in by hand", "In the seat, 12 km out and moving. Ask for clearance and dock without the autopilot. In a shared game: does the ship answer at once?"),
         new("fight", "People in a wreck", "Outside the second wreck with a pistol, a medkit and spare rounds. Two or three people live inside and will not talk. Get in, deal with them and take what they had. Is it over quickly? Does a hit feel serious? Behind their soft airlock there is air: do shots sound different in there, and what happens if you take a torch to it?"),
+        new("moon", "Down to a moon", "In the seat, in a low orbit 40 km over the first moon you can land on, with flight assist off so the orbit holds. Switch assist on ({key:assist}) and she stops over the ground; then go down on thrusters, skim the craters, and try hitting a crater wall. Is the descent the right length? Does the ground look right at every height, with no seams or popping?"),
         new("together", "Two aboard", "Everybody playing is brought aboard your ship and made crew. One flies hard while another walks about, then swap. Does anybody slide, jump or fall through?"),
     };
     void RunTest(Player p, string name)
@@ -38,6 +39,12 @@ public partial class World
             case "sell": { foreach (var (id, n) in new[] { ("ferrite", 12), ("cuprite", 8), ("rareearth", 3), ("pump", 1), ("avionics", 1), ("scrap", 6) }) Stow(id, n); Cheat(p, "dock st0"); break; }
             case "fight": { var at = Sys.Ref("wk1"); Jump(p, s, at); Raiders.RemoveAll(r => r.Site == at); Occupy(Site(at)!); Have("pistol"); Have("medkit"); if (p.Bag.GetValueOrDefault("rounds") < 24) p.Give("rounds", 24 - p.Bag.GetValueOrDefault("rounds")); p.Mag = MagSize; Ready(p, "pistol"); FloatAt(at, new(12, 2, 0.5), new(0, 1.2, 0.5)); break; }
             case "dock": { var at = Sys.Ref("st0"); Jump(p, s, at); var (c, v) = SiteNow[at]; s.Pos = c + (s.Pos - c).Norm() * 12000; s.Rot = Quat.Look(c - s.Pos, D3.Up); s.RefVel = v; s.Vel = v + (c - s.Pos).Norm() * 80; s.Assist = true; s.Throttle = 0.3; _grav.Remove(s.Id); Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break; }
+            case "moon":
+                {
+                    if (FirstLanding() is not { } b) { Out("No body in this system can be landed on"); return; } Jump(p, s, Sys.Ref(b)); int i = b.Id; var c = BodyNow[i]; var sun = (BodyNow[0] - c).Norm(); var side = sun.Cross(D3.Up).Norm(); if (side.Length < 0.5) side = sun.Perp();
+                    var up = (sun * Math.Cos(1.15) + side * Math.Sin(1.15)).Norm(); /* the sun 24° over the horizon, so shadows are long */ var along = up.Cross(sun.Cross(up)).Norm() * -1; if (along.Length < 0.5) along = up.Perp(); double r = b.R + b.Land.Height(BodyRot(i, Now).Inv() * up) + 40000;
+                    s.Pos = c + up * r; s.Vel = s.RefVel = Sys.BodyVel(i, Now) + along * Math.Sqrt(b.Mu / r); s.Rot = Quat.Look(along, up); s.Assist = false; s.Throttle = 0; _grav.Remove(s.Id); Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break;
+                }
             case "together":
                 {
                     var at = Sys.Ref("st0"); Jump(p, s, at); Board(p, s); double z = -3.5; foreach (var q in People.Where(q => q != p && !q.Dead)) { p.Crew.Add(q.Id); q.Crew.Add(p.Id); q.Load = null; q.Seated = q.AtTerminal = q.Asleep = q.Crouched = false; q.Vel = D3.Zero; q.Walking = true; q.Pitch = 0; PutAboard(q, s, new(0, 0.05, z)); z += 0.9; if (z > 1) z = -3.5; Tell(q, $"{p.Name} brought you aboard for a test"); } if (People.Count() == 1) Out("Nobody else is here yet"); break;

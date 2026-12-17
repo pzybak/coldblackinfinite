@@ -21,7 +21,7 @@ public partial class World
     /// <summary>What is too close for supercruise, how much room the drive needs round it, and how much further away the ship has to get.</summary>
     public (string name, double need, double left)? Lock(Ship s, double slack = 1)
     {
-        for (int i = 0; i < Sys.Bodies.Count; i++) { var b = Sys.Bodies[i]; double l = (BodyNow[i] - s.Pos).Length; if (l < b.R * (1 + 0.12 * slack)) return (b.Name, b.R * 0.12, b.R * 1.12 - l); }
+        for (int i = 0; i < Sys.Bodies.Count; i++) { var b = Sys.Bodies[i]; double l = (BodyNow[i] - s.Pos).Length, fl = ScFloorOf(i); if (l < b.R + fl * slack) return (b.Name, fl, b.R + fl - l); }
         return Nearest(s.Pos, 5000 * slack) is { } n ? (n.Name, 5000, 5000 - (SiteNow[n.Id].pos - s.Pos).Length) : null;
     }
     /// <summary>What the ship will hit if nobody does anything, once it is close enough that braking should start. Runs after the ship has moved, so it needs where things are at the end of the tick.</summary>
@@ -30,7 +30,7 @@ public partial class World
         if (s.Autopilot > 0) return null; Threat? best = null;
         for (int i = 0; i < Sys.Bodies.Count; i++)
         {
-            var r = s.Pos - BodyNext[i]; double R = Sys.Bodies[i].R, l = r.Length; var v = s.Vel - Sys.BodyVel(i, Now); double sp = v.Length; if (sp < 1 || l - R > sp * 60) continue; double b = r.Dot(v) / sp, q = b * b - (l * l - R * R); if (b >= 0 || q < 0) continue;
+            var r = s.Pos - BodyNext[i]; double R = GroundR(i, s.Pos), l = r.Length; var v = s.Vel - Sys.BodyVel(i, Now); double sp = v.Length; if (sp < 1 || l - R > sp * 60) continue; double b = r.Dot(v) / sp, q = b * b - (l * l - R * R); if (b >= 0 || q < 0) continue;
             double dist = Math.Max(0, -b - Math.Sqrt(q)); if (dist < sp * 60 && (best == null || dist / sp < best.Time)) best = new(Sys.Bodies[i].Name, dist, sp, dist / sp);
         }
         if (near == null || Now < s.Grace) return best; var (pos, vel) = SiteNext[near.Id]; var rel = s.Vel - vel; double c = rel.Length; if (c < (s.Cleared ? 6 : 3)) return best;
@@ -98,6 +98,7 @@ public partial class World
         if (Mirror) return;
         s.Super = Sc.Off; s.ScCharge = 0; var f = s.Rot * D3.Forward; var near = Nearest(s.Pos, 60000);
         if (near != null) s.RefVel = SiteNow[near.Id].vel;
+        else if (Over(s.Pos) is var gb and >= 0) s.RefVel = SurfaceVel(gb, s.Pos, Now);   /* low over the ground: come out moving with it */
         else
         {   // come out on a circular orbit round whatever pulls hardest here
             int b = Enumerable.Range(0, Sys.Bodies.Count).MaxBy(i => Sys.Bodies[i].Mu / (BodyNow[i] - s.Pos).LengthSq); Orbit(s, b, BodyNow[b], f);
@@ -129,15 +130,15 @@ public partial class World
         var acc = D3.Zero; var rel = s.Vel - s.RefVel; var h = s.H;   /* this hull's thrust on each axis */
         if (power && s.Fuel > 0)
         {
-            if (s.Autopilot > 0) acc = (s.Rot.Inv() * ((_apVel - rel) * 1.6)).ClampLen(12);
-            else if (s.Assist) { var lv = s.Rot.Inv() * rel; var e = (new D3(s.Strafe.X * 45, s.Strafe.Y * 45, -thr * h.Cap) - lv) * 1.8; acc = new(Math.Clamp(e.X, -h.Side, h.Side), Math.Clamp(e.Y, -h.Down, h.Up), Math.Clamp(e.Z, -h.Fwd, h.Back)); }
+            var hold = Hold(s); if (s.Autopilot > 0) acc = (s.Rot.Inv() * ((_apVel - rel) * 1.6) + hold).ClampLen(12);
+            else if (s.Assist) { var lv = s.Rot.Inv() * rel; var e = (new D3(s.Strafe.X * 45, s.Strafe.Y * 45, -thr * h.Cap) - lv) * 1.8 + hold; acc = new(Math.Clamp(e.X, -h.Side, h.Side), Math.Clamp(e.Y, -h.Down, h.Up), Math.Clamp(e.Z, -h.Fwd, h.Back)); }
             else acc = new(s.Strafe.X * h.Side, s.Strafe.Y * (s.Strafe.Y > 0 ? h.Up : h.Down), thr > 0 ? -thr * h.Fwd : -thr * h.Back);
         }
         s.Felt = acc; s.D("flight").Work = Math.Min(1, acc.Length / h.Fwd); s.Fuel = Math.Max(0, s.Fuel - acc.Length / h.Fwd * 0.012 * h.Burn * dt);
         // --- velocity Verlet under gravity from every body
-        if (!_grav.TryGetValue(s.Id, out var g0)) g0 = Sys.Gravity(s.Pos, BodyNow); var th = s.Rot * acc;
+        if (!_grav.TryGetValue(s.Id, out var g0)) g0 = Sys.Gravity(s.Pos, BodyNow); var th = s.Rot * acc + AirDrag(s);
         s.Pos += s.Vel * dt + (g0 + th) * (0.5 * dt * dt); var g1 = Sys.Gravity(s.Pos, BodyNext); _grav[s.Id] = g1; s.Vel += (g0 + g1) * (0.5 * dt) + th * dt;
-        s.RefVel = near != null ? SiteNext[near.Id].vel : s.RefVel + (g0 + g1) * (0.5 * dt);
+        int over = near == null ? Over(s.Pos) : -1; if (over >= 0) s.Ref = Sys.Bodies[over].Name; s.RefVel = near != null ? SiteNext[near.Id].vel : over >= 0 ? SurfaceVel(over, s.Pos, Now + Dt) : s.RefVel + (g0 + g1) * (0.5 * dt);
         Collide(s, near, dt); if (s.Dock == DockState.Free) Bump(s, near); if (_scan % 6 == 0) s.Warn = s.Dock == DockState.Free && !s.Destroyed ? Ahead(s, near) : null;
     }
 
@@ -145,9 +146,9 @@ public partial class World
     {
         s.Fuel = Math.Max(0, s.Fuel - 0.035 * s.H.Burn * dt); if (!s.ScReady) { Drop(s, true); return; }
         double limit = 300 * C; int lockBody = -1;
-        for (int i = 0; i < Sys.Bodies.Count; i++) { var d = (BodyNow[i] - s.Pos).Length; var alt = d - Sys.Bodies[i].R * 1.11; if (alt <= 0) lockBody = i; limit = Math.Min(limit, Math.Max(30000, alt / 5)); }
+        for (int i = 0; i < Sys.Bodies.Count; i++) { var d = (BodyNow[i] - s.Pos).Length; var alt = d - Sys.Bodies[i].R - ScFloorOf(i); if (alt <= 0) lockBody = i; limit = Math.Min(limit, ScLimit(Sys.Bodies[i], alt)); }
         foreach (var t in Sys.Sites) { var d = (SiteNow[t.Id].pos - s.Pos).Length; if (t.Id == s.Target) limit = Math.Min(limit, Math.Max(2000, d / 5)); if (t.Id == s.ScFrom) { if (d > DropOut + 3000) s.ScFrom = ""; if (d > 4500) continue; } if (d < 5000 || d < (t.Id == s.Target ? DropOut : 6000) && (SiteNow[t.Id].pos - s.Pos).Dot(s.Rot * D3.Forward) > 0) { Say(s, $"Dropping out near {t.Name}"); Drop(s, false); return; } }
-        if (lockBody >= 0) { Say(s, $"Too deep in the gravity well of {Sys.Bodies[lockBody].Name}"); Drop(s, false); return; }
+        if (lockBody >= 0) { Say(s, Sys.Bodies[lockBody].Landable ? $"Dropping out over {Sys.Bodies[lockBody].Name}" : $"Too deep in the gravity well of {Sys.Bodies[lockBody].Name}"); Drop(s, false); return; }
         double want = Math.Max(3000, Math.Max(0, thr) * limit); s.ScSpeed = want < s.ScSpeed ? s.ScSpeed + (want - s.ScSpeed) * Math.Min(1, 3 * dt) : Math.Min(want, s.ScSpeed * (1 + 1.1 * dt));
         s.Pos += s.Rot * D3.Forward * (s.ScSpeed * dt) ; _grav.Remove(s.Id);
         // the bubble rides along with the target or nearest body, so a moving planet does not slide away
@@ -246,7 +247,7 @@ public partial class World
 
     void Collide(Ship s, SiteDef? near, double dt)
     {
-        for (int i = 0; i < Sys.Bodies.Count; i++) if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R) { if (s.Safe) { var up = (s.Pos - BodyNext[i]).Norm(); s.Pos = BodyNext[i] + up * (Sys.Bodies[i].R * 1.001); s.Vel = Sys.BodyVel(i, Now) + up * 50; _grav.Remove(s.Id); return; } Destroy(s, $"flew into {Sys.Bodies[i].Name}"); return; }
+        for (int i = 0; i < Sys.Bodies.Count; i++) if (Sys.Bodies[i].Landable) { Ground(s, i); if (s.Destroyed) return; } else if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R) { if (s.Safe) { var up = (s.Pos - BodyNext[i]).Norm(); s.Pos = BodyNext[i] + up * (Sys.Bodies[i].R * 1.001); s.Vel = Sys.BodyVel(i, Now) + up * 50; _grav.Remove(s.Id); return; } Destroy(s, $"flew into {Sys.Bodies[i].Name}"); return; }
         if (near == null) return; var def = DefOf(near); var (pos, vel) = SiteNext[near.Id]; var rot = SiteRot(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400) return;
         var lp = rot.Inv() * rp; var lq = rot.Inv() * s.Rot; var lv = rot.Inv() * (s.Vel - vel);
         // landing on the pad
