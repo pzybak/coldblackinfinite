@@ -98,7 +98,8 @@ public partial class Hud : Control
     }
     void Air(Player p, Ship? s, int room)
     {
-        if (p.Env < 0.45) { bool ok = p.SuitOn && p.SuitO2 > 0; Mid(84, ok ? $"VACUUM   suit oxygen {p.SuitO2 * 18 / 60:0} min" : "NO AIR", ok ? 14 : 22, ok ? Dim : Red); } else if (s != null && room >= 0) { if (s.Rooms[room].Fire > 0) Mid(84, "FIRE", 22, Red); else if (s.P(room) < 0.8) Mid(84, $"PRESSURE {s.P(room) * 100:0}%", 16, Amber); }
+        string suitUp = p.SuitOn ? "" : p.Has("suit") ? "   suit on: {key:suit}" : s != null ? "   a suit is in the airlock locker" : "";   // what to do, not only what is wrong
+        if (p.Env < 0.45) { bool ok = p.SuitOn && p.SuitO2 > 0; Mid(84, ok ? $"VACUUM   suit oxygen {p.SuitO2 * 18 / 60:0} min" : $"NO AIR   {p.Oxygen * 0.75:0} s of breath" + suitUp, ok ? 14 : 22, ok ? Dim : Red); } else if (s != null && room >= 0) { if (s.Rooms[room].Fire > 0) Mid(84, "FIRE", 22, Red); else if (s.P(room) < 0.8) Mid(84, $"PRESSURE {s.P(room) * 100:0}%" + suitUp, 16, Amber); }
     }
     Vector2? Project(D3 world, bool dir = false) { var d = world - EyeW; var l = d.Length; var v = (Inv * d * (Math.Min(1, 5000 / Math.Max(1, l)))).V(); var at = Cam.Position + v; return Cam.IsPositionBehind(at) ? null : Cam.UnprojectPosition(at); }
     void Mark(D3 pos, string name, Color c, bool dist)

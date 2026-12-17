@@ -113,7 +113,7 @@ public partial class World
         if (s.Dock != DockState.Free) { Docking(s, dt); return; }
         bool power = s.D("flight").Powered; if (!power) { s.Autopilot = 0; s.CpuControl = false; }
         var near = Nearest(s.Pos, 40000); s.Ref = near?.Name ?? "free-fall frame";
-        if (s.Autopilot > 0 && power) Pilot(s, near, dt);
+        if (s.Autopilot > 0 && power) { Pilot(s, near, dt); if (near?.Def == "station" && s.Super == Sc.Off && s.ApNote != "Descending to pad" && (s.Pos - SiteNow[near.Id].pos).Length < 1200) _apVel = Traffic(s, _apVel, near, !s.ApNote.StartsWith("Clearing") && !s.ApNote.StartsWith("Going round")); }   /* near any station, coming, going or passing: give way */
         var thr = power ? Math.Clamp(s.Throttle, -1, 1) : 0; var rate = power ? s.Rates : D3.Zero;
         // --- rotation
         if (s.Assist || s.Autopilot > 0)

@@ -194,6 +194,7 @@ public class Ship
     {
         if (Safe) return;
         Hull = Math.Max(0, Hull - energy * 22); if (Hull <= 0) return; if (energy < 0.08) return;
+        energy = energy < 0.25 ? energy * energy / 0.25 : energy;   // under about 15 m/s a knock mostly dents the plating: what breaks inside grows with the square, so a fumbled docking is not a death sentence
         int room = Enumerable.Range(0, Def.Rooms.Count).MinBy(i => (Def.Rooms[i].Box.Closest(at) - at).LengthSq); var b = Def.Rooms[room].Box; var p = b.Closest(at); var c = b.Center;
         // put the hole on the nearest wall, reachable at chest height
         double dx = (p.X - c.X) / b.Size.X, dz = (p.Z - c.Z) / b.Size.Z; if (Math.Abs(dx) >= Math.Abs(dz)) p.X = dx > 0 ? b.Max.X : b.Min.X; else p.Z = dz > 0 ? b.Max.Z : b.Min.Z; p.Y = Math.Clamp(p.Y, 0.5, 1.7);

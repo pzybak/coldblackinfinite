@@ -200,6 +200,23 @@ public partial class World
         if (near?.Def == "station") foreach (var t in Econ.Traders) if (t.Port == near.Id && t.Call is Visit.Inbound or Visit.Lowering or Visit.Raising or Visit.Outbound) { var (p, r) = CallerPose(t, Now); var sr = SiteRot(near); Against(SiteNext[near.Id].pos + sr * p, sr * r, SiteNext[near.Id].vel, StructureDef.Outline[t.Hull], t.Name); }
     }
 
+    /// <summary>The autopilot gives way near a station: it closes on another ship, or on a trader coming and going, no faster than a touch would be harmless, and edges aside. A ship in its bay's column has right of way and does not call this; ships rising and sinking in their shafts are given way to like any other.
+    /// Leaving, it only slows: stepping aside so close to the hull put ships into the station.
+    /// Without it two pilots cleared at once flew into each other at thirty metres a second.</summary>
+    D3 Traffic(Ship s, D3 want, SiteDef t, bool aside = true)
+    {
+        var sr = SiteRot(t); var (sp, sv) = SiteNow[t.Id];
+        void Give(D3 op, D3 ov, double size)
+        {
+            var away = s.Pos - op; double d = away.Length; if (d > 160 || d < 1e-3) return; var n = away / d; double gap = d - 14 - size;   // centre to centre, less both ships' reach
+            double close = -(want - ov).Dot(n), cap = Math.Max(1.2, gap * 0.22); if (close > cap) want += n * (close - cap);
+            if (aside && gap < 25) want += n * (25 - gap) * 0.06;   // and drift apart, so two that meet head on do not stand nose to nose
+        }
+        foreach (var o in Ships) if (o != s && !o.Destroyed && o.Dock is not (DockState.Stored or DockState.Recall or DockState.Docked) && o.Super != Sc.On) Give(o.Pos, o.Dock == DockState.Free ? o.Vel - sv : D3.Zero, 14);
+        foreach (var tr in Econ.Traders) if (tr.Port == t.Id && tr.Call is Visit.Inbound or Visit.Lowering or Visit.Raising or Visit.Outbound) { var (p0, _) = CallerPose(tr, Now); var (p1, _) = CallerPose(tr, Now + 0.5); Give(sp + sr * p0, sr * (p1 - p0) * 2, tr.Hull == 0 ? 14 : 16); }
+        return want;
+    }
+
     /// <summary>For saves made when a station was one bay and a hall: people and things in the old bay go to the same spot in bay 1.</summary>
     void Rebuilt(int from)
     {

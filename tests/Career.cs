@@ -8,17 +8,20 @@ static class Career
     public static int Run(double days, ulong seed, int count = 1)
     {
         var w = World.Create(seed, "Bot1", false); for (int i = 2; i <= count; i++) w.Join("Bot" + i).Online = true; var issues = new List<string>(); var sw = Stopwatch.StartNew();
-        string Day() => $"day {w.Now / 86400:0.00}"; void Bad(string x) { var line = $"{Day()}: {x}"; if (issues.Count < 400) issues.Add(line); Console.WriteLine("  ISSUE " + line); }
+        var ring = new Queue<(double t, string json)>(); int dumps = 0; var dumpDir = Environment.GetEnvironmentVariable("CAREER_DUMP") ?? Path.Combine(Path.GetTempPath(), "career");
+        string Day() => $"day {w.Now / 86400:0.00}"; void Bad(string x) { var line = $"{Day()}: {x}"; if (issues.Count < 400) issues.Add(line); Console.WriteLine("  ISSUE " + line);
+            if (x.Contains(": hull ") && dumps < 6 && ring.FirstOrDefault(r => r.t < w.Now - 40).json is { } before) { Directory.CreateDirectory(dumpDir); var f = Path.Combine(dumpDir, $"hit{++dumps}.json"); File.WriteAllText(f, before); Console.WriteLine($"  saved the world from before it: --replay {f}"); } }
         var bots = w.Players.Select(p => new Bot(() => w, p.Id, Bad)).ToList(); var startPrices = w.Econ.Stations.ToDictionary(x => x.Id, x => Items.List.Where(i => x.Target.ContainsKey(i.Id)).ToDictionary(i => i.Id, i => x.Mid(i.Id)));
         var runs = bots.Select(b => b.Play().GetEnumerator()).ToList(); var live = runs.Select(_ => true).ToList(); int day = -1;
         while (w.Now < days * 86400 && live.Any(x => x))
         {
             for (int i = 0; i < runs.Count; i++) if (live[i]) { bots[i].Feed(); live[i] = runs[i].MoveNext(); }
-            w.Tick();
+            if (w.Now % 20 < World.Dt / 2) { ring.Enqueue((w.Now, w.Save())); while (ring.Count > 5) ring.Dequeue(); }
+            w.Tick(); foreach (var e in w.Events) if (e.Kind == "msg") foreach (var b in bots) b.Heard(e); w.Events.Clear();   // as the host does, each tick
             if ((int)(w.Now / 86400) != day && bots.All(b => b.Between))   // once a day, with nobody in the middle of a stop: the summary, the save, the economy
             {
-                day = (int)(w.Now / 86400); var json = w.Save(); var back = World.Load(json); if (back.Save() != json) Bad("save does not round-trip"); else w = back;   // carry on from the loaded copy, as after a restart
-                foreach (var b in bots) b.Check(); Prices(w, startPrices, Bad); var rate = w.Now / sw.Elapsed.TotalSeconds;
+                day = (int)(w.Now / 86400); var json = w.Save(); var back = World.Load(json); var again = back.Save(); if (count > 1) { json = again; again = World.Load(again).Save(); }   /* loading sends joined players offline: compare a loaded game with itself */ if (again != json) { var dir = Path.Combine(Path.GetTempPath(), "career"); Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "a.json"), json); File.WriteAllText(Path.Combine(dir, "b.json"), again); Bad($"save does not round-trip: both in {dir}"); } else if (count == 1) w = back;   // carry on from the loaded copy, as after a restart
+                foreach (var b in bots) b.Check(); foreach (var st in w.Econ.Stations) if (st.Board.Count == 0 && w.Now > 3600) Bad($"{st.Id} has no contracts"); Prices(w, startPrices, Bad); var rate = w.Now / sw.Elapsed.TotalSeconds;
                 Console.WriteLine($"  {Day()}  save {json.Length / 1024} KB  events {w.Events.Count}  ships {w.Ships.Count}  drops {w.Drops.Count}  traders {w.Econ.Traders.Count}  {rate:0}x real time"); foreach (var b in bots) Console.WriteLine("    " + b.Line());
             }
         }
@@ -32,9 +35,9 @@ static class Career
     {
         readonly Func<World> _w; readonly string _id; readonly Action<string> _bad; public Bot(Func<World> w, string id, Action<string> bad) { _w = w; _id = id; _bad = bad; }
         World W => _w(); Player P => W.Players.First(x => x.Id == _id); Ship S => W.Ships.First(x => x.Owner == _id && !x.Destroyed);
-        public int Trips, Stuck, Jobs, Waits; public long Supplied, Earned, Traded; public double Flying, Longest, Queued; public bool Between; string _at = ""; public readonly Dictionary<string, int> Visits = new();
+        public int Trips, Stuck, Jobs, Waits; public long Supplied, Earned, Traded; public double Flying, Longest, Queued; public bool Between; string _at = ""; double _debt = -1; bool _gasp; double _hull = 100; readonly List<string> _said = new(); public void Heard(GameEvent e) { if (e.Who != _id) return; _said.Add(e.Text); if (_said.Count > 20) _said.RemoveAt(0); } public readonly Dictionary<string, int> Visits = new();
         void Bad(string x) => _bad($"{P.Name}: {x}");
-        public void Feed() { var p = P; if (p.Food < 30 && p.Bag.GetValueOrDefault("ration") > 0) W.Submit(_id, new CItem("use", "ration")); if (p.Water < 30 && p.Bag.GetValueOrDefault("water") > 0) W.Submit(_id, new CItem("use", "water")); }
+        public void Feed() { var p = P; { var s0 = S; if (s0.Hull < _hull - 0.5) { var near = W.Ships.Where(x => x != s0 && !x.Destroyed).Select(x => (x, d: (x.Pos - s0.Pos).Length)).MinBy(x => x.d); Bad($"hull {_hull:0} to {s0.Hull:0}: {s0.Dock} {s0.DockedAt} ap {s0.Autopilot} speed {(s0.Vel - s0.RefVel).Length:0.0} | nearest ship {near.x?.Id} {near.d:0} m {near.x?.Dock} | site {W.Sys.Sites.MinBy(x => (W.SiteNow[x.Id].pos - s0.Pos).Length)!.Id} {W.Sys.Sites.Min(x => (W.SiteNow[x.Id].pos - s0.Pos).Length):0} m | faults [{string.Join(",", s0.Faults.Select(f => f.Kind + f.Room + " " + f.Cause))}] | {string.Join(" | ", _said.TakeLast(4))}"); } _hull = s0.Hull; } if (p.Oxygen < 60 && !_gasp) { _gasp = true; var s = S; Bad($"short of breath: oxygen {p.Oxygen:0} frame {p.Frame} seated {p.Seated} suit {p.SuitOn} | ship {s.Dock} at {s.DockedAt} hull {s.Hull:0} air tank {s.Air:0} bayP {s.BayP:0.00} tube {s.Tube:0.00} around {s.Around:0.00} faults [{string.Join(",", s.Faults.Select(f => f.ToString()))}] rooms [{string.Join(" ", s.Rooms.Select(r => r.Gas.ToString("0.0")))}] | {string.Join(" | ", _said.TakeLast(6))}"); } else if (p.Oxygen > 90) _gasp = false; if (p.Food < 30 && p.Bag.GetValueOrDefault("ration") > 0) W.Submit(_id, new CItem("use", "ration")); if (p.Water < 30 && p.Bag.GetValueOrDefault("water") > 0) W.Submit(_id, new CItem("use", "water")); }
         public string Line() => $"{P.Name,-5} credits {P.Credits,7}  debt {P.Loan.Debt,6:0}  missed {P.Loan.Missed}  trips {Trips,4}  mean {(Trips > 0 ? Flying / Trips : 0),4:0} s  longest {Longest,5:0} s  waited for a bay {Queued,5:0} s  jobs {Jobs,3} ({Earned} cr, goods {Supplied})  trade {Traded}  stuck {Stuck}";
         IEnumerable<bool> Wait(double sec) { for (int i = 0; i < sec * 60; i++) yield return true; }
         IEnumerable<bool> Say(Cmd c) { W.Submit(_id, c); yield return true; }
@@ -71,8 +74,7 @@ static class Career
                     foreach (var g in st.Stock.Keys) { if (st.Stock[g] < 1 || o.Bid(g) <= 0 || !Items.Get(g).Freight || P.Jobs.Any(c => c.Good == g)) continue; int n = Can(g); if (n < 1) continue; double gain = o.SellValue(g, n) - st.BuyCost(g, n); if (gain > best) { best = gain; good = g; to = o.Id; } }
                 dest = to ?? W.Econ.Stations.Where(o => o.Id != Here).ElementAt(Trips % (W.Econ.Stations.Count - 1)).Id;   // nothing worth carrying: go and look somewhere else
                 if (good != null && best > 200) { int n = Can(good); long c0 = P.Credits; foreach (var x in Say(new CTrade("buy", good, n, true))) yield return x; Traded += P.Credits - c0; }
-                Check(); Between = true; yield return true; Between = false;
-                foreach (var x in Fly(dest, r => ok = r)) yield return x;
+                Check(); Between = true; foreach (var x in Fly(dest, r => ok = r)) yield return x; Between = false;
                 if (!ok) { if (P.Dead || S.Destroyed) yield break; var near = W.Econ.Stations.MinBy(o => (W.SiteNow[o.Id].pos - S.Pos).Length)!; Bad("trying the nearest station instead: " + near.Id); foreach (var x in Fly(near.Id, r => ok = r)) yield return x; if (!ok) yield break; }
             }
         }
@@ -104,9 +106,59 @@ static class Career
             if (s.CargoBulk() > Ship.HoldMax + 1e-6) Bad($"hold over full: {s.CargoBulk():0.0} of {Ship.HoldMax}"); foreach (var (g, n) in s.Cargo) if (n < 0) Bad($"negative cargo {g} {n}"); foreach (var (g, n) in p.Bag) if (n < 0) Bad($"negative pack {g} {n}");
             if (double.IsNaN(s.Pos.X) || double.IsNaN(s.Vel.X)) Bad("ship position is NaN"); if (s.Fuel < 0 || s.Fuel > 100.01) Bad($"fuel {s.Fuel}");
             foreach (var st in w.Econ.Stations) foreach (var (g, n) in st.Stock) if (n < 0 || double.IsNaN(n)) _bad($"{st.Id} stock {g} {n}");
-            foreach (var st in w.Econ.Stations) if (st.Board.Count == 0) _bad($"{st.Id} has no contracts");
+            if (_debt >= 0 && p.Loan.Debt > _debt + 1) Bad($"debt rose {p.Loan.Debt - _debt:0}: {string.Join(" | ", _said.TakeLast(3))}"); _debt = p.Loan.Debt;
             if (p.Food < 10 || p.Water < 10) Bad($"hungry or thirsty: food {p.Food:0} water {p.Water:0}");
         }
+    }
+
+    /// <summary>A dedicated server stops and starts again at any moment of a second player's trip: docked, venting, launching, flying, in supercruise, queued, settling, lowering, pumping up.
+    /// Each time they come back after a while away, they must be alive and breathing two minutes later, and if they are aboard a ship in space, able to sit down and fly in.</summary>
+    public static List<string> Restarts(ulong seed = 7, double every = 12)
+    {
+        var bad = new List<string>(); var w = World.Create(seed, "Host", false); var q = w.Join("Pal"); w.Connect(q, true); string id = q.Id;
+        var host = new Bot(() => w, w.Players[0].Id, x => { }); var pal = new Bot(() => w, id, x => bad.Add("setup: " + x));
+        var shots = new List<(string json, string state)>(); var play = pal.Play().GetEnumerator(); var hp = host.Play().GetEnumerator(); double next = 0;
+        Ship S(World v) => v.Ships.First(x => x.Owner == id && !x.Destroyed);
+        while (w.Now < 2400 && bad.Count == 0)
+        {
+            pal.Feed(); play.MoveNext(); hp.MoveNext(); w.Tick(); w.Events.Clear();
+            if (w.Now >= next && w.Now > 200) { next = w.Now + every; var s = S(w); shots.Add((w.Save(), $"t {w.Now:0} {s.Dock} venting {s.Venting} bayP {s.BayP:0.00} tube {s.Tube:0.00} super {s.Super} ap {s.Autopilot} '{s.ApNote}' queue '{s.Queued}' seated {w.Who(id)!.Seated}")); }
+        }
+        foreach (var (json, state) in shots)
+        {
+            var v = World.Load(json, false); var p = v.Who(id)!; for (int i = 0; i < 60 * 30; i++) v.Tick();   // the server comes back up; they are a while reconnecting
+            v.Connect(p, true); for (int i = 0; i < 60 * 120; i++) { v.Tick(); if (p.Dead) break; } v.Events.Clear();
+            if (p.Dead) { bad.Add($"{state}: died after reconnecting: {p.Cause}"); continue; }
+            if (p.Oxygen < 90) { bad.Add($"{state}: short of breath after reconnecting: oxygen {p.Oxygen:0} env {p.Env:0.00} frame {p.Frame}"); continue; }
+            var s = S(v); if (s.Dock != DockState.Free || p.Frame != s.Id) continue;
+            // aboard, adrift where the server stopped: sit, and ask for the dock again
+            var f = s.Def.Fix("seat"); p.Pos = new(0.8, 0.05, -6.8); p.Vel = D3.Zero; var d = f.Box.Center - p.Eye; p.Rot = Quat.Look(new D3(d.X, 0, d.Z), D3.Up); p.Pitch = Math.Atan2(d.Y, Math.Sqrt(d.X * d.X + d.Z * d.Z));
+            v.Submit(id, new CInput(new() { Use = true })); for (int i = 0; i < 6; i++) v.Tick(); v.Submit(id, new CInput(default)); for (int i = 0; i < 30; i++) v.Tick();
+            if (!p.Seated) { bad.Add($"{state}: could not sit down again"); continue; }
+            string to = s.Target != "" && v.Econ.Stations.Any(x => x.Id == s.Target) ? s.Target : v.Econ.Stations[1].Id; v.Submit(id, new CShip("target", 0, to)); v.Submit(id, new CShip("auto", 2));
+            double t = 0; while (t < 1500 && !(s.Dock == DockState.Docked && s.DockedAt == to && s.BayP >= 1) && !p.Dead) { for (int i = 0; i < 60; i++) v.Tick(); v.Events.Clear(); t++; if (s.Dock == DockState.Free && s.Autopilot == 0 && s.Super != Sc.On) { v.Submit(id, new CShip("target", 0, to)); v.Submit(id, new CShip("auto", 2)); } }
+            if (!(s.Dock == DockState.Docked && s.DockedAt == to)) bad.Add($"{state}: flying on after reconnecting, not docked at {to} after {t:0} s: {s.Dock} '{s.ApNote}' {(p.Dead ? p.Cause : "")}");
+        }
+        if (shots.Count < 1800 / every) bad.Add($"only {shots.Count} moments to restart at");
+        Console.WriteLine($"  restarted at {shots.Count} moments: " + string.Join(", ", shots.GroupBy(x => string.Join(" ", x.state.Split(' ').Skip(2).Take(3)) + (x.state.Contains("super On") ? " super" : "") + (x.state.Contains("seated True") ? "" : " standing")).Select(g => $"{g.Key} x{g.Count()}")));
+        return bad;
+    }
+
+    /// <summary>A saved moment from a career run, played on for a while with every pilot back in their seat and their autopilot asked again for where it was going. Reports every knock. Seconds, not minutes, to try a change against.</summary>
+    public static int Replay(string file, double secs)
+    {
+        var w = World.Load(File.ReadAllText(file)); foreach (var p in w.Players) w.Connect(p, true); int knocks = 0;
+        var aims = w.Players.Select(p => (p, s: w.Ships.First(x => x.Owner == p.Id && !x.Destroyed))).Where(x => x.s.Dock == DockState.Free && x.p.Frame == x.s.Id).ToList();
+        foreach (var (p, s) in aims) { var f = s.Def.Fix("seat"); p.Pos = new(0.8, 0.05, -6.8); p.Vel = D3.Zero; var d = f.Box.Center - p.Eye; p.Rot = Quat.Look(new D3(d.X, 0, d.Z), D3.Up); p.Pitch = Math.Atan2(d.Y, Math.Sqrt(d.X * d.X + d.Z * d.Z)); w.Submit(p.Id, new CInput(new() { Use = true })); }
+        for (int i = 0; i < 6; i++) w.Tick(); foreach (var (p, s) in aims) w.Submit(p.Id, new CInput(default)); for (int i = 0; i < 30; i++) w.Tick();
+        foreach (var (p, s) in aims) if (s.Target != "") { w.Submit(p.Id, new CShip("target", 0, s.Target)); w.Submit(p.Id, new CShip("auto", 2)); }
+        var hull = w.Ships.ToDictionary(s => s.Id, s => s.Hull);
+        for (int i = 0; i < secs * 60; i++)
+        {
+            w.Tick(); foreach (var e in w.Events) if (e.Kind == "crash") { var s = w.Ships.First(x => x.Id == e.Who); knocks++; Console.WriteLine($"  t+{i / 60.0:0.0} s  {s.Name} {s.Id}  hull {hull[s.Id]:0} to {s.Hull:0}  '{s.ApNote}'  {s.Faults.LastOrDefault()?.Cause}"); } w.Events.Clear();
+            foreach (var s in w.Ships) hull[s.Id] = s.Hull;
+        }
+        Console.WriteLine($"{knocks} knocks in {secs} s"); foreach (var (p, s) in aims) Console.WriteLine($"  {p.Name}: {s.Dock} at '{s.DockedAt}' '{s.ApNote}'"); return knocks == 0 ? 0 : 1;
     }
 
     /// <summary>Prices may move, but not run off to the edges and stay there.</summary>
