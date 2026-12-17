@@ -58,7 +58,7 @@ public partial class BayView : Node3D
     void Pressure(World w, float dt, bool see, bool here)
     {
         var st = At.Site.Id; if (_di < 0) _di = w.DefOf(At.Site).Doors.FindIndex(d => d.B == B.Room); double air = w.BayAir(st, I); bool open = w.DoorIsOpen(st, _di);
-        if (_tube != null) { float reach = w.InBay(st, I) is { Dock: DockState.Docked } sh ? (float)sh.Tube : 0; _tube.Scale = new(Mathf.Lerp(0.07f, 1, Mathf.SmoothStep(0, 1, reach)), 1, 1);   /* stowed, it is folded up against the collar, a metre deep; it runs out from there */ air = open ? 1 : 0; }   // its bays are never filled: the lamp only says whether the door may open
+        if (_tube != null) { float reach = w.InBay(st, I) is { Dock: DockState.Docked } sh ? (float)sh.Tube : 0; float full = w.InBay(st, I) is { } sb ? (float)((16 - sb.Def.PortX) / (StructureDef.TubeIn.Max.X - StructureDef.TubeIn.Min.X)) : 1; _tube.Scale = new(Mathf.Lerp(0.07f, full, Mathf.SmoothStep(0, 1, reach)), 1, 1);   /* it stops at the hull, wherever this hull's outer door is */   /* stowed, it is folded up against the collar, a metre deep; it runs out from there */ air = open ? 1 : 0; }   // its bays are never filled: the lamp only says whether the door may open
         float was = _door; _door = Mathf.MoveToward(_door, open ? 1 : 0, dt * 0.7f); if (was != _door && (was == 0 || was == 1) && here) StationView.Sound?.Invoke("door", 0.9f);
         float o = Mathf.SmoothStep(0, 1, _door) * 2.0f; _dL.Position = new(0, 0, -o); _dR.Position = new(0, 0, o);
         bool red = air < 0.98; if (red != _red || _lamps[0].MaterialOverride == null) { _red = red; foreach (var l in _lamps) l.MaterialOverride = Mats.Glow(red ? "ff3a1c" : "3fd06a", red ? 5 : 1.6f); }

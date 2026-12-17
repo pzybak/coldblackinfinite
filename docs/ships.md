@@ -1,0 +1,37 @@
+# Ships
+
+Every ship is a hull (`sim/Hulls.cs`, `HullDef`) with a deck plan (`StructureDef`). `Ship.Model` names the hull. Saves made before there was a choice have no model, so they load as Kestrels. All hulls are built by Tessaract Shipworks, and each shipyard desk sells the new ones. You can buy one only after the loan is paid. You can own up to four hulls. The ship you are using is `Player.Flies` (`World.Mine`). The others wait in storage at the station where you left them, and the berth desk at that station brings them up.
+
+| | Kestrel TSW-4 | Merlin TSW-2 | Pelican TSW-7 |
+|---|---|---|---|
+| Role | light freighter (the loan ship) | light prospector | heavy lander |
+| Price | not sold new | 26,000 cr | 140,000 cr |
+| Mass | 38 t | 24 t | 110 t |
+| Top speed (assist) | 220 m/s | 250 m/s | 180 m/s |
+| Thrust ahead / astern / side | 22 / 14 / 9 m/s² | 28 / 16 / 12 | 14 / 10 / 6 |
+| Lift / down | 9 / 9 m/s² | 15 / 12 | 28 / 8 |
+| Holds itself up to (lift ÷ 1.5) | 6 m/s² | 10 m/s² | 18.7 m/s² |
+| Hold | 160 | 90 | 400 |
+| Fuel / water / air | 100 / 100 / 500 | 90 / 80 / 380 | 220 / 200 / 900 |
+| Battery / reactor | 3,000 kJ / 36 kW | 2,400 kJ / 30 kW | 6,000 kJ / 60 kW |
+| Fuel burn (Kestrel = 1) | 1 | 0.8 | 2 |
+| Rooms / doors | 8 / 8 | 6 / 6 | 8 / 8 |
+
+Pricing: the loan is 48,000 cr and a typical haul pays about 1,500 cr. The Merlin costs about 17 hauls, which is a few hours of play once the loan is clear. The Pelican costs about 90 hauls, and its 400-unit hold earns them faster, so it is a real goal. Contracts are still sized to the Kestrel's hold. That makes the Pelican's extra space useful for carrying more than one job, and for your own trading.
+
+## Deck plans
+
+The hulls share modules. The flight deck, life support, the airlock, the workshop and the engine room are the Kestrel's rooms, furniture and models, moved into place. `StructureDef.Graft` records, for each Kestrel room, which room of the new hull holds that module and how far it was moved. The sim copies the module's fixtures, solid props and clutter across (`StructureDef.Finish` in `sim/HullPlans.cs`). The client builds each module inside a node placed at that offset (`ShipView.K`), so everything written in Kestrel coordinates still works. This includes the switchboard, the valves, the cockpit and its screens, the suit and the reactor light. The rooms between the modules are new, and each new hull has its own exterior.
+
+- **Merlin:** one long cabin (bunk, galley, ship computer, the door interlock) with the flight deck at its head. Life support opens off the port side and the airlock off the starboard side. The engine room is behind the cabin, and a short hold behind that has both module bays, one on each wall. There is no corridor and no workshop. Outside, the hull is slim with a cabin spine, radiators on the engine room, a sensor mast, ore clamps and lift grilles on the belly, and three engine bells.
+- **Pelican:** the crew quarters forward have two bunks, the galley and the ship computer. Next is a wide mess with a bolted table and benches. Life support, the airlock and the workshop open off the mess, and the engine room is behind it. Last is a 7.2 × 7.2 m hold with a stowage cage, cargo rails and module bay B. Outside, the hull is broad and boxy, with a stern cargo ramp, two shoulder nacelles carrying four engines, and five banks of belly thrusters.
+
+Some code limits all hulls to 8 rooms and 8 doors: the ship computer's bus registers, the door PLC and `Ship.Flow`. The stock OS asks the bus how many rooms a hull has and what they are called (life port 8, and 128 + 16 × room for the names).
+
+## Adding a hull
+
+1. **Sim:** in `sim/HullPlans.cs`, write `MakeX()`. Call `Plan(id, envelope, rooms…)`, giving each room as a Kestrel module `(name, kestrelRoom, offset, default)` or a new room `(name, -1, default, box)`. Add the doors. The inner and outer airlock doors must be named `"Inner airlock"` and `"Outer airlock"`. The outer door must sit on the starboard side between z −1.5 and 1.5, so that a docking tube can reach it. Add the new rooms' fixtures: every `ShipDevices` fixture must exist somewhere (`bunk`, `galley`, `term0`, `plc1`, `hold`, `slot0`, `slot1`, plus whatever the modules bring). Then add hull plating and call `Finish(plating, windows, hubRoom, holdRoom)`, and set `Beds` (where a medical bay in each slot lays somebody down).
+2. **HullDef:** in `sim/Hulls.cs`, add the hull's performance numbers, price, collision spheres and outline, and add it to `All`. The hull must fit a bay: x within ±9 and z within −13 to 15.
+3. **Art:** in `art/fleet.py`, add a model for each new room and for the hull and legs. Build the rooms from the Kestrel's furniture functions in `art/rooms.py` (`bunk`, `galley`, `terminal`, `plc`, `manifest`), each of which takes a placement matrix. Register the room models in `CHECK` in `art/build.py` and the deck plan in the `--solids` list in `tests/Program.cs`. Then run `art/build.sh <models>` until it reports no `no collision` lines.
+4. **Client:** in `client/src/ShipLooks.cs`, add a `ShipLook`. It needs the room models, lamps over the troffers, posters, nav lights, engine mouths, where the name and the yard's mark are painted, and an entry in `Of`.
+5. **Check:** the test `every hull: …` walks every door, cycles the airlock, sits in the seat and docks at the Warren to walk out through the tube. The `<id>-` shots in `client/src/Tester.cs` show the new hull inside and out.

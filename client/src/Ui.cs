@@ -133,7 +133,7 @@ public partial class Ui : Control
     void Market(bool pocket) => Show("market", $"Market, {W.Site(Sid)!.Name}", 1240, 780, () =>
     {
         var st = W.Econ.St(Sid); var ship = W.ShipAt(P); var top = Row(); L(top, Cr(P.Credits), Amber, 22, true); B(top, "Trade with the hold", () => Market(false), pocket); B(top, "Trade with your pack", () => Market(true), !pocket);
-        Draw_(_body, 400, 24, x => { if (M.W == null) return; var sh = W.ShipAt(P); if (!pocket && sh == null) { x.T(Type.Text, "No ship docked", 0, 18, 19, Red); return; } double u = pocket ? P.Bulk() : sh!.CargoBulk(), mx = pocket ? Player.BagMax : Ship.HoldMax; x.T(Type.Text, pocket ? "Pack" : "Hold", 0, 18, 19, Dim); x.R(50, 8, 700, 8, new("1c2022")); x.R(50, 8, 700 * (float)Math.Min(1, u / mx), 8, u > mx * 0.95 ? Red : Amber); x.T(Type.Text, $"{u:0.#} / {mx:0}", 765, 18, 19, Dim); });
+        Draw_(_body, 400, 24, x => { if (M.W == null) return; var sh = W.ShipAt(P); if (!pocket && sh == null) { x.T(Type.Text, "No ship docked", 0, 18, 19, Red); return; } double u = pocket ? P.Bulk() : sh!.CargoBulk(), mx = pocket ? Player.BagMax : sh!.HoldMax; x.T(Type.Text, pocket ? "Pack" : "Hold", 0, 18, 19, Dim); x.R(50, 8, 700, 8, new("1c2022")); x.R(50, 8, 700 * (float)Math.Min(1, u / mx), 8, u > mx * 0.95 ? Red : Amber); x.T(Type.Text, $"{u:0.#} / {mx:0}", 765, 18, 19, Dim); });
         var h = Row(); L(h, "", null, 13, false, 44); L(h, "Goods", Dim, 13, true); foreach (var (t, w) in new[] { ("have", 50), ("they ask", 70), ("they pay", 70), ("stock", 90) }) Num(h, t, w, Dim, 13); L(h, "best price elsewhere", Dim, 13, false, 250); L(h, "", null, 13, false, 296);
         foreach (var g in st.Target.Keys.OrderBy(g => Items.Get(g).Use != "" || !Items.Get(g).Freight != pocket).ThenBy(Name))
         {
@@ -153,7 +153,7 @@ public partial class Ui : Control
     /// <summary>Contracts the player holds, from anywhere: what is left to do, where, and by when.</summary>
     public void Contracts() => Show("contracts", "Contracts", 1180, 680, () =>
     {
-        var ship = W.Ships.FirstOrDefault(s => s.Owner == P.Id && !s.Destroyed); string? here = W.StationOf(P); bool reach = W.RoomOf(P).ship != null || W.ShipAt(P) != null;
+        var ship = W.Mine(P); string? here = W.StationOf(P); bool reach = W.RoomOf(P).ship != null || W.ShipAt(P) != null;
         if (P.Jobs.Count == 0) Para(_body, "You have no contracts. Stations post work at the contracts desk on the concourse.", Dim, 16);
         else L(_body, $"{P.Jobs.Count} of 5 held, {Cr(P.Jobs.Sum(c => c.Pay))} on delivery", Dim, 15);
         foreach (var c in P.Jobs.OrderBy(c => c.Expires).ToList())
@@ -168,8 +168,8 @@ public partial class Ui : Control
     }, () => Bag() + Hold() + (int)(W.Now / 10) + string.Join(",", W.Ships.Where(s => s.Owner == P.Id).Select(s => s.Target + s.Dock)) + string.Join(",", P.Jobs.Select(c => c.Id)));
     void Board() => Show("board", $"Contracts, {W.Site(Sid)!.Name}", 1180, 780, () =>
     {
-        var ship = W.ShipAt(P); double used = ship?.CargoBulk() ?? 0, free = Ship.HoldMax - used; var here = W.SiteNow[Sid].pos;
-        if (ship != null) Draw_(_body, 1100, 26, x => { x.T(Type.Text, "Hold", 0, 18, 19, Dim); x.R(50, 8, 820, 8, new("1c2022")); x.R(50, 8, 820 * (float)Math.Min(1, used / Ship.HoldMax), 8, Amber); x.T(Type.Text, $"{free:0} of {Ship.HoldMax:0} space free", 885, 18, 19, Dim); }); else Para(_body, "Your ship is not docked here, so haulage cannot be loaded.", Red, 14);
+        var ship = W.ShipAt(P); double used = ship?.CargoBulk() ?? 0, free = (ship?.HoldMax ?? 0) - used; var here = W.SiteNow[Sid].pos;
+        if (ship != null) Draw_(_body, 1100, 26, x => { x.T(Type.Text, "Hold", 0, 18, 19, Dim); x.R(50, 8, 820, 8, new("1c2022")); x.R(50, 8, 820 * (float)Math.Min(1, used / ship!.HoldMax), 8, Amber); x.T(Type.Text, $"{free:0} of {ship.HoldMax:0} space free", 885, 18, 19, Dim); }); else Para(_body, "Your ship is not docked here, so haulage cannot be loaded.", Red, 14);
         string Way(string id) => Far((W.SiteNow[id].pos - here).Length);
         if (P.Jobs.Count > 0)
         {
@@ -193,24 +193,37 @@ public partial class Ui : Control
     {
         var mine = W.Ships.Where(x => x.Owner == P.Id && !x.Destroyed).ToList(); foreach (var s in mine)
         {
-            bool here = s.DockedAt == Sid && s.Dock != DockState.Free; var r = Row(); L(r, s.Name, null, 18, true); int q = W.Queue(Sid).IndexOf(s);
-            if (here && s.Dock == DockState.Stored) { L(r, q >= 0 ? $"Number {q + 1} in the queue" : "In storage", Amber, 15); B(r, "Bring it up", () => M.Send(new CTrade("recall")), q < 0); }
+            bool here = s.DockedAt == Sid && s.Dock != DockState.Free, using_ = W.Mine(P) == s; var r = Row(); L(r, $"{s.Name}  ({s.H.Name}{(using_ && mine.Count > 1 ? ", in use" : "")})", null, 18, true); int q = W.Queue(Sid).IndexOf(s);
+            if (here && !using_) B(r, "Use this one", () => M.Send(new CTrade("fly", s.Id)));
+            if (here && s.Dock == DockState.Stored) { L(r, q >= 0 ? $"Number {q + 1} in the queue" : "In storage", Amber, 15); if (using_) B(r, "Bring it up", () => M.Send(new CTrade("recall", s.Id)), q < 0); }
             else L(r, !here ? s.Dock == DockState.Free ? $"In flight, {(s.Pos - W.SiteNow[Sid].pos).Length / 1000:#,0} km away" : $"At {W.Site(s.DockedAt)?.Name}" : s.Dock switch { DockState.Docked => $"In {W.BayOf(s).Name.ToLower()}", DockState.Recall => $"Coming up to {W.BayOf(s).Name.ToLower()}", _ => $"Moving, {W.BayOf(s).Name.ToLower()}" }, here ? Green : Dim, 15);
         }
         if (mine.Count == 0) Para(_body, "You have no ship. The shipyard can arrange one.", Ink); Sep(); Head("Bays"); var d = W.DefOf(W.Site(Sid)!);
         for (int i = 0; i < d.Berths.Count; i++) { var r = Row(); L(r, d.Berths[i].Name, Amber, 16, false, 90); var s = W.InBay(Sid, i); var t = W.CallerIn(Sid, i); L(r, s != null ? s.Name : t != null ? t.Name : "Free", s == null && t == null ? Dim : Ink, 16, true); L(r, s != null ? s.Owner == P.Id ? "Yours" : W.Players.FirstOrDefault(p => p.Id == s.Owner)?.Name ?? "" : t?.Company ?? "", Dim, 14); }
         int stored = W.Ships.Count(x => x.Dock == DockState.Stored && x.DockedAt == Sid); Para(_body, $"{(W.Queue(Sid).Count is > 0 and var n ? $"{n} waiting to land. " : "")}{(stored > 0 ? $"{stored} in storage. " : "")}When the bays fill up, ships nobody is using go below. A ship with somebody aboard is never moved.", Dim, 12); Done();
-    }, () => string.Join(",", W.Ships.Select(s => $"{s.Dock}{s.Bay}{s.Queued}")) + string.Join(",", W.Econ.Traders.Select(t => t.Port + t.Bay)), "Concord Authority");
+    }, () => P.Flies + string.Join(",", W.Ships.Select(s => $"{s.Dock}{s.Bay}{s.Queued}")) + string.Join(",", W.Econ.Traders.Select(t => t.Port + t.Bay)), "Concord Authority");
+    /// <summary>The yard's new hulls: what each does, what it costs, and a button to buy it once the loan is paid.</summary>
+    void Hulls()
+    {
+        Head("New hulls"); bool clear = P.Loan.Debt <= 0; int owned = W.Fleet(P).Count();
+        foreach (var h in HullDef.All.Where(x => x.Price > 0))
+        {
+            var r = Row(); var v = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", 0); r.AddChild(v);
+            L(v, $"{h.Mark} {h.Name}, {h.Kind}", null, 17, true); L(v, $"Hold {h.Hold:0}   thrust {h.Fwd:0} m/s² ahead, {h.Up:0} lift (lands up to {h.Lifts:0} m/s²)   top {h.Cap:0} m/s   fuel {h.Fuel:0}   battery {h.Battery / 1000:0.#} MJ   {h.Mass:0} t", Dim, 12); L(v, h.Blurb, Ink, 12);
+            L(r, Cr(h.Price), Amber, 15, false, 110); B(r, "Buy", () => M.Send(new CTrade("buyship", h.Id)), clear && P.Credits >= h.Price && owned < World.FleetMax);
+        }
+        Para(_body, !clear ? $"New hulls are sold to clear accounts only. Your balance with {P.Loan.Lender} stands at {Cr(P.Loan.Debt)}." : $"A new hull comes up to a free bay here. The ship you are using goes below to storage, and the berth desk will bring either back. Up to {World.FleetMax} hulls to a captain.", Dim, 12);
+    }
     void Yard() => Show("yard", W.Site(Sid)!.Name, 900, 700, () =>
     {
-        L(_body, Cr(P.Credits), Amber, 18); var s = W.ShipAt(P); if (s == null)
+        L(_body, Cr(P.Credits), Amber, 18); Hulls(); var s = W.ShipAt(P); if (s == null)
         {
             var mine = W.Ships.FirstOrDefault(x => x.Owner == P.Id && !x.Destroyed); if (mine == null) { Para(_body, "Your ship is gone. Pell & Okafor will underwrite a replacement Kestrel against your existing debt.", Ink); B(_body, $"Issue a replacement ({Cr(World.NewShipFee)} onto the debt)", () => M.Send(new CTrade("newship"))); } else if (mine.Dock == DockState.Stored && mine.DockedAt == Sid) Para(_body, "Your ship is in storage below. Ask for it at the berth desk.", Ink); else if (mine.Dock == DockState.Free) { Para(_body, $"Your ship is adrift, {(mine.Pos - W.SiteNow[Sid].pos).Length / 1000:#,0} km out. Ansel Freight can bring it in.", Ink); B(_body, $"Tow it here ({Cr(World.RescueFee)} onto the debt)", () => M.Send(new CTrade("rescue"))); } else Para(_body, $"Your ship is berthed at {W.Site(mine.DockedAt)?.Name}.", Ink); Done(); return;
         }
-        Head("Service"); var f = Row(); int u = (int)Math.Ceiling(100 - s.Fuel); L(f, $"Fuel {s.Fuel:0}%, air {s.Air / Ship.AirMax * 100:0}%, water {s.Water:0}%", null, 15, true); B(f, u > 0 ? $"Fill up ({Cr(u * World.FuelPrice)})" : "Top up air and water", () => M.Send(new CTrade("fuel"))); var rp = Row(); int rc = W.RepairCost(s); L(rp, $"Hull {s.Hull:0}%, {s.Faults.Count} fault(s)", null, 15, true); B(rp, rc > 0 ? $"Repair everything ({Cr(rc)})" : "Nothing to repair", () => M.Send(new CTrade("repair")), rc > 0);
-        Head("Modules"); Para(_body, $"Slot A (workshop): {Mod(0)}     Slot B (hold): {Mod(1)}", Ink); foreach (var m in Items.Modules) { var r = Row(); var v = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", 0); r.AddChild(v); L(v, m.Name); L(v, m.Info, Dim, 12); L(r, Cr(m.Price), Amber, 15, false, 100); bool own = s.Slots.Any(x => x.Module == m.Id); B(r, "Fit in A", () => M.Send(new CTrade("module", m.Id, 0)), !own && P.Credits >= m.Price); B(r, "Fit in B", () => M.Send(new CTrade("module", m.Id, 1)), !own && P.Credits >= m.Price); } Para(_body, "Fitting over an old module trades it in for half its price. Put 8 kW loads on a circuit that can carry them: a tripped AUX breaker means the suit charger is sharing.", Dim, 12);
+        Head("Service"); var f = Row(); int u = (int)Math.Ceiling(s.FuelMax - s.Fuel); L(f, $"Fuel {s.Fuel / s.FuelMax * 100:0}%, air {s.Air / s.AirMax * 100:0}%, water {s.Water / s.WaterMax * 100:0}%", null, 15, true); B(f, u > 0 ? $"Fill up ({Cr(u * World.FuelPrice)})" : "Top up air and water", () => M.Send(new CTrade("fuel"))); var rp = Row(); int rc = W.RepairCost(s); L(rp, $"Hull {s.Hull:0}%, {s.Faults.Count} fault(s)", null, 15, true); B(rp, rc > 0 ? $"Repair everything ({Cr(rc)})" : "Nothing to repair", () => M.Send(new CTrade("repair")), rc > 0);
+        Head("Modules"); string Where(int i) => s.Def.Rooms[s.Def.Fix("slot" + i).Room].Name.ToLower(); Para(_body, $"Slot A ({Where(0)}): {Mod(0)}     Slot B ({Where(1)}): {Mod(1)}", Ink); foreach (var m in Items.Modules) { var r = Row(); var v = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", 0); r.AddChild(v); L(v, m.Name); L(v, m.Info, Dim, 12); L(r, Cr(m.Price), Amber, 15, false, 100); bool own = s.Slots.Any(x => x.Module == m.Id); B(r, "Fit in A", () => M.Send(new CTrade("module", m.Id, 0)), !own && P.Credits >= m.Price); B(r, "Fit in B", () => M.Send(new CTrade("module", m.Id, 1)), !own && P.Credits >= m.Price); } Para(_body, "Fitting over an old module trades it in for half its price. Put 8 kW loads on a circuit that can carry them: a tripped AUX breaker means the suit charger is sharing.", Dim, 12);
         Head("Ship computer"); Para(_body, $"Fitted: {s.Computers[0].Cpu.Tier.Name}, {s.Computers[0].Cpu.Tier.Ips / 1000}k instructions/s, {s.Computers[0].Cpu.Tier.Words / 1024}K words. Replacing it wipes loaded programs; your source files are yours.", Ink); foreach (var (t, pr) in World.ComputerPrices) { var tt = Tier.Get(t); var r = Row(); L(r, $"{t}: {tt.Ips / 1000}k/s, {tt.Words / 1024}K, {tt.Ports} ports", null, 15, true); L(r, Cr(pr), Amber, 15, false, 100); B(r, "Fit", () => M.Send(new CTrade("upgrade", t)), P.Credits >= pr && tt.Ips > s.Computers[0].Cpu.Tier.Ips); } Done(); string Mod(int i) => Items.Modules.FirstOrDefault(m => m.Id == s.Slots[i].Module)?.Name ?? "empty";
-    }, () => Bag() + Hold() + (W.ShipAt(P) is { } s ? $"{s.Slots[0].Module}{s.Slots[1].Module}{(int)s.Fuel}{s.Faults.Count}{s.Computers[0].Cpu.TierName}{(int)s.Hull}" : "" + W.Ships.Count + W.Ships.Count(x => x.Dock == DockState.Free)), "Tessaract Shipworks");
+    }, () => Bag() + Hold() + (W.ShipAt(P) is { } s ? $"{s.Slots[0].Module}{s.Slots[1].Module}{(int)s.Fuel}{s.Faults.Count}{s.Computers[0].Cpu.TierName}{(int)s.Hull}" : "" + W.Ships.Count + W.Ships.Count(x => x.Dock == DockState.Free)) + P.Loan.Debt + P.Credits + P.Flies, "Tessaract Shipworks");
 
     // ---- workbench: editor, assembler, compiler, debugger, wiring ----
     int _comp; string _lang = "lc", _src = "", _file = "program.lc", _result = ""; bool _ok; CodeEdit? _edit; Label? _regs, _res; string _tab = "code"; int _mem = 0x1400;

@@ -41,7 +41,7 @@ static class Career
         public string Line() => $"{P.Name,-5} credits {P.Credits,7}  debt {P.Loan.Debt,6:0}  missed {P.Loan.Missed}  trips {Trips,4}  mean {(Trips > 0 ? Flying / Trips : 0),4:0} s  longest {Longest,5:0} s  waited for a bay {Queued,5:0} s  jobs {Jobs,3} ({Earned} cr, goods {Supplied})  trade {Traded}  stuck {Stuck}";
         IEnumerable<bool> Wait(double sec) { for (int i = 0; i < sec * 60; i++) yield return true; }
         IEnumerable<bool> Say(Cmd c) { W.Submit(_id, c); yield return true; }
-        string Here => S.DockedAt; int Room(string g) => (int)Math.Floor((Ship.HoldMax - S.CargoBulk()) / Items.Get(g).Bulk); StationState St(string id) => W.Econ.St(id);
+        string Here => S.DockedAt; int Room(string g) => (int)Math.Floor((S.HoldMax - S.CargoBulk()) / Items.Get(g).Bulk); StationState St(string id) => W.Econ.St(id);
 
         public IEnumerable<bool> Play()
         {
@@ -61,7 +61,7 @@ static class Career
                 var loan = P.Loan; if (loan.Debt > 0 && (loan.NextDue - W.Now < 8 * 3600 || loan.Arrears > 0) && P.Credits >= loan.Payment + 300) foreach (var x in Say(new CTrade("pay", "", loan.Payment))) yield return x;
                 if (P.Loan.Debt > 0 && P.Credits > 20000) foreach (var x in Say(new CTrade("pay", "", P.Credits - 8000))) yield return x;   // spare money goes on the debt
                 // hauls from here, best pay per bulk first
-                foreach (var c in st.Board.Where(c => c.Kind == "haul" && c.To != Here).OrderByDescending(c => c.Pay / Math.Max(1, Items.Get(c.Good).Bulk * c.Qty)).ToList()) if (P.Jobs.Count < 5 && S.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty <= Ship.HoldMax) foreach (var x in Say(new CTrade("accept", c.Id))) yield return x;
+                foreach (var c in st.Board.Where(c => c.Kind == "haul" && c.To != Here).OrderByDescending(c => c.Pay / Math.Max(1, Items.Get(c.Good).Bulk * c.Qty)).ToList()) if (P.Jobs.Count < 5 && S.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty <= S.HoldMax) foreach (var x in Say(new CTrade("accept", c.Id))) yield return x;
                 // supply work. Buying the goods at the counter that wants them must not work.
                 if (st.Board.FirstOrDefault(c => c.Kind == "supply" && st.Stock.GetValueOrDefault(c.Good) >= 1) is { } sc) { int had = S.Cargo.GetValueOrDefault(sc.Good); foreach (var x in Say(new CTrade("buy", sc.Good, 1, true))) yield return x; if (S.Cargo.GetValueOrDefault(sc.Good) > had) Bad($"{Here} sold {sc.Good} while asking to be supplied with it"); }
                 foreach (var c in st.Board.Where(c => c.Kind == "supply" && W.Econ.Stations.Any(o => o.Id != Here && o.Stock.GetValueOrDefault(c.Good) >= c.Qty * 2)).ToList()) if (P.Jobs.Count < 5) foreach (var x in Say(new CTrade("accept", c.Id))) yield return x;
@@ -103,7 +103,7 @@ static class Career
         {
             var p = P; var s = S; var w = W;
             if (p.Credits < 0) Bad($"credits {p.Credits}"); if (double.IsNaN(p.Loan.Debt) || p.Loan.Debt < 0) Bad($"debt {p.Loan.Debt}");
-            if (s.CargoBulk() > Ship.HoldMax + 1e-6) Bad($"hold over full: {s.CargoBulk():0.0} of {Ship.HoldMax}"); foreach (var (g, n) in s.Cargo) if (n < 0) Bad($"negative cargo {g} {n}"); foreach (var (g, n) in p.Bag) if (n < 0) Bad($"negative pack {g} {n}");
+            if (s.CargoBulk() > s.HoldMax + 1e-6) Bad($"hold over full: {s.CargoBulk():0.0} of {s.HoldMax}"); foreach (var (g, n) in s.Cargo) if (n < 0) Bad($"negative cargo {g} {n}"); foreach (var (g, n) in p.Bag) if (n < 0) Bad($"negative pack {g} {n}");
             if (double.IsNaN(s.Pos.X) || double.IsNaN(s.Vel.X)) Bad("ship position is NaN"); if (s.Fuel < 0 || s.Fuel > 100.01) Bad($"fuel {s.Fuel}");
             foreach (var st in w.Econ.Stations) foreach (var (g, n) in st.Stock) if (n < 0 || double.IsNaN(n)) _bad($"{st.Id} stock {g} {n}");
             if (_debt >= 0 && p.Loan.Debt > _debt + 1) Bad($"debt rose {p.Loan.Debt - _debt:0}: {string.Join(" | ", _said.TakeLast(3))}"); _debt = p.Loan.Debt;

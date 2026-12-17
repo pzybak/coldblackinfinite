@@ -6,7 +6,7 @@ namespace ColdBlack.Client;
 public partial class MapView : Control
 {
     public Ui U = null!; static double _px; static D3 _c; static World? _for; static bool _moved; static readonly Dictionary<int, D3[]> Orbits = new(); static readonly Color Ink = new("e9e1cf"), Dim = new(0.91f, 0.88f, 0.81f, 0.5f), Amber = new("ffae3d"), Cyan = new("6fdcf0"), Green = new("6fe39a"), Red = new("ff5a3c"); World W => U.M.W!; bool _drag; Vector2 _press; readonly Dictionary<string, Vector2> _at = new(); string _hover = "";
-    Ship? S => W.RoomOf(U.M.P).ship ?? W.Ships.FirstOrDefault(s => s.Owner == U.M.P.Id && !s.Destroyed);
+    Ship? S => W.RoomOf(U.M.P).ship ?? W.Mine(U.M.P);
     public override void _Ready() { ClipContents = true; Resized += () => { if (_for != W || !_moved) Fit(); }; }
     public override void _Process(double d) => QueueRedraw();
     void Fit() { if (Size.X < 10) return; _for = W; _moved = false; Orbits.Clear(); _out = W.Sys.Bodies.Where(b => b.Parent == 0).Max(b => b.Sma); _rings = W.Sys.Bodies.Where(b => b.Parent == 0).Select(b => b.Sma).Append(0).Order().ToArray(); double r = W.Sys.Sites.Max(s => Warp(W.SiteNow[s.Id].pos).Length); _c = D3.Zero; _px = Math.Min(Size.X, Size.Y) * 0.43 / r; }
@@ -95,7 +95,7 @@ public partial class Ui
                 var r = Row(side); Icon(r, Good, 1, 56); var v = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; v.AddThemeConstantOverride("separation", -4); r.AddChild(v); L(v, Name(Good), Ink, 22); L(v, $"{Items.Get(Good).Bulk:0.#} bulk, usually {Items.Get(Good).Price} cr, you have {W.Have(P, Good)}", Dim, 14); B(r, P.Tracked.Contains(Good) ? "Untrack" : "Track", () => M.Send(new CItem("track", Good))).SizeFlagsVertical = SizeFlags.ShrinkCenter;
                 var t = Row(side); L(t, "Station", Dim, 13, true); Num(t, "pays", 44, Dim, 13); Num(t, "asks", 44, Dim, 13); Num(t, "stock", 50, Dim, 13); Num(t, "heard", 74, Dim, 13); var bb = W.BestBuyer(Good); var bs = W.BestSeller(Good);
                 foreach (var (id, b) in W.Prices.Where(p => p.Value.P.ContainsKey(Good)).OrderByDescending(p => p.Value.Bid(Good))) { var q = Row(side); var n = B(q, W.Site(id)!.Name, () => Pick(id)); n.SizeFlagsHorizontal = SizeFlags.ExpandFill; n.Alignment = HorizontalAlignment.Left; n.ClipText = true; bool st = b.Stock(Good) > 0; Num(q, $"{b.Bid(Good)}", 44, bb?.id == id ? Green : Ink); Num(q, st ? $"{b.Ask(Good)}" : "-", 44, bs?.id == id ? Green : Ink); Num(q, st ? $"{b.Stock(Good)}" : "none", 50, Dim); Num(q, Age(b), 74, Dim, 13); }
-                if (bb is { } x && bs is { } y && x.price > y.price) { double per = Items.Get(Good).Bulk; int fit = Math.Min((int)(Ship.HoldMax / per), W.Prices[y.id].Stock(Good)); Para(side, $"Buying at {W.Site(y.id)!.Name} and selling at {W.Site(x.id)!.Name} makes {x.price - y.price} cr each, {(W.SiteNow[x.id].pos - W.SiteNow[y.id].pos).Length / StarSystem.AU:0.00} AU apart. They have {fit} that would fit an empty hold. Prices slide as you trade.", Ink, 14); }
+                if (bb is { } x && bs is { } y && x.price > y.price) { double per = Items.Get(Good).Bulk; int fit = Math.Min((int)((W.Mine(P)?.HoldMax ?? HullDef.Kestrel.Hold) / per), W.Prices[y.id].Stock(Good)); Para(side, $"Buying at {W.Site(y.id)!.Name} and selling at {W.Site(x.id)!.Name} makes {x.price - y.price} cr each, {(W.SiteNow[x.id].pos - W.SiteNow[y.id].pos).Length / StarSystem.AU:0.00} AU apart. They have {fit} that would fit an empty hold. Prices slide as you trade.", Ink, 14); }
                 if (Good is "ferrite" or "cuprite" or "rareearth") { Head("Rock clusters", side); foreach (var s in W.Sys.Sites.Where(s => s.Def == "field")) { var q = Row(side); L(q, s.Name, Ink, 15, true); bool ch = W.Charted.Contains(s.Id); L(q, ch ? $"{W.Ores(s.Id).GetValueOrDefault(Good)} at the surface, {W.Ores(s.Id, true).GetValueOrDefault(Good)} below" : "not surveyed", ch ? Ink : Dim); } }
             }
             else if (Sel != "" && W.Targets().FirstOrDefault(t => t.id == Sel) is { id: not null } t)
@@ -113,7 +113,7 @@ public partial class Ui
                 if (ship != null) { Head("Ship log", side); foreach (var l in ship.Log.AsEnumerable().Reverse().Take(5)) Para(side, l, Dim, 13); }
             }
             Done(); B((Container)_foot, "Whole system", () => _map!.Whole()); Keys_("Prices are what each station last broadcast. They go out on the hour, if the ship's radio has power");
-        }, () => Sel + "|" + Good + string.Join(",", P.Tracked) + P.Jobs.Count + string.Join(",", W.Prices.Select(p => (int)(p.Value.At / 60))) + W.Ships.FirstOrDefault(s => s.Owner == P.Id && !s.Destroyed)?.Target + (int)(W.Now / 60));
+        }, () => Sel + "|" + Good + string.Join(",", P.Tracked) + P.Jobs.Count + string.Join(",", W.Prices.Select(p => (int)(p.Value.At / 60))) + W.Mine(P)?.Target + (int)(W.Now / 60));
     }
     void Again() => Refill();
 }

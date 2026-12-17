@@ -64,8 +64,7 @@ public partial class World
     public const double LowerTime = 14, RaiseTime = 12, Glide = 45; const double ClearFor = 900, IdleBefore = 600;
     public BerthDef BayOf(Ship s) => DefOf(Site(s.DockedAt)!) is var d ? d.Berths[Math.Clamp(s.Bay, 0, d.Berths.Count - 1)] : null!;
     /// <summary>The docked ship a point in the station is in or right beside.</summary>
-    public Ship? Beside(string frame, D3 at) { if (Site(frame)?.Def != "station") return null; foreach (var s in Ships) if (s.Dock == DockState.Docked && s.DockedAt == frame && !s.Destroyed && NearShip.Has(BayOf(s).In(at))) return s; return null; }
-    static readonly Box NearShip = StructureDef.Kestrel.Envelope.Grow(5);
+    public Ship? Beside(string frame, D3 at) { if (Site(frame)?.Def != "station") return null; foreach (var s in Ships) if (s.Dock == DockState.Docked && s.DockedAt == frame && !s.Destroyed && s.Def.Envelope.Grow(5).Has(BayOf(s).In(at))) return s; return null; }
     public Ship? Beside(Player p) => Beside(p.Frame, p.Pos);
     public Ship? InBay(string st, int i) => Ships.FirstOrDefault(s => !s.Destroyed && s.Bay == i && (s.DockedAt == st && s.Dock is not (DockState.Free or DockState.Stored) || s.Cleared && s.ClearedBy == st && s.Dock == DockState.Free));
     public Trader? CallerIn(string st, int i) => Econ.Traders.FirstOrDefault(t => t.Port == st && t.Bay == i && t.Call != Visit.Away);
@@ -121,11 +120,35 @@ public partial class World
             var idle = Ships.Where(s => s.Dock == DockState.Docked && s.DockedAt == st.Id && Now - s.SeenAt > IdleBefore && !People.Any(p => Beside(p) == s || p.Frame == s.Id)).MinBy(s => s.SeenAt); if (idle != null) Stow(idle);
         }
     }
-    void Stow(Ship s) { s.DoorOpen[4] = false; s.Dock = DockState.Raising; s.DockT = 0; s.ToStore = true; if (Who(s.Owner) is { } o) Tell(o, $"{Site(s.DockedAt)!.Name} has moved {s.Name} to storage. Call it back from the berth desk there"); }
+    void Stow(Ship s) { s.DoorOpen[s.Def.LockOut] = false; s.Dock = DockState.Raising; s.DockT = 0; s.ToStore = true; if (Who(s.Owner) is { } o) Tell(o, $"{Site(s.DockedAt)!.Name} has moved {s.Name} to storage. Call it back from the berth desk there"); }
     /// <summary>Asks for a stored ship back.</summary>
-    void CallUp(Player p, string sid) { var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Dock == DockState.Stored && x.DockedAt == sid); if (s == null || s.Queued != "") return; s.Queued = sid; s.QueuedAt = Now; Assign(sid); if (s.Dock == DockState.Stored) Tell(p, $"Every berth is taken. {s.Name} is number {Queue(sid).IndexOf(s) + 1} in the queue"); }
-    /// <summary>The player's own ship at the station they are in, if it is in a bay.</summary>
-    public Ship? ShipAt(Player p) { var st = StationOf(p); return st == null ? null : RoomOf(p).ship is { Dock: DockState.Docked } r && r.Owner == p.Id ? r : Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed && s.Dock == DockState.Docked && s.DockedAt == st); }
+    void CallUp(Player p, string sid, string id = "") { var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Dock == DockState.Stored && x.DockedAt == sid && (id == "" || x.Id == id)); if (s == null || s.Queued != "") return; s.Queued = sid; s.QueuedAt = Now; Assign(sid); if (s.Dock == DockState.Stored) Tell(p, $"Every berth is taken. {s.Name} is number {Queue(sid).IndexOf(s) + 1} in the queue"); }
+    /// <summary>Most ships one player may own at once.</summary>
+    public const int FleetMax = 4;
+    /// <summary>Buys a new hull at a station's shipyard. Only once the loan is paid off. The ship you were using, if it is in a bay here and nobody is aboard, goes below to storage; the new one comes up in its place and is the one you use from now on.</summary>
+    void BuyShip(Player p, string sid, string hull, Func<int, bool> pay)
+    {
+        var h = HullDef.All.FirstOrDefault(x => x.Id == hull && x.Price > 0); if (h == null) return;
+        if (p.Loan.Debt > 0) { Tell(p, $"Tessaract Shipworks sells new hulls only to clear accounts. Settle with {p.Loan.Lender} first"); return; }
+        if (Fleet(p).Count() >= FleetMax) { Tell(p, $"The registry allows one captain {FleetMax} hulls. Sell or scrap one first"); return; }
+        if (!pay(h.Price)) return;
+        var s = Ship.New($"ship{_nextShip++}", h.Name, h.Id); s.Owner = p.Id; s.Target = sid; Ships.Add(s); Leave_(p, sid); Moor(s, sid); p.Flies = s.Id; s.Note(Now, $"Bought new from Tessaract Shipworks at {Site(sid)!.Name}");
+        Tell(p, s.Dock == DockState.Docked ? $"Your {h.Name} is in {BayOf(s).Name.ToLower()}" : $"Your {h.Name} is in storage below. Ask for it at the berth desk");
+    }
+    /// <summary>Switches to another of your ships kept at this station. The one you were using goes below if it is in a bay here with nobody aboard.</summary>
+    void TakeOut(Player p, string sid, string id)
+    {
+        var s = Fleet(p).FirstOrDefault(x => x.Id == id && x.DockedAt == sid && x.Dock != DockState.Free); if (s == null || s.Id == Mine(p)?.Id) return; Leave_(p, sid); p.Flies = s.Id;
+        if (s.Dock == DockState.Stored) CallUp(p, sid, s.Id); else Tell(p, $"{s.Name} is in {BayOf(s).Name.ToLower()}");
+    }
+    /// <summary>Sends the ship a player was using below, if it is in a bay at this station and empty.</summary>
+    void Leave_(Player p, string sid) { if (Mine(p) is { Dock: DockState.Docked } old && old.DockedAt == sid && !People.Any(q => q.Frame == old.Id || RoomOf(q).ship == old)) Stow(old); }
+    /// <summary>The player's own ship at the station they are in, if it is in a bay: the one they stand in, or the one they use, or any other of theirs.</summary>
+    public Ship? ShipAt(Player p) { var st = StationOf(p); return st == null ? null : RoomOf(p).ship is { Dock: DockState.Docked } r && r.Owner == p.Id ? r : Mine(p) is { Dock: DockState.Docked } m && m.DockedAt == st ? m : Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed && s.Dock == DockState.Docked && s.DockedAt == st); }
+    /// <summary>The ship a player is using now, whichever station or stretch of space it is in.</summary>
+    public Ship? Mine(Player p) => Ships.FirstOrDefault(s => s.Id == p.Flies && s.Owner == p.Id && !s.Destroyed) ?? Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed);
+    /// <summary>Every ship a player owns that is still in one piece.</summary>
+    public IEnumerable<Ship> Fleet(Player p) => Ships.Where(s => s.Owner == p.Id && !s.Destroyed);
     /// <summary>Puts a ship straight into a bay. With none free a trader has to leave at once; with none of those either, it goes to storage.</summary>
     void Moor(Ship s, string sid, int bay = -1)
     {
@@ -193,10 +216,10 @@ public partial class World
     {
         void Against(D3 pos, Quat rot, D3 vel, Box[] shape, string what)
         {
-            if ((pos - s.Pos).Length > 45) return; double deep = 0; D3 n = D3.Zero, at = D3.Zero; foreach (var (hp, hr) in HullSpheres) { var c = rot.Inv() * (s.Pos + s.Rot * hp - pos); foreach (var b in shape) { var v = c - b.Closest(c); var l = v.Length; if (l >= hr) continue; var dir = l > 1e-6 ? v / l : D3.Up; if (hr - l > deep) { deep = hr - l; n = rot * dir; at = hp; } } }
+            if ((pos - s.Pos).Length > 45) return; double deep = 0; D3 n = D3.Zero, at = D3.Zero; foreach (var (hp, hr) in s.H.Spheres) { var c = rot.Inv() * (s.Pos + s.Rot * hp - pos); foreach (var b in shape) { var v = c - b.Closest(c); var l = v.Length; if (l >= hr) continue; var dir = l > 1e-6 ? v / l : D3.Up; if (hr - l > deep) { deep = hr - l; n = rot * dir; at = hp; } } }
             if (deep <= 0) return; s.Pos += n * deep; double v0 = -(s.Vel - vel).Dot(n); if (v0 <= 0) return; s.Vel += n * (v0 * 1.2); if (v0 > 2.5 && !s.Safe) { s.Impact(at, v0 * v0 / 900, $"struck {what} at {v0:0} m/s", Now, ref _r); Event("crash", s.Id, Math.Min(1, v0 / 25)); }
         }
-        foreach (var o in Ships) if (o != s && !o.Destroyed && o.Dock is not (DockState.Stored or DockState.Recall or DockState.Docked) && o.Super != Sc.On) Against(o.Pos, o.Rot, o.Vel, StructureDef.Outline[0], o.Name);
+        foreach (var o in Ships) if (o != s && !o.Destroyed && o.Dock is not (DockState.Stored or DockState.Recall or DockState.Docked) && o.Super != Sc.On) Against(o.Pos, o.Rot, o.Vel, o.H.Outline, o.Name);
         if (near?.Def == "station") foreach (var t in Econ.Traders) if (t.Port == near.Id && t.Call is Visit.Inbound or Visit.Lowering or Visit.Raising or Visit.Outbound) { var (p, r) = CallerPose(t, Now); var sr = SiteRot(near); Against(SiteNext[near.Id].pos + sr * p, sr * r, SiteNext[near.Id].vel, StructureDef.Outline[t.Hull], t.Name); }
     }
 
@@ -212,7 +235,7 @@ public partial class World
             double close = -(want - ov).Dot(n), cap = Math.Max(1.2, gap * 0.22); if (close > cap) want += n * (close - cap);
             if (aside && gap < 25) want += n * (25 - gap) * 0.06;   // and drift apart, so two that meet head on do not stand nose to nose
         }
-        foreach (var o in Ships) if (o != s && !o.Destroyed && o.Dock is not (DockState.Stored or DockState.Recall or DockState.Docked) && o.Super != Sc.On) Give(o.Pos, o.Dock == DockState.Free ? o.Vel - sv : D3.Zero, 14);
+        foreach (var o in Ships) if (o != s && !o.Destroyed && o.Dock is not (DockState.Stored or DockState.Recall or DockState.Docked) && o.Super != Sc.On) Give(o.Pos, o.Dock == DockState.Free ? o.Vel - sv : D3.Zero, o.Def.Envelope.Size.Length / 2 + 0.5 is var r && r > 14 ? r : 14);
         foreach (var tr in Econ.Traders) if (tr.Port == t.Id && tr.Call is Visit.Inbound or Visit.Lowering or Visit.Raising or Visit.Outbound) { var (p0, _) = CallerPose(tr, Now); var (p1, _) = CallerPose(tr, Now + 0.5); Give(sp + sr * p0, sr * (p1 - p0) * 2, tr.Hull == 0 ? 14 : 16); }
         return want;
     }

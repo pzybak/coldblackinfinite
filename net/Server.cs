@@ -89,7 +89,7 @@ public sealed class NetServer
         _tick++; bool state = _tick % Protocol.StateEvery == 0, slow = _tick % Protocol.SlowEvery == 0; var live = Clients.Where(c => c.Stage == 2).ToList(); if (live.Count == 0) return; if (state) { Seats(); foreach (var (k, b) in _blobs.ToList()) if (_tick - b.Used > 1200) _blobs.Remove(k); }
         foreach (var c in live) { var near = Near(c.Player!); Events(c, near); if (state) States(c, near, slow); if (c.Ready && (_tick + c.Player!.Id.GetHashCode()) % Protocol.PoseEvery == 0) Poses(c, near); }
     }
-    void Seats() { _roster.L = W.People.Select(p => new Roster.Seat { Id = p.Id, Name = p.Name, Admin = p.Admin, Ping = (Of(p.Id)?.Ping ?? 0) / 10 * 10, Ship = W.Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed)?.Id ?? "", Asleep = p.Asleep }).ToList(); _roster.Max = O.MaxPlayers; _roster.Server = O.Name; }
+    void Seats() { _roster.L = W.People.Select(p => new Roster.Seat { Id = p.Id, Name = p.Name, Admin = p.Admin, Ping = (Of(p.Id)?.Ping ?? 0) / 10 * 10, Ship = W.Mine(p)?.Id ?? "", Asleep = p.Asleep }).ToList(); _roster.Max = O.MaxPlayers; _roster.Server = O.Name; }
 
     /// <summary>What somebody could see from where they are: their surroundings are all a client is ever told about.</summary>
     sealed class View { public HashSet<string> Frames = new(); public List<Ship> Ships = new(); public List<Player> People = new(); public string? Station; public D3 At; public Ship? Aboard; }

@@ -182,7 +182,7 @@ public class Economy
         }
         else
         {
-            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id).ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Freight).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), Ship.HoldMax / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill the hold
+            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id).ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Freight).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), HullDef.Kestrel.Hold / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill a Kestrel's hold
             c.Pay = (int)(700 + c.Qty * (30 + Items.Get(c.Good).Price * 0.22) + R.Int(0, 400)); if (R.Chance(5)) { c.Limit = R.Int(20, 35) * 60; c.Pay = (int)(c.Pay * 1.5); } c.Title = $"{(c.Limit > 0 ? "Rush" : "Haul")} {c.Qty}x {Items.Get(c.Good).Name} to {d.Name}";
         }
         return c;

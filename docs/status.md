@@ -3,6 +3,7 @@
 ## Built
 - **Body:** walking, zero-g, magnetic boots, suit, oxygen/water/food/warmth, injuries per body part, death and respawn, optional permadeath, sleep.
 - **Ship:** eight rooms with their own pressure and temperature, fire, breaches, wired circuits and breakers, modules, faults that always have a logged cause.
+- **Hulls:** `sim/Hulls.cs`, `sim/HullPlans.cs`, `client/src/ShipLooks.cs`, `art/fleet.py`; see `docs/ships.md`. Besides the Kestrel there are the Merlin (light prospector, 26,000 cr) and the Pelican (heavy lander, 140,000 cr), sold new at any shipyard desk once the loan is paid. A player can own four; the one in use is `Player.Flies`, the rest wait in storage where they were left and the berth desk swaps them. Each new hull has its own deck plan built round the Kestrel's modules (flight deck, life support, airlock, workshop, engine room) and its own outside. Scenes `merlin-`, `pelican-`.
 - **Computers:** one simulated CPU for the ship computer, door PLC and derelict terminals; assembler, LC compiler, debugger, data bus.
 - **Flight:** Newtonian with gravity from every body, flight assist, supercruise, approach and docking autopilot, collisions, towing.
 - **Cockpit:** canopy on all sides; speed, navigation, systems, radio, warnings and the pilot's own condition on displays, with nothing drawn over them; aiming marks on a glass sight.

@@ -119,13 +119,13 @@ public partial class World
     {
         if (t.What == "quit") { if (p.Jobs.FirstOrDefault(x => x.Id == t.Id) is { } qc) Quit(p, qc, ""); return; }
         var sid = StationOf(p); if (sid == null) return; var st = Econ.St(sid); var ship = ShipAt(p); int n = Math.Clamp(t.N, 1, 999);
-        if (Refused(p) && t.What is not ("recall" or "pay" or "heal" or "rescue" or "newship" or "deliver" or "quit" or "name")) { Tell(p, $"Service refused. {p.Loan.Lender} has flagged this account"); return; }
+        if (Refused(p) && t.What is not ("recall" or "fly" or "pay" or "heal" or "rescue" or "newship" or "deliver" or "quit" or "name")) { Tell(p, $"Service refused. {p.Loan.Lender} has flagged this account"); return; }
         bool Pay(int c) { if (p.Credits < c) { Tell(p, $"Not enough credits ({c} needed)"); return false; } p.Credits -= c; Event("cash", p.Id, 1); return true; }
         switch (t.What)
         {
             case "buy":
                 if (!Items.Has(t.Id) || !st.Stock.ContainsKey(t.Id)) return; if (st.Wants(t.Id, Players.SelectMany(x => x.Jobs))) { Tell(p, $"{Site(sid)!.Name} is short of {Items.Get(t.Id).Name.ToLower()} itself and is not selling any"); return; } n = Math.Min(n, (int)st.Stock[t.Id]); if (n < 1) { Tell(p, "Sold out"); return; }
-                { if (!t.Hold && Items.Get(t.Id).Heavy) { Tell(p, "Too big for a pack. Buy it into your hold"); return; } var bulk = Items.Get(t.Id).Bulk; double room = t.Hold ? ship == null ? 0 : Ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk(); n = Math.Min(n, (int)(room / bulk + 1e-6)); if (n < 1) { Tell(p, t.Hold ? "No room in the hold" : "No room in your pack"); return; } }
+                { if (!t.Hold && Items.Get(t.Id).Heavy) { Tell(p, "Too big for a pack. Buy it into your hold"); return; } var bulk = Items.Get(t.Id).Bulk; double room = t.Hold ? ship == null ? 0 : ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk(); n = Math.Min(n, (int)(room / bulk + 1e-6)); if (n < 1) { Tell(p, t.Hold ? "No room in the hold" : "No room in your pack"); return; } }
                 { n = st.Afford(t.Id, n, p.Credits); if (n < 1) { Tell(p, "Not enough credits"); return; } Pay((int)st.BuyCost(t.Id, n)); st.Stock[t.Id] -= n; if (p.Loan.Debt > 0 && !p.Loan.Shown.Contains("trade")) p.Loan.Bought[t.Id] = sid; if (t.Hold) AddCargo(ship!, t.Id, n); else p.Give(t.Id, n); }
                 break;
             case "sell":
@@ -133,14 +133,14 @@ public partial class World
                     if (!Items.Has(t.Id)) return; int have = Spare(p, ship, t.Id, t.Hold); if (have < 1 && SealedOf(p, t.Id) > 0) { Tell(p, "That cargo belongs to a client"); return; } n = Math.Min(n, have); int bid = st.Bid(t.Id); if (n < 1 || bid < 1) return;
                     if (t.Hold) AddCargo(ship!, t.Id, -n); else p.Give(t.Id, -n); p.Credits += (int)st.SellValue(t.Id, n); st.Stock[t.Id] += n; Event("cash", p.Id, 1); if (p.Loan.Bought.TryGetValue(t.Id, out var from) && from != sid) { Showed(p, "trade"); p.Loan.Bought.Clear(); } break;
                 }
-            case "fuel": if (ship == null) return; { int u = (int)Math.Ceiling(100 - ship.Fuel); u = Math.Min(u, p.Credits / FuelPrice); if (u > 0 && Pay(u * FuelPrice)) { ship.Fuel = Math.Min(100, ship.Fuel + u); Showed(p, "fuel"); } ship.Air = Ship.AirMax; ship.Water = 100; } break;
+            case "fuel": if (ship == null) return; { int u = (int)Math.Ceiling(ship.FuelMax - ship.Fuel); u = Math.Min(u, p.Credits / FuelPrice); if (u > 0 && Pay(u * FuelPrice)) { ship.Fuel = Math.Min(ship.FuelMax, ship.Fuel + u); Showed(p, "fuel"); } ship.Air = ship.AirMax; ship.Water = ship.WaterMax; } break;
             case "repair": if (ship == null) return; { var c = RepairCost(ship); if (c > 0 && Pay(c)) { ship.Hull = 100; foreach (var f in ship.Faults.ToList()) ship.Repair(f); foreach (var d in ship.Devs) { d.Health = 100; d.Cable = true; } ship.Reactor = 100; ship.Note(Now, $"Yard repairs at {Site(sid)!.Name}"); } } break;
             case "upgrade": if (ship == null) return; { var (tier, price) = ComputerPrices.FirstOrDefault(x => x.tier == t.Id); if (tier == null || Tier.Get(tier).Ips <= ship.Computers[0].Cpu.Tier.Ips || !Pay(price)) return; var c = ship.Computers[0]; c.Cpu = new(Tier.Get(tier)); Ship.FlashStock(c, "latticeos.asm"); c.Running = false; Array.Resize(ref c.Wiring, c.Cpu.Tier.Ports); for (int i = 8; i < c.Wiring.Length; i++) c.Wiring[i] ??= ""; } break;
             case "module": if (ship == null || t.N is < 0 or > 1) return; { var m = Items.Modules.FirstOrDefault(x => x.Id == t.Id); if (m == null || ship.Slots.Any(x => x.Module == m.Id)) return; var sl = ship.Slots[t.N]; var old = Items.Modules.FirstOrDefault(x => x.Id == sl.Module); if (Pay(m.Price - (old?.Price ?? 0) / 2)) { ship.Slots[t.N] = new() { Module = m.Id }; ship.Note(Now, $"{m.Name} fitted in slot {"AB"[t.N]}"); } } break;
             case "accept":
                 {
                     var c = st.Board.FirstOrDefault(x => x.Id == t.Id); if (c == null) return; if (p.Jobs.Count >= 5) { Tell(p, "Five contracts is the limit"); return; }
-                    if (c.Kind == "haul") { if (ship == null) { Tell(p, "Your ship has to be docked here to load cargo"); return; } if (ship.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty > Ship.HoldMax) { Tell(p, "Not enough room in the hold"); return; } AddCargo(ship, c.Good, c.Qty); }
+                    if (c.Kind == "haul") { if (ship == null) { Tell(p, "Your ship has to be docked here to load cargo"); return; } if (ship.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty > ship.HoldMax) { Tell(p, "Not enough room in the hold"); return; } AddCargo(ship, c.Good, c.Qty); }
                     st.Board.Remove(c); p.Jobs.Add(c); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); var go = c.Kind == "haul" ? c.To : c.Kind == "salvage" ? c.Site : ""; bool set = ship != null && go != "" && (ship.Target == "" || ship.Target == sid); if (set) { ship!.Target = go; ship.Cleared = false; } Tell(p, $"Accepted: {c.Title}{(set ? ". Course set" : "")}"); Tidy(); break;
                 }
             case "deliver":
@@ -157,18 +157,20 @@ public partial class World
                     if (p.Loan.Debt <= 0) Release(p); else { Tell(p, $"{p.Loan.Lender}: received {amt:#,0} cr. Balance {p.Loan.Debt:#,0} cr"); if (p.Loan.Arrears <= 0) Showed(p, "pay"); } break;
                 }
             case "heal": { int c = (int)(600 - p.Head - p.Torso - p.ArmL - p.ArmR - p.LegL - p.LegR) / 4; if (Pay(Math.Min(c, p.Credits))) { p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; p.Warmth = 100; } break; }
-            case "recall": CallUp(p, sid); break;
+            case "recall": CallUp(p, sid, t.Id); break;
+            case "buyship": BuyShip(p, sid, t.Id, Pay); break;
+            case "fly": TakeOut(p, sid, t.Id); break;
             case "name": Rename(p, t.Id); break;
-            case "rescue": { var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Dock == DockState.Free); if (s == null) return; p.Loan.Debt += RescueFee; Moor(s, sid); Tell(p, $"Ansel Freight towed your ship in. {RescueFee} cr added to your debt"); break; }
-            case "newship": { if (Ships.Any(x => x.Owner == p.Id && !x.Destroyed)) return; Ships.RemoveAll(x => x.Owner == p.Id); p.Loan.Debt += NewShipFee; var s = Ship.New($"ship{_nextShip++}", "Kestrel"); s.Owner = p.Id; s.Target = sid; Ships.Add(s); Moor(s, sid); Tell(p, $"Replacement hull issued. {NewShipFee} cr added to your debt"); break; }
+            case "rescue": { var s = Mine(p) is { Dock: DockState.Free } m ? m : Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Dock == DockState.Free); if (s == null) return; p.Loan.Debt += RescueFee; Moor(s, sid); Tell(p, $"Ansel Freight towed your ship in. {RescueFee} cr added to your debt"); break; }
+            case "newship": { if (Ships.Any(x => x.Owner == p.Id && !x.Destroyed)) return; Ships.RemoveAll(x => x.Owner == p.Id); p.Loan.Debt += NewShipFee; var s = Ship.New($"ship{_nextShip++}", "Kestrel"); s.Owner = p.Id; s.Target = sid; p.Flies = s.Id; Ships.Add(s); Moor(s, sid); Tell(p, $"Replacement hull issued. {NewShipFee} cr added to your debt"); break; }
         }
     }
 
     void Respawn(Player p)
     {
-        if (!p.Dead || Permadeath) return; var bay = Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed && s.Slots.Any(x => x.Module == "medbay") && s.P(0) > 0.4 && s.Dock is DockState.Free or DockState.Docked);
+        if (!p.Dead || Permadeath) return; var bay = Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed && s.Slots.Any(x => x.Module == "medbay") && s.P(s.Def.Bridge) > 0.4 && s.Dock is DockState.Free or DockState.Docked);
         p.Dead = false; p.Oxygen = p.Warmth = p.Stamina = p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; p.Food = p.Water = 80; p.SuitO2 = p.SuitBattery = p.SuitHull = 100; p.Vel = D3.Zero; p.Up = D3.Up; p.Walking = true; p.Pitch = 0; p.Crouched = false;
-        if (bay != null) { bool a = bay.Slots[0].Module == "medbay"; PutAboard(p, bay, a ? new(1.35, 0.05, 2.2) : new(0.8, 0.05, 8.3)); return; }
+        if (bay != null) { bool a = bay.Slots[0].Module == "medbay"; PutAboard(p, bay, bay.Def.Beds[a ? 0 : 1]); return; }
         var near = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - (Ships.FirstOrDefault(x => x.Owner == p.Id)?.Pos ?? D3.Zero)).Length)!; p.Frame = near.Id; var at = DefOf(near); p.Pos = at.Clinic; p.Rot = Quat.Axis(D3.Up, at.ClinicYaw); Tell(p, $"Saint Clair clinic, {near.Name}. Clothes: complimentary.");
     }
 
@@ -186,7 +188,7 @@ public partial class World
             case CShip c when ship != null && (c.What == "stand" || May(p, ship.Owner)) && (p.Seated || c.What is "tow" or "target"):
                 switch (c.What)
                 {
-                    case "stand": p.Seated = false; p.Vel = D3.Zero; { var f = ship.Dock == DockState.Docked; PutAboard(p, ship, new(0.75, 0.05, -7.2)); } ship.Strafe = ship.Rates = D3.Zero; break;
+                    case "stand": p.Seated = false; p.Vel = D3.Zero; PutAboard(p, ship, ship.Def.Stand); ship.Strafe = ship.Rates = D3.Zero; break;
                     case "assist": ship.Assist = !ship.Assist; break; case "super": ship.CpuControl = false; if (ship.Autopilot > 0) ship.Autopilot = 0; ToggleSuper(ship); break; case "dock": RequestDock(ship); break; case "launch": Launch(ship); break;
                     case "auto": if (ship.Dock == DockState.Free) { if (ship.D("flight").Powered) SetAutopilot(ship, (int)c.V); else Say(ship, "Flight controls have no power"); } break; case "target": if (Targets().Any(t => t.id == c.S)) { ship.Target = c.S; ship.Cleared = false; if (ship.Autopilot == 2) ship.Autopilot = 0; } break;
                     case "tow": if (ship.Dock == DockState.Free && ship.Super == Sc.Off) { var st = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - ship.Pos).Length)!; (Who(ship.Owner) ?? p).Loan.Debt += RescueFee; Moor(ship, st.Id); Say(ship, $"Ansel Freight tow: delivered to {st.Name}. {RescueFee} cr added to your debt"); } break;
@@ -232,7 +234,7 @@ public partial class World
             case "putdown": PutDown(p); break;
             case "stow": case "take":
                 {
-                    if (ship == null || !May(p, ship.Owner) || RoomOf(p).room != 7 || !Items.Has(c.Id)) return; bool stow = c.What == "stow"; if (!stow && Items.Get(c.Id).Heavy) { Unstow(p, ship.Cargo, c.Id); return; } int n = Math.Min(Math.Max(1, c.N), stow ? p.Bag.GetValueOrDefault(c.Id) : ship.Cargo.GetValueOrDefault(c.Id)); var b = Items.Get(c.Id).Bulk; n = Math.Min(n, (int)((stow ? Ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk()) / b + 1e-6)); if (n < 1) { Tell(p, "No room"); return; }
+                    if (ship == null || !May(p, ship.Owner) || RoomOf(p).room != ship.Def.HoldRoom || !Items.Has(c.Id)) return; bool stow = c.What == "stow"; if (!stow && Items.Get(c.Id).Heavy) { Unstow(p, ship.Cargo, c.Id); return; } int n = Math.Min(Math.Max(1, c.N), stow ? p.Bag.GetValueOrDefault(c.Id) : ship.Cargo.GetValueOrDefault(c.Id)); var b = Items.Get(c.Id).Bulk; n = Math.Min(n, (int)((stow ? ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk()) / b + 1e-6)); if (n < 1) { Tell(p, "No room"); return; }
                     p.Give(c.Id, stow ? -n : n); AddCargo(ship, c.Id, stow ? n : -n); break;
                 }
             case "drop": { int n = Math.Min(Math.Max(1, c.N), p.Bag.GetValueOrDefault(c.Id)); if (n < 1) return; p.Give(c.Id, -n); Lay(new() { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 + p.Rot * D3.Forward * 0.5 : p.Pos, Items = new() { [c.Id] = n }, Expires = Now + 86400 }); break; }
@@ -265,7 +267,7 @@ public partial class World
     /// <summary>The current step of the opening, read from state, so nothing can be done in the wrong order.</summary>
     public string Objective(Player p)
     {
-        var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) return "Your ship is gone. A shipyard will issue a replacement against your debt."; var d = p.Loan;
+        var s = Mine(p); if (s == null) return "Your ship is gone. A shipyard will issue a replacement against your debt."; var d = p.Loan;
         if (!s.D("grav").Powered && s.Dock != DockState.Docked && s.Faults.Count < 4) return s.Breakers[2].Load > 10 || s.D("heater").Circuit == 2 ? "Gravity is out. In Engineering, the HAB breaker is carrying the heater as well. Unplug HEATER, plug it into LIFE or SPARE, then reset breaker 3." : "Reset breaker 3 HAB in Engineering.";
         if (s.Faults.FirstOrDefault(f => f.Kind == "breach") is { } b) return $"{s.Def.Rooms[b.Room].Name} is leaking. Find the hiss, take a hull patch in hand and hold {{key:fire}} on the hole. Open its air valve in Life support afterwards.";
         if (s.Dock != DockState.Docked && d.Debt > 0 && !d.Shown.Contains("dock")) return $"Sit in the pilot seat and dock at {Site(d.Station)!.Name}. {{key:map_s}} opens the map; {{key:dockauto}} flies you in and docks.";

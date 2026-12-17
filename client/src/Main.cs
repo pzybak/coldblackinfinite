@@ -79,7 +79,7 @@ public partial class Main : Node3D
     /// <summary>Where the eyes go to use a terminal: in front of its screen, whichever ship or wreck it is in.</summary>
     (Vector3 at, Vector3 face) TermView(World w, string frame)
     {
-        var def = frame.StartsWith("ship") ? StructureDef.Kestrel : w.Site(frame) is { } site ? w.DefOf(site) : null; var f = def?.Fixtures.FirstOrDefault(x => x.Kind == Fx.Terminal && x.Idx == P.TermIdx) ?? def?.Fixtures.FirstOrDefault(x => x.Kind == Fx.Terminal);
+        var def = frame.StartsWith("ship") ? w.Ship_(frame)?.Def ?? StructureDef.Kestrel : w.Site(frame) is { } site ? w.DefOf(site) : null; var f = def?.Fixtures.FirstOrDefault(x => x.Kind == Fx.Terminal && x.Idx == P.TermIdx) ?? def?.Fixtures.FirstOrDefault(x => x.Kind == Fx.Terminal);
         if (f == null) return (new Vector3(0, 1.16f, -10.43f), Vector3.Back); var c = f.Box.Center; var face = f.Face.V(); return (new Vector3((float)c.X, (float)f.Box.Min.Y + 1.16f, (float)c.Z) + (frame.StartsWith("ship") ? Vector3.Zero : face * 0.12f), face);
     }
     Sc _scWas; string _scShip = ""; float _fovKick; float _eyeH = -1; Vector3 _setP, _setEye; Quaternion _setQ = Quaternion.Identity, _setView = Quaternion.Identity; float _setT; string _setFrame = ""; bool _setWalk; D3 _setUp;

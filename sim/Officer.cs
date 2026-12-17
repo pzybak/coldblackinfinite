@@ -24,7 +24,7 @@ public partial class World
             var d = p.Loan; if (d.Officer == "") d.Officer = OfficerOf(p); if (!p.Listening) continue;
             if (p.RadioQ.Count > 0 && Now >= p.RadioAt) { var l = p.RadioQ.Dequeue(); Radio(p, l); p.RadioAt = Now + 1.6 + l.Length / 15.0; }
             if (d.Debt <= 0 && d.Said.Contains("free") || p.Dead || p.Asleep) continue;
-            var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) continue; var st = Site(d.Station)?.Name ?? "the station"; var (rs, room) = RoomOf(p);
+            var s = Mine(p); if (s == null) continue; var st = Site(d.Station)?.Name ?? "the station"; var (rs, room) = RoomOf(p);
             if (d.Debt <= 0) { Beat(p, "free", "Paid in full. I've signed the title over. She's yours, and so is everything that goes wrong with her.", "Give her a better name than Kestrel. Then go wherever you like. Don't call me. I'll be busy with the next one."); continue; }
             bool fresh = !d.Shown.Contains("dock");
             if (fresh && Now - p.Joined < 3600 * 6)
@@ -35,12 +35,12 @@ public partial class World
                     $"You are forty-eight thousand credits of my quarter, so let's keep you breathing. Engineering is aft, past the corridor. Push off the walls. Gently.")) p.RadioAt = Now + 1.5;
                 if (!s.GravityOn)
                 {
-                    if (rs == s && room == 6) Beat(p, "eng", "The panel on the wall. Find the plug marked HEATER. It's on HAB. Pull it, put it in LIFE or SPARE, then reset breaker three.");
+                    if (rs == s && room == s.Def.Engine) Beat(p, "eng", "The panel on the wall. Find the plug marked HEATER. It's on HAB. Pull it, put it in LIFE or SPARE, then reset breaker three.");
                     if (p.CarriedPlug != "") Step(p, "plug", "That's it. Any socket on LIFE or SPARE. Then breaker three.");
                 }
                 else if (Step(p, "grav", "Feel that? That's the floor. Mind your knees.", s.Faults.Any(f => f.Kind == "breach") ? "Now listen for the hiss. That's your air leaving through the hold. There's a patch in your pack. Take it in hand and hold it on the hole." : "Now your hold. Check it's holding air.")) { }
                 if (d.Said.Contains("grav") && !s.Faults.Any(f => f.Kind == "breach")) { if (Step(p, "patched", "Patched. Now open the hold's air valve in Life support, or you're breathing what's left in the cabin.")) { } }
-                if (d.Said.Contains("patched") && s.Rooms[7].Valve > 0) Step(p, "valve", $"Good. Now bring her in. Pilot seat, forward. The map's on {{key:map_s}}. Pick {st} and press {{key:dockauto}}. She'll fly herself in and dock.");
+                if (d.Said.Contains("patched") && s.Rooms[s.Def.HoldRoom].Valve > 0) Step(p, "valve", $"Good. Now bring her in. Pilot seat, forward. The map's on {{key:map_s}}. Pick {st} and press {{key:dockauto}}. She'll fly herself in and dock.");
                 if (p.Seated && rs == s) Step(p, "seat", "Leave the throttle alone. Two, and the autopilot brings you in and docks you. One only takes you there.");
                 if (Now - p.RadioAt > 200 && p.RadioQ.Count == 0 && Now - p.Joined > 60) { p.RadioAt = Now; Say(p, "Still with me? " + Objective(p)); }
             }
