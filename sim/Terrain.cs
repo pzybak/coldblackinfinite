@@ -4,7 +4,7 @@ namespace ColdBlack.Sim;
 /// The server uses it for collisions and every client builds its meshes from it, so no ground is ever sent over the network.
 /// Directions are unit vectors in the body's own turning axes (see <see cref="World.BodyRot"/>). Plain doubles and integer hashes, no tables, so it is the same everywhere and safe on any thread.
 /// Made of: a few great basins (some flooded flat and dark, like lunar maria), craters in size classes from tens of kilometres down to a few metres, ridged hills, and fine noise.</summary>
-public sealed class Terrain
+public sealed partial class Terrain
 {
     /// <summary>What the ground is like at one spot: height above the mean radius in metres, and what the client needs to colour it.</summary>
     public struct Spot { public double H; /* 0 to 1: flooded basin floor, dark smooth basalt */ public double Mare; /* 0 to 1: inside or on the bright ejecta of a young crater */ public double Fresh; }

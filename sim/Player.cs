@@ -108,7 +108,7 @@ public partial class World
         var (s, room) = RoomOf(p); if (s != null && room >= 0) { pressure = s.P(room); temp = s.Rooms[room].Temp; return pressure > 0.45; }
         if (DenAirAt(p) is >= 0 and var den) { pressure = den; temp = 14; return den > 0.45; }
         if (InStation(p)) { pressure = BayOf(p.Frame, DefOf(Site(p.Frame)!).RoomAt(p.Pos)) is { } bay ? DefOf(Site(p.Frame)!) is { Tubes: true } td && td.Berths[bay].Place(InBay(p.Frame, bay)?.Def.TubeTo ?? StructureDef.TubeIn).Has(p.Pos) ? TubeAir(p.Frame, bay) : BayAir(p.Frame, bay) : 1; temp = 19 - 60 * (1 - pressure); return pressure > 0.45; }   // a bay is only as full as its pumps have made it
-        pressure = 0; temp = GroundBody(p.Frame) >= 0 ? OutsideTemp(p) : -120; return false;
+        pressure = 0; temp = OutsideTemp(p); return false;
     }
 
     /// <summary>The pull of air rushing through doorways. It follows the air that really moves, so a full ship emptying through the airlock pulls far harder than the airlock alone.</summary>
@@ -231,8 +231,8 @@ public partial class World
         else if (air && ship != null && room >= 0) ship.Rooms[room].Gas = Math.Max(0, ship.Rooms[room].Gas - 0.016 * work * dt);
         p.Oxygen = Math.Clamp(p.Oxygen + (breathing ? 22 : -100.0 / 75 * work) * dt, 0, 100);
         p.Food = Math.Max(0, p.Food - 100 * dt / 4200); p.Water = Math.Max(0, p.Water - 100 * work * dt / 3000);
-        double feels = temp; if (p.SuitOn && p.SuitBattery > 0 && (temp < 12 || temp > 35)) { feels = 20; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 14400); }
-        double dw = feels < 10 ? (feels - 10) * 0.010 : feels > 45 ? -(feels - 45) * 0.03 : 1.2; if (pr < 0.1 && feels < 0) dw *= 0.45; p.Warmth = Math.Clamp(p.Warmth + dw * dt, 0, 100);
+        double feels = temp; if (p.SuitOn && p.SuitBattery > 0 && (temp < 12 || temp > 35)) { feels = 20; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 14400 * (1 + Math.Max(0, temp - 35) / 100 + Math.Max(0, -120 - temp) / 200)); /* four hours in open space; cooling on sunlit ground costs more, and so does deep night */ }
+        double dw = feels < 10 ? (feels - 10) * 0.010 : feels > 45 ? -(feels - 45) * 0.03 : 1.2; if (pr < 0.1 && feels < 0) dw *= 0.45; if (pr < 0.1 && feels > 45) dw *= 0.15; /* no air to carry the heat: only what shines and what the boots touch */ p.Warmth = Math.Clamp(p.Warmth + dw * dt, 0, 100);
         p.Stamina = Math.Min(p.MaxStamina, p.Stamina + (p.Vel.Length < 3.6 ? 11 : 0) * (p.Food < 15 || p.Water < 15 ? 0.4 : 1) * dt); p.StimT = Math.Max(0, p.StimT - dt);
         p.Charging = false; if (p.SuitOn && ship != null && room == ship.Def.Fix("charger").Room) { var c = ship.Def.Fix("charger").Box.Center; if (p.Frame != ship.Id) c = BayOf(ship).Out(c); if ((c - p.Pos).Length < 2.4) { p.Charging = p.SuitBattery < 100; if (ship.D("charger").Powered) p.SuitBattery = Math.Min(100, p.SuitBattery + 1.6 * dt); if (ship.Air > 5 && p.SuitO2 < 100 && ship.P(4) > 0.3) { p.SuitO2 = Math.Min(100, p.SuitO2 + 3 * dt); ship.Air -= 0.05 * dt; } } }
         if (ship != null && room >= 0 && ship.Rooms[room].Fire > 0.15) { var f = ship.Rooms[room].Fire * (p.SuitOn ? 0.35 : 1); Hurt(p, "armr", 2 * f * dt, "fire"); Hurt(p, "legl", 2 * f * dt, "fire"); Hurt(p, "torso", 1.6 * f * dt, "fire"); }

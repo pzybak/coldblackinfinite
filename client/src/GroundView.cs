@@ -38,7 +38,8 @@ public partial class GroundView : Node3D
     sealed class Chunk { public MeshInstance3D M = null!; public ArrayMesh A = null!; public float K = -1; }
     sealed class Job { public Patch P = null!; public D3 Sun; public volatile bool Cancel; public Vector3[] V = null!, N = null!; public Color[] C = null!; public Vector2[] Uv = null!, Uv2 = null!; public D3 Origin; public double Ms; }
 
-    public void Setup(World w, SpaceView space) { _w = w; _space = space; }
+    readonly RockView _rocks = new();
+    public void Setup(World w, SpaceView space) { _w = w; _space = space; AddChild(_rocks); }
 
     /// <summary>Picks the body, keeps the quadtree right for the eye, starts builds, takes in finished ones and places every chunk.</summary>
     /// <param name="frame">the frame everything is drawn in, and its</param><param name="fp">position and</param><param name="fr">rotation at the latest tick</param><param name="eye">the eye in frame axes, as drawn</param><param name="cp">the camera as drawn</param><param name="t">how far between the last two ticks this frame is drawn</param>
@@ -51,7 +52,7 @@ public partial class GroundView : Node3D
         int want = _body; if (_body >= 0 && ((w.BodyNow[_body] - eyeW).Length - w.Sys.Bodies[_body].R) > w.Sys.Bodies[_body].R * Leave) want = -1;
         if (want < 0) foreach (var b in w.Sys.Bodies) if (b.Landable && (w.BodyNow[b.Id] - eyeW).Length - b.R < b.R * Take) want = b.Id;
         if (want != _body) Switch(want);
-        if (_body < 0) { _space.Under = -1; _space.Behind = 0; Busy = 0; return; }
+        if (_body < 0) { _space.Under = -1; _space.Behind = 0; Busy = 0; _rocks.Sync(null, D3.Up, D3.Up, D3.Zero, Quat.Identity); return; }
         var body = w.Sys.Bodies[_body];
         // where the body is, in frame axes, between the last two ticks: the ground near a moving ship must not step at the tick rate
         if (w.Now != _tick || _frameId != frame) { _relA = _tick < 0 ? inv * (w.BodyNow[_body] - fp) : _relB; _rotA = _tick < 0 ? inv * w.BodyRot(_body, w.Now) : _rotB; _relB = inv * (w.BodyNow[_body] - fp); _rotB = inv * w.BodyRot(_body, w.Now); if (w.Now - _tick > World.Dt * 1.5 || _tick < 0 || _frameId != frame) { _relA = _relB; _rotA = _rotB; } _tick = w.Now; _frameId = frame; }
@@ -60,7 +61,7 @@ public partial class GroundView : Node3D
         _want.Clear(); foreach (var r in _roots) Walk(r, camL, true);
         bool ready = _roots.All(r => r.Mesh != null); _space.Under = ready ? _body : -1;
         foreach (var p in _want.OrderBy(p => p.Level).ThenBy(p => (p.Mid - camL).Length / p.Size)) { if (_running >= Workers) break; Start(p); }
-        Busy = _want.Count + _running;
+        _rocks.Sync(body, camL, _sunL, rel, rot); Busy = _want.Count + _running + _rocks.Busy;
         for (int k = 0; k < ApplyPerFrame && _done.TryDequeue(out var j); k++) Apply(j);
         // scale: the far ground is pulled in toward the eye so that it ends inside the depth range, and everything else in the sky is pushed out behind it
         double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, Math.Pow(body.R + _t.Relief, 2) - rin * rin)); double squeeze = far > FarFit ? (FarFit - Near) / (far - Near) : 1;
@@ -111,7 +112,7 @@ public partial class GroundView : Node3D
         _running--; var p = j.P; if (p.Job != j) return; p.Job = null; if (j.Cancel || j.V == null) return; BuildMs += j.Ms; LastBuildMs = j.Ms; Built++;
         var c = p.Mesh ?? (_pool.Count > 0 ? _pool.Pop() : null); if (c == null) { c = new Chunk { A = new ArrayMesh() }; c.M = new MeshInstance3D { Mesh = c.A, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; AddChild(c.M); }
         c.A.ClearSurfaces(); var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = j.V; arr[(int)Mesh.ArrayType.Normal] = j.N; arr[(int)Mesh.ArrayType.Color] = j.C; arr[(int)Mesh.ArrayType.TexUV] = j.Uv; arr[(int)Mesh.ArrayType.TexUV2] = j.Uv2; arr[(int)Mesh.ArrayType.Index] = Index;
-        c.A.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); c.A.SurfaceSetMaterial(0, _mat); c.M.Visible = false; if (p.Mesh == null) _live.Add(p); p.Mesh = c; p.Sun = j.Sun; p.Origin = j.Origin;
+        c.A.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); c.A.SurfaceSetMaterial(0, _mat); c.M.Visible = false; if (p.Mesh == null) _live.Add(p); p.Mesh = c; p.Sun = j.Sun; p.Origin = j.Origin; static float M(double q) => (float)(q - Math.Floor(q / 64) * 64); c.M.SetInstanceShaderParameter("base", new Vector3(M(j.Origin.X), M(j.Origin.Y), M(j.Origin.Z)));
     }
 
     // ------------------------------------------------------------------ building a chunk, on a worker thread
@@ -146,7 +147,7 @@ public partial class GroundView : Node3D
         j.V = V; j.N = N; j.C = C; j.Uv = U; j.Uv2 = U2; j.Ms = sw.Elapsed.TotalMilliseconds;
     }
     /// <summary>How much of the sun a point of ground sees, 0 to 1: steps toward the sun in growing strides, each against coarser ground, keeping the lowest angle above it. The sun is half a degree wide, so the edge is that soft.</summary>
-    static float Shade(Terrain t, D3 p, D3 up, D3 n, D3 sun, double sp, double size)
+    public static float Shade(Terrain t, D3 p, D3 up, D3 n, D3 sun, double sp, double size)
     {
         double el = up.Dot(sun); if (el < -0.03) return 0; if (el > 0.75) return 1; double low = 1, top = t.R + t.Peak, step = sp * 0.75, reach = Math.Min(t.R * 0.15, Math.Max(size * 60, 20000));
         for (double s = step; s < reach; s *= 1.45)
@@ -160,9 +161,9 @@ public partial class GroundView : Node3D
     /// <summary>The ground's colour in sRGB: highland grey, darker smoother basalt in the flooded basins, bright fresh ejecta round young craters, a little darker and browner on steep slopes where rock shows through, and patches of soil of differing age.</summary>
     public static Color Paint(Terrain.Spot s, double slope, double tone, bool icy)
     {
-        float r, g, b; if (icy) { r = 0.72f; g = 0.75f; b = 0.79f; } else { r = 0.46f; g = 0.445f; b = 0.425f; }
-        float m = (float)s.Mare; if (m > 0) { var (mr, mg, mb) = icy ? (0.47f, 0.52f, 0.57f) : (0.285f, 0.282f, 0.276f); r += (mr - r) * m; g += (mg - g) * m; b += (mb - b) * m; }
-        float fr = (float)Math.Min(1, s.Fresh) * 0.8f; if (fr > 0) { var (cr, cg, cb) = icy ? (0.93f, 0.95f, 0.97f) : (0.66f, 0.65f, 0.63f); r += (cr - r) * fr; g += (cg - g) * fr; b += (cb - b) * fr; }
+        float r, g, b; if (icy) { r = 0.72f; g = 0.75f; b = 0.79f; } else { r = 0.40f; g = 0.386f; b = 0.367f; }
+        float m = (float)s.Mare; if (m > 0) { var (mr, mg, mb) = icy ? (0.47f, 0.52f, 0.57f) : (0.25f, 0.247f, 0.241f); r += (mr - r) * m; g += (mg - g) * m; b += (mb - b) * m; }
+        float fr = (float)Math.Min(1, s.Fresh) * 0.8f; if (fr > 0) { var (cr, cg, cb) = icy ? (0.93f, 0.95f, 0.97f) : (0.58f, 0.57f, 0.55f); r += (cr - r) * fr; g += (cg - g) * fr; b += (cb - b) * fr; }
         float st = (float)Math.Clamp((slope - 0.1) / 0.45, 0, 1); float k = 1 - 0.2f * st + 0.06f * (float)tone; return new(r * k * (1 + 0.03f * st), g * k, b * k * (1 - 0.04f * st));
     }
     /// <summary>The far sphere's maps: colour (sRGB) and the ground's normal in the body's axes, one texel per step of longitude and latitude, from heights at the texel's own scale.</summary>

@@ -12,8 +12,22 @@ public partial class World
     /// <summary>Takes back the part of a step that goes up ground steeper than WalkSlope.</summary>
     D3 Steep(Player p, D3 mv)
     {
-        var run = new D3(mv.X, 0, mv.Z); double l = run.Length; if (l < 1e-6) return mv; double f0 = Floor(p.Frame, p.Pos), f1 = Floor(p.Frame, p.Pos + run);
+        var run = new D3(mv.X, 0, mv.Z); if (run.Length < 1e-6) return mv; mv = RoundRocks(p, mv, run); run = new(mv.X, 0, mv.Z); double l = run.Length; if (l < 1e-6) return mv; double f0 = Floor(p.Frame, p.Pos, false), f1 = Floor(p.Frame, p.Pos + run, false);
         if (f1 - f0 <= l * Math.Tan(WalkSlope * Math.PI / 180) || f1 < p.Pos.Y - 0.05) return mv; p.Vel = new(0, p.Vel.Y, 0); return new(0, mv.Y, 0);
+    }
+    /// <summary>The highest rock a person can step onto without jumping, m, and how near its side they can stand.</summary>
+    public const double StepUp = 0.35, RockGap = 0.3;
+    /// <summary>A step against a boulder too high to step onto goes round it instead.</summary>
+    D3 RoundRocks(Player p, D3 mv, D3 run)
+    {
+        if (RockBy(p, p.Pos + run + run.Norm() * RockGap) is not { } m) return mv; var to = new D3(m.X - p.Pos.X, 0, m.Z - p.Pos.Z); if (to.Length < 1e-3) return mv; to = to.Norm(); double into = run.Dot(to); if (into <= 0) return mv;
+        var side = run - to * into; double v = Math.Max(0, p.Vel.Dot(to)); p.Vel -= to * v; if (side.Length > 1e-6 && RockBy(p, p.Pos + side + side.Norm() * RockGap * 0.5) == null) return new(side.X, mv.Y, side.Z); p.Vel = new(0, p.Vel.Y, 0); return new(0, mv.Y, 0);
+    }
+    /// <summary>The middle, in somebody's frame, of a rock at a point there that stands more than a step over their feet. Null if there is none.</summary>
+    D3? RockBy(Player p, D3 l)
+    {
+        int i = GroundBody(p.Frame); if (i < 0) return null; var (fp, _, fr, _) = FramePose(p.Frame); var b = Sys.Bodies[i]; var rot = BodyRot(i, BodyAt); var w = rot.Inv() * (fp + fr * l - BodyNow[i]);
+        if (b.Land.RockAt(w.Norm()) is not { } k || k.top + b.R - w.Length < StepUp) return null; return fr.Inv() * (BodyNow[i] + rot * (k.rock.N * (b.R + k.rock.Ground)) - fp);
     }
     /// <summary>Feet on the ground: never below it, landing hurts as on a deck, and walking down a slope follows it rather than leaving it at every step.</summary>
     void Underfoot(Player p, double vu)

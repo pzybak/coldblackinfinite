@@ -7,7 +7,8 @@ public partial class ShipView
 {
     void DrawGround(Pen p, Body b, double alt, double vs, double hs, double slope)
     {
-        p.R(20, 18, 62, 62, CAmber); p.Ic("planet", 28, 26, 46, new("04080b")); p.T(Type.Bold, b.Name, 98, 48, Pen.Fit(Type.Bold, b.Name, 300, 42), CInk); p.T(Type.Text, "ground below", 98, 78, 26, CDim);
+        p.R(20, 18, 62, 62, CAmber); p.Ic("planet", 28, 26, 46, new("04080b")); p.T(Type.Bold, b.Name, 98, 48, Pen.Fit(Type.Bold, b.Name, 300, 42), CInk); var (sin, change) = _w.SunOver(b.Id, _w.BodyRot(b.Id, _w.BodyAt).Inv() * (S.Pos - _w.BodyNow[b.Id]).Norm()); p.T(Type.Text, $"ground below, {World.GroundTemp(b, sin):0} °C", 98, 78, 26, CDim);
+        string sun = double.IsInfinity(change) ? sin > 0 ? "the sun does not set here" : "the sun does not rise here" : $"{(sin > 0 ? "sunset" : "sunrise")} in {(change >= 172800 ? $"{change / 86400:0.0} days" : change >= 5400 ? $"{change / 3600:0} h" : $"{change / 60:0} min")}";
         bool sinking = vs < -0.3; double eta = sinking ? alt / -vs : -1; bool hot = sinking && (eta < 15 || alt < 60 && vs < -4); var ac = hot ? Blink ? CRed : new Color(CRed, 0.6f) : CInk;
         p.T(Type.Text, "ALTITUDE", 22, 112, 22, CDim, -1, 2); var ds = Dist(Math.Max(0, alt)).Split(' '); if (alt < 1000) ds = new[] { $"{Math.Max(0, alt):0.0}", "m" }; p.T(Type.Bold, ds[0], 20, 196, 92, ac); p.T(Type.Bold, ds[1], 28 + Pen.Len(Type.Bold, ds[0], 92), 196, 38, CAmber);
         // the three smaller numbers along the bottom
@@ -15,7 +16,7 @@ public partial class ShipView
         p.T(Type.Text, sinking ? "SINKING" : vs > 0.3 ? "CLIMBING" : "VERTICAL", 22, 236, 22, CDim, -1, 2); p.T(Type.Bold, $"{vn} {vu}", 22, 276, Pen.Fit(Type.Bold, $"{vn} {vu}", 150, 38), hot ? ac : CInk);
         p.T(Type.Text, "ACROSS", 186, 236, 22, CDim, -1, 2); p.T(Type.Bold, $"{hn} {hu}", 186, 276, Pen.Fit(Type.Bold, $"{hn} {hu}", 140, 38), CInk);
         p.T(Type.Text, "SLOPE", 342, 236, 22, CDim, -1, 2); p.T(Type.Bold, $"{slope:0}°", 342, 276, 38, slope > 20 ? CAmber : CInk);
-        p.T(Type.Text, eta < 0 ? "" : eta > 3600 ? "ground in over an hour" : $"ground in {(int)eta / 60}:{(int)eta % 60:00}", 22, 318, 24, hot ? ac : CDim);
+        p.T(Type.Text, eta < 0 ? S.Landed ? sun : "" : eta > 3600 ? "ground in over an hour" : $"ground in {(int)eta / 60}:{(int)eta % 60:00}", 22, 318, 24, hot ? ac : CDim);
         // a tape: height on a scale of tens, with the sink or climb as an arrow beside the mark
         Gear(p, alt, vs);
         float x = 500, y0 = 104, y1 = 318; float Y(double h) => y1 - (float)Math.Clamp(Math.Log10(Math.Max(1, h)) / 5, 0, 1) * (y1 - y0);

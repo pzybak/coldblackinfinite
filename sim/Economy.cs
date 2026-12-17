@@ -61,6 +61,8 @@ public class StationState
 public class Trader { public string Name = "", Company = "", From = "", To = "", Good = ""; public int Qty, Hold; public double Eta, Credits;
     /// <summary>The visit to a port: which, which bay, how far along, and when it casts off.</summary>
     public string Port = ""; public int Bay = -1; public Visit Call; public double CallT, Leaves;
+    /// <summary>Giving way on its path in or out (<see cref="World.Along"/>): 0 under way, 1 slowing to a stop or stopped, 2 getting under way again; since when; and how many seconds along the path it was then.</summary>
+    public int Wait; public double WaitT, WaitAt;
     /// <summary>0 a Kestrel, 1 a Drover freighter.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public int Hull => Hold > 115 ? 1 : 0;
 }

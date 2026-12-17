@@ -171,12 +171,12 @@ public partial class World
             if (jump) { t.Call = Visit.Away; t.Bay = -1; if (port != "" && Book(t, port)) t.Call = Visit.Berthed; continue; }
             switch (t.Call)
             {
-                case Visit.Away: if (port != "" && (Now < t.Eta || t.Leaves - Now > 240) && Book(t, port)) { t.Call = Visit.Inbound; t.CallT = Now; } break;
-                case Visit.Inbound: if (Now - t.CallT > Glide) { t.Call = Visit.Lowering; t.CallT = Now; } break;
+                case Visit.Away: if (port != "" && (Now < t.Eta || t.Leaves - Now > 240) && Book(t, port)) { t.Call = Visit.Inbound; t.CallT = Now; t.Wait = 0; } break;
+                case Visit.Inbound: GiveWay(t); if (Along(t, Now) > Glide) { t.Call = Visit.Lowering; t.CallT = Now; } break;
                 case Visit.Lowering: if (Now - t.CallT > LowerTime) { t.Call = Visit.Berthed; t.CallT = Now; } break;
-                case Visit.Berthed: if (port != t.Port && Now - t.CallT > 60) { t.Call = Visit.Raising; t.CallT = Now; } break;
-                case Visit.Raising: if (Now - t.CallT > RaiseTime) { t.Call = Visit.Outbound; t.CallT = Now; } break;
-                case Visit.Outbound: if (Now - t.CallT > Glide) { t.Call = Visit.Away; t.Bay = -1; } break;
+                case Visit.Berthed: if (port != t.Port && Now - t.CallT > 60 && !InTheWay(t, Visit.Outbound, 0, 20)) { t.Call = Visit.Raising; t.CallT = Now; } break;
+                case Visit.Raising: if (Now - t.CallT > RaiseTime) { t.Call = Visit.Outbound; t.CallT = Now; t.Wait = 0; } break;
+                case Visit.Outbound: GiveWay(t); if (Along(t, Now) > Glide) { t.Call = Visit.Away; t.Bay = -1; } break;
             }
         }
     }
@@ -187,17 +187,51 @@ public partial class World
         t.Port = port; t.Bay = free[(int)(Rng.Hash(Seed, t.Name + t.Eta.ToString("0")) % (ulong)free.Count)]; return true;
     }
     static double Ease(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+    /// <summary>Seconds a trader giving way takes to lose its speed (and to find it again), how far ahead along its path it looks for a ship in a column, and the longest it waits for one.</summary>
+    const double HoldTau = 1.5, HoldLook = 9, HoldMax = 120;
+    /// <summary>How far along its path in or out a trader is, in seconds of an unhindered run: the clock, but for the time spent giving way. A function of the time, so every copy draws the same smooth stop.</summary>
+    public static double Along(Trader t, double now)
+    {
+        if (t.Wait == 0 || t.Call is not (Visit.Inbound or Visit.Outbound)) return now - t.CallT; double x = Math.Max(0, now - t.WaitT), ease = HoldTau * (1 - Math.Exp(-x / HoldTau)); return t.WaitAt + (t.Wait == 1 ? ease : x - ease);
+    }
+    /// <summary>Stops a trader short of a ship going down to its bay or coming up out of it, and sends it on once that is clear.</summary>
+    void GiveWay(Trader t)
+    {
+        double at = Along(t, Now); if (t.Wait == 2 && Now - t.WaitT > HoldTau * 6) { t.Wait = 0; t.CallT = Now - at; } if ((_scan + t.Bay) % 10 != 0 || t.Wait == 1 && Now - t.WaitT < HoldTau * 4) return;   /* a stop is finished before the next thought */
+        bool blocked = InTheWay(t, t.Call, at, t.Wait == 1 ? HoldLook + 3 : HoldLook); if (t.Wait != 1 && blocked && t.Wait == 0) { t.Wait = 1; t.WaitT = Now; t.WaitAt = at; } else if (t.Wait == 1 && (!blocked || Now - t.WaitT > HoldMax)) { t.Wait = 2; t.WaitT = Now; t.WaitAt = at; }
+    }
+    /// <summary>Whether a trader's path, from so many seconds along it and for so many more, comes within a few metres of a ship in its bay's column or of the rest of that column. Not if it is already there: then the way out is onward.</summary>
+    bool InTheWay(Trader t, Visit leg, double from, double ahead)
+    {
+        if (Site(t.Port) is not { } st) return false; var d = DefOf(st); var (c, _) = SiteNow[st.Id]; var inv = SiteRot(st).Inv(); var shape = StructureDef.Outline[t.Hull]; var b = d.Berths[t.Bay];
+        foreach (var s in Ships)
+        {
+            if (s.Destroyed || s.Bay < 0 || s.Bay >= d.Berths.Count || s.Bay == t.Bay || s.Super != Sc.Off) continue; var pad = d.Berths[s.Bay].Pad; var lp = inv * (s.Pos - c); double lo, hi; var rot = d.Berths[s.Bay].Rot;
+            if (s.Dock == DockState.Free) { if (!s.Cleared || s.ClearedBy != st.Id || lp.Y - pad.Y is < -3 or > 260 || new D3(lp.X - pad.X, 0, lp.Z - pad.Z).Length > 12) continue; lo = pad.Y; hi = lp.Y; } else if (s.DockedAt == st.Id && s.Dock is DockState.Lowering or DockState.Raising) { lo = pad.Y; hi = pad.Y + (s.Dock == DockState.Raising ? 60 : 0); } else continue;
+            bool Near(double a) { var (p, r) = Path(b, leg, a); var ri = r.Inv(); for (double y = lo; ; y = Math.Min(hi, y + 4)) { foreach (var (hp, hr) in s.H.Spheres) { var q = ri * (new D3(pad.X, y, pad.Z) + rot * hp - p); foreach (var x in shape) if ((q - x.Closest(q)).Length < hr + 5) return true; } if (y >= hi) return false; } }
+            if (Near(from)) continue; for (double a = from + 0.5; a <= Math.Min(Glide, from + ahead); a += 0.5) if (Near(a)) return true;
+        }
+        return false;
+    }
     /// <summary>A trader's ship in the station's axes at a given moment, for drawing and for bumping into.</summary>
     public (D3 pos, Quat rot) CallerPose(Trader t, double now)
     {
-        var b = DefOf(Site(t.Port)!).Berths[t.Bay]; double s = now - t.CallT; var nose = b.Rot * D3.Forward;
+        var b = DefOf(Site(t.Port)!).Berths[t.Bay]; double s = now - t.CallT; if (t.Call is Visit.Inbound or Visit.Outbound) return Path(b, t.Call, Along(t, now));
         switch (t.Call)
         {
             case Visit.Lowering: return (b.Ship + D3.Up * (StructureDef.ShaftDrop * (1 - Ease(s / LowerTime))), b.Rot);
             case Visit.Raising: return (b.Ship + D3.Up * (StructureDef.ShaftDrop * Ease(s / RaiseTime)), b.Rot);
+            default: return (b.Ship, b.Rot);
+        }
+    }
+    /// <summary>A trader's way in to its pad or out from it, so many seconds along.</summary>
+    static (D3 pos, Quat rot) Path(BerthDef b, Visit leg, double s)
+    {
+        var nose = b.Rot * D3.Forward; switch (leg)
+        {
             case Visit.Inbound: { double left = Math.Clamp(1 - s / Glide, 0, 1), up = 170 * Math.Min(1, left * 2.2) * Math.Min(1, left * 2.2), far = Math.Max(0, left - 0.36); return (b.Pad + D3.Up * up + (D3.Up * 0.55 - nose) * (far * far * 5200), b.Rot); }
             case Visit.Outbound: { double k = Math.Clamp(s / Glide, 0, 1), far = Math.Max(0, k - 0.3); return (b.Pad + D3.Up * (200 * Math.Min(1, k * 2.4) * Math.Min(1, k * 2.4)) + (D3.Up * 0.35 + nose) * (far * far * 9000), b.Rot); }
-            default: return (b.Ship, b.Rot);
+            default: return (b.Pad, b.Rot);
         }
     }
     /// <summary>Pushes anybody in the bay off the lift plate while a ship is coming down on them.</summary>

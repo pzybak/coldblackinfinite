@@ -432,6 +432,47 @@ T("on foot: out of the airlock onto the ground, a walk, and back up the ladder",
     Is(low > -0.05, $"sank {low:0.00} m into the ground"); var y0 = p.Pos.Y; for (int k = 0; k < 30; k++) { w.Submit(p.Id, new CInput(new() { Jump = k == 0 })); w.Tick(); } Is(p.Pos.Y - y0 > 0.5, $"a long jump on a moon: {p.Pos.Y - y0:0.00} m up after half a second");
     Run(w, 4); Is(Go(new(4.5, 0, z), 30), $"back to the ship: {p.Frame} {p.Pos}"); Is(Go(new(1.6, 0.02, z), 15, () => p.Frame == s.Id && w.RoomOf(p).room == s.Def.Airlock), $"up the ladder into the airlock: {p.Frame} {p.Pos} room {w.RoomOf(p).room}");
 });
+T("rocks: the same from everywhere, across the cube's edges, and few near the first landing", () =>
+{
+    var b = World.Create(7, "Tester", false).FirstLanding()!; var t = b.Land; var q = new Rng(3); int found = 0, missed = 0;
+    for (int i = 0; i < 60; i++)
+    {
+        var n = i % 3 == 0 ? new D3(1, 1, q.Range(-0.9, 0.9)).Norm() : new D3(q.Range(-1, 1), q.Range(-1, 1), q.Range(-1, 1)).Norm(); var a = new List<Boulder>(); t.Rocks(n, 150, 2, a); found += a.Count; Is(a.Distinct().Count() == a.Count, "a rock twice");
+        foreach (var r in a) { var c = new List<Boulder>(); t.Rocks(r.N, 1, 2, c); if (!c.Contains(r)) missed++; Is(r.Top - r.Ground > 0 && r.Top - r.Ground < Terrain.RockHigh, $"stands {r.Top - r.Ground:0.0} m"); }
+    }
+    Is(missed == 0 && found > 100, $"{found} found, {missed} missed from close by"); var sw = System.Diagnostics.Stopwatch.StartNew(); double s = 0; for (int i = 0; i < 20000; i++) s += t.Solid(new D3(q.Range(-1, 1), q.Range(-1, 1), q.Range(-1, 1)).Norm());
+    Console.WriteLine($"        {found / 60.0:0} boulders within 150 m; {sw.Elapsed.TotalMicroseconds / 20000:0.0} µs to ask what is solid"); Is(sw.Elapsed.TotalMicroseconds / 20000 < 15, "too slow");
+});
+// the biggest rock of a kind near the landed ship, and the player on the ground so far west of it, in the ground's frame
+(Boulder rock, D3 at) RockNear(World w, Ship s, Body b, Player p, double lo, double hi)
+{
+    p.Seated = false; p.SuitOn = true; p.Frame = s.LandedAt; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; var (fp, _, fr, _) = w.FramePose(p.Frame); var rot = w.BodyRot(b.Id, w.BodyAt); var l = new List<Boulder>(); for (int k = 2; k < 4; k++) b.Land.Rocks((rot.Inv() * (fp - w.BodyNow[b.Id])).Norm(), 900, k, l);
+    D3 In(Boulder r) => fr.Inv() * (w.BodyNow[b.Id] + rot * (r.N * (b.R + r.Ground)) - fp); var k1 = l.Where(r => r.Top - r.Ground > lo && r.Top - r.Ground < hi && In(r) is var v && new D3(v.X, 0, v.Z).Length > 60).MinBy(r => In(r).Length); return (k1, In(k1));
+}
+T("on foot: a boulder stops people, lets them round it, and can be stood on", () =>
+{
+    var w = Landed(out var s, out var b, out var p); var (r, at) = RockNear(w, s, b, p, 1.2, 4); Is(r.A > 0, "no boulder near"); double wide = r.Wide;
+    void Put(double side) { p.Pos = at + new D3(-(wide + 3), 0, side); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); p.Vel = D3.Zero; p.Rot = Quat.Look(new D3(1, 0, 0), D3.Up); p.Pitch = 0; }
+    double up = 0; void Walk1(double sec) { for (int k = 0; k < sec * 60; k++) { w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); up = Math.Max(up, p.Pos.Y - w.Floor(p.Frame, p.Pos, false)); } }
+    Put(0); Walk1(1.0); Is(up < 0.6, $"walked up a rock {r.Top - r.Ground:0.0} m high to {up:0.00} m"); up = 0; Put(Math.Min(r.A, r.B) * 0.6); Walk1(12); Is(p.Pos.X > at.X + 1 && up < 0.6, $"went round: {p.Pos.X - at.X:0.0} m past, {up:0.00} m up");
+    p.Pos = at + new D3(0, 6, 0); p.Vel = D3.Zero; p.Grounded = 0; w.Submit(p.Id, new CInput(default)); Run(w, 6); double stand = p.Pos.Y - w.Floor(p.Frame, p.Pos, false); Is(stand > (r.Top - r.Ground) * 0.7, $"stands {stand:0.00} m up on a rock {r.Top - r.Ground:0.00} m high");
+});
+T("landing: a boulder under the hull is struck, and the set-down autopilot keeps clear of them", () =>
+{
+    var w = Landed(out var s, out var b, out var p); var (r, _) = RockNear(w, s, b, p, 1.5, 4); Is(r.A > 0, "no boulder near"); int i = b.Id; var up = w.BodyRot(i, w.Now) * r.N; var n = w.BodyRot(i, w.Now) * b.Land.Normal(r.N, 10, 1);
+    p.Seated = true; p.Frame = s.Id; p.Pos = new(0, 0, -7.35); s.Landed = false; s.Gear = true; s.GearT = 1; s.Rot = Quat.Look(up.Perp() - n * up.Perp().Dot(n), n); s.Pos = w.BodyNow[i] + up * (b.R + r.Top + 1.5); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now) - up * 5; s.AngVel = D3.Zero; w.Moved(s); Run(w, 0.6); Is(!s.Landed && s.Hull < 100, $"landed {s.Landed}, hull {s.Hull:0.0}");
+    double worst = 0; var q = new Rng(5); for (int k = 0; k < 12; k++) { var d = new D3(q.Range(-1, 1), q.Range(-1, 1), q.Range(-1, 1)).Norm(); var (aim, _) = w.FlatSpot(i, w.BodyNow[i] + w.BodyRot(i, w.Now) * d * b.R); worst = Math.Max(worst, b.Land.Rubble(aim, 6)); } Is(worst < 0.7, $"picked ground with a rock {worst:0.0} m high under the hull");
+});
+T("day and night on the ground: hot at noon, cold at night, and the sun sets when it says", () =>
+{
+    var w = World.Create(7, "Tester", false); var b = w.FirstLanding()!; int i = b.Id; w.BodyAt = w.Now; D3 Sun() => (w.BodyRot(i, w.BodyAt).Inv() * (w.BodyNow[0] - w.BodyNow[i])).Norm(); var s = Sun(); double noon = World.GroundTemp(b, 1), night = World.GroundTemp(b, -0.5), low = World.GroundTemp(b, 0.2);
+    Console.WriteLine($"        {b.Name}: {noon:0} °C at noon, {low:0} °C with the sun low, {night:0} °C at night"); Is(noon > low && low > night && night > -273, "temperatures"); Is(w.SunOver(i, s).sin > 0.999 && w.SunOver(i, -s).sin < -0.999, "overhead");
+    foreach (double turn in new[] { -1.2, -0.3, 0.9, 2.0, 3.0, -2.2 })
+    {
+        var n = Quat.Axis(D3.Up, turn) * new D3(s.X, 0, s.Z).Norm(); var (sin, change) = w.SunOver(i, n); double At(double t) => n.Dot(w.BodyRot(i, w.Now + t).Inv() * (w.BodyNow[0] - w.BodyNow[i]).Norm()); Is(double.IsFinite(change) && Math.Abs(At(change)) < 0.01 && Math.Sign(At(change * 0.9)) == Math.Sign(sin) && Math.Sign(At(change + b.Spin * 0.02)) == -Math.Sign(sin), $"turn {turn}: sun at {sin:0.00}, changes in {change / 3600:0.0} h, then {At(change):0.000}");
+    }
+    Is(Air.Landing(b, HullDef.Kestrel).StartsWith("Landable"), "the first landing suits a Kestrel"); var heavy = new Body { Name = "Heavy", Kind = BodyKind.Rock, R = 4e6, Mu = 6.4 * 16e12, Landable = true }; Is(Air.Landing(heavy, HullDef.Kestrel).Contains("Merlin or a Pelican") && Air.Landing(heavy, HullDef.Pelican).StartsWith("Landable"), Air.Landing(heavy, HullDef.Kestrel));
+});
 Console.WriteLine("economy");
 T("ore is freight: on the boards and in the hold's trade list, though it is small", () =>
 {
@@ -623,6 +664,20 @@ T("a full station stores a ship nobody is using, never one with somebody aboard,
 T("traders call, stay a while and leave, and give way to players", () => {
     var w = New(); Quiet(w); var ships = w.Ships[0]; Is(w.Econ.Traders.Any(t => t.Call == Visit.Berthed), "nobody in port at the start"); var seen = new HashSet<Visit>(); double sum = 0; int n = 0; for (int i = 0; i < 3600; i++) { w.Now += 1; w.Tick(); if (i % 60 == 0) foreach (var st in w.Sys.Sites.Where(s => s.Def == "station")) { var c = w.Econ.Traders.Where(t => t.Port == st.Id && t.Call != Visit.Away).ToList(); Is(c.Select(t => t.Bay).Distinct().Count() == c.Count, "two traders in one bay"); Is(w.DefOf(st).Berths.Count == 1 || w.FreeBays(st.Id).Any(), "no room left for players"); if (st.Id == "home/st0") { sum += c.Count; n++; } } foreach (var t in w.Econ.Traders) seen.Add(t.Call); }
     Is(seen.Count == 6, "phases seen: " + string.Join(" ", seen)); Console.WriteLine($"        {sum / n:0.0} traders at the Exchange on average"); foreach (var t in w.Econ.Traders.Where(t => t.Call != Visit.Away)) foreach (var at in new[] { 0.0, 5, 20, 44 }) { var was = t.CallT; t.CallT = w.Now - at; var (q, r) = w.CallerPose(t, w.Now); Is(double.IsFinite(q.Length), "pose"); t.CallT = was; }
+});
+T("traders hold off a ship in its bay's column, coming in and going out", () =>
+{
+    var w = New(); Quiet(w); var s = w.Ships[0]; int runs = 0, hits = 0, held = 0, stuck = 0; double worst = 0; bool all = Environment.GetEnvironmentVariable("CBI_ALL") == "1"; var bad = new List<string>();
+    foreach (var st in all ? new[] { "home/st0", "home/st1", "home/st2", "home/st3", "home/st4" } : new[] { "home/st0", "home/st4" }) foreach (var leg in new[] { Visit.Inbound, Visit.Outbound })
+    {
+        var site = w.Site(st)!; int n = w.DefOf(site).Berths.Count; for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) foreach (double start in leg == Visit.Inbound ? new[] { 10.0, 18, 20, 22 } : new[] { 1.0, 9, 11, 13 })   /* they cross other columns 160 to 190 m up, 25 s into the way in and 16 s into the way out */
+        {
+            if (i == j || !all && (i * 5 + j * 3 + (int)start) % 7 != 0) continue; w.Players[0].Torso = w.Players[0].Head = 100; Empty(w); var t = w.Econ.Traders[0]; t.Port = st; t.Bay = j; t.Call = leg; t.CallT = w.Now - start; t.Wait = 0; t.To = t.From = st; t.Eta = leg == Visit.Inbound ? w.Now : 1e9; t.Leaves = leg == Visit.Inbound ? 1e9 : 0;
+            var b = w.DefOf(site).Berths[i]; var sr = w.SiteRot(site); var (c, v) = w.SiteNow[st]; s.Dock = DockState.Free; s.DockedAt = ""; s.Bay = i; s.Cleared = true; s.ClearedBy = st; s.ClearedAt = w.Now; s.Target = st; s.Fuel = 100; s.Pos = c + sr * (b.Pad + D3.Up * 187); s.Rot = sr * b.Rot; s.Vel = s.RefVel = v; s.AngVel = D3.Zero; s.Hull = 100; s.Grace = 0; w.Moved(s); w.SetAutopilot(s, 2);
+            double near = 0; for (int k = 0; k < 75 * 60 && (s.Dock == DockState.Free || t.Call == leg); k++) { var v0 = s.Vel; w.Tick(); if (s.Dock == DockState.Free) near = Math.Max(near, 100 - s.Hull); if (t.Wait == 1) held++; } runs++; if (near > 0) { hits++; worst = Math.Max(worst, near); bad.Add($"{st} {leg} ship {i} trader {j} from {start}"); } if (t.Call == leg) stuck++;
+        }
+    }
+    Console.WriteLine($"        {runs} meetings, {hits} strikes, held for {held / 60.0 / runs:0.0} s on average, {stuck} traders still waiting after a minute"); Is(hits == 0 && stuck == 0, $"{hits} strikes of {runs}, worst took {worst:0.0} hull; {stuck} stuck; {string.Join("; ", bad.Take(4))}");
 });
 T("rocks are solid where they are drawn, and every seam on them can be drilled", () =>
 {

@@ -66,17 +66,17 @@ public partial class World
     void Ground(Ship s, int i)
     {
         var b = Sys.Bodies[i]; var c = BodyNext[i]; var sd = s.Pos - c; double sl = sd.Length; if (sl - b.R > b.Land.Relief + 16) return; var inv = BodyRot(i, Now + Dt).Inv();
-        if (sl - b.R - b.Land.Height(inv * (sd / sl), 64) > b.Land.Finer(64) + 30) return;   /* one coarse look under the middle of the ship first: a hull is at most about 30 m long and slopes are not cliffs */ var gv = SurfaceVel(i, s.Pos, Now + Dt);
+        if (sl - b.R - b.Land.Height(inv * (sd / sl), 64) > b.Land.Finer(64) + 30 + Terrain.RockHigh) return;   /* one coarse look under the middle of the ship first: a hull is at most about 30 m long and slopes are not cliffs */ var gv = SurfaceVel(i, s.Pos, Now + Dt);
         double deepest = 0; D3 wn = D3.Zero, wp = D3.Zero, up = D3.Zero; bool gear = s.GearT >= 1 && s.H.Feet.Length > 0, foot = false; double sole = gear ? s.H.Feet[0].Y + GearClear : 0;
         foreach (var (hp, h0) in s.H.Spheres)
         {   /* with the gear down the hull stands clear of the ground on it: the spheres stop at the belly, GearClear over the feet */
             double hr = gear ? Math.Min(h0, hp.Y - sole) : h0; if (hr <= 0) continue;
-            var d = s.Pos + s.Rot * hp - c; double l = d.Length; var n = inv * (d / l); double pen = b.R + b.Land.Height(n) + hr - l; if (pen <= deepest) continue;
+            var d = s.Pos + s.Rot * hp - c; double l = d.Length; var n = inv * (d / l); double pen = b.R + b.Land.Solid(n, hr) + hr - l; if (pen <= deepest) continue;
             deepest = pen; up = d / l; wp = hp; wn = BodyRot(i, Now + Dt) * b.Land.Normal(n, Math.Max(1, hr)); foot = false;
         }
         if (gear) foreach (var f in s.H.Feet)
         {
-            var d = s.Pos + s.Rot * f - c; double l = d.Length; var n = inv * (d / l); double pen = b.R + b.Land.Height(n) - l; if (pen <= deepest) continue;
+            var d = s.Pos + s.Rot * f - c; double l = d.Length; var n = inv * (d / l); double pen = b.R + b.Land.Solid(n) - l; if (pen <= deepest) continue;
             deepest = pen; up = d / l; wp = f; wn = BodyRot(i, Now + Dt) * b.Land.Normal(n, 1); foot = true;
         }
         if (deepest <= 0) return; if (foot && TryLand(s, i, gv)) return; double worst = -(s.Vel - gv).Dot(wn); s.Pos += up * deepest; _grav.Remove(s.Id);

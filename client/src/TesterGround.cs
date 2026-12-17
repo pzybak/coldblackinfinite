@@ -23,10 +23,19 @@ public partial class Tester
         // set down: from outside, on foot by the airlock ladder, and from the seat
         await Shot("gr-landed-out", (w, p, s) => Afoot(w, p, s, new(-15, 0, -24), new(0, 0.3, 1)), 40); GroundStats("gr-landed-out");
         await Shot("gr-landed-foot", (w, p, s) => Afoot(w, p, s, new(9, 0, 4.5), new(2.9, 0.3, 0.1)), 40);
+        await Shot("gr-landed-feet", (w, p, s) => Afoot(w, p, s, new(-15, 0, -24), new(-15, -1.6, -27)), 40);
+        await Shot("gr-landed-walk", (w, p, s) => Afoot(w, p, s, new(-15, 0, -24), new(-60, -4, -50)), 40);
+        await Shot("gr-landed-rock", (w, p, s) => { Afoot(w, p, s, new(-15, 0, -24), new(0, 0, 0)); ByRock(w, p); }, 40); GD.Print($"   {RockView.Count} rocks");
         await Shot("gr-landed-seat", (w, p, s) => { OnMoon(w, s); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.12; }, 40);
     }
     /// <summary>The tester's ship set down on the first landing target, the sun low.</summary>
     static void OnMoon(World w, Ship s) { var b = w.FirstLanding()!; var (up, along) = w.LowSun(b); if (!w.PutDown(s, b.Id, up, along)) GD.PrintErr("FAIL  could not set the ship down"); }
+    /// <summary>Moves somebody on the ground to four metres from the biggest boulder within 400 m, looking at it.</summary>
+    static void ByRock(World w, Player p)
+    {
+        int i = w.GroundBody(p.Frame); var b = w.Sys.Bodies[i]; var (fp, _, fr, _) = w.FramePose(p.Frame); var inv = w.BodyRot(i, w.BodyAt).Inv(); var l = new List<Boulder>(); for (int k = Terrain.FirstSolid; k < Terrain.RockClasses.Length; k++) b.Land.Rocks((inv * (fp - w.BodyNow[i])).Norm(), 400, k, l); if (l.Count == 0) { GD.PrintErr("FAIL  no boulders near the landing"); return; }
+        var r = l.MaxBy(x => x.Wide); var at = fr.Inv() * (w.BodyNow[i] + w.BodyRot(i, w.BodyAt) * (r.N * (b.R + r.Ground)) - fp); p.Pos = at + new D3(-3, 0, 3).Norm() * (r.Wide + 4); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Aim2(p, at);
+    }
     /// <summary>On foot on the ground beside her, at and looking at points given in her axes.</summary>
     static void Afoot(World w, Player p, Ship s, D3 at, D3 look)
     {

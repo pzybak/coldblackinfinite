@@ -8,7 +8,7 @@ public static class Air
     public const double Rgas = 8.314462618;
     /// <summary>A Kestrel's mass in kg and its drag area (drag coefficient times frontal area) in m². Rough: a 40 m hull of about 60 tonnes, flying any way round.</summary>
     public const double ShipMass = 60000, ShipDragArea = 140;
-    /// <summary>Heaviest surface gravity, in m/s², a Kestrel may land on: her belly thrusters give 9, and she needs some to spare.</summary>
+    /// <summary>Heaviest surface gravity, in m/s², of ground that can be landed on at all. What each hull can hold up against is its own (<see cref="HullDef.Lifts"/>).</summary>
     public const double LandG = 6.5;
 
     /// <summary>Gives every body its air (or none) and decides which may be landed on.</summary>
@@ -35,8 +35,16 @@ public static class Air
     public static double Density(Body b, double alt) => b.SurfaceP <= 0 || alt > Top(b) ? 0 : b.SurfaceP * b.Molar / (Rgas * b.SurfaceT) * Math.Exp(-Math.Max(alt, 0) / b.ScaleH);
     /// <summary>Height of the top of the atmosphere above the mean radius, or 0 for none.</summary>
     public static double Top(Body b) => b.SurfaceP <= 0 ? 0 : b.ScaleH * Math.Log(b.SurfaceP / 0.01);
+    /// <summary>One line for the map: whether a ship can come down there, and if not, why. With a hull, whether that one can, and if not, which could.</summary>
+    public static string Landing(Body b, HullDef h)
+    {
+        if (!b.Landable || b.SurfaceG <= h.Lifts) return Landing(b); var can = HullDef.All.Where(x => x.Lifts >= b.SurfaceG).Select(x => x.Name).ToList();
+        return $"Too heavy for a {h.Name}: gravity {b.SurfaceG:0.0} m/s², and her belly thrusters hold {h.Lifts:0.0}{(can.Count > 0 ? $". A {string.Join(" or a ", can)} could land" : "")}";
+    }
+    /// <summary>One line for the map: how hot and cold the ground gets, for a body without air. Empty for the rest, whose air line says it.</summary>
+    public static string Ground(Body b) => !b.Landable ? "" : $"Ground {World.GroundTemp(b, 1):0} °C at noon, {World.GroundTemp(b, 0):0} °C at night. A day lasts {(Math.Abs(b.Spin) >= 172800 ? $"{Math.Abs(b.Spin) / 86400:0.0} days" : $"{Math.Abs(b.Spin) / 3600:0} hours")}";
     /// <summary>One line for the map: whether a ship can come down there, and if not, why.</summary>
-    public static string Landing(Body b) => b.Kind == BodyKind.Star ? "" : b.Landable ? $"Landable. Surface gravity {b.SurfaceG:0.0} m/s²" : b.Kind is BodyKind.Gas or BodyKind.IceGiant ? "Not landable: no surface" : b.Kind == BodyKind.Lava ? "Not landable: the surface is molten" : b.SurfaceP > 0 ? "Not landable yet: ships cannot fly in air" : $"Not landable: gravity {b.SurfaceG:0.0} m/s² is more than a Kestrel can hold up";
+    public static string Landing(Body b) => b.Kind == BodyKind.Star ? "" : b.Landable ? $"Landable. Surface gravity {b.SurfaceG:0.0} m/s²" : b.Kind is BodyKind.Gas or BodyKind.IceGiant ? "Not landable: no surface" : b.Kind == BodyKind.Lava ? "Not landable: the surface is molten" : b.SurfaceP > 0 ? "Not landable yet: ships cannot fly in air" : $"Not landable: gravity {b.SurfaceG:0.0} m/s² is more than any ship here can hold up";
     /// <summary>One line for the map: the air, or that there is none.</summary>
     public static string Describe(Body b) => b.Kind == BodyKind.Star ? "" : b.SurfaceP <= 0 ? "No atmosphere" : $"Atmosphere of {b.Gas}, {b.SurfaceP / 1e5:0.###} bar{(b.Kind is BodyKind.Gas or BodyKind.IceGiant ? " at the cloud tops" : $" at the surface, {b.SurfaceT - 273.15:0} °C")}";
 }

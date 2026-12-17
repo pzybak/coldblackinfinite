@@ -52,16 +52,14 @@ public partial class World
     }
     /// <summary>The landable body whose ground a frame is on or near: the body of a ground frame, the one a landed ship stands on, or -1.</summary>
     public int GroundBody(string frame) => Spot(frame) is { } g ? g.Body : Ship_(frame) is { Landed: true } s && Spot(s.LandedAt) is { } h ? h.Body : -1;
-    /// <summary>Height of the ground, along the frame's Y, under a point in the frame (a ground frame, or a landed ship's), relative to that point's frame Y.</summary>
-    public double Floor(string frame, D3 l)
+    /// <summary>Height of the ground (and of any solid rock on it, unless rocks is false), along the frame's Y, under a point in the frame (a ground frame, or a landed ship's), relative to that point's frame Y.</summary>
+    public double Floor(string frame, D3 l, bool rocks = true)
     {
         int i = GroundBody(frame); if (i < 0) return double.NegativeInfinity; var (fp, _, fr, _) = FramePose(frame); var b = Sys.Bodies[i]; var w = fp + fr * l - BodyNow[i]; double r = w.Length; var up = w / r;
-        double above = r - b.R - b.Land.Height(BodyRot(i, BodyAt).Inv() * up); return l.Y - above / Math.Max(0.5, (fr * D3.Up).Dot(up));
+        var n = BodyRot(i, BodyAt).Inv() * up; double above = r - b.R - (rocks ? b.Land.Solid(n) : b.Land.Height(n)); return l.Y - above / Math.Max(0.5, (fr * D3.Up).Dot(up));
     }
     /// <summary>The weight of a body's surface, m/s², at the ground.</summary>
     public double GroundG(int i) => Sys.Bodies[i].SurfaceG;
-    /// <summary>The air temperature outside on a body's ground, °C. A hook: the surface's own heat and the time of day come later; for now it is the cold of open space, as for anyone outside a ship.</summary>
-    public double OutsideTemp(Player p) => -120;
 
     // ------------------------------------------------------------------ the gear
     /// <summary>Gear up or down at the pilot's word. It needs the flight controls' power, and it will not come up with her weight on it.</summary>
@@ -86,7 +84,7 @@ public partial class World
     {
         var b = Sys.Bodies[i]; var feet = s.H.Feet; if (feet.Length < 3 || s.Super != Sc.Off) return false; var c = BodyNext[i]; var rot = BodyRot(i, Now + Dt); var inv = rot.Inv(); var up = (s.Pos - c).Norm(); var v = s.Vel - gv; double sink = -v.Dot(up), slide = (v + up * sink).Length;
         if (sink > LandSink || sink < -0.5 || slide > LandSlide || s.AngVel.Length > 0.35) return false;
-        var pts = new D3[feet.Length]; for (int k = 0; k < feet.Length; k++) { var n = inv * (s.Pos + s.Rot * feet[k] - c).Norm(); pts[k] = c + rot * (n * (b.R + b.Land.Height(n))); }
+        var pts = new D3[feet.Length]; for (int k = 0; k < feet.Length; k++) { var n = inv * (s.Pos + s.Rot * feet[k] - c).Norm(); pts[k] = c + rot * (n * (b.R + b.Land.Solid(n))); }
         var nrm = (feet.Length >= 4 ? (pts[2] - pts[0]).Cross(pts[3] - pts[1]) : (pts[1] - pts[0]).Cross(pts[2] - pts[0])).Norm(); if (nrm.Dot(up) < 0) nrm = -nrm; var sup = s.Rot * D3.Up;
         static double Deg(double cos) => Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI; if (Deg(nrm.Dot(up)) > LandSlope || Deg(nrm.Dot(sup)) > LandTilt) return false;
         // settle: turn her square to the ground under the feet, and set the feet on it
@@ -128,7 +126,7 @@ public partial class World
     {
         if (s.Landed) { s.Autopilot = 0; Say(s, "Set-down: already on the ground"); return; } int i = Over(s.Pos);
         if (i < 0) { s.Autopilot = 0; Say(s, $"Set-down: no ground below. Come within {GroundFrame / 1000:0} km of a body you can land on"); return; }
-        var b = Sys.Bodies[i]; if (b.SurfaceG > s.H.Lifts) { s.Autopilot = 0; Say(s, $"Set-down: {b.Name} pulls {b.SurfaceG:0.0} m/s². Her belly thrusters hold {s.H.Lifts:0.0}"); return; }   /* a hook for per-hull limits on the map */
+        var b = Sys.Bodies[i]; if (b.SurfaceG > s.H.Lifts) { s.Autopilot = 0; Say(s, $"Set-down: {b.Name} pulls {b.SurfaceG:0.0} m/s². Her belly thrusters hold {s.H.Lifts:0.0}"); return; }
         var (aim, slope) = FlatSpot(i, s.Pos); s.LandAim = aim; s.Gear = true; var c = BodyNow[i]; var below = (s.Pos - c).Norm(); double far = (BodyRot(i, Now) * aim - below).Length * b.R;
         Say(s, $"Set-down: ground picked {far:0} m off, {slope:0}° slope");
     }
@@ -140,7 +138,7 @@ public partial class World
         {
             double a = Math.Tau * k / m; var n = (n0 * b.R + (e1 * Math.Cos(a) + e2 * Math.Sin(a)) * r).Norm(); double sl = 0;
             foreach (var e in new[] { 10.0, 3.0 }) sl = Math.Max(sl, Math.Acos(Math.Clamp(b.Land.Normal(n, e, 1).Dot(n), -1, 1)) * 180 / Math.PI);
-            double sc = sl + r * 1.2 / look; if (sc < bs) { bs = sc; best = n; bsl = sl; }
+            double sc = sl + r * 1.2 / look; if (sc >= bs) continue; sc += b.Land.Rubble(n, 12) * 6; /* a metre of boulder where the hull would stand is as bad as six degrees */ if (sc < bs) { bs = sc; best = n; bsl = sl; }
         }
         return (best, bsl);
     }
