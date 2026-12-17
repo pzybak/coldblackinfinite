@@ -67,6 +67,7 @@ public partial class ShipView
     void DrawNav(Pen p)
     {
         if (S.Cleared && S.Autopilot == 0 && _w.Nearest(S.Pos, 600) is { Def: "station" } pad) { Pad(p, pad); return; }
+        if (_w.OverGround(S) is { } gr) { DrawGround(p, gr.body, gr.alt, gr.vs, gr.hs, gr.slope); return; }
         if (S.Target == "") { p.Ic("pin", 250, 70, 100, CDim); p.T(Type.Bold, "NO DESTINATION", 300, 226, 44, CInk, 0, 2); p.T(Type.Text, "Pick one on the map", 300, 266, 28, CDim, 0); return; }
         var t = _w.Targets().First(x => x.id == S.Target); var to = _w.TargetPos(S) - S.Pos; double d = to.Length; var site = _w.Site(S.Target); string ic = site == null ? "planet" : site.Def switch { "station" => "station", "wreck" => "wreck", _ => "rock" }; p.R(20, 18, 62, 62, CAmber); p.Ic(ic, 28, 26, 46, new("04080b")); p.T(Type.Bold, t.name, 98, 48, Pen.Fit(Type.Bold, t.name, 480, 42), CInk); p.T(Type.Text, t.type, 98, 78, 26, CDim);
         var ds = Dist(d).Split(' '); p.T(Type.Bold, ds[0], 20, 190, 106, CInk); p.T(Type.Bold, ds[1], 28 + Pen.Len(Type.Bold, ds[0], 106), 190, 40, CAmber); var rel = S.Super == Sc.On ? S.Rot * D3.Forward * S.ScSpeed : S.Vel - (_w.SiteNow.TryGetValue(S.Target, out var tv) ? tv.vel : S.RefVel); double cl = to.Norm().Dot(rel); var eta = cl > 1 ? d / cl : -1;

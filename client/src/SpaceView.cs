@@ -30,13 +30,17 @@ public partial class SpaceView : Node3D
     public static Color StarCol(double t) => t < 4200 ? new("ffb98a") : t < 5200 ? new("ffd9b0") : t < 6300 ? new("fff2e0") : new("dfe8ff");
 
     public static int Detail = 2;
+    /// <summary>The body whose ground is being drawn in chunks (<see cref="GroundView"/>), so its sphere is not; and how far out the other bodies are pushed so that ground pulled in toward the eye stays in front of them (0 for the usual 26 km).</summary>
+    public int Under = -1; public float Behind;
+    /// <summary>Puts a map baked from a landable body's own ground on its sphere, so it matches the chunks that take over from it.</summary>
+    public void Map(int i, Texture2D albedo, Texture2D normal) { var m = _m[i][0]; m.SetShaderParameter("albedo_map", albedo); m.SetShaderParameter("normal_map", normal); m.SetShaderParameter("use_map", true); m.SetShaderParameter("map_gain", 2.6f); }
     /// <param name="inv">rotation from system space into the frame everything is drawn in</param>
     public void Sync(World w, D3 eye, Quat inv, Vector3 cam, Ship? ship, float dt)
     {
         if (Env.SsilEnabled != (Detail == 2)) Env.SsilEnabled = Detail == 2; if (Env.SsaoEnabled != (Detail > 0)) Env.SsaoEnabled = Detail > 0; var order = Enumerable.Range(0, _b.Count).OrderBy(i => (w.BodyNow[i] - eye).Length).ToList(); var sunDir = (inv * (w.BodyNow[0] - eye).Norm()).V(); Sun.LookAtFromPosition(Vector3.Zero, -sunDir, Mathf.Abs(sunDir.Y) > 0.95f ? Vector3.Right : Vector3.Up);
         bool eclipse = false; for (int k = 0; k < order.Count; k++)
         {
-            int i = order[k]; var b = w.Sys.Bodies[i]; var d = w.BodyNow[i] - eye; double dist = d.Length, at = 26000 + k * 9000, s = at / dist; _b[i].Position = cam + (inv * d * s).V(); float R = (float)Math.Max(b.R * s, i == 0 ? 60 : 4); _b[i].Scale = Vector3.One * R; _b[i].Visible = R < at;
+            int i = order[k]; var b = w.Sys.Bodies[i]; var d = w.BodyNow[i] - eye; double dist = d.Length, at = Behind > 0 ? Behind + k * 2000 : 26000 + k * 9000, s = at / dist; _b[i].Position = cam + (inv * d * s).V(); float R = (float)Math.Max(b.R * s, i == 0 ? 60 : 4); _b[i].Scale = Vector3.One * R; _b[i].Visible = R < at && i != Under;
             if (i > 0) { var bs = (inv * (w.BodyNow[0] - w.BodyNow[i]).Norm()).V(); var spin = new Basis((inv * Quat.Axis(D3.Right, b.Tilt) * Quat.Axis(D3.Up, w.Now / b.Spin * 2 * Math.PI)).Inv().Q()); foreach (var m in _m[i]) { m.SetShaderParameter("sun_dir", bs); m.SetShaderParameter("spin", spin); m.SetShaderParameter("time", (float)(w.Now % 100000)); m.SetShaderParameter("center", _b[i].Position); m.SetShaderParameter("planet_r", R); } var to = w.BodyNow[0] - eye; double al = d.Dot(to.Norm()); if (al > 0 && al < to.Length && (to.Norm() * al - d).Length < b.R) eclipse = true; }
         }
         Sun.LightEnergy = Mathf.MoveToward(Sun.LightEnergy, eclipse || Indoors ? 0 : 2.6f, dt * 3); Sun.Visible = Sun.LightEnergy > 0.01f; _sky.SetShaderParameter("to_space", new Basis(inv.Inv().Q())); _sky.SetShaderParameter("bright", Indoors ? 0.0f : 1.0f);

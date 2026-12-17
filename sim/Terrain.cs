@@ -87,6 +87,8 @@ public sealed class Terrain
     /// <summary>Depth below the old ground and rim height of a crater of radius r: deep bowls when small, shallow flat floors when large; age wears both down.</summary>
     static (double depth, double rim) Bowl(double r, double age) { double t = Math.Clamp((r - 3000) / 25000, 0, 1), wear = 1 - 0.6 * age; return (r * (0.33 - 0.24 * t) * wear, r * (0.075 - 0.045 * t) * (1 - 0.75 * age)); }
 
+    /// <summary>Patchiness of the surface's brightness, about -1 to 1, for drawing only: soil of slightly different age and make-up in patches from kilometres down to metres.</summary>
+    public double Tone(D3 n, double detail = 0) { var p = n * R; double t = 0, a = 1; for (double w = 30000; w >= 6 && w >= detail * 2; w *= 0.25, a *= 0.75) t += Noise(p.X / w, p.Y / w, p.Z / w, 200UL + (ulong)w) * a; return t; }
     /// <summary>How far the full ground can stand above or below what <see cref="At"/> gives at this detail: everything finer, added up as if it all lined up.</summary>
     public double Finer(double detail)
     {

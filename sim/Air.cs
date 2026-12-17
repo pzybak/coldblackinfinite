@@ -35,6 +35,8 @@ public static class Air
     public static double Density(Body b, double alt) => b.SurfaceP <= 0 || alt > Top(b) ? 0 : b.SurfaceP * b.Molar / (Rgas * b.SurfaceT) * Math.Exp(-Math.Max(alt, 0) / b.ScaleH);
     /// <summary>Height of the top of the atmosphere above the mean radius, or 0 for none.</summary>
     public static double Top(Body b) => b.SurfaceP <= 0 ? 0 : b.ScaleH * Math.Log(b.SurfaceP / 0.01);
+    /// <summary>One line for the map: whether a ship can come down there, and if not, why.</summary>
+    public static string Landing(Body b) => b.Kind == BodyKind.Star ? "" : b.Landable ? $"Landable. Surface gravity {b.SurfaceG:0.0} m/s²" : b.Kind is BodyKind.Gas or BodyKind.IceGiant ? "Not landable: no surface" : b.Kind == BodyKind.Lava ? "Not landable: the surface is molten" : b.SurfaceP > 0 ? "Not landable yet: ships cannot fly in air" : $"Not landable: gravity {b.SurfaceG:0.0} m/s² is more than a Kestrel can hold up";
     /// <summary>One line for the map: the air, or that there is none.</summary>
     public static string Describe(Body b) => b.Kind == BodyKind.Star ? "" : b.SurfaceP <= 0 ? "No atmosphere" : $"Atmosphere of {b.Gas}, {b.SurfaceP / 1e5:0.###} bar{(b.Kind is BodyKind.Gas or BodyKind.IceGiant ? " at the cloud tops" : $" at the surface, {b.SurfaceT - 273.15:0} °C")}";
 }

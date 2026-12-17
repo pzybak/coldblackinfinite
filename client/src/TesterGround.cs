@@ -1,0 +1,23 @@
+using Godot; using ColdBlack.Sim;
+namespace ColdBlack.Client;
+
+/// <summary>Pictures of the ground: coming down to the first landable moon from a thousand kilometres to fifty metres, in the seat and from outside. `tools/shots.sh OUT gr-`.</summary>
+public partial class Tester
+{
+    /// <summary>Puts the ship over the first landing target, the sun 24° up behind the pilot's right shoulder, nose along the ground and tipped down by pitch, still against the ground.</summary>
+    static void OverMoon(World w, Player p, Ship s, double alt, double pitch, bool seat = true)
+    {
+        var b = w.FirstLanding()!; int i = b.Id; var c = w.BodyNow[i]; var sun = (w.BodyNow[0] - c).Norm(); var side = sun.Cross(D3.Up).Norm(); var up = (sun * Math.Cos(1.15) + side * Math.Sin(1.15)).Norm();
+        var along = (sun - up * sun.Dot(up)).Norm().Cross(up).Norm(); /* across the sun's line, so it falls from the side */ double g = b.Land.Height(w.BodyRot(i, w.Now).Inv() * up);
+        s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.Pos = c + up * (b.R + g + alt); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now); s.Rot = Quat.Look(along * Math.Cos(pitch) - up * Math.Sin(pitch), up); s.Assist = true; s.Throttle = 0; s.AngVel = D3.Zero; s.Target = w.Sys.Ref(b);
+        if (seat) { p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; }
+    }
+    void GroundStats(string n) => GD.Print($"   {n}: {GroundView.Built} chunks built, {GroundView.BuildMs / Math.Max(1, GroundView.Built):0.0} ms each on a worker, {GroundView.Shown} shown");
+    async Task Grounds()
+    {
+        foreach (var (n, alt, pitch) in new[] { ("gr-1000km", 1000e3, 0.5), ("gr-450km", 450e3, 0.45), ("gr-300km", 300e3, 0.4), ("gr-50km", 50e3, 0.3), ("gr-5km", 5e3, 0.25), ("gr-500m", 500, 0.2), ("gr-50m", 50, 0.12), ("gr-10m", 10, 0.05) })
+        { GroundView.Built = 0; GroundView.BuildMs = 0; await Shot(n, (w, p, s) => OverMoon(w, p, s, alt, pitch), 30); GroundStats(n); }
+        await Shot("gr-out", (w, p, s) => { OverMoon(w, p, s, 40, 0.05, false); Float(p, w, s.Id, new(14, 9, 26), new(0, -2, 0)); }, 30); GroundStats("gr-out");
+        await Shot("gr-high", (w, p, s) => { OverMoon(w, p, s, 3e3, 0.05, false); Float(p, w, s.Id, new(0, 4, 30), new(0, -300, -900)); }, 30); GroundStats("gr-high");
+    }
+}
