@@ -361,14 +361,14 @@ T("the air rolls on its own: every older number of 40 systems is unchanged", () 
     ulong h = 1469598103934665603; void Add(double v) => h = (h ^ (ulong)BitConverter.DoubleToInt64Bits(v)) * 1099511628211; for (ulong sd = 0; sd < 40; sd++) { var sy = StarSystem.Generate(sd); foreach (var b in sy.Bodies) { Add(b.R); Add(b.Mu); Add(b.Sma); Add(b.M0); Add(b.Spin); Add(b.Seed); Add((int)b.Kind); Add(b.Atmosphere ? 1 : 0); Add(b.TempK); } foreach (var x in sy.Sites) { Add(x.Sma); Add(x.Seed); Add(x.Name.Length); } }
     Is(h == 0x3c1056556999594aUL, $"systems changed: {h:x16}");   /* taken from the generator before the air was added */
 });
-T("air: airless bodies have none and only they are landable; air thins with height", () =>
+T("air: airless bodies have none; what can be landed on is neither crushing nor scorching; air thins with height", () =>
 {
-    int land = 0, airy = 0; for (ulong sd = 0; sd < 60; sd++) foreach (var b in StarSystem.Generate(sd).Bodies.Skip(1))
+    int land = 0, airy = 0, airland = 0; for (ulong sd = 0; sd < 60; sd++) foreach (var b in StarSystem.Generate(sd).Bodies.Skip(1))
     {
-        if (b.Landable) { land++; Is(!b.Atmosphere && b.SurfaceP == 0 && b.SurfaceG <= Air.LandG && Air.Density(b, 0) == 0, b.Name); }
+        if (b.Landable) { land++; if (b.SurfaceP > 0) airland++; Is(b.SurfaceG <= Air.LandG && b.SurfaceP <= Air.LandP && b.Kind is not (BodyKind.Gas or BodyKind.IceGiant or BodyKind.Lava) && b.Atmosphere == b.SurfaceP > 0, b.Name); if (b.SurfaceP > 0) Is(b.SurfaceT <= Air.LandT, b.Name + " too hot"); }
         if (b.Atmosphere) { airy++; Is(b.SurfaceP > 0 && b.ScaleH > 1000 && b.ScaleH < 400000 && b.SurfaceT > 30, $"{b.Name} {b.SurfaceP} {b.ScaleH}"); Is(Air.Density(b, 0) > Air.Density(b, b.ScaleH) && Air.Density(b, Air.Top(b) + 1) == 0, "density"); }
     }
-    Is(land > 30 && airy > 30, $"{land} landable, {airy} with air");
+    Is(land > 30 && airy > 30 && airland > 30, $"{land} landable, {airland} of them with air, of {airy} with air");
 });
 T("supercruise goes down to tens of kilometres over a moon and drops out moving with the ground", () =>
 {
@@ -472,6 +472,74 @@ T("day and night on the ground: hot at noon, cold at night, and the sun sets whe
         var n = Quat.Axis(D3.Up, turn) * new D3(s.X, 0, s.Z).Norm(); var (sin, change) = w.SunOver(i, n); double At(double t) => n.Dot(w.BodyRot(i, w.Now + t).Inv() * (w.BodyNow[0] - w.BodyNow[i]).Norm()); Is(double.IsFinite(change) && Math.Abs(At(change)) < 0.01 && Math.Sign(At(change * 0.9)) == Math.Sign(sin) && Math.Sign(At(change + b.Spin * 0.02)) == -Math.Sign(sin), $"turn {turn}: sun at {sin:0.00}, changes in {change / 3600:0.0} h, then {At(change):0.000}");
     }
     Is(Air.Landing(b, HullDef.Kestrel).StartsWith("Landable"), "the first landing suits a Kestrel"); var heavy = new Body { Name = "Heavy", Kind = BodyKind.Rock, R = 4e6, Mu = 6.4 * 16e12, Landable = true }; Is(Air.Landing(heavy, HullDef.Kestrel).Contains("Merlin or a Pelican") && Air.Landing(heavy, HullDef.Pelican).StartsWith("Landable"), Air.Landing(heavy, HullDef.Kestrel));
+});
+Console.WriteLine("air");
+// a Pelican over a world with air, 24 degrees of sun, nose along the ground
+World Airy(out Ship s, out Body b, double alt, ulong seed = 1, BodyKind? kind = null, string hull = "pelican")
+{
+    var w = World.Create(seed, "Tester", false, true); var p = w.Players[0]; w.Submit(p.Id, new CCheat("newship " + hull)); w.Tick(); s = w.Ships.First(x => x.Owner == p.Id); b = kind == null ? w.FirstAir(HullDef.Pelican)! : w.Sys.Bodies.First(x => x.Landable && x.SurfaceP > 0 && x.Kind == kind); w.Submit(p.Id, new CCheat("goto " + StarSystem.Local(w.Sys.Ref(b)))); w.Submit(p.Id, new CCheat("fill")); Run(w, 0.5);   /* until her breakers feed her */
+    int i = b.Id; var (up, along) = w.LowSun(b); up = w.Ashore(i, up); s.Pos = w.BodyNow[i] + up * (b.R + b.Land.Surf(w.BodyRot(i, w.Now).Inv() * up) + alt); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now); s.Rot = Quat.Look(along, up); s.Assist = true; s.Throttle = 0; w.Moved(s); return w;
+}
+T("air: the ground of every kind of world stays within its bounds, and seas have shores", () =>
+{
+    foreach (var k in new[] { BodyKind.Desert, BodyKind.Ocean, BodyKind.Ice })
+    {
+        Body? b = null; for (ulong sd = 0; b == null; sd++) b = StarSystem.Generate(sd).Bodies.FirstOrDefault(x => x.Landable && x.SurfaceP > 0 && x.Kind == k); var t = b.Land; var q = new Rng(4); var dirs = Enumerable.Range(0, 20000).Select(_ => new D3(q.Range(-1, 1), q.Range(-1, 1), q.Range(-1, 1)).Norm()).ToArray();
+        var sw = Stopwatch.StartNew(); var h = dirs.Select(n => t.Height(n)).ToArray(); double us = sw.Elapsed.TotalMicroseconds / h.Length, gap = dirs.Take(4000).Max(n => Math.Abs(t.Height(n) - t.Height(n, 64))); int wet = h.Count(x => x < t.Sea); var sl = dirs.Take(3000).Where(n => !t.Wet(n)).Select(n => Math.Acos(Math.Clamp(t.Normal(n, 10, 1).Dot(n), -1, 1)) * 180 / Math.PI).Order().ToArray();
+        Console.WriteLine($"        {b.Name} ({k}): {b.SurfaceP / 1e5:0.00} bar, heights {h.Min():0} to {h.Max():0} m, bound {t.Relief:0}, {wet * 100.0 / h.Length:0}% sea, slope over 10 m median {sl[sl.Length / 2]:0.0}°, one in ten over {sl[sl.Length * 9 / 10]:0}°; {us:0.0} µs a height");
+        Is(h.All(x => Math.Abs(x) < t.Relief) && gap < t.Finer(64) && us < 8, $"bounds: gap {gap:0} of {t.Finer(64):0}, {us:0.0} µs"); Is(k == BodyKind.Ocean ? wet > h.Length / 5 && wet < h.Length * 0.9 : wet == 0, $"{wet} wet of {h.Length}"); Is(sl[sl.Length / 2] < 12, "too steep to land on");
+    }
+});
+T("air: falling from the edge of it, drag brings her down to a speed she can land from", () =>
+{
+    var w = Airy(out var s, out var b, 50000); s.Assist = false; double top = 0, hot = 0; int t = 0; double alt = 0; for (; t < 1500; t++) { Run(w, 1); alt = w.OverGround(s)!.Value.alt; double v = (s.Vel - w.SurfaceVel(b.Id, s.Pos, w.Now)).Length; top = Math.Max(top, v); hot = Math.Max(hot, s.Skin); if (alt < 1500 || s.Destroyed) break; }
+    double end = (s.Vel - w.SurfaceVel(b.Id, s.Pos, w.Now)).Length; Console.WriteLine($"        {b.Name}, {b.SurfaceP / 1e5:0.00} bar, {b.SurfaceG:0.0} m/s²: {t} s down from 50 km, fastest {top:0} m/s, skin to {hot - 273:0} °C, {end:0} m/s at {alt:0} m, hull {s.Hull:0}"); Is(!s.Destroyed && s.Hull > 99 && end < 200 && top > end * 2, "did not slow");
+    s.Assist = true; Run(w, 12); double vs = w.OverGround(s)!.Value.vs; Is(!s.Destroyed && Math.Abs(vs) < 3, $"not holding: {vs:0.0} m/s");
+});
+T("air: coming in at orbital speed burns her up", () =>
+{
+    var w = Airy(out var s, out var b, 90000); int i = b.Id; var up = (s.Pos - w.BodyNow[i]).Norm(); s.Vel = w.SurfaceVel(i, s.Pos, w.Now) + (up.Perp() - up * 0.15).Norm() * 7500; s.Assist = false; s.Rot = Quat.Look(up.Perp(), up); w.Moved(s); double hot = 0; for (int t = 0; t < 120 && !s.Destroyed; t++) { Run(w, 1); hot = Math.Max(hot, s.Skin); } Is(s.Destroyed && s.Log.Any(l => l.Contains("burned up")), $"skin {hot:0} K, hull {s.Hull:0}, {s.Log.LastOrDefault()}");
+});
+T("air: thick air crushes a hull that goes too deep", () =>
+{
+    var w = World.Create(7, "Tester", false, true); var s = w.Ships[0]; var b = w.Sys.Bodies.First(x => x.SurfaceP > 60e5 && !x.Landable); var up = new D3(1, 0.1, 0).Norm(); s.Dock = DockState.Free; s.DockedAt = ""; s.Pos = w.BodyNow[b.Id] + up * (b.R + 2000); s.Vel = s.RefVel = w.SurfaceVel(b.Id, s.Pos, w.Now); s.Assist = false; w.Moved(s); for (int t = 0; t < 120 && !s.Destroyed; t++) { Run(w, 1); s.Pos = w.BodyNow[b.Id] + up * (b.R + 2000); s.Vel = w.SurfaceVel(b.Id, s.Pos, w.Now); w.Moved(s); } Is(s.Destroyed && s.Log.Any(l => l.Contains("crushed")), $"hull {s.Hull:0}, {s.Log.LastOrDefault()}");
+});
+T("air: the set-down autopilot brings a Pelican down from where supercruise ends", () =>
+{
+    foreach (var (seed, kind) in new[] { (1UL, BodyKind.Ocean), (1UL, BodyKind.Desert), (42UL, BodyKind.Ice) })
+    {
+        var w = Airy(out var s, out var b, 1000, seed, kind); var up = (s.Pos - w.BodyNow[b.Id]).Norm(); s.Pos = w.BodyNow[b.Id] + up * (b.R + w.ScFloorOf(b.Id) - 200); s.Vel = s.RefVel = w.SurfaceVel(b.Id, s.Pos, w.Now); w.Moved(s); double f0 = s.Fuel, hot = 0, wind = 0; w.SetAutopilot(s, 4); Is(s.Autopilot == 4, s.Log.LastOrDefault() ?? "refused"); int t = 0; for (; t < 1200 && !s.Landed && !s.Destroyed; t++) { Run(w, 1); hot = Math.Max(hot, s.Skin); wind = w.AirAt(s)?.wind.Length ?? 0; }
+        Console.WriteLine($"        {b.Name} ({kind}, {b.SurfaceP / 1e5:0.00} bar, {b.SurfaceG:0.0} m/s²): {t} s from {w.ScFloorOf(b.Id) / 1000:0} km, skin to {hot - 273:0} °C, wind at the ground {wind:0} m/s, fuel {f0 - s.Fuel:0.0}, hull {s.Hull:0}"); Is(s.Landed && s.Hull > 99, $"landed {s.Landed}, hull {s.Hull}, autopilot {s.Autopilot} {s.ApNote}, {w.OverGround(s)?.alt:0} m up, {string.Join(" / ", s.Log.TakeLast(4))}; {string.Join(" / ", w.Events.TakeLast(4).Select(e => e.Text))}"); Is(t < 900, "too long");
+        w.TakeOff(s); s.Autopilot = 0; s.Assist = true; s.Strafe = new(0, 1, 0); Run(w, 20); Is(w.OverGround(s)!.Value.alt > 60, "cannot climb out");
+    }
+});
+T("air: a Kestrel is told she cannot hold herself up, and does not try", () =>
+{
+    var w = Airy(out var s, out var b, 2000, 1, null, "kestrel"); w.SetAutopilot(s, 4); Is(s.Autopilot == 0, "set-down accepted"); Is(Air.Landing(b, HullDef.Kestrel).Contains("Too heavy") && Air.Landing(b, HullDef.Pelican).StartsWith("Landable"), Air.Landing(b, HullDef.Kestrel)); Is(w.FirstLanding()!.SurfaceP == 0, "first landing has air");
+});
+T("air: the playtests lend a Pelican, over the world or on it, and leave her owner's own ship alone", () =>
+{
+    foreach (var name in new[] { "air", "ashore" })
+    {
+        var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; var own = w.Ships[0]; w.Submit(p.Id, new CCheat("test " + name)); w.Tick(); var s = w.Ships.First(x => x.Id == p.Frame); Is(w.Ships.Contains(own) && s != own && s.Model == "pelican" && p.Seated, $"{name}: in {s.Model}"); Run(w, 20);
+        var over = w.OverGround(s); Is(over != null && over.Value.body.SurfaceP > 0 && !s.Destroyed && s.Hull > 99 && s.Landed == (name == "ashore") && s.D("flight").Powered, $"{name}: landed {s.Landed}, hull {s.Hull}"); w.Submit(p.Id, new CCheat("test " + name)); w.Tick(); Is(w.Ships.Count(x => x.Model == "pelican" && x.Owner == p.Id) == 1, "a second Pelican");
+    }
+});
+T("air: water will not hold a landing, and people tread it", () =>
+{
+    var w = Airy(out var s, out var b, 1000, 1, BodyKind.Ocean); int i = b.Id; var q = new Rng(3); D3 n; do n = new D3(q.Range(-1, 1), q.Range(-1, 1), q.Range(-1, 1)).Norm(); while (b.Land.Height(n, 100) > -300); var up = w.BodyRot(i, w.Now) * n; s.Pos = w.BodyNow[i] + up * (b.R + 3); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now) - up; s.Rot = Quat.Look(up.Perp(), up); s.Gear = true; s.GearT = 1; s.Assist = false; w.Moved(s); Run(w, 10);
+    double a = (s.Pos - w.BodyNow[i]).Length - b.R; Is(!s.Landed && !s.Destroyed && a > 0 && a < 4, $"landed {s.Landed}, {a:0.0} m over the sea, hull {s.Hull}"); s.Pos += up * 2000; w.Moved(s); w.SetAutopilot(s, 4); Is(s.Autopilot == 0, "set-down accepted over the open sea");
+    var p = w.Players[0]; p.Frame = World.GroundId(i, n, n.Perp()); p.Pos = new(0, w.Floor(p.Frame, D3.Zero) + 0.02, 0); p.Vel = D3.Zero; p.Walking = true; p.SuitOn = true; p.Seated = false; w.BodyAt = w.Now; double depth = -b.Land.Height(n); Is(Math.Abs(p.Pos.Y - (depth - World.Wade)) < 0.2, $"feet {p.Pos.Y:0.0} over the sea floor, {depth:0.0} m deep");
+});
+T("air: outside, pressure and breath are the world's own, and good air comes in through the lock", () =>
+{
+    Body? fit = null; ulong seed = 0; for (; seed < 200 && fit == null; seed++) fit = StarSystem.Generate(seed).Bodies.FirstOrDefault(x => Air.Fit(x) && x.Landable); Is(fit != null, "no breathable world in 200 systems"); seed--;
+    foreach (var (sd, good) in new[] { (seed, true), (42UL, false) })
+    {
+        var w = Airy(out var s, out _, 500, sd, good ? BodyKind.Ocean : BodyKind.Ice); int i = good ? fit!.Id : w.Over(s.Pos); var b = w.Sys.Bodies[i]; var (up, along) = w.LowSun(b); Is(w.PutDown(s, i, up, along), "not down"); Run(w, 1); var p = w.Players[0]; p.SuitOn = !good; p.Seated = false; p.Walking = true; p.Up = D3.Up; p.Frame = s.LandedAt; p.Pos = new(25, 0, 0); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); double o2 = p.SuitO2; Run(w, 60);
+        bool ok = w.Breathable(p, out var pr, out var temp); Console.WriteLine($"        {b.Name}: {pr:0.00} atm outside, {temp:0} °C, {(ok ? "fit to breathe" : "not fit to breathe")}"); Is(ok == good && Math.Abs(pr - b.SurfaceP / 101325) < 1e-6, $"{ok} {pr}"); Is(!p.Dead && p.Oxygen > 99 && (good ? p.SuitO2 == o2 : p.SuitO2 < o2 - 2), $"oxygen {p.Oxygen:0}, suit {o2:0} to {p.SuitO2:0}");
+        s.DoorOpen[s.Def.LockIn] = false; s.DoorOpen[s.Def.LockOut] = true; s.ForcedDoor = s.Def.LockOut; s.ForcedT = 4; Run(w, 3); Is(good ? s.P(s.Def.Airlock) > 0.45 : s.P(s.Def.Airlock) < 0.1, $"airlock at {s.P(s.Def.Airlock):0.00}");
+    }
 });
 Console.WriteLine("economy");
 T("ore is freight: on the boards and in the hold's trade list, though it is small", () =>

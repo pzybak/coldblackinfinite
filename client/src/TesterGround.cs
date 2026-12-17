@@ -28,6 +28,25 @@ public partial class Tester
         await Shot("gr-landed-rock", (w, p, s) => { Afoot(w, p, s, new(-15, 0, -24), new(0, 0, 0)); ByRock(w, p); }, 40); GD.Print($"   {RockView.Count} rocks");
         await Shot("gr-landed-seat", (w, p, s) => { OnMoon(w, s); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.12; }, 40);
     }
+    /// <summary>Worlds with air, from far out to the ground: a wet one, a dry one and an icy one. `tools/shots.sh OUT air-`.</summary>
+    async Task Airs()
+    {
+        foreach (var (tag, seed, kind) in new[] { ("sea", 1UL, BodyKind.Ocean), ("dry", 1UL, BodyKind.Desert), ("ice", 42UL, BodyKind.Ice) })
+        {
+            Body B(World w) => w.Sys.Bodies.First(b => b.Landable && b.SurfaceP > 0 && b.Kind == kind);
+            void At(World w, Player p, Ship s, double alt, double pitch, double sunUp) { var b = B(w); int i = b.Id; var c = w.BodyNow[i]; var sun = (w.BodyNow[0] - c).Norm(); var side = sun.Cross(D3.Up).Norm(); var up = w.Ashore(i, (sun * Math.Sin(sunUp) + side * Math.Cos(sunUp)).Norm()); var toSun = (sun - up * sun.Dot(up)).Norm(); var along = (toSun + up.Cross(toSun) * 0.9).Norm(); double g = b.Land.Surf(w.BodyRot(i, w.Now).Inv() * up); s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.Pos = c + up * (b.R + g + alt); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now); s.Rot = Quat.Look(along * Math.Cos(pitch) - up * Math.Sin(pitch), up); s.Assist = true; s.Throttle = 0; s.AngVel = D3.Zero; s.Target = w.Sys.Ref(b); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = s.Def.Seat; p.Rot = Quat.Identity; p.Pitch = 0; }
+            void Down(World w, Player p, Ship s, double sunUp, bool seat, D3 at, D3 look, bool toSun = false)
+            {
+                var b = B(w); int i = b.Id; var sun = (w.BodyNow[0] - w.BodyNow[i]).Norm(); var side = sun.Cross(D3.Up).Norm(); var up = w.Ashore(i, (sun * Math.Sin(sunUp) + side * Math.Cos(sunUp)).Norm()); if (!w.PutDown(s, i, up, up.Cross(sun))) GD.PrintErr("FAIL  could not set the ship down"); if (seat) { p.Frame = s.Id; p.Walking = p.Seated = true; p.Pos = s.Def.Seat; p.Rot = Quat.Identity; p.Pitch = -0.05; return; }
+                p.Seated = false; p.SuitOn = true; p.Frame = s.LandedAt; var g = s.LandPos + s.LandRot * at; p.Pos = new(g.X, 0, g.Z); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; if (toSun) { var (_, _, fr, _) = w.FramePose(p.Frame); var l = fr.Inv() * (w.BodyNow[0] - s.Pos).Norm(); Aim2(p, p.Pos + new D3(0, 1.6, 0) + l * 50); } else Aim2(p, s.LandPos + s.LandRot * look);
+            }
+            foreach (var (n, alt, pitch, el) in new[] { ("far", 30e6, 1.5, 0.6), ("8000km", 8000e3, 0.95, 0.5), ("400km", 400e3, 0.4, 0.5), ("40km", 40e3, 0.2, 0.5), ("4km", 4e3, 0.12, 0.5), ("300m", 300, 0.08, 0.5) }) await Shot($"air-{tag}-{n}", (w, p, s) => At(w, p, s, alt, pitch, el), 30, seed);
+            if (tag == "sea") await Shot("air-sea-water", (w, p, s) => { At(w, p, s, 12, 0.1, 0.35); var b = B(w); int i = b.Id; var c = w.BodyNow[i]; var up0 = (s.Pos - c).Norm(); var sun = (w.BodyNow[0] - c).Norm(); for (double a = 0; a < 1; a += 0.0005) { var u = (up0 * Math.Cos(a) + up0.Cross(sun).Norm() * Math.Sin(a)).Norm(); if (b.Land.Height(w.BodyRot(i, w.Now).Inv() * u, 10) > -40) continue; s.Pos = c + u * (b.R + 12); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now); var l = (sun - u * sun.Dot(u)).Norm(); s.Rot = Quat.Look(l - u * 0.12, u); break; } }, 40, seed);
+            await Shot($"air-{tag}-burn", (w, p, s) => { At(w, p, s, 45e3, 0.2, 0.5); s.Vel += s.Rot * D3.Forward * 3200; s.Skin = 1400; s.Assist = false; s.Safe = true; p.God = true; Float(p, w, s.Id, new(16, 8, -24), new(0, 1, 0)); }, 6, seed); await Shot($"air-{tag}-night", (w, p, s) => Down(w, p, s, -0.35, false, new(-17, 0, -26), new(0, 1, 1)), 40, seed);
+            await Shot($"air-{tag}-out", (w, p, s) => Down(w, p, s, 0.6, false, new(-17, 0, -26), new(0, 1, 1)), 40, seed); await Shot($"air-{tag}-view", (w, p, s) => Down(w, p, s, 0.6, false, new(-17, 0, -26), new(-200, 8, -240)), 40, seed);
+            await Shot($"air-{tag}-dusk", (w, p, s) => Down(w, p, s, 0.04, false, new(-17, 0, -26), D3.Zero, true), 40, seed); await Shot($"air-{tag}-seat", (w, p, s) => Down(w, p, s, 0.6, true, D3.Zero, D3.Zero), 40, seed);
+        }
+    }
     /// <summary>The tester's ship set down on the first landing target, the sun low.</summary>
     static void OnMoon(World w, Ship s) { var b = w.FirstLanding()!; var (up, along) = w.LowSun(b); if (!w.PutDown(s, b.Id, up, along)) GD.PrintErr("FAIL  could not set the ship down"); }
     /// <summary>Moves somebody on the ground to four metres from the biggest boulder within 400 m, looking at it.</summary>

@@ -84,7 +84,11 @@ public class Ship
     public double P(int room) => room < 0 ? ExtP : Rooms[room].Gas / Def.Rooms[room].Box.Volume;
     /// <summary>The air in the bay it stands in, 0 to 1 atm: pumped down before the lift moves and up again after it, while docked or on the pad.</summary>
     public double BayP = 1; /* set when it has asked to leave: the bay is being pumped down under it */ public bool Venting; /* how far a docking tube has reached out to it, 0 to 1 */ public double Tube; [JsonIgnore, Net] public bool Held;
-    [JsonIgnore] public double ExtP => Dock == DockState.Docked ? BayP : 0;
+    [JsonIgnore] public double ExtP => Dock == DockState.Docked ? BayP : Open;
+    /// <summary>On the ground of a world with air fit to breathe: that air, 0 to 1 atm, which comes in through an open airlock. Air nobody can breathe counts as none: the lock keeps it out as it does vacuum. And how warm it is out there, °C.</summary>
+    [JsonIgnore, Net] public double Open, OutT = -90;
+    /// <summary>How hot the skin is, K, and how hard the air pushes on the hull, Pa. Every copy works them out from how she flies.</summary>
+    [JsonIgnore] public double Skin = 250, Push;
     /// <summary>What a hole in the hull lets in: the bay's air, but only a tube's air at the airlock, the rest of the hull still being in vacuum.</summary>
     [JsonIgnore] public double Around => Tube > 0 ? 0 : ExtP;
     [JsonIgnore] public bool GravityOn => D("grav").Powered || Dock == DockState.Docked;
@@ -153,7 +157,7 @@ public class Ship
             foreach (var f in Faults) if (f.Kind == "breach" && f.Room == i) r.Gas += (Around - p) * Math.Min(1.2 * f.Sev * dt, V(i) * 0.5);
             if (D("heater").Powered && D("heater").Work > 0 && r.Valve > 0.02 && p > 0.2 && r.Temp < 22) r.Temp += 0.12 * dt;
             if (i == Def.Engine && Fuel > 0 && r.Temp < 24) r.Temp += 0.02 * dt;
-            double amb = Dock == DockState.Docked ? 19 : -90; r.Temp += (amb - r.Temp) * dt / (p < 0.1 ? 500 : 3600);
+            double amb = Dock == DockState.Docked ? 19 : OutT; r.Temp += (amb - r.Temp) * dt / (p < 0.1 ? 500 : 3600);
             if (r.Fire > 0)
             {
                 if (p < 0.25) { r.Fire = Math.Max(0, r.Fire - 0.6 * dt); } else { r.Fire = Math.Min(1, r.Fire + 0.012 * dt); r.Gas = Math.Max(0, r.Gas - r.Fire * 0.10 * dt); r.Temp = Math.Min(160, r.Temp + r.Fire * 1.2 * dt); }

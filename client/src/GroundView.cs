@@ -38,6 +38,13 @@ public partial class GroundView : Node3D
     sealed class Chunk { public MeshInstance3D M = null!; public ArrayMesh A = null!; public float K = -1; }
     sealed class Job { public Patch P = null!; public D3 Sun; public volatile bool Cancel; public Vector3[] V = null!, N = null!; public Color[] C = null!; public Vector2[] Uv = null!, Uv2 = null!; public D3 Origin; public double Ms; }
 
+    /// <summary>How far distances past Near are squeezed now, for the air that is drawn over the ground.</summary>
+    public double Squeeze = 1;
+    /// <summary>The light the air gives the ground: the sky's own, and the cloud shadow already taken off the sun at the eye, which the ground puts back to lay its own.</summary>
+    public void Light(Body? b, Vector3 sky, float shade, D3 sun, float hours)
+    {
+        _rocks.Light(sky); if (_body < 0 || _mat == null) return; bool mine = b?.Id == _body; _mat.SetShaderParameter("sky_light", mine ? sky : Vector3.Zero); _mat.SetShaderParameter("eye_shade", mine ? shade : 1); _mat.SetShaderParameter("sun_body", sun.V()); _mat.SetShaderParameter("hours", hours); _mat.SetShaderParameter("secs", (float)(_w.Now % 3600));
+    }
     readonly RockView _rocks = new();
     public void Setup(World w, SpaceView space) { _w = w; _space = space; AddChild(_rocks); }
 
@@ -64,7 +71,7 @@ public partial class GroundView : Node3D
         _rocks.Sync(body, camL, _sunL, rel, rot); Busy = _want.Count + _running + _rocks.Busy;
         for (int k = 0; k < ApplyPerFrame && _done.TryDequeue(out var j); k++) Apply(j);
         // scale: the far ground is pulled in toward the eye so that it ends inside the depth range, and everything else in the sky is pushed out behind it
-        double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, Math.Pow(body.R + _t.Relief, 2) - rin * rin)); double squeeze = far > FarFit ? (FarFit - Near) / (far - Near) : 1;
+        double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, Math.Pow(body.R + _t.Relief, 2) - rin * rin)); double squeeze = far > FarFit ? (FarFit - Near) / (far - Near) : 1; Squeeze = squeeze;
         _space.Behind = ready ? (float)Behind : 0; var cpd = new D3(cp.X, cp.Y, cp.Z); Shown = 0; _mat.SetShaderParameter("near", (float)Near); _mat.SetShaderParameter("squeeze", (float)squeeze);
         foreach (var p in _live) if (p.Mesh != null && p.Mesh.M.Visible)
         {   /* each chunk placed by its own factor, from its far edge, and the shader moves each vertex to the same squeeze: true size within Near, so things standing on the ground are not hidden behind ground drawn nearer than it is */
@@ -75,14 +82,14 @@ public partial class GroundView : Node3D
         if (_frame % 30 == 0) foreach (var p in _live.Where(p => _frame - p.Seen > 120).ToList()) { if (p.Job != null) { p.Job.Cancel = true; p.Job = null; } p.Mesh!.M.Visible = false; _pool.Push(p.Mesh); p.Mesh = null; _live.Remove(p); }
     }
 
-    ShaderMaterial Mat(int id) { if (!_mats.TryGetValue(id, out var m)) { m = new ShaderMaterial { Shader = Mats.Sh("ground") }; var b = _w.Sys.Bodies[id]; double texel = b.R * Math.PI / MapH; m.SetShaderParameter("map_from", (float)(texel * Seg * SplitK * 0.7)); m.SetShaderParameter("map_full", (float)(texel * Seg * SplitK * 1.6)); _mats[id] = m; } return m; }
+    ShaderMaterial Mat(int id) { if (!_mats.TryGetValue(id, out var m)) { m = new ShaderMaterial { Shader = Mats.Sh("ground") }; var b = _w.Sys.Bodies[id]; double texel = b.R * Math.PI / MapH; m.SetShaderParameter("map_from", (float)(texel * Seg * SplitK * 0.7)); m.SetShaderParameter("map_full", (float)(texel * Seg * SplitK * 1.6)); _mats[id] = m; if (b.SurfaceP > 0) { var o = AirView.Of(b); m.SetShaderParameter("worn", 1f); m.SetShaderParameter("sand", b.Kind == BodyKind.Desert ? 1f : 0f); m.SetShaderParameter("sea", b.Land.HasSea); m.SetShaderParameter("cover", (float)o.Cover); m.SetShaderParameter("cloud_h", (float)o.CloudH); m.SetShaderParameter("radius", (float)(b.R / 1000)); m.SetShaderParameter("seed", b.Seed % 1000 * 0.37f); } } return m; }
 
     void Switch(int body)
     {
         foreach (var r in _roots) Drop(r); foreach (var p in _live.ToList()) Drop(p); _live.Clear(); _roots = Array.Empty<Patch>(); _body = body; _tick = -1; if (body < 0) return;
         var b = _w.Sys.Bodies[body]; _t = b.Land; _mat = Mat(body); _roots = Enumerable.Range(0, 6).Select(f => NewPatch(f, 0, 0, 0)).ToArray();
     }
-    Patch NewPatch(int f, int level, long x, long y) { double n = 1L << level, a = -1 + 2 * (x + 0.5) / n, c = -1 + 2 * (y + 0.5) / n; var d = Dir(f, a, c); var size = _t.R * Math.PI / 2 / n; return new Patch { Face = f, Level = level, X = x, Y = y, Size = size, Mid = d * (_t.R + _t.Height(d, size / 4)) }; }
+    Patch NewPatch(int f, int level, long x, long y) { double n = 1L << level, a = -1 + 2 * (x + 0.5) / n, c = -1 + 2 * (y + 0.5) / n; var d = Dir(f, a, c); var size = _t.R * Math.PI / 2 / n; return new Patch { Face = f, Level = level, X = x, Y = y, Size = size, Mid = d * (_t.R + _t.Surf(d, size / 4)) }; }
 
     /// <summary>Shows a patch or its four children, never neither: a patch stays up until all its children are built.</summary>
     void Walk(Patch p, D3 cam, bool show)
@@ -134,12 +141,12 @@ public partial class GroundView : Node3D
     static void Build(Job j, Terrain t, int f, int level, long x, long y, double size)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew(); double n = 1L << level, a0 = -1 + 2 * x / n, b0 = -1 + 2 * y / n, ext = 2 / n, sp = size / Seg; int W = Seg + 3; var pos = new D3[W * W]; var dir = new D3[W * W]; var spot = new Terrain.Spot[W * W];
-        for (int i = 0; i < W; i++) for (int k = 0; k < W; k++) { if (j.Cancel) return; var d = Dir(f, a0 + ext * (i - 1) / Seg, b0 + ext * (k - 1) / Seg); var s = t.At(d, sp); int q = i * W + k; dir[q] = d; spot[q] = s; pos[q] = d * (t.R + s.H); }
+        for (int i = 0; i < W; i++) for (int k = 0; k < W; k++) { if (j.Cancel) return; var d = Dir(f, a0 + ext * (i - 1) / Seg, b0 + ext * (k - 1) / Seg); var s = t.At(d, sp); int q = i * W + k; dir[q] = d; spot[q] = s; pos[q] = d * (t.R + Math.Max(s.H, t.Sea)); }
         var origin = pos[(Seg / 2 + 1) * W + Seg / 2 + 1]; j.Origin = origin; int nv = G * G + Rim; var V = new Vector3[nv]; var N = new Vector3[nv]; var C = new Color[nv]; var U = new Vector2[nv]; var U2 = new Vector2[nv];
         for (int i = 0; i < G; i++) for (int k = 0; k < G; k++)
         {
             if (j.Cancel) return; int q = (i + 1) * W + k + 1, v = i * G + k; var d = dir[q]; var nn = (pos[q + W] - pos[q - W]).Cross(pos[q + 1] - pos[q - 1]).Norm(); if (nn.Dot(d) < 0) nn = -nn;
-            V[v] = (pos[q] - origin).V(); N[v] = nn.V(); C[v] = Paint(spot[q], 1 - nn.Dot(d), t.Tone(d, sp), t.Icy); U[v] = new((float)d.X, (float)d.Y); U2[v] = new((float)d.Z, i % 2 == 0 && k % 2 == 0 ? Shade(t, pos[q], d, nn, j.Sun, sp, size) : 0);
+            V[v] = (pos[q] - origin).V(); N[v] = nn.V(); C[v] = Paint(spot[q], 1 - nn.Dot(d), t.Tone(d, sp), t, d); U[v] = new((float)d.X, (float)d.Y); U2[v] = new((float)d.Z, i % 2 == 0 && k % 2 == 0 ? Shade(t, pos[q], d, nn, j.Sun, sp, size) : 0);
         }
         // shadows were worked out at every other vertex; the rest take the mean of their worked-out neighbours
         for (int i = 0; i < G; i++) for (int k = 0; k < G; k++) { if (i % 2 == 0 && k % 2 == 0) continue; float a = 0; int c = 0; for (int di = -1; di <= 1; di++) for (int dk = -1; dk <= 1; dk++) { int ii = i + di, kk = k + dk; if (ii < 0 || kk < 0 || ii >= G || kk >= G || ii % 2 != 0 || kk % 2 != 0) continue; a += U2[ii * G + kk].Y; c++; } U2[i * G + k].Y = c > 0 ? a / c : 1; }
@@ -159,31 +166,45 @@ public partial class GroundView : Node3D
 
     // ------------------------------------------------------------------ colour, shared by the chunks and the baked map
     /// <summary>The ground's colour in sRGB: highland grey, darker smoother basalt in the flooded basins, bright fresh ejecta round young craters, a little darker and browner on steep slopes where rock shows through, and patches of soil of differing age.</summary>
-    public static Color Paint(Terrain.Spot s, double slope, double tone, bool icy)
+    public static Color Paint(Terrain.Spot s, double slope, double tone, Terrain t, D3 n)
     {
+        if (t.Worn != null) return Weathered(s, slope, tone, t, n); bool icy = t.Icy;
         float r, g, b; if (icy) { r = 0.72f; g = 0.75f; b = 0.79f; } else { r = 0.40f; g = 0.386f; b = 0.367f; }
         float m = (float)s.Mare; if (m > 0) { var (mr, mg, mb) = icy ? (0.47f, 0.52f, 0.57f) : (0.25f, 0.247f, 0.241f); r += (mr - r) * m; g += (mg - g) * m; b += (mb - b) * m; }
         float fr = (float)Math.Min(1, s.Fresh) * 0.8f; if (fr > 0) { var (cr, cg, cb) = icy ? (0.93f, 0.95f, 0.97f) : (0.58f, 0.57f, 0.55f); r += (cr - r) * fr; g += (cg - g) * fr; b += (cb - b) * fr; }
         float st = (float)Math.Clamp((slope - 0.1) / 0.45, 0, 1); float k = 1 - 0.2f * st + 0.06f * (float)tone; return new(r * k * (1 + 0.03f * st), g * k, b * k * (1 - 0.04f * st));
+    }
+    /// <summary>The same where there is air. Dry worlds: rust and tan sand, darker in the basins, bare rock on slopes. Icy ones: old ice stained by what falls out of the haze. Wet ones: beaches, dull green and brown lowland, rock, and snow where it is cold enough. Alpha: under a half is sea, by a two hundredth a metre.</summary>
+    static Color Weathered(Terrain.Spot s, double slope, double tone, Terrain t, D3 n)
+    {
+        static Color C(float r, float g, float b) => new(r, g, b); float st = (float)Math.Clamp((slope - 0.04) / 0.16, 0, 1), m = (float)s.Mare, k = 1 + 0.07f * (float)tone; Color c;
+        if (t.Worn == BodyKind.Desert) { float v = (float)(t.Hue * 0.5 + 0.5); var sand = C(0.60f, 0.40f, 0.25f).Lerp(C(0.66f, 0.54f, 0.38f), v); c = sand.Lerp(C(0.38f, 0.27f, 0.21f), m * 0.75f).Lerp(C(0.40f, 0.29f, 0.23f), st * 0.85f); }
+        else if (t.Worn == BodyKind.Ice) { float hi = (float)Math.Clamp((s.H - 800) / 2500, 0, 1); c = C(0.66f, 0.64f, 0.60f).Lerp(C(0.40f, 0.39f, 0.38f), m * 0.7f).Lerp(C(0.52f, 0.45f, 0.37f), (float)Math.Clamp(tone * 1.2, 0, 0.6)).Lerp(C(0.84f, 0.86f, 0.88f), hi * 0.8f).Lerp(C(0.46f, 0.47f, 0.49f), st * 0.7f); }
+        else
+        {
+            double h = s.H - t.Sea, cold = t.Warm - h * 0.0065 - 38 * n.Y * n.Y + 12 + tone * 2; var low = C(0.30f, 0.31f, 0.21f).Lerp(C(0.48f, 0.42f, 0.31f), (float)Math.Clamp(0.45 + tone * 1.3 + t.Hue * 0.3 + h * 0.0003, 0, 1)); float up = (float)Math.Clamp((h - 900) / 1800, 0, 1), beach = (float)Math.Clamp(1 - (h - 4) / 22, 0, 1), snow = (float)Math.Clamp(-cold / 5, 0, 1) * (1 - st * 0.8f);
+            c = low.Lerp(C(0.42f, 0.39f, 0.35f), up).Lerp(C(0.36f, 0.34f, 0.32f), st).Lerp(C(0.62f, 0.56f, 0.44f), beach * (1 - st)).Lerp(C(0.86f, 0.88f, 0.90f), snow); if (h < 0) { c = C(0.46f, 0.44f, 0.36f); k = 1; if (cold < -8) { c = C(0.80f, 0.84f, 0.88f); return new(c.R, c.G, c.B, 0.56f); } /* the sea is frozen over there */ }
+        }
+        float fr = (float)Math.Min(1, s.Fresh) * 0.5f; c = c.Lerp(C(0.7f, 0.66f, 0.6f), fr * 0.5f); return new(c.R * k, c.G * k, c.B * k, t.HasSea ? (float)Math.Clamp(0.5 + (s.H - t.Sea) / 200, 0, 1) : 1);
     }
     /// <summary>The far sphere's maps: colour (sRGB) and the ground's normal in the body's axes, one texel per step of longitude and latitude, from heights at the texel's own scale.</summary>
     static (Image a, Image n) Bake(Body b)
     {
         var t = b.Land; double texel = b.R * Math.PI / MapH; var h = new double[MapW * MapH]; var sp = new Terrain.Spot[MapW * MapH]; var tone = new double[MapW * MapH];
         static D3 At(int x, int y) { double th = (y + 0.5) / MapH * Math.PI, ph = ((x + 0.5) / MapW - 0.5) * 2 * Math.PI; return new(Math.Sin(th) * Math.Sin(ph), Math.Cos(th), Math.Sin(th) * Math.Cos(ph)); }
-        System.Threading.Tasks.Parallel.For(0, MapH, y => { for (int x = 0; x < MapW; x++) { var d = At(x, y); var s = t.At(d, texel * 2.5); sp[y * MapW + x] = s; h[y * MapW + x] = s.H; tone[y * MapW + x] = t.Tone(d, texel); } });
-        var ca = new byte[MapW * MapH * 3]; var cn = new byte[MapW * MapH * 3];
+        System.Threading.Tasks.Parallel.For(0, MapH, y => { for (int x = 0; x < MapW; x++) { var d = At(x, y); var s = t.At(d, texel * 2.5); sp[y * MapW + x] = s; h[y * MapW + x] = Math.Max(s.H, t.Sea); tone[y * MapW + x] = t.Tone(d, texel); } });
+        var ca = new byte[MapW * MapH * 4]; var cn = new byte[MapW * MapH * 3];
         System.Threading.Tasks.Parallel.For(0, MapH, y =>
         {
             for (int x = 0; x < MapW; x++)
             {
                 D3 P(int i, int k) { k = Math.Clamp(k, 0, MapH - 1); i = (i + MapW) % MapW; return At(i, k) * (b.R + h[k * MapW + i]); }
                 var d = At(x, y); var nn = (P(x + 1, y) - P(x - 1, y)).Cross(P(x, y + 1) - P(x, y - 1)).Norm(); if (nn.Dot(d) < 0) nn = -nn; if (!nn.Finite || nn.Length < 0.5) nn = d;
-                var c = Paint(sp[y * MapW + x], 1 - nn.Dot(d), tone[y * MapW + x], t.Icy); int q = (y * MapW + x) * 3;
-                ca[q] = (byte)Math.Clamp(c.R * 255 + 0.5, 0, 255); ca[q + 1] = (byte)Math.Clamp(c.G * 255 + 0.5, 0, 255); ca[q + 2] = (byte)Math.Clamp(c.B * 255 + 0.5, 0, 255);
+                var c = Paint(sp[y * MapW + x], 1 - nn.Dot(d), tone[y * MapW + x], t, d); int q = (y * MapW + x) * 3, qa = (y * MapW + x) * 4;
+                ca[qa + 3] = (byte)Math.Clamp(c.A * 255 + 0.5, 0, 255); ca[qa] = (byte)Math.Clamp(c.R * 255 + 0.5, 0, 255); ca[qa + 1] = (byte)Math.Clamp(c.G * 255 + 0.5, 0, 255); ca[qa + 2] = (byte)Math.Clamp(c.B * 255 + 0.5, 0, 255);
                 cn[q] = (byte)Math.Clamp((nn.X * 0.5 + 0.5) * 255 + 0.5, 0, 255); cn[q + 1] = (byte)Math.Clamp((nn.Y * 0.5 + 0.5) * 255 + 0.5, 0, 255); cn[q + 2] = (byte)Math.Clamp((nn.Z * 0.5 + 0.5) * 255 + 0.5, 0, 255);
             }
         });
-        var ia = Image.CreateFromData(MapW, MapH, false, Image.Format.Rgb8, ca); var inn = Image.CreateFromData(MapW, MapH, false, Image.Format.Rgb8, cn); ia.GenerateMipmaps(); inn.GenerateMipmaps(); return (ia, inn);
+        var ia = Image.CreateFromData(MapW, MapH, false, Image.Format.Rgba8, ca); var inn = Image.CreateFromData(MapW, MapH, false, Image.Format.Rgb8, cn); ia.GenerateMipmaps(); inn.GenerateMipmaps(); return (ia, inn);
     }
 }

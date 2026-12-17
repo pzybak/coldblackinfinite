@@ -16,7 +16,9 @@ public partial class ShipView
         p.T(Type.Text, sinking ? "SINKING" : vs > 0.3 ? "CLIMBING" : "VERTICAL", 22, 236, 22, CDim, -1, 2); p.T(Type.Bold, $"{vn} {vu}", 22, 276, Pen.Fit(Type.Bold, $"{vn} {vu}", 150, 38), hot ? ac : CInk);
         p.T(Type.Text, "ACROSS", 186, 236, 22, CDim, -1, 2); p.T(Type.Bold, $"{hn} {hu}", 186, 276, Pen.Fit(Type.Bold, $"{hn} {hu}", 140, 38), CInk);
         p.T(Type.Text, "SLOPE", 342, 236, 22, CDim, -1, 2); p.T(Type.Bold, $"{slope:0}°", 342, 276, 38, slope > 20 ? CAmber : CInk);
-        p.T(Type.Text, eta < 0 ? S.Landed ? sun : "" : eta > 3600 ? "ground in over an hour" : $"ground in {(int)eta / 60}:{(int)eta % 60:00}", 22, 318, 24, hot ? ac : CDim);
+        var air = _w.AirAt(S); if (air is { } a && eta < 0 && !S.Landed) p.T(Type.Text, $"air {a.p / 1e5:0.00} bar, wind {a.wind.Length:0} m/s", 22, 318, 24, CDim);
+        if (air != null && S.Skin > 500) { double part = (S.Skin - 273) / (World.SkinMax - 273); bool bad = part > 0.85; p.T(Type.Bold, $"SKIN {S.Skin - 273:0} °C", 250, 112, 22, bad ? Blink ? CRed : new Color(CRed, 0.6f) : CAmber); }
+        p.T(Type.Text, eta < 0 ? S.Landed ? air is { } w ? $"{sun}, wind {w.wind.Length:0} m/s" : sun : "" : eta > 3600 ? "ground in over an hour" : $"ground in {(int)eta / 60}:{(int)eta % 60:00}", 22, 318, 24, hot ? ac : CDim);
         // a tape: height on a scale of tens, with the sink or climb as an arrow beside the mark
         Gear(p, alt, vs);
         float x = 500, y0 = 104, y1 = 318; float Y(double h) => y1 - (float)Math.Clamp(Math.Log10(Math.Max(1, h)) / 5, 0, 1) * (y1 - y0);

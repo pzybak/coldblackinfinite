@@ -96,7 +96,7 @@ public partial class World
     void Drop(Ship s, bool hard)
     {
         if (Mirror) return;
-        s.Super = Sc.Off; s.ScCharge = 0; var f = s.Rot * D3.Forward; var near = Nearest(s.Pos, 60000);
+        s.Super = Sc.Off; s.ScCharge = 0; s.Skin = 250; var f = s.Rot * D3.Forward; var near = Nearest(s.Pos, 60000);
         if (near != null) s.RefVel = SiteNow[near.Id].vel;
         else if (Over(s.Pos) is var gb and >= 0) s.RefVel = SurfaceVel(gb, s.Pos, Now);   /* low over the ground: come out moving with it */
         else
@@ -131,13 +131,13 @@ public partial class World
         var acc = D3.Zero; var rel = s.Vel - s.RefVel; var h = s.H;   /* this hull's thrust on each axis */
         if (power && s.Fuel > 0)
         {
-            var hold = Hold(s); if (s.Autopilot > 0) acc = (s.Rot.Inv() * ((_apVel - rel) * 1.6) + hold).ClampLen(12);
+            var hold = Hold(s); if (s.Autopilot > 0) { acc = (s.Rot.Inv() * ((_apVel - rel) * 1.6)).ClampLen(12) + hold; acc = new(Math.Clamp(acc.X, -12, 12), Math.Clamp(acc.Y, -12, Math.Max(12, h.Up)), Math.Clamp(acc.Z, -Math.Max(12, h.Fwd), 12)); }
             else if (s.Assist) { var lv = s.Rot.Inv() * rel; var e = (new D3(s.Strafe.X * 45, s.Strafe.Y * 45, -thr * h.Cap) - lv) * 1.8 + hold; acc = new(Math.Clamp(e.X, -h.Side, h.Side), Math.Clamp(e.Y, -h.Down, h.Up), Math.Clamp(e.Z, -h.Fwd, h.Back)); }
             else acc = new(s.Strafe.X * h.Side, s.Strafe.Y * (s.Strafe.Y > 0 ? h.Up : h.Down), thr > 0 ? -thr * h.Fwd : -thr * h.Back);
         }
         s.Felt = acc; s.D("flight").Work = Math.Min(1, acc.Length / h.Fwd); s.Fuel = Math.Max(0, s.Fuel - acc.Length / h.Fwd * 0.012 * h.Burn * dt);
         // --- velocity Verlet under gravity from every body
-        if (!_grav.TryGetValue(s.Id, out var g0)) g0 = Sys.Gravity(s.Pos, BodyNow); var th = s.Rot * acc + AirDrag(s);
+        if (!_grav.TryGetValue(s.Id, out var g0)) g0 = Sys.Gravity(s.Pos, BodyNow); var drag = AirDrag(s, dt); if (s.Destroyed) return; var th = s.Rot * acc + drag; s.Felt += s.Rot.Inv() * drag;
         s.Pos += s.Vel * dt + (g0 + th) * (0.5 * dt * dt); var g1 = Sys.Gravity(s.Pos, BodyNext); _grav[s.Id] = g1; s.Vel += (g0 + g1) * (0.5 * dt) + th * dt;
         int over = near == null ? Over(s.Pos) : -1; if (over >= 0) s.Ref = Sys.Bodies[over].Name; s.RefVel = near != null ? SiteNext[near.Id].vel : over >= 0 ? SurfaceVel(over, s.Pos, Now + Dt) : s.RefVel + (g0 + g1) * (0.5 * dt);
         Collide(s, near, dt); if (s.Dock == DockState.Free) Bump(s, near); if (_scan % 6 == 0) s.Warn = s.Dock == DockState.Free && !s.Destroyed ? Ahead(s, near) : null;
@@ -149,7 +149,7 @@ public partial class World
         double limit = 300 * C; int lockBody = -1;
         for (int i = 0; i < Sys.Bodies.Count; i++) { var d = (BodyNow[i] - s.Pos).Length; var alt = d - Sys.Bodies[i].R - ScFloorOf(i); if (alt <= 0) lockBody = i; limit = Math.Min(limit, ScLimit(Sys.Bodies[i], alt)); }
         foreach (var t in Sys.Sites) { var d = (SiteNow[t.Id].pos - s.Pos).Length; if (t.Id == s.Target) limit = Math.Min(limit, Math.Max(2000, d / 5)); if (t.Id == s.ScFrom) { if (d > DropOut + 3000) s.ScFrom = ""; if (d > 4500) continue; } if (d < 5000 || d < (t.Id == s.Target ? DropOut : 6000) && (SiteNow[t.Id].pos - s.Pos).Dot(s.Rot * D3.Forward) > 0) { Say(s, $"Dropping out near {t.Name}"); Drop(s, false); return; } }
-        if (lockBody >= 0) { Say(s, Sys.Bodies[lockBody].Landable ? $"Dropping out over {Sys.Bodies[lockBody].Name}" : $"Too deep in the gravity well of {Sys.Bodies[lockBody].Name}"); Drop(s, false); return; }
+        if (lockBody >= 0) { Say(s, Sys.Bodies[lockBody].Landable ? $"Dropping out over {Sys.Bodies[lockBody].Name}{(Sys.Bodies[lockBody].SurfaceG > s.H.Lifts ? $". She pulls {Sys.Bodies[lockBody].SurfaceG:0.0} m/s², more than these belly thrusters can hold up" : "")}" : $"Too deep in the gravity well of {Sys.Bodies[lockBody].Name}"); Drop(s, false); return; }
         double want = Math.Max(3000, Math.Max(0, thr) * limit); s.ScSpeed = want < s.ScSpeed ? s.ScSpeed + (want - s.ScSpeed) * Math.Min(1, 3 * dt) : Math.Min(want, s.ScSpeed * (1 + 1.1 * dt));
         s.Pos += s.Rot * D3.Forward * (s.ScSpeed * dt) ; _grav.Remove(s.Id);
         // the bubble rides along with the target or nearest body, so a moving planet does not slide away

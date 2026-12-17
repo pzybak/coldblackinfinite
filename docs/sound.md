@@ -23,7 +23,7 @@ Judged only by description, length and spectrum, so all of them need a listen. I
 8. `clunk` (heavy metal plate), `knock` and `creak` (the hull), `switch` (devices, plugs, the lamp), `click` (menu and terminal buttons: real switch clicks).
 9. `pump` (airlock), `recycler`, `heater`, `drive`, `vent` (room tone of air in the ducts).
 
-Still synthesised: hum, engine, hiss (breach and airlock air, now at their places), fire, warp, station, drill, torch, jet, breath, murmur, squelch, charge, crash, boom, hurt, cash, msg, deny, pick, spray, repair, suit, key, trip/thud stand-ins, and the whole pistol.
+Still synthesised: wind (worlds with air), hum, engine, hiss (breach and airlock air, now at their places), fire, warp, station, drill, torch, jet, breath, murmur, squelch, charge, crash, boom, hurt, cash, msg, deny, pick, spray, repair, suit, key, trip/thud stand-ins, and the whole pistol.
 
 ### Still to do
 - Recorded squelch for the radio, and the band-pass voice (step 3).

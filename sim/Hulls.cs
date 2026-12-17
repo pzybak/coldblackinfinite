@@ -16,7 +16,9 @@ public sealed class HullDef
     public (D3 p, double r)[] Spheres = Array.Empty<(D3, double)>(); public Box[] Outline = Array.Empty<Box>();
     /// <summary>Where the landing gear's feet touch the ground when it is down, in the ship's axes: a nose leg and two mains, or four legs. Taken from the gear models.</summary>
     public D3[] Feet = Array.Empty<D3>();
-    Func<StructureDef> _make = null!; StructureDef? _def;
+    /// <summary>What the air pulls on, m², when she moves sideways, up or down, and along her length: each side of the outline times how blunt it is.</summary>
+    public D3 DragArea { get { if (_drag.X > 0) return _drag; double x = Outline.Max(b => b.Max.X) - Outline.Min(b => b.Min.X), y = Outline.Max(b => b.Max.Y) - Outline.Min(b => b.Min.Y), z = Outline.Max(b => b.Max.Z) - Outline.Min(b => b.Min.Z); return _drag = new(y * z * 0.9, x * z, x * y * 0.3); } }
+    D3 _drag; Func<StructureDef> _make = null!; StructureDef? _def;
     public StructureDef Def => _def ??= _make();
     /// <summary>The heaviest surface gravity it can hold itself up against with a margin to spare.</summary>
     public double Lifts => Up / 1.5;

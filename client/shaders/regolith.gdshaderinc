@@ -27,7 +27,8 @@ float reg_w(float wave, float px) { return smoothstep(0.45, 0.14, px / wave); } 
 // ground to a pixel, leaning to the long way across it: seen at a low angle, the grain goes before it turns into streaks
 float reg_px(vec3 dx, vec3 dy) { float a = length(dx), b = length(dy); return pow(max(a, b), 0.8) * pow(min(a, b), 0.2) + 1e-5; }
 // px: metres of ground to a pixel. xyz: slope (metres up per metre, along the ground), w: brightness, about 1
-vec4 regolith(vec3 p, vec3 n, float px) {
+// worn: 0 for the Moon's, cratered down to the smallest size; 1 where there is air, with no little craters; sand: how much of it lies in ripples
+vec4 regolith(vec3 p, vec3 n, float px, float worn, float sand) {
 	vec3 g = vec3(0.0); float b = 0.0; float w;
 	w = reg_w(8.0, px); if (w > 0.0) { vec4 a = reg_n(p * 0.125, 8, 11u); g += a.xyz * 0.035 * w; b += a.w * 0.10 * w; }
 	w = reg_w(2.0, px); if (w > 0.0) { vec4 a = reg_n(p * 0.5, 32, 12u); g += a.xyz * 0.06 * w; b += a.w * 0.10 * w; }
@@ -35,8 +36,11 @@ vec4 regolith(vec3 p, vec3 n, float px) {
 	w = reg_w(0.125, px); if (w > 0.0) { vec4 a = reg_n(p * 8.0, 512, 14u); g += a.xyz * 0.13 * w; b += a.w * 0.14 * w; }
 	w = reg_w(0.03125, px); if (w > 0.0) { vec4 a = reg_n(p * 32.0, 2048, 15u); g += a.xyz * 0.16 * w; b += a.w * 0.2 * w; }
 	w = reg_w(0.0078, px); if (w > 0.0) { vec4 a = reg_n(p * 128.0, 8192, 16u); g += a.xyz * 0.16 * w; b += a.w * 0.2 * w; }
+	if (sand > 0.0) { w = reg_w(0.16, px) * sand; if (w > 0.0) { vec4 a = reg_n(p * 0.5, 32, 31u); float q = (p.y * 6.0 + p.x * 2.0 + p.z) * 6.2831853 + a.w * 9.0; g += vec3(2.0, 6.0, 1.0) / 6.4 * cos(q) * 0.22 * w; b += sin(q) * 0.05 * w; } }
+	if (worn < 0.5) {
 	w = reg_w(1.2, px); if (w > 0.0) g += reg_pits(p * 0.25, 16, 21u, n) * 0.75 * w;
 	w = reg_w(0.3, px); if (w > 0.0) g += reg_pits(p, 64, 22u, n) * 0.6 * w;
 	w = reg_w(0.08, px); if (w > 0.0) g += reg_pits(p * 4.0, 256, 23u, n) * 0.5 * w;
+	}
 	return vec4(g - n * dot(g, n), 1.0 + b);
 }

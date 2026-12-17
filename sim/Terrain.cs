@@ -17,6 +17,19 @@ public sealed partial class Terrain
     /// <summary>Roughness of the fine noise: its amplitude as a fraction of its wavelength, in the highlands and on the flooded plains.</summary>
     public const double Rough = 0.0042, RoughMare = 0.0016;
 
+    /// <summary>What the weather has made of the ground: none on an airless body; with air, the small craters are worn away, there are mountains and valleys, and dunes on a dry world or seas on a wet one.</summary>
+    public readonly BodyKind? Worn; /* how many craters are left, 0 to 1, and the smallest radius that lasted, m */ readonly double _keep = 1, _least = 0;
+    /// <summary>Sea level as a height above the mean radius, or minus infinity where there is no sea.</summary>
+    public readonly double Sea = double.NegativeInfinity; public bool HasSea => Sea > -1e9;
+    /// <summary>For drawing: how warm the world is at sea level, °C, and a shade of its own, -1 to 1.</summary>
+    public readonly double Warm, Hue;
+    /// <summary>What stops something coming down, seen from far enough not to see rocks: the ground, or the sea over it.</summary>
+    public double Surf(D3 n, double detail = 0) => Math.Max(Height(n, detail), Sea);
+    /// <summary>Whether there is water at unit direction n.</summary>
+    public bool Wet(D3 n) => HasSea && Height(n) < Sea;
+    /// <summary>The mountains: the longest ridge to ridge distance, m, how high they stand, and how many halvings of it. The land and sea floor of a wet world, and the dunes of a dry one, m.</summary>
+    const double PeakWave = 46000, PeakHigh = 4200, LandHigh = 2600, DuneWave = 420, DuneHigh = 16; const int PeakOct = 8;
+
     public readonly double R; public readonly bool Icy;
     /// <summary>No point of the ground is further than this from the mean radius, above or below. Anything higher than R + Relief is clear of the ground without asking.</summary>
     public readonly double Relief;
@@ -26,16 +39,16 @@ public sealed partial class Terrain
     readonly (D3 c, double ang, double depth, double rim, bool flood)[] _basins;
     readonly double _wave0; readonly int _octaves;
 
-    public Terrain(Body b) : this(b.R, Rng.Hash((ulong)b.Seed, (ulong)b.Id + 1000), b.Kind == BodyKind.Ice) { }
-    public Terrain(double r, ulong seed, bool icy = false)
+    public Terrain(Body b) : this(b.R, Rng.Hash((ulong)b.Seed, (ulong)b.Id + 1000), b.Kind == BodyKind.Ice, b.SurfaceP > 0 ? b.Kind : null, b.SurfaceP) { Warm = b.SurfaceT - 273.15; Hue = b.Seed % 200 / 100.0 - 1; }
+    public Terrain(double r, ulong seed, bool icy = false, BodyKind? worn = null, double pressure = 0)
     {
-        R = r; _seed = seed; Icy = icy; var g = new Rng(Rng.Hash(seed, "basins"));
+        if (worn != null) { Worn = worn; _keep = Math.Clamp(0.6 / (1 + pressure / 8e3), 0.02, 0.6); _least = Math.Clamp(40 * Math.Pow(pressure / 1e3, 0.6), 20, 3000); if (worn == BodyKind.Ocean) Sea = 0; } R = r; _seed = seed; Icy = icy; var g = new Rng(Rng.Hash(seed, "basins"));
         // the largest ordinary craters are a few percent of the body, at most about 60 km across the rim
         double big = Math.Min(R * 0.04, 60000); _top = big / 0.3; for (int k = 0; k < Classes; k++) _cell[k] = _top * Math.Pow(Step, k);
         int nb = (int)g.Int(2, 5); _basins = new (D3, double, double, double, bool)[nb];
         for (int i = 0; i < nb; i++) { var c = new D3(g.Range(-1, 1), g.Range(-1, 1), g.Range(-1, 1)).Norm(); double ang = g.Range(0.12, 0.34), depth = Math.Min(R * 0.003, 6000) * g.Range(0.6, 1.0); _basins[i] = (c, ang, depth, depth * g.Range(0.25, 0.45), g.Chance(70)); }
         _wave0 = Math.Min(R * 0.06, 90000); _octaves = 0; for (double w = _wave0; w >= FinestNoise; w *= 0.5) _octaves++;
-        double relief = 0; foreach (var x in _basins) relief = Math.Max(relief, x.depth + x.rim); for (int k = 0; k < Classes; k++) { var (d, rim) = Bowl(_cell[k] * 0.3, 0); relief += d + rim; } relief += _wave0 * Rough * 2.2 + 400 * Rough * 2.6 * 2;
+        double relief = 0; foreach (var x in _basins) relief = Math.Max(relief, x.depth + x.rim); for (int k = 0; k < Classes; k++) { var (d, rim) = Bowl(_cell[k] * 0.3, 0); relief += d + rim; } if (Worn != null) relief += PeakHigh * 1.5 + LandHigh * 2 + DuneHigh; relief += _wave0 * Rough * 2.2 + 400 * Rough * 2.6 * 2;
         Relief = relief;
         var q = new Rng(seed); double top = -1e9; for (int i = 0; i < 3000; i++) top = Math.Max(top, Height(new D3(q.Range(-1, 1), q.Range(-1, 1), q.Range(-1, 1)).Norm(), 2000)); Peak = Math.Min(Relief, top + Finer(2000) + 200);
     }
@@ -61,13 +74,14 @@ public sealed partial class Terrain
             if (w < 2000 && w > 200 && mare > 0) amp += w * 0.004 * mare * Math.Max(0, Noise(p.X / w * 0.5, p.Y / w * 0.5, p.Z / w * 0.5, 99UL) - 0.15);   // wrinkle ridges on the plains
             h += v * amp;
         }
+        if (Worn != null) h += Weathered(p, detail, mare);
         // craters by size class, each class in a 3D grid of cells over the body; a crater only reaches half a cell from its centre, so the eight cells round a point are all that can touch it
         for (int k = 0; k < Classes; k++)
         {
-            double L = _cell[k]; if (L * 0.3 < Math.Max(detail, FinestCrater)) break; ulong cs = Rng.Hash(_seed, (ulong)k + 7);
+            double L = _cell[k]; if (L * 0.3 < Math.Max(Math.Max(detail, _least), FinestCrater)) break; ulong cs = Rng.Hash(_seed, (ulong)k + 7);
             double qx = p.X / L - 0.5, qy = p.Y / L - 0.5, qz = p.Z / L - 0.5; long ix = (long)Math.Floor(qx), iy = (long)Math.Floor(qy), iz = (long)Math.Floor(qz);
             // the flooded plains are younger: the big craters that pocked the highlands are under the lava, the small ones came later
-            int keep = (int)(220 * (1 - mare * Math.Clamp((L - 3000) / 30000, 0, 0.85)));
+            int keep = (int)(220 * _keep * (1 - mare * Math.Clamp((L - 3000) / 30000, 0, 0.85)));
             for (int c = 0; c < 8; c++)
             {
                 long cx = ix + (c & 1), cy = iy + (c >> 1 & 1), cz = iz + (c >> 2); double ax = cx * L, ay = cy * L, az = cz * L;
@@ -84,7 +98,25 @@ public sealed partial class Terrain
                 double young = Math.Max(0, 1 - age * 3.5); if (young > 0) fresh = Math.Max(fresh, young * young * Smooth(1.6, 0.9, d));
             }
         }
-        return new() { H = h, Mare = mare, Fresh = fresh };
+        return new() { H = h, Mare = mare, Fresh = Worn != null ? fresh * 0.35 : fresh };
+    }
+    /// <summary>The ground that weather makes, on top of basins and hills: ranges of mountains cut by valleys, in belts; continents and sea floors; dunes on the low dry plains.</summary>
+    double Weathered(D3 p, double detail, double mare)
+    {
+        double h = 0, w = R * 0.42; if (Worn == BodyKind.Ocean) { double c = Noise(p.X / w, p.Y / w, p.Z / w, 400) * 1.5 + Noise(p.X / w * 2.3, p.Y / w * 2.3, p.Z / w * 2.3, 401) * 0.7 + Noise(p.X / w * 7, p.Y / w * 7, p.Z / w * 7, 402) * 0.25 + Noise(p.X / w * 31, p.Y / w * 31, p.Z / w * 31, 403) * 0.06 - 0.08; h += LandHigh * Math.Tanh(c * 2.2); mare = 0; }
+        double belt = Noise(p.X / w * 1.9 + 5, p.Y / w * 1.9, p.Z / w * 1.9, 410) + 0.45 * Noise(p.X / w * 6, p.Y / w * 6, p.Z / w * 6, 411), m = Smooth(-0.02, 0.38, belt) * (1 - mare) * (Worn == BodyKind.Ocean ? Smooth(-300, 900, h) : 1);
+        if (m > 0)
+        {   // ridges: each halving stands on the shoulders of the last, so peaks are sharp and valley floors smooth
+            double a = PeakHigh * 0.5, l = PeakWave, on = 1, sum = 0; for (int o = 0; o < PeakOct && l >= detail * 2; o++, l *= 0.47, a *= 0.44) { double v = 1 - Math.Min(1, Math.Abs(Noise(p.X / l, p.Y / l, p.Z / l, 420UL + (ulong)o)) * 2); v = v * v * on; on = Math.Clamp(v * 1.8, 0.08, 1); sum += v * a; } h += sum * m;
+        }
+        if (Worn == BodyKind.Desert && detail * 2 < DuneWave)
+        {
+            double d = Smooth(0.0, 0.3, Noise(p.X / 9000, p.Y / 9000, p.Z / 9000, 430) + 0.25 * mare) * (1 - Smooth(0, 0.35, m)); if (d > 0)
+            {   // crests across the wind, long on the windward side and steep in the lee
+                double bend = Noise(p.X / 1300, p.Y / 1300, p.Z / 1300, 431) * 900, q = (p.Y + p.X * 0.35 + bend) / DuneWave; q -= Math.Floor(q); double crest = q < 0.72 ? Smooth(0, 0.72, q) : 1 - Smooth(0.72, 1, q); h += DuneHigh * d * crest * (0.6 + 0.8 * Math.Max(-0.4, Noise(p.X / 700, p.Y / 700, p.Z / 700, 432)));
+            }
+        }
+        return h;
     }
     double _basinDepthAt(D3 n) { double m = 0; foreach (var (c, ang, depth, _, flood) in _basins) if (flood && (n - c).Length < ang) m = Math.Max(m, depth); return m; }
     /// <summary>Depth below the old ground and rim height of a crater of radius r: deep bowls when small, shallow flat floors when large; age wears both down.</summary>
@@ -96,7 +128,7 @@ public sealed partial class Terrain
     public double Finer(double detail)
     {
         double b = 0; for (int k = 0; k < Classes; k++) { double r = _cell[k] * 0.3; if (r < Math.Max(detail, FinestCrater) && r >= FinestCrater) { var (d, rim) = Bowl(r, 0); b += (d + rim) * 2; } }
-        for (double w = _wave0; w >= FinestNoise; w *= 0.5) if (w < detail * 2) b += w * (Rough * (w < 400 ? 2.6 : 1) + 0.004); return b;
+        for (double w = _wave0; w >= FinestNoise; w *= 0.5) if (w < detail * 2) b += w * (Rough * (w < 400 ? 2.6 : 1) + 0.004); if (Worn != null) { double a = PeakHigh * 0.5, l = PeakWave; for (int o = 0; o < PeakOct; o++, l *= 0.47, a *= 0.44) if (l < detail * 2) b += a; if (Worn == BodyKind.Desert && detail * 2 >= DuneWave) b += DuneHigh * 1.5; } return b;
     }
     /// <summary>The ground's outward normal at unit direction n, from heights a step of about e metres apart.</summary>
     public D3 Normal(D3 n, double e = 1, double detail = 0)

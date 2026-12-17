@@ -87,6 +87,19 @@ The first two pieces of the design above: landing, and walking. Per-hull limits 
 - Scattering light (MIT Godot shaders exist to start from), drag and heating on the way in, clouds, weather from the body's physics, and sound that comes back when there is air.
 - This is the hardest stage and should wait until airless worlds feel right. Elite Dangerous shipped airless landings years before atmospheric ones.
 
+#### Stage 4 as built: down through the air (17 December 2026)
+- **Which worlds** (`sim/Air.cs`): deserts, ocean worlds and icy bodies with air, up to `LandP` (20 bar), `LandT` (470 K) and `LandG` (18.5 m/s²). Each hull's own `Lifts` then decides. In 200 systems there are 848 such worlds, the lightest at 6.27 m/s²: the Kestrel (6.0) can set down on none of them, the Merlin on 165, the Pelican on all. The map says so, and the drop-out message warns a ship that is too heavy.
+- **Breathing** (`Air.Fit`): only ocean worlds with 0.5 to 4 bar. Elsewhere there is pressure but nothing to breathe. Simplification: for the ship's rooms and airlock, air nobody can breathe counts as vacuum, and breathable air is capped at 1 atm.
+- **Flying** (`sim/Flying.cs`): drag per hull axis (`DragArea`), wind and storms worked out from seed, place and clock (`Weather`), skin temperature from speed and density, burning over `SkinMax`, crushing over `CrushP`. Supercruise ends where the air reaches `ThinAir` (20 Pa), 25 to 75 km up. Free fall from 50 km on an ocean world peaks at about 550 m/s and 158 °C on the skin; arriving at orbital speed burns her up. The set-down autopilot takes 3.5 to 5.5 minutes from the end of supercruise in a Pelican.
+- **Ground** (`sim/Terrain.cs`, `Weathered`): continents, mountains and dunes; few craters. Ocean worlds have a sea. Ships float on it, come level and cannot land; people wade to `Wade` (1.3 m).
+- **Drawing:** `client/src/AirView.cs` and `client/shaders/air.gdshader` (scattering, one cloud sheet, haze over the ground), `clouds.gdshaderinc` (the cloud pattern, with a copy in C# for the light on the ground: change both together), `plasma.gdshader` (the glow on the way in), dust, rain and snow. Ground, rocks, the far sphere and its halo take the same light.
+- **Sound:** a synthesised wind loop from air speed and density; hard air shakes the view.
+- **Instruments:** air pressure, wind and skin temperature on the navigation display.
+- **Network:** protocol 8. No weather or terrain is sent.
+- **Trying it:** playtests "Down through the air" (`test air`) and "On a world with air" (`test ashore`) lend a Pelican. Scenes `tools/shots.sh OUT air-` (about half a minute to a minute and a half each). Tests "air: …".
+- **Tuning:** `ThinAir`, `SkinMax`, `SkinBurn`, `CrushP`, `SetDownAir` in `sim/Flying.cs`; `DragArea` in `sim/Hulls.cs`; cloud cover and the colour of the air per kind of world in `AirView`.
+- **Not yet:** wind pushing people on foot; clouds with thickness (they are one sheet); shade from hills in the ground's temperature; swimming; anything living; a reason to go (stage 3).
+
 ### Later
 Rovers (first, as decided), then bikes and haulers, then bases, life and settlements from the civilisation layer.
 

@@ -34,6 +34,10 @@ public partial class SpaceView : Node3D
     public int Under = -1; public float Behind;
     /// <summary>Puts a map baked from a landable body's own ground on its sphere, so it matches the chunks that take over from it.</summary>
     public void Map(int i, Texture2D albedo, Texture2D normal) { var m = _m[i][0]; m.SetShaderParameter("albedo_map", albedo); m.SetShaderParameter("normal_map", normal); m.SetShaderParameter("use_map", true); m.SetShaderParameter("map_gain", 2.6f); }
+    /// <summary>The sunlight where the eye is, dimmed and reddened by the air it has come through.</summary>
+    public void Dim(Vector3 k) { var c = StarCol(_w.Sys.Bodies[0].TempK); Sun.LightColor = new(c.R * k.X, c.G * k.Y, c.B * k.Z); }
+    /// <summary>How much of a body's air <see cref="AirView"/> draws (0 to 1), so its sphere leaves that out; and its clouds, for when the sphere draws them.</summary>
+    public void Drawn(int i, float air, float cover, float hours, float radius) { foreach (var m in _m[i]) { m.SetShaderParameter("air_drawn", air); m.SetShaderParameter("cover", cover); m.SetShaderParameter("hours", hours); m.SetShaderParameter("radius", radius); } }
     /// <param name="inv">rotation from system space into the frame everything is drawn in</param>
     public void Sync(World w, D3 eye, Quat inv, Vector3 cam, Ship? ship, float dt)
     {

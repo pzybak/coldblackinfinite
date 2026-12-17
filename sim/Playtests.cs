@@ -18,6 +18,8 @@ public partial class World
         new("fight", "People in a wreck", "Outside the second wreck with a pistol, a medkit and spare rounds. Two or three people live inside and will not talk. Get in, deal with them and take what they had. Is it over quickly? Does a hit feel serious? Behind their soft airlock there is air: do shots sound different in there, and what happens if you take a torch to it?"),
         new("moon", "Down to a moon", "In the seat, in a low orbit 40 km over the first moon you can land on, with flight assist off so the orbit holds. Switch assist on ({key:assist}) and she stops over the ground; then go down on thrusters, skim the craters, and try hitting a crater wall. Is the descent the right length? Does the ground look right at every height, with no seams or popping?"),
         new("landed", "Down on a moon", "In the seat, already set down on the first moon you can land on. Stand up, suit up, cycle the airlock and step out: walk away from her and look back, try the long, slow jumps, climb the ladder under the airlock and come back aboard. Then lift off with {key:up}, fly a little way, and set her down again by hand or with {key:landauto}. Does walking on the ground feel right? Is the touchdown gentle when it should be?"),
+        new("air", "Down through the air", "In a Pelican where supercruise ends, over a world with air. Fly her down nose first, or press {key:landauto} to be set down. Does the air feel like air: the slowing, the roar, the light? Is it too long?"),
+        new("ashore", "On a world with air", "Set down by daylight in a Pelican. Look at the sky, then go out and walk. Do the ground, the haze and the wind look and sound right? Watch the frame rate."),
         new("together", "Two aboard", "Everybody playing is brought aboard your ship and made crew. One flies hard while another walks about, then swap. Does anybody slide, jump or fall through?"),
     };
     /// <summary>A place on a body where the sun stands 24° over the horizon, so shadows are long, and a heading across the sun's line.</summary>
@@ -25,6 +27,12 @@ public partial class World
     {
         var c = BodyNow[b.Id]; var sun = (BodyNow[0] - c).Norm(); var side = sun.Cross(D3.Up).Norm(); if (side.Length < 0.5) side = sun.Perp();
         var up = (sun * Math.Cos(1.15) + side * Math.Sin(1.15)).Norm(); var along = up.Cross(sun.Cross(up)).Norm() * -1; if (along.Length < 0.5) along = up.Perp(); return (up, along);
+    }
+    /// <summary>Lends somebody a ship of a hull for a test, next to any they own: theirs stays where it is.</summary>
+    Ship Lend(Player p, string hull)
+    {
+        var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Model == hull); if (s == null) { var h = HullDef.Of(hull); s = Ship.New($"ship{_nextShip++}", h.Name, h.Id); s.Owner = p.Id; Ships.Add(s); Moor(s, Sys.Ref("st0"), -1); }
+        p.Flies = s.Id; s.Systems(0.1, Now, false); return s;
     }
     void RunTest(Player p, string name)
     {
@@ -55,6 +63,13 @@ public partial class World
                 {
                     if (FirstLanding() is not { } b) { Out("No body in this system can be landed on"); return; } Jump(p, s, Sys.Ref(b)); var (up, along) = LowSun(b);
                     if (!PutDown(s, b.Id, up, along)) { Out("Could not find ground to stand her on"); return; } Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break;
+                }
+            case "air": case "ashore":
+                {
+                    if (FirstAir(HullDef.Pelican) is not { } b) { Out("No world with air in this system can be landed on"); return; } s = Lend(p, "pelican"); Jump(p, s, Sys.Ref(b)); int i = b.Id; var (up, along) = LowSun(b); up = Ashore(i, up);
+                    if (name == "air") { s.Pos = BodyNow[i] + up * (b.R + ScFloorOf(i) - 500); s.RefVel = SurfaceVel(i, s.Pos, Now); s.Vel = s.RefVel + along * 120; s.Rot = Quat.Look(along - up * 0.35, up); s.Assist = true; s.Throttle = 0.5; _grav.Remove(s.Id); }
+                    else if (!PutDown(s, i, up, along)) { Out("Could not find ground to stand her on"); return; }
+                    Board(p, s); PutAboard(p, s, s.Def.Seat); p.Seated = true; break;
                 }
             case "together":
                 {

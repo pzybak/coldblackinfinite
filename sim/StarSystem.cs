@@ -10,7 +10,7 @@ public class Body
     public double Spin, Tilt, TempK; public bool Rings, Atmosphere; public int Seed;
     /// <summary>The air, worked out from the physics above by <see cref="Air.Fill"/>: pressure at the mean radius in pascals, scale height in metres, surface temperature in kelvin, mean molar mass in kg/mol, what it is made of, and its colour seen from space (0xRRGGBB). All zero and "none" for an airless body.</summary>
     public double SurfaceP, ScaleH, SurfaceT, Molar; public string Gas = "none"; public uint AirCol;
-    /// <summary>Whether a ship may come down on it for now: airless, solid, and light enough for a Kestrel's belly thrusters.</summary>
+    /// <summary>Whether a ship may come down on it for now: solid, light enough for some hull's belly thrusters, and without air that would crush or cook her (<see cref="Air"/>). Which hulls can is <see cref="HullDef.Lifts"/>.</summary>
     public bool Landable;
     /// <summary>The ground, for solid bodies. Built on first use; the same every time.</summary>
     public Terrain Land => _land ??= new Terrain(this); Terrain? _land;

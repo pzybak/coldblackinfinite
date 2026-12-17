@@ -6,10 +6,10 @@ public partial class World
     /// <summary>How cold airless ground gets by the end of a long night, as a part of its noon temperature (both in kelvin). The Moon's: about 95 K against 390 K.</summary>
     public const double NightPart = 0.25;
 
-    /// <summary>The ground's temperature on an airless body in °C, with the sun at this sine of its height. Bare ground gives back what it gets at once (a fourth-root law); noon under an overhead sun is √2 times the body's mean; what little heat the soil keeps holds the night up.</summary>
+    /// <summary>The ground's temperature in °C, with the sun at this sine of its height. Without air, bare ground gives back what it gets at once (a fourth-root law); noon under an overhead sun is √2 times the body's mean; what little heat the soil keeps holds the night up.</summary>
     public static double GroundTemp(Body b, double sinSun)
     {
-        if (b.SurfaceP > 0) return b.SurfaceT - 273.15; double noon = b.TempK * Math.Sqrt(2); return noon * Math.Pow(Math.Max(0, sinSun) + Math.Pow(NightPart, 4), 0.25) - 273.15;
+        if (b.SurfaceP > 0) return b.SurfaceT - 273.15 + 45 / (1 + b.SurfaceP / 3e4) * Math.Max(-0.5, sinSun) /* air carries the day's heat round to the night: the thicker, the less they differ */; double noon = b.TempK * Math.Sqrt(2); return noon * Math.Pow(Math.Max(0, sinSun) + Math.Pow(NightPart, 4), 0.25) - 273.15;
     }
     /// <summary>The sun over a place on body i: n is its direction from the body's centre in the body's own axes. The sine of the sun's height over the level horizon, and the seconds until it sets (or, when it is down, rises); infinity where it does neither.</summary>
     public (double sin, double change) SunOver(int i, D3 n)

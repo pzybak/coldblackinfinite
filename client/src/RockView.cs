@@ -15,13 +15,14 @@ public partial class RockView : Node3D
 
     sealed class Batch { public int Body = -1; public D3 Origin, Sun; public bool Busy; public readonly MultiMeshInstance3D[] M = new MultiMeshInstance3D[Sets]; }
     sealed class Found { public int Body; public D3 Origin, Sun; public float[][] Data = null!; }
+    ShaderMaterial _mat = null!; /* light from the sky, where there is air */ public void Light(Vector3 sky) => _mat.SetShaderParameter("sky_light", sky);
     readonly Batch[] _b = new Batch[Terrain.RockClasses.Length]; readonly System.Collections.Concurrent.ConcurrentQueue<(int cls, Found? f)> _done = new(); static ArrayMesh[,]? _shapes;
     /// <summary>Classes being gathered, for pictures that wait for the ground; rocks drawn.</summary>
     public int Busy => _b.Count(b => b is { Busy: true }); public static int Count;
 
     public override void _Ready()
     {
-        _shapes ??= MakeShapes(); var mat = new ShaderMaterial { Shader = Mats.Sh("rock") };
+        _shapes ??= MakeShapes(); var mat = _mat = new ShaderMaterial { Shader = Mats.Sh("rock") };
         for (int c = 0; c < _b.Length; c++) { _b[c] = new(); for (int k = 0; k < Sets; k++) { var m = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = _shapes[c, k] }, MaterialOverride = mat, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; _b[c].M[k] = m; AddChild(m); } }
     }
     /// <summary>Takes in what was gathered, asks for more where the eye has gone, and places every class.</summary>
@@ -46,7 +47,7 @@ public partial class RockView : Node3D
         {
             var (a, b) = r.Axes(); var p = r.N * (t.R + r.Ground); var at = p + r.N * r.Mid - cam; var n = t.Normal(r.N, 2, 1); var key = ((long)Math.Floor(p.X / grid), (long)Math.Floor(p.Y / grid), (long)Math.Floor(p.Z / grid));
             if (!shade.TryGetValue(key, out var lit)) shade[key] = lit = GroundView.Shade(t, p + r.N * 0.05, r.N, n, sun, 1, 60);
-            var col = GroundView.Paint(new() { H = r.Ground, Mare = r.Mare, Fresh = r.Fresh }, 1 - n.Dot(r.N), 0, t.Icy); var (x, y, z) = (a * r.A, r.N * r.C, b * -r.B);   /* -b keeps the axes right-handed: a, up, -b */
+            var col = GroundView.Paint(new() { H = r.Ground, Mare = r.Mare, Fresh = r.Fresh }, 1 - n.Dot(r.N), 0, t, r.N); if (t.Sea > r.Ground) continue; var (x, y, z) = (a * r.A, r.N * r.C, b * -r.B);   /* -b keeps the axes right-handed: a, up, -b */
             data[r.Look % Shapes + (at.Length < reach * (Fine + Slack) ? 0 : Shapes)].AddRange(new[] { (float)x.X, (float)y.X, (float)z.X, (float)at.X, (float)x.Y, (float)y.Y, (float)z.Y, (float)at.Y, (float)x.Z, (float)y.Z, (float)z.Z, (float)at.Z, col.R, col.G, col.B, 1, lit, (float)reach, (r.Look >> 2) / 63f, 0 });
         }
         return new() { Body = body.Id, Origin = cam, Sun = sun, Data = data.Select(d => d.ToArray()).ToArray() };
