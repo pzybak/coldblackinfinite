@@ -21,7 +21,7 @@ public partial class Tester
         foreach (var (n, alt, from, look) in new[] { ("gr-out", 40.0, new D3(14, 9, 26), new D3(0, -2, 0)), ("gr-high", 3e3, new D3(0, 4, 30), new D3(0, -300, -900)) })
         { void Put(World w, Player p, Ship s) { OverMoon(w, p, s, alt, 0.05, false); Float(p, w, s.Id, from, look); } await Shot(n, Put, 30, 7, () => Put(M.W!, M.P, M.W!.Ships[0])); GroundStats(n); }
         // set down: from outside, on foot by the airlock ladder, and from the seat
-        await Shot("gr-landed-out", (w, p, s) => Afoot(w, p, s, new(22, 0, -16), new(0, 0.5, 0)), 40); GroundStats("gr-landed-out");
+        await Shot("gr-landed-out", (w, p, s) => Afoot(w, p, s, new(-15, 0, -24), new(0, 0.3, 1)), 40); GroundStats("gr-landed-out");
         await Shot("gr-landed-foot", (w, p, s) => Afoot(w, p, s, new(9, 0, 4.5), new(2.9, 0.3, 0.1)), 40);
         await Shot("gr-landed-seat", (w, p, s) => { OnMoon(w, s); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.12; }, 40);
     }

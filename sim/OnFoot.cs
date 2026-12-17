@@ -22,24 +22,24 @@ public partial class World
         if (p.Pos.Y <= fl) { double v = -p.Vel.Y; if (v > 8) { Hurt(p, "legl", (v - 8) * 9, "a fall"); Hurt(p, "legr", (v - 8) * 9, "a fall"); } p.Pos = p.Pos.With(1, fl); if (p.Vel.Y < 0) p.Vel = p.Vel.With(1, 0); p.Grounded = 6; }
         else if (p.Grounded > 0 && vu <= 0.01 && p.Pos.Y - fl < 0.3) { p.Pos = p.Pos.With(1, fl); p.Vel = p.Vel.With(1, 0); p.Grounded = 6; }
     }
-    /// <summary>Whether somebody standing under a landed ship's outer airlock door, facing it and walking at it, is on the ladder that hangs from the sill.</summary>
-    bool Ladder(Player p, MoveInput i)
+    /// <summary>The ladder that hangs from a landed ship's outer airlock sill: somebody under the door and facing it climbs while walking at it, climbs down while backing off, and otherwise hangs on. Their speed up it, or null when they are not on it.</summary>
+    double? Ladder(Player p, MoveInput i)
     {
-        if (i.Z > -0.3 || Ship_(p.Frame) is not { Landed: true } s) return false; var d = s.Def.Doors[s.Def.LockOut].Box; int ax = d.Size.X < d.Size.Z ? 0 : 2, other = 2 - ax; double side = Math.Sign(d.Center[ax]);
+        if (Ship_(p.Frame) is not { Landed: true } s) return null; var d = s.Def.Doors[s.Def.LockOut].Box; int ax = d.Size.X < d.Size.Z ? 0 : 2, other = 2 - ax; double side = Math.Sign(d.Center[ax]);
         double out_ = (p.Pos[ax] - d.Center[ax]) * side; bool along = Math.Abs(p.Pos[other] - d.Center[other]) < d.Size[other] / 2 + 0.25, facing = (p.Rot * D3.Forward)[ax] * side < -0.5;
-        return along && facing && out_ > 0 && out_ < 1.1 && p.Pos.Y < d.Min.Y + 0.05;
+        if (!along || !facing || out_ <= 0 || out_ > 1.1 || p.Pos.Y >= d.Min.Y + 0.05 || i.Z >= -0.3 && p.Pos.Y - Floor(p.Frame, p.Pos) < 0.05) return null; return i.Z < -0.3 ? 1.4 : i.Z > 0.3 ? -1.4 : 0;
     }
     /// <summary>Where the ladder under a landed ship's outer airlock door hangs, in her axes: its foot and top. For drawing.</summary>
     public static (D3 top, D3 outward) LadderAt(Ship s) { var d = s.Def.Doors[s.Def.LockOut].Box; int ax = d.Size.X < d.Size.Z ? 0 : 2; var n = D3.Zero.With(ax, Math.Sign(d.Center[ax])); return (new D3(d.Center.X, d.Min.Y, d.Center.Z) + n * (d.Size[ax] / 2 + 0.05), n); }
     /// <summary>How far a point (world) is outside a ship's outline.</summary>
     static double EnvGap(Ship s, D3 wp) { var l = s.Rot.Inv() * (wp - s.Pos); return (l - s.Def.Envelope.Closest(l)).Length; }
-    /// <summary>Moves people between a ground frame and the frame of a ship on or near the ground. True when it has dealt with them, so nothing else moves them to another frame.</summary>
+    /// <summary>Moves people between a ground frame and the frame of a landed ship (one flying low is left alone: her frame has no weight outside her). True when it has dealt with them, so nothing else moves them to another frame.</summary>
     bool GroundFrames(Player p)
     {
         if (IsGround(p.Frame))
         {
             var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * (p.Pos + p.Up * (p.Walking ? 0.9 : 0));
-            foreach (var s in Ships) if (!s.Destroyed && s.Dock == DockState.Free && s.Super == Sc.Off && (s.Pos - wp).LengthSq < 90 * 90 && EnvGap(s, wp) < ShipReach) { Carry(p, s.Id); return true; }
+            foreach (var s in Ships) if (s.Landed && !s.Destroyed && (s.Pos - wp).LengthSq < 90 * 90 && EnvGap(s, wp) < ShipReach) { Carry(p, s.Id); return true; }
             if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward))); }   /* a fresh frame where they are, so numbers stay small */
             return true;
         }

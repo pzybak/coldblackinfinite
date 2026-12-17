@@ -166,7 +166,7 @@ public partial class World
         bool run = i.Sprint && p.Load == null && !p.Crouched && p.Stamina > 2 && p.Legs > 0.5 && i.Z < 0; double sp = (p.Crawling ? 0.6 : p.Crouched ? 1.5 : run ? 5 : 3) * (0.45 + 0.55 * p.Legs) * (grav ? 1 : 0.6) * (p.Load != null && grav ? 0.7 : 1);
         var want = p.Rot * new D3(i.X, 0, i.Z).ClampLen(1) * sp + (p.Wind - p.Up * p.Wind.Dot(p.Up)) * (p.Boots && p.SuitOn ? 0.03 : 0.3); double vu = p.Vel.Dot(p.Up); var lat = p.Vel - p.Up * vu; lat += (want - lat) * Math.Min(1, (p.Grounded > 0 ? 12 * Math.Clamp(gee / 4, 0.35, 1) : gee < 5 ? 0.8 : 3) * dt); if (run && lat.Length > 2) p.Stamina = Math.Max(0, p.Stamina - 7 * dt);
         vu -= (grav ? gee : 6) * dt; if (i.Jump && p.Grounded > 0 && p.Stamina > 5 && !p.Crouched && p.Legs > 0.3) { if (!grav) { p.Boots = false; p.Vel = lat + p.Up * 1.6; return; } vu = gee < 5 ? 2.6 : 4.1; p.Stamina -= 5; p.Grounded = 0; }
-        if (ground && Ladder(p, i)) { vu = 1.4; lat *= 0.5; p.Grounded = 3; }   /* the boarding ladder under the airlock */
+        if (ground && Ladder(p, i) is { } climb) { vu = climb; lat *= 0.5; p.Grounded = 3; }   /* the boarding ladder under the airlock */
         p.Vel = lat + p.Up * vu; var mv = p.Vel * dt; if (p.Grounded > 0 && grav) foreach (var b in FrameDef(p.Frame).Belts) if (b.Box.Has(p.Pos)) { mv += b.Vel * dt; break; } if (p.Grounded > 0) p.Grounded--; if (ground) mv = Steep(p, mv);
         for (int ax = 0; ax < 3; ax++)
         {

@@ -400,6 +400,7 @@ T("landing: a gentle touchdown on the gear lands her, and she stays put on the t
     int i = b.Id; D3 Rel() => w.BodyRot(i, w.Now).Inv() * (s.Pos - w.BodyNow[i]); Run(w, 7); var r0 = Rel(); var p0 = s.Pos; Run(w, 600); var moved = (s.Pos - p0).Length; var slip = (Rel() - r0).Length;
     Console.WriteLine($"        in ten minutes she went {moved / 1000:0} km with the moon and slipped {slip * 1000:0.0} mm on the ground"); Is(slip < 0.01 && moved > 1000, $"slipped {slip} m, moved {moved} m");
     var feet = s.H.Feet.Select(f => { var d = s.Pos + s.Rot * f - w.BodyNow[i]; return d.Length - b.R - b.Land.Height(w.BodyRot(i, w.Now).Inv() * d.Norm()); }).ToArray(); Is(feet.All(h => Math.Abs(h + World.SagRest) < 0.35), "feet off the ground: " + string.Join(", ", feet.Select(h => h.ToString("0.00"))));
+    foreach (var m in new[] { "merlin", "pelican" }) { var x = Ship.New("ship9" + m.Length, m, m); w.Ships.Add(x); var (up, al) = w.LowSun(b); Is(w.PutDown(x, i, up, al) && x.Landed, m + " stands on her gear"); Run(w, 1); Is(x.Landed && w.OverGround(x) is { alt: < 0.2 and > -0.3 }, $"{m}: altitude {w.OverGround(x)?.alt:0.00} on the ground"); }
 });
 T("landing: a hard touchdown on the gear is a collision, and hurts her", () =>
 {
@@ -816,7 +817,7 @@ Player Server(Lan n, Replica r) => n.W.Who(r.Me)!;
 T("a landed ship and people on the ground reach everybody", () =>
 {
     var n = new Lan(New()); var a = n.Add("Ada"); var bo = n.Add("Bob"); n.Run(2); var pa = Server(n, a); var pb = Server(n, bo); var s = n.W.Ships.First(x => x.Owner == pa.Id); var b = n.W.FirstLanding()!; var (up, along) = n.W.LowSun(b); Is(n.W.PutDown(s, b.Id, up, along), "set down");
-    foreach (var (q, x) in new[] { (pa, 9.0), (pb, 12.0) }) { q.Seated = q.AtTerminal = false; q.SuitOn = true; q.Frame = s.LandedAt; q.Pos = new(x, 0, 0); q.Pos = q.Pos.With(1, n.W.Floor(q.Frame, q.Pos)); q.Walking = true; q.Up = D3.Up; q.Vel = D3.Zero; }
+    foreach (var (q, x) in new[] { (pa, 25.0), (pb, 28.0) }) { q.Seated = q.AtTerminal = false; q.SuitOn = true; q.Frame = s.LandedAt; q.Pos = new(x, 0, 0); q.Pos = q.Pos.With(1, n.W.Floor(q.Frame, q.Pos)); q.Walking = true; q.Up = D3.Up; q.Vel = D3.Zero; }
     n.Run(4); D3 On(World w, Ship x) => w.BodyRot(b.Id, w.Now).Inv() * (x.Pos - w.BodyNow[b.Id]); /* clocks differ a little: compare on the turning ground */ var cs = a.W.Ship_(s.Id)!; Is(cs.Landed && cs.LandedAt == s.LandedAt && (On(a.W, cs) - On(n.W, s)).Length < 0.1, $"Ada's copy of her ship: landed {cs.Landed}, {(On(a.W, cs) - On(n.W, s)).Length:0.00} m off");
     Is(a.P.Frame == s.LandedAt && (a.P.Pos - pa.Pos).Length < 0.05, $"Ada on the ground: {a.P.Frame} {(a.P.Pos - pa.Pos).Length:0.00} m off");
     Is(bo.W.Who(pa.Id) is { } ada && ada.Frame == s.LandedAt && (ada.Pos - pa.Pos).Length < 0.3, $"Bob sees Ada on the ground: {bo.W.Who(pa.Id)?.Frame}");

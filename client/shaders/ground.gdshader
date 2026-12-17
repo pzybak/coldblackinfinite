@@ -7,10 +7,16 @@ uniform sampler2D albedo_map : source_color, filter_linear_mipmap, repeat_enable
 uniform sampler2D normal_map : filter_linear_mipmap, repeat_enable;
 uniform bool has_map = false;
 uniform float map_from = 400000.0; uniform float map_full = 1000000.0;   // true distances, metres
-uniform float scale = 1.0;   // drawn distances are true distances times this
+instance uniform float scale = 1.0;   // each chunk is drawn with its distances times this, which puts it inside the camera's reach
+uniform float near = 20000.0; uniform float squeeze = 1.0;   // then each vertex: true distance within near, distances beyond squeezed evenly, so neighbouring chunks meet without cracks
 varying vec3 bdir; varying float vis; varying float sun_vis;
 vec3 lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
-void vertex() { bdir = vec3(UV.x, UV.y, UV2.x); vis = UV2.y; }
+void vertex() {
+	bdir = vec3(UV.x, UV.y, UV2.x); vis = UV2.y;
+	vec3 v = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;   // once POSITION is written anywhere it must be written everywhere
+	if (scale < 1.0) { v /= scale; float t = length(v); v *= t <= near ? 1.0 : (near + (t - near) * squeeze) / t; }   // far chunks only, which cast no shadow that matters
+	POSITION = PROJECTION_MATRIX * vec4(v, 1.0);
+}
 void fragment() {
 	vec3 col = lin(COLOR.rgb); vec3 n = NORMAL; float d = length(VERTEX) / scale; float sv = vis;
 	if (has_map) {

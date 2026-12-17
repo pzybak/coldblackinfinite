@@ -117,7 +117,7 @@ public partial class World
     /// <summary>Sets a ship straight down, gear and all, on the flattest ground near a direction (world axes) from body i's centre, nose along a heading. For playtests and tests. False if she would not stand there.</summary>
     public bool PutDown(Ship s, int i, D3 up, D3 along)
     {
-        var b = Sys.Bodies[i]; var (aim, _) = FlatSpot(i, BodyNow[i] + up.Norm() * b.R); var rot = BodyRot(i, Now + Dt); var c = BodyNext[i]; var n = rot * b.Land.Normal(aim, 10, 1); up = rot * aim;
+        var b = Sys.Bodies[i]; var (aim, _) = FlatSpot(i, BodyNow[i] + up.Norm() * b.R, 3000); var rot = BodyRot(i, Now + Dt); var c = BodyNext[i]; var n = rot * b.Land.Normal(aim, 10, 1); up = rot * aim;
         s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.ScCharge = 0; s.Autopilot = 0; s.Landed = false; s.Gear = true; s.GearT = 1; s.Rot = Quat.Look(along - n * along.Dot(n), n); D3 fc = D3.Zero; foreach (var f in s.H.Feet) fc += f; fc /= Math.Max(1, s.H.Feet.Length);
         s.Pos = c + up * (b.R + b.Land.Height(aim) - 0.01) - s.Rot * fc; s.Vel = s.RefVel = SurfaceVel(i, s.Pos, Now + Dt); s.AngVel = s.Felt = s.Strafe = s.Rates = D3.Zero; s.Throttle = 0; _grav.Remove(s.Id); return TryLand(s, i, s.Vel);
     }
@@ -132,15 +132,15 @@ public partial class World
         var (aim, slope) = FlatSpot(i, s.Pos); s.LandAim = aim; s.Gear = true; var c = BodyNow[i]; var below = (s.Pos - c).Norm(); double far = (BodyRot(i, Now) * aim - below).Length * b.R;
         Say(s, $"Set-down: ground picked {far:0} m off, {slope:0}° slope");
     }
-    /// <summary>The flattest ground near the point under a position: rings out to SetDownLook, the slope at the scale of a hull and of a foot, with a little against distance. A direction in the body's axes, and its slope in degrees.</summary>
-    public (D3 dir, double slope) FlatSpot(int i, D3 pos)
+    /// <summary>The flattest ground near the point under a position: six rings out to look, the slope at the scale of a hull and of a foot, with a little against distance. A direction in the body's axes, and its slope in degrees.</summary>
+    public (D3 dir, double slope) FlatSpot(int i, D3 pos, double look = SetDownLook)
     {
         var b = Sys.Bodies[i]; var inv = BodyRot(i, Now).Inv(); var n0 = inv * (pos - BodyNow[i]).Norm(); var e1 = n0.Perp(); var e2 = n0.Cross(e1); var best = n0; double bs = double.MaxValue, bsl = 90;
-        for (double r = 0; r <= SetDownLook; r += 50) for (int k = 0, m = r == 0 ? 1 : 12; k < m; k++)
+        for (double r = 0, step = look / 6; r <= look; r += step) for (int k = 0, m = r == 0 ? 1 : 12; k < m; k++)
         {
             double a = Math.Tau * k / m; var n = (n0 * b.R + (e1 * Math.Cos(a) + e2 * Math.Sin(a)) * r).Norm(); double sl = 0;
             foreach (var e in new[] { 10.0, 3.0 }) sl = Math.Max(sl, Math.Acos(Math.Clamp(b.Land.Normal(n, e, 1).Dot(n), -1, 1)) * 180 / Math.PI);
-            double sc = sl + r * 0.004; if (sc < bs) { bs = sc; best = n; bsl = sl; }
+            double sc = sl + r * 1.2 / look; if (sc < bs) { bs = sc; best = n; bsl = sl; }
         }
         return (best, bsl);
     }

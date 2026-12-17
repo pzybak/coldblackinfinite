@@ -36,10 +36,10 @@ public partial class World
         return land.FirstOrDefault(b => b.Parent == home.Id) ?? land.Where(b => b.Parent > 0).MinBy(Far) ?? land.MinBy(Far);
     }
 
-    /// <summary>What a pilot's instruments say over a landable body: height above the ground below, vertical and ground speed, and the slope under the ship in degrees. Null away from one.</summary>
+    /// <summary>What a pilot's instruments say over a landable body: height above the ground below (of the feet, as far as the gear is down), vertical and ground speed, and the slope under the ship in degrees. Null away from one.</summary>
     public (Body body, double alt, double vs, double hs, double slope)? OverGround(Ship s)
     {
-        int i = Over(s.Pos); if (i < 0) return null; var b = Sys.Bodies[i]; var d = s.Pos - BodyNow[i]; var up = d.Norm(); var n = BodyRot(i, Now).Inv() * up; double alt = d.Length - b.R - b.Land.Height(n, 2);
+        int i = Over(s.Pos); if (i < 0) return null; var b = Sys.Bodies[i]; var d = s.Pos - BodyNow[i]; var up = d.Norm(); var n = BodyRot(i, Now).Inv() * up; double alt = d.Length - b.R - b.Land.Height(n, 2) + (s.H.Feet.Length > 0 ? s.H.Feet[0].Y * s.GearT : 0);   /* with the gear down, the height of the feet */
         var v = s.Super == Sc.On ? s.Rot * D3.Forward * s.ScSpeed : s.Vel - SurfaceVel(i, s.Pos, Now); double vs = v.Dot(up); double slope = Math.Acos(Math.Clamp(b.Land.Normal(n, Math.Clamp(alt * 0.05, 4, 400), 2).Dot(n), -1, 1)) * 180 / Math.PI;
         return (b, alt, vs, (v - up * vs).Length, slope);
     }
