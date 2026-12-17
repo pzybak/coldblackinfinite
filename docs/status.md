@@ -4,6 +4,7 @@
 - **Body:** walking, zero-g, magnetic boots, suit, oxygen/water/food/warmth, injuries per body part, death and respawn, optional permadeath, sleep.
 - **Ship:** eight rooms with their own pressure and temperature, fire, breaches, wired circuits and breakers, modules, faults that always have a logged cause.
 - **Hulls:** `sim/Hulls.cs`, `sim/HullPlans.cs`, `client/src/ShipLooks.cs`, `art/fleet.py`; see `docs/ships.md`. Besides the Kestrel there are the Merlin (light prospector, 26,000 cr) and the Pelican (heavy lander, 140,000 cr), sold new at any shipyard desk once the loan is paid. A player can own four; the one in use is `Player.Flies`, the rest wait in storage where they were left and the berth desk swaps them. Each new hull has its own deck plan built round the Kestrel's modules (flight deck, life support, airlock, workshop, engine room) and its own outside. Scenes `merlin-`, `pelican-`.
+- **Sound:** `client/src/SoundBank.cs` (manifest: name → OGG files, volume, pitch range, synthesised fallback), `client/src/Sfx.cs`, `client/src/ShipSound.cs` (machine loops at their fixtures, doors and breakers where they are, muffling through shut doors and thin air, breach hiss). 45 CC0 files in `client/sounds/` (Git LFS), every one credited in `licences/SOUNDS.md`, rebuilt by `tools/sounds.py`. No footsteps and no always-on suit breathing (by request). See `docs/sound.md` for what is still synthesised.
 - **Computers:** one simulated CPU for the ship computer, door PLC and derelict terminals; assembler, LC compiler, debugger, data bus.
 - **Flight:** Newtonian with gravity from every body, flight assist, supercruise, approach and docking autopilot, collisions, towing.
 - **Cockpit:** canopy on all sides; speed, navigation, systems, radio, warnings and the pilot's own condition on displays, with nothing drawn over them; aiming marks on a glass sight.
@@ -63,7 +64,7 @@
 - Factions as a simulation: reputation, borders, wars, law.
 - Other star systems, gates, jump drives. The map therefore covers one system; there is no galaxy map yet.
 - Extractors controlled from the ship computer.
-- Structural ship changes, other hulls, share trading, the wrist computer, radio links between computers.
+- Selling or scrapping ships (four owned at most); contracts sized to bigger holds. Structural ship changes, share trading, the wrist computer, radio links between computers.
 - The Godot fork. Stock Godot has been enough so far.
 
 - Voice chat, text channels, and a public list of servers. Servers are found on the local network or by address.
@@ -89,6 +90,9 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 - **Salvage** (`give torch`, `goto wk0`): cutting times, whether the isolators are noticed before something bursts.
 - **Carrying big things:** through doors and airlocks, in zero-g, into the hold.
 - **Prices** of everything above. Loads now sell and buy unit by unit, and a station will not sell what it has asked to be supplied with. A perfect bot clears the loan in 7 to 24 in-game hours, almost all from contracts.
+- **Since the 17 December playtest** (commit 886f9c0): flight assist no longer lifts a ship at orbital speed; set-down autopilot (4) lands from orbit (about 5 min from the `moon` playtest); radio how-to the first time low over a moon; HUD back after respawn; jets work in a holed suit; bodies keep their suits; burns ward clinic door; Pelican poster and door signs; faintly tinted cockpit glass.
+- **Landing and walking** (`moon` and `landed` playtests on the pause menu's Playtest page): descent feel and the supercruise floor (`ScFloor`, `ScRate`, `ScLow` in `sim/Surface.cs`), gear, touchdown, the ladder, walking and jumping in low gravity.
+- **New ships:** buying a Merlin or Pelican at a shipyard desk (loan must be paid), storing and swapping at the berth desk, flying them.
 - **Since the 16 December evening playtest:** the controls page as a table and no H key; cockpit screens without key labels or the pilot's own needs, a seat key hint that fades; the bay's air on the flight screen while it fills or empties; pressure gauges over the airlock doors; man-page help on the ship computer; crouching that eases; the walk-through dropping lines a fast player has passed; holes only in outer plating; the ship on the zoomed-out map; supercruise kick, wash and NORMAL SPACE on the sight; the tube collar, its open end and its stowed fold; the controller flying with the right stick.
 - **Busy stations** with traffic in the docking column: not met in either playtest; the career bot covers it.
 - **Network play** between two real computers, ideally over the internet: so far it has only run on one machine, with delay and loss simulated. How walking, flying and docking feel with 100 ms delay; two people aboard one ship, one flying and one walking about; docking side by side; sleeping together.
@@ -96,7 +100,20 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 ## Still open
 - **Traders do not give way.** A trader can still strike a ship descending the column into its bay, at about 12 m/s (twice in four half-day runs of four players; seeds 7 and 21). Traders follow fixed paths; they should hold off, or the column should be kept clear of their lanes.
 - **See-through wall while lowering** into a Warren bay (16 December evening playtest): not reproduced in renders of the cockpit during the descent. Needs a picture of where it shows.
-- **Sound design.** The sounds are synthesised in code; the radio static was bad enough to be turned off. Recorded sounds under open licences would need choosing (see the playtest notes).
+- **Sound, not yet heard by the user:** door, fan, reactor, gravity hum, breakers, alarm. Still synthesised: breach and airlock hiss, radio squelch, crash, boom, pistol, station ambience. No per-room reverb; only your own ship is heard.
+- **Near ground looks like snow:** within a few metres the lunar ground is smooth flat white. Needs fine regolith texture and small rocks.
+- **Ship exteriors** of the Merlin and Pelican are boxy; their cockpit, life support, airlock, workshop and engine room are the Kestrel's own modules, so they look alike inside.
 - **Visual pass.** The Kestrel, all five stations, the three derelicts and the people are done. Asteroid fields and the hand drill are done too. So are extractors, salvage and the 41 items (`art/items.py`); each inventory icon is a photograph of the item's own model.
 - **Balance.** Numbers are checked by tests for sanity, not tuned by people playing.
 - **Determinism.** Generation mixes integer hashing with floating-point math, so identical results across different CPUs are likely but not guaranteed as the document asks.
+
+## Next up
+In rough order; the user decides.
+1. Read the user's next playtest notes (F8 notes in the game's user data folder, `playtest/notes.md` with PNG and JSON world snapshots beside it) and fix what they raise.
+2. Near ground texture: regolith grain and small rocks under the feet (`client/shaders/ground.gdshader`, `client/src/GroundView.cs`).
+3. Stage 2, pieces 3 and 4 of `docs/planets.md`: per-hull landing limits shown on the map (`Air.LandG` is one number today; `HullDef.Lifts` exists), boulders shared by collision and drawing, surface temperature and time of day (`OutsideTemp` is a fixed placeholder).
+4. Sound step 3 onward in `docs/sound.md`: recorded hiss, radio, crash and pistol; per-room reverb; other ships audible.
+5. Ship polish: less boxy exteriors, more of each hull's own interior.
+6. Atmospheric landing (stage 4 of `docs/planets.md`); the air data and the drag hook (`sim/Air.cs`) are in place.
+7. Traders giving way in the docking column (above).
+
