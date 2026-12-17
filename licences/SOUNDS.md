@@ -1,0 +1,33 @@
+# Sounds
+
+Every recorded sound in `client/sounds/` and where it came from. All are released into the public domain under
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); no credit is required, but the authors are named here anyway.
+Sounds not listed here are synthesised in code (`client/src/Sfx.cs`).
+
+The files were converted with `tools/sounds.py`: mono, 44.1 kHz, silence trimmed, peaks or loudness levelled, loops crossfaded end into start, OGG Vorbis.
+Some are layered from two sources; both are listed.
+
+Rule for new sounds: CC0, or CC-BY with a line here giving title, author, link and licence. Never NC, never Sonniss GDC bundles, never BBC Sound Effects, nothing without a clear licence.
+
+| Our file | Made from | Source | Author | Licence |
+| --- | --- | --- | --- | --- |
+| `door_0..2.ogg` | `sfx100v2_air_03.ogg` (low-passed), layered with `impactMetal_heavy_000/002/004.ogg` | [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2); [Impact Sounds](https://kenney.nl/assets/impact-sounds) | rubberduck; Kenney | CC0 |
+| `breaker_on.ogg`, `breaker_off.ogg` | `switch on.wav`, `switch off.wav` | [SFX: Circuit Breaker](https://opengameart.org/content/sfx-circuit-breaker) | CleytonKauffman | CC0 |
+| `clunk_0..4.ogg` | `impactPlate_heavy_000..004.ogg` | [Impact Sounds](https://kenney.nl/assets/impact-sounds) | Kenney | CC0 |
+| `knock_0..4.ogg` | `impactMetal_heavy_000..004.ogg` | [Impact Sounds](https://kenney.nl/assets/impact-sounds) | Kenney | CC0 |
+| `creak_0..2.ogg` | `metal_interaction1.wav`, `metal_interaction2.wav`, `metal_swing1.wav` | [Metal Interactions](https://opengameart.org/content/metal-interactions) | qubodup | CC0 |
+| `step_0..9.ogg` | `metal_steps_01, 02, 04, 05, 06, 07, 08, 10, 13, 16.wav` | [Metal footsteps on concrete](https://opengameart.org/content/metal-footsteps-on-concrete) | Thimras | CC0 |
+| `switch_0..1.ogg` | `switch_01.ogg`, `switch_02.ogg` | [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) | rubberduck | CC0 |
+| `switch_2..3.ogg` | `sfx100v2_switch_01.ogg`, `sfx100v2_switch_02.ogg` | [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2) | rubberduck | CC0 |
+| `click_0..3.ogg` | `click.3, click.4, click.5, click.7.ogg` | [10 Clicks and Switches](https://opengameart.org/content/10-clicks-and-switches) | StarNinjas | CC0 |
+| `alarm.ogg` | `alarm_0.ogg` | [Short alarm](https://opengameart.org/content/short-alarm) | yd | CC0 |
+| `fan.ogg` | `sfx_zonec_largefanloop.wav` (first 14 s) | [Sound Effect Large Fan Loop](https://opengameart.org/content/sound-effect-large-fan-loop) | Kresiek The Furry | CC0 |
+| `vent.ogg` | `airvent-large-loop.wav` | [Airvent loop](https://opengameart.org/content/airvent-loop) | Longor | CC0 |
+| `reactor.ogg` | `generator_loop.wav` (first 14 s) | [Steam boiler sound loop](https://opengameart.org/content/steam-boiler-sound-loop) | bart | CC0 |
+| `grav.ogg` | `SFX SCI FI Hum.mp3` (first 12 s) | [Sci-fi ambience SFX](https://opengameart.org/content/sci-fi-ambience-sfx) | Fun Gi Development | CC0 |
+| `recycler.ogg` | `pump_02.ogg` | [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | CC0 |
+| `heater.ogg` | `machine_11.ogg` | [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | CC0 |
+| `pump.ogg` | `pump_01.ogg` | [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | CC0 |
+| `drive.ogg` | `loop.flac` | [Engine/Mechanic working sound](https://opengameart.org/content/enginemechanic-working-sound) | jwiese | dual CC-BY 3.0 / CC0; used under CC0 |
+
+Licences checked on each page on 16 December 2026. The Kenney packs carry a `License.txt` stating CC0.

@@ -2,13 +2,35 @@
 
 Research notes, 16 December 2026, after the evening playtest called the radio static "horrendous".
 
-## What there is now
-- Every sound is synthesised in `client/src/Sfx.cs` at 22 kHz: about forty one-shots and fourteen loops built from sine waves and filtered noise. No sound files are shipped.
-- Nothing is positional. Every player is a plain `AudioStreamPlayer`; there is no `AudioStreamPlayer3D`, so a hiss from a hole or a door closing behind you comes from nowhere in particular.
-- Three buses: World (one low-pass that follows the air pressure around the player), Guns (reverb and a limiter), Suit (a 1.4 kHz low-pass for what reaches you through the suit and hands).
-- The radio static was silenced on 16 December.
+## What there is now (after steps 1 and 2, 16 December)
+- **Recorded sounds load from files.** `client/sounds/*.ogg` (CC0, mono, 44.1 kHz, in Git LFS) are listed in `client/src/SoundBank.cs`: a name, one or more files picked at random for variation, a base volume, a pitch range, loop or not, and the synthesised sound that stands in if the files are missing. Any name without a file still plays its synthesised version from `client/src/Sfx.cs`, so sounds can be replaced one at a time. `tools/sounds.py` rebuilds the files from the downloads; `licences/SOUNDS.md` records every source, author and licence.
+- **Sounds at a place.** `Sfx.At` plays a one-shot from an `AudioStreamPlayer3D` under the ship's node; `Sfx.Spot` is a loop at a place (two players, one clear and one muffled, crossfaded).
+- **The ship is an instrument** (`client/src/ShipSound.cs`): the oxygen generator's fan, the water recycler, the heater, the gravity generator, the supercruise drive and the reactor each run their own loop at their fixture, louder while working, and only while powered. Losing power spins a machine down over a couple of seconds with its pitch sagging; power back spins it up. Doors and breakers sound where they are when they move (also when a breaker trips by itself, or the airlock opens at the end of a cycle). The airlock pump runs at the airlock; a breach hisses at the hole, as loud as there is air left to push out. Every 15 to 60 seconds the hull knocks or creaks somewhere.
+- **Air and doors.** A sound in room R reaches the listener straight through the air only if no shut door is between them, and only as loud as the thinner of the two airs (R's and the listener's) allows. Through one shut door it is muffled (the Behind bus, a 520 Hz low-pass) and halved; through two, a fifth. Standing on the deck or sitting, the frame carries a little of everything even in vacuum, muffled. So in a vented airlock you hear the ship's machines as a dull rumble through your boots, and nothing at all once you float free.
+- **Footsteps** on the deck, one per stride, quieter crouched; in vacuum they come through the suit.
+- Buses: World (low-pass following the air around the listener), Guns (reverb, limiter), Suit (1.4 kHz low-pass), Behind (520 Hz low-pass, into World).
+- The radio has no continuous static; the synthesised squelch at the ends of a line stays until a recorded one is found.
 
-The bus idea is right and worth keeping. The sounds themselves are the problem: synthesised noise and sines read as "placeholder" and grate on repeat.
+### Replaced so far, and what to listen to first
+Judged only by description, length and spectrum, so all of them need a listen. In order of how much they matter:
+1. `door`: a pneumatic puff with a heavy metal clunk as the leaf lands. Built from two sources; the timing (clunk at 0.2 s) was set to the 0.3 s the door takes to move.
+2. `fan` (oxygen generator, Life support): a large fan loop, blade beat about 5 Hz. The loudest machine.
+3. `reactor` (Engineering): a synthesised steam-boiler rumble from OpenGameArt, the least sure fit.
+4. `grav` (gravity generator): a deep 78 Hz hum.
+5. `breaker_on` / `breaker_off`: a real circuit breaker.
+6. `alarm`: a short two-tone alarm, about 1.8 s per cycle. May be too shrill or too "game".
+7. `step`: boots on a hard floor (metal heel on concrete). Footsteps are new, so their loudness (`SoundBank` "step", 0.25) needs a judgement too.
+8. `clunk` (heavy metal plate), `knock` and `creak` (the hull), `switch` (devices, plugs, the lamp), `click` (menu and terminal buttons: real switch clicks).
+9. `pump` (airlock), `recycler`, `heater`, `drive`, `vent` (room tone of air in the ducts).
+
+Still synthesised: hum, engine, hiss (breach and airlock air, now at their places), fire, warp, station, drill, torch, jet, breath, murmur, squelch, charge, crash, boom, hurt, cash, msg, deny, pick, spray, repair, suit, key, trip/thud stand-ins, and the whole pistol.
+
+### Still to do
+- Recorded squelch for the radio, and the band-pass voice (step 3).
+- Breach hiss and airlock air from a recording (the steam hisses found were bursts, not continuous).
+- Station machines and ambience at their places (step 5); other ships' sounds are not heard at all yet, only the one you are in.
+- Room reverb per room (only the Guns bus has a reverb that follows the room).
+- Ship collisions (`crash`), docking clamps, supercruise in and out (step 4).
 
 ## Direction: sound follows the simulation
 Two shipped games set the rule this game already half follows.
@@ -44,6 +66,7 @@ The repository is public and Apache-2.0, so every file in it must be licensed fo
 - **Editing:** Audacity and SoX (both free) for cleaning, trimming, looping and batch conversion.
 
 ## Proposed order
+Steps 1 and 2 were done on 16 December; see "What there is now".
 1. **Groundwork:** move from built-in synthesis to loading files, with a manifest that names each sound, its file and its variations; add positional players, and the per-room air and door filtering.
 2. **The ship first:** per-device loops (fans, pumps, reactor, gravity), doors, breakers, the airlock cycle, footsteps on deck, magnetic boots, hull knocks.
 3. **The suit:** breathing that follows effort and oxygen, the fan, the regulator, the band-pass radio, contact sounds in vacuum.
