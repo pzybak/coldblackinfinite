@@ -24,7 +24,7 @@ public partial class World
     World(ulong seed) { Seed = seed; Sys = StarSystem.Generate(seed); _r = new(Rng.Hash(seed, "runtime")); Clockwork(); }
     void Clockwork()
     {
-        BodyNow = Sys.Positions(Now); BodyNext = Sys.Positions(Now + Dt); SiteNow = new(); SiteNext = new();
+        BodyNow = Sys.Positions(Now); BodyAt = Now; BodyNext = Sys.Positions(Now + Dt); SiteNow = new(); SiteNext = new();
         foreach (var s in Sys.Sites) { SiteNow[s.Id] = (Sys.SitePos(s, Now), Sys.SiteVel(s, Now)); SiteNext[s.Id] = (Sys.SitePos(s, Now + Dt), Sys.SiteVel(s, Now + Dt)); }
     }
     /// <summary>Set by a server: told about a command that went wrong, so one player's mistake cannot stop the game for the rest.</summary>
@@ -63,7 +63,7 @@ public partial class World
             if (s.Reactor < 100 && !s.Faults.Any(f => f.Target == "Reactor")) s.Reactor = 100;
         }
         // from here on everything is at the end of the tick: ships, bodies and sites agree on the time
-        BodyNow = BodyNext; SiteNow = SiteNext;
+        BodyNow = BodyNext; SiteNow = SiteNext; BodyAt = Now + Dt;
         foreach (var k in Wrecks) if (People.Any(p => p.Frame == k.Id)) RunCpu(k.Computer, true, new WreckBus(k, k.Computer));
         foreach (var p in People) { Interact(p, Dt); Arms(p, Dt); Move(p, Dt); ClearPlate(p); Live(p, Dt); if (!p.Pos.Finite) { p.Pos = new(0, 1, 2); p.Vel = D3.Zero; } }
         Squatters(Dt); Now += Dt; Slow(); Scan(); Warn(); Traffic(); if (_scan % 60 == 0) Harbour(); if (_scan % 6 == 0) Tidy(); Rounds(); Renew(); if (People.Any() && People.All(p => p.Asleep)) SkipNight();
@@ -83,7 +83,7 @@ public partial class World
     {
         double skip = hours * 3600; foreach (var s in Ships)
         {
-            if (s.Destroyed || s.Dock != DockState.Free) continue; var n = Nearest(s.Pos, 40000); if (n != null) { var rel = s.Pos - SiteNow[n.Id].pos; s.Pos = Sys.SitePos(n, Now + skip) + rel; s.Vel = s.RefVel = Sys.SiteVel(n, Now + skip); _grav.Remove(s.Id); continue; }
+            if (s.Destroyed || s.Dock != DockState.Free || s.Landed) continue; var n = Nearest(s.Pos, 40000); if (n != null) { var rel = s.Pos - SiteNow[n.Id].pos; s.Pos = Sys.SitePos(n, Now + skip) + rel; s.Vel = s.RefVel = Sys.SiteVel(n, Now + skip); _grav.Remove(s.Id); continue; }
             if (Parked(s)) { int at = Escort(s); s.Pos += Sys.Positions(Now + skip)[at] - BodyNow[at]; continue; }
             double t = Now; const double h = 4; var g = Sys.Gravity(s.Pos, Sys.Positions(t)); bool dead = false;
             for (int i = 0; i < (int)(skip / h) && !dead; i++) { s.Pos += s.Vel * h + g * (0.5 * h * h); t += h; var bp = Sys.Positions(t); var g1 = Sys.Gravity(s.Pos, bp); s.Vel += (g + g1) * (0.5 * h); g = g1; for (int b = 0; b < bp.Length; b++) if ((bp[b] - s.Pos).Length < Sys.Bodies[b].R) { Destroy(s, $"fell into {Sys.Bodies[b].Name} while the crew slept"); dead = true; } }
@@ -189,7 +189,7 @@ public partial class World
                 switch (c.What)
                 {
                     case "stand": p.Seated = false; p.Vel = D3.Zero; PutAboard(p, ship, ship.Def.Stand); ship.Strafe = ship.Rates = D3.Zero; break;
-                    case "assist": ship.Assist = !ship.Assist; break; case "super": ship.CpuControl = false; if (ship.Autopilot > 0) ship.Autopilot = 0; ToggleSuper(ship); break; case "dock": RequestDock(ship); break; case "launch": Launch(ship); break;
+                    case "assist": ship.Assist = !ship.Assist; break; case "gear": ToggleGear(ship); break; case "super": ship.CpuControl = false; if (ship.Autopilot > 0) ship.Autopilot = 0; ToggleSuper(ship); break; case "dock": RequestDock(ship); break; case "launch": Launch(ship); break;
                     case "auto": if (ship.Dock == DockState.Free) { if (ship.D("flight").Powered) SetAutopilot(ship, (int)c.V); else Say(ship, "Flight controls have no power"); } break; case "target": if (Targets().Any(t => t.id == c.S)) { ship.Target = c.S; ship.Cleared = false; if (ship.Autopilot == 2) ship.Autopilot = 0; } break;
                     case "tow": if (ship.Dock == DockState.Free && ship.Super == Sc.Off) { var st = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - ship.Pos).Length)!; (Who(ship.Owner) ?? p).Loan.Debt += RescueFee; Moor(ship, st.Id); Say(ship, $"Ansel Freight tow: delivered to {st.Name}. {RescueFee} cr added to your debt"); } break;
                 } break;
@@ -259,7 +259,7 @@ public partial class World
         var d = SaveUpgrade.Read(json);
         var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Mined = d.Mined, Turns = d.Turns ?? new(), Rigs = d.Rigs ?? new(), Rules = d.Rules ?? new(), _nextRig = d.NextRig, Drops = d.Drops, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand, Raiders = d.Raiders ?? new(), _nextRaider = Math.Max(1, d.NextRaider) }; if (d.Raiders == null) foreach (var s in w.Sys.Sites.Where(s => s.Def == "wreck")) w.Occupy(s); w.Replace(); w.Clockwork(); foreach (var k in w.Wrecks) k.Cut ??= new(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; p.Jobs ??= new(); p.Crew ??= new(); }
         foreach (var s in w.Ships) foreach (var f in s.Faults) f.Pos = s.Def.Repairable(f.Room, f.Pos, f.Kind == "breach");  // saves from before damage was kept in reach
-        if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.SiteNow[s.DockedAt].pos + w.BayOf(s).Ship; foreach (var p in w.Players) w.Unstick(p);
+        if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) { if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.SiteNow[s.DockedAt].pos + w.BayOf(s).Ship; s.GearT = s.Gear || s.Landed ? 1 : 0; } foreach (var p in w.Players) w.Unstick(p);
         foreach (var s in w.Sys.Sites) if (s.Def == "station" && w.Econ.Stations.All(x => x.Id != s.Id)) w.Econ.Open(s); else if (s.Def == "station") w.Econ.Shelve(w.Econ.St(s.Id), s.Type); w.Tidy(); if (w.Prices.Count == 0) w.News();
         foreach (var p in w.Players) if (p.Left >= 0) p.Online = false; foreach (var p in w.Players.ToList()) w.Connect(p, host && p == ((key == "" ? null : w.Players.FirstOrDefault(q => q.Key == key)) ?? w.Players[0])); return w;
     }

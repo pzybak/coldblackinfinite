@@ -1,0 +1,58 @@
+namespace ColdBlack.Sim;
+
+/// <summary>On foot on a body's ground: feet on the Terrain heights, the slope a person can climb, the ladder up to a landed ship's airlock, and moving between the ground's frame and a landed ship's.
+/// Near a landed ship (within ShipReach of her outline) people are in her frame, so her doors, hull and fittings work as they do in space; further out they are in a ground frame.</summary>
+public partial class World
+{
+    /// <summary>Steepest ground a person can walk up, degrees.</summary>
+    public const double WalkSlope = 35;
+    /// <summary>People within this of a ship's outline (m) are measured in her frame; they go back to the ground's frame beyond GroundReach.</summary>
+    public const double ShipReach = 6, GroundReach = 8;
+
+    /// <summary>Takes back the part of a step that goes up ground steeper than WalkSlope.</summary>
+    D3 Steep(Player p, D3 mv)
+    {
+        var run = new D3(mv.X, 0, mv.Z); double l = run.Length; if (l < 1e-6) return mv; double f0 = Floor(p.Frame, p.Pos), f1 = Floor(p.Frame, p.Pos + run);
+        if (f1 - f0 <= l * Math.Tan(WalkSlope * Math.PI / 180) || f1 < p.Pos.Y - 0.05) return mv; p.Vel = new(0, p.Vel.Y, 0); return new(0, mv.Y, 0);
+    }
+    /// <summary>Feet on the ground: never below it, landing hurts as on a deck, and walking down a slope follows it rather than leaving it at every step.</summary>
+    void Underfoot(Player p, double vu)
+    {
+        double fl = Floor(p.Frame, p.Pos); if (!double.IsFinite(fl)) return;
+        if (p.Pos.Y <= fl) { double v = -p.Vel.Y; if (v > 8) { Hurt(p, "legl", (v - 8) * 9, "a fall"); Hurt(p, "legr", (v - 8) * 9, "a fall"); } p.Pos = p.Pos.With(1, fl); if (p.Vel.Y < 0) p.Vel = p.Vel.With(1, 0); p.Grounded = 6; }
+        else if (p.Grounded > 0 && vu <= 0.01 && p.Pos.Y - fl < 0.3) { p.Pos = p.Pos.With(1, fl); p.Vel = p.Vel.With(1, 0); p.Grounded = 6; }
+    }
+    /// <summary>Whether somebody standing under a landed ship's outer airlock door, facing it and walking at it, is on the ladder that hangs from the sill.</summary>
+    bool Ladder(Player p, MoveInput i)
+    {
+        if (i.Z > -0.3 || Ship_(p.Frame) is not { Landed: true } s) return false; var d = s.Def.Doors[s.Def.LockOut].Box; int ax = d.Size.X < d.Size.Z ? 0 : 2, other = 2 - ax; double side = Math.Sign(d.Center[ax]);
+        double out_ = (p.Pos[ax] - d.Center[ax]) * side; bool along = Math.Abs(p.Pos[other] - d.Center[other]) < d.Size[other] / 2 + 0.25, facing = (p.Rot * D3.Forward)[ax] * side < -0.5;
+        return along && facing && out_ > 0 && out_ < 1.1 && p.Pos.Y < d.Min.Y + 0.05;
+    }
+    /// <summary>Where the ladder under a landed ship's outer airlock door hangs, in her axes: its foot and top. For drawing.</summary>
+    public static (D3 top, D3 outward) LadderAt(Ship s) { var d = s.Def.Doors[s.Def.LockOut].Box; int ax = d.Size.X < d.Size.Z ? 0 : 2; var n = D3.Zero.With(ax, Math.Sign(d.Center[ax])); return (new D3(d.Center.X, d.Min.Y, d.Center.Z) + n * (d.Size[ax] / 2 + 0.05), n); }
+    /// <summary>How far a point (world) is outside a ship's outline.</summary>
+    static double EnvGap(Ship s, D3 wp) { var l = s.Rot.Inv() * (wp - s.Pos); return (l - s.Def.Envelope.Closest(l)).Length; }
+    /// <summary>Moves people between a ground frame and the frame of a ship on or near the ground. True when it has dealt with them, so nothing else moves them to another frame.</summary>
+    bool GroundFrames(Player p)
+    {
+        if (IsGround(p.Frame))
+        {
+            var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * (p.Pos + p.Up * (p.Walking ? 0.9 : 0));
+            foreach (var s in Ships) if (!s.Destroyed && s.Dock == DockState.Free && s.Super == Sc.Off && (s.Pos - wp).LengthSq < 90 * 90 && EnvGap(s, wp) < ShipReach) { Carry(p, s.Id); return true; }
+            if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward))); }   /* a fresh frame where they are, so numbers stay small */
+            return true;
+        }
+        if (Ship_(p.Frame) is { Landed: true } ls) { var (fp, _, fr, _) = FramePose(p.Frame); if (EnvGap(ls, fp + fr * (p.Pos + p.Up * (p.Walking ? 0.9 : 0))) > GroundReach) Carry(p, ls.LandedAt); return true; }
+        return false;
+    }
+    /// <summary>Puts somebody in another frame where they are, moving as they were. Somebody walking stays on their feet, upright in the new frame, looking the same way.</summary>
+    public void Carry(Player p, string to)
+    {
+        if (to == p.Frame || to == "") return; var (fp, fv, fr, fa) = FramePose(p.Frame); var (np, nv, nr, na) = FramePose(to); var inv = nr.Inv(); var wp = fp + fr * p.Pos; var wv = fv + fr * (p.Vel + fa.Cross(p.Pos));
+        if (p.Walking && !p.Up.Equals(D3.Up)) { p.Pos += p.Up * 0.9; wp += fr * (p.Up * 0.9); p.Rot = p.View; p.Pitch = 0; p.Walking = false; }
+        var look = inv * (fr * (p.View * D3.Forward)); p.Pos = inv * (wp - np); p.Vel = inv * (wv - nv) - na.Cross(p.Pos); p.Frame = to;
+        if (p.Walking) { var flat = new D3(look.X, 0, look.Z); if (flat.Length < 0.05) flat = inv * (fr * (p.Rot * D3.Forward)) with { Y = 0 }; p.Rot = Quat.Look(flat, D3.Up); p.Pitch = Math.Asin(Math.Clamp(look.Y, -0.99, 0.99)); p.Up = D3.Up; }
+        else p.Rot = (inv * fr * p.Rot).Norm();
+    }
+}

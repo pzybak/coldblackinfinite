@@ -152,7 +152,7 @@ public partial class World
     /// <summary>Puts a ship straight into a bay. With none free a trader has to leave at once; with none of those either, it goes to storage.</summary>
     void Moor(Ship s, string sid, int bay = -1)
     {
-        s.Cleared = false; s.Queued = ""; s.DockedAt = ""; s.Dock = DockState.Free; s.Bay = -1; if (bay < 0 || !BayFree(sid, bay)) bay = FirstFree(sid);
+        s.Cleared = false; s.Queued = ""; s.DockedAt = ""; s.Dock = DockState.Free; s.Landed = false; s.Bay = -1; if (bay < 0 || !BayFree(sid, bay)) bay = FirstFree(sid);
         if (bay < 0 && Econ.Traders.Where(t => t.Port == sid && t.Call != Visit.Away).MinBy(t => t.Leaves) is { } guest) { bay = guest.Bay; guest.Call = Visit.Away; guest.Bay = -1; }
         s.Dock = bay < 0 ? DockState.Stored : DockState.Docked; s.BayP = 1; s.Tube = DefOf(Site(sid)!).Tubes ? 1 : 0; s.Venting = s.Held = false; s.DockedAt = sid; s.Bay = bay; s.SeenAt = Now; s.Super = Sc.Off; s.Autopilot = 0; s.AngVel = D3.Zero; s.Vel = SiteNow[sid].vel; Seat(s); foreach (var b in s.Breakers) b.Closed = true;
         foreach (var p in Players.Where(p => p.Frame == s.Id).ToList()) if (bay >= 0) ToStationFrame(p, s); else { p.Frame = sid; p.Seated = p.Asleep = p.AtTerminal = false; p.Pos = DefOf(Site(sid)!).Clinic; p.Rot = Quat.Identity; p.Up = D3.Up; p.Walking = true; }   // a full station takes the ship below and lets its people out first

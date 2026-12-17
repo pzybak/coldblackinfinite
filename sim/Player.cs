@@ -32,8 +32,8 @@ public record struct MoveInput(double X, double Y, double Z, double Roll, double
 
 public partial class World
 {
-    public StructureDef FrameDef(string id) => id.StartsWith("ship") ? Ship_(id)!.Def : DefOf(Site(id)!);
-    public (D3 pos, D3 vel, Quat rot, D3 ang) FramePose(string id) { if (Ship_(id) is { } s) return (s.Pos, s.Vel, s.Rot, s.AngVel); var d = Site(id)!; var n = SiteNow[id]; return (n.pos, n.vel, SiteRot(d), D3.Zero); }
+    public StructureDef FrameDef(string id) => id.StartsWith("ship") ? Ship_(id)!.Def : IsGround(id) ? StructureDef.Ground : DefOf(Site(id)!);
+    public (D3 pos, D3 vel, Quat rot, D3 ang) FramePose(string id) { if (Ship_(id) is { } s) return (s.Pos, s.Vel, s.Rot, s.AngVel); if (IsGround(id)) return Spot(id) is { } g ? GroundPose(g) : (D3.Zero, D3.Zero, Quat.Identity, D3.Zero); var d = Site(id)!; var n = SiteNow[id]; return (n.pos, n.vel, SiteRot(d), D3.Zero); }
     public Ship? Ship_(string id) => Ships.FirstOrDefault(s => s.Id == id);
     static bool InEnv(Ship s, D3 p) => s.Def.Envelope.Grow(0.02).Has(p);
     public bool InShipEnvelope(Player p) { var q = p.Pos + p.Up * (p.Walking ? 0.5 : 0); if (p.Frame.StartsWith("ship")) return Ship_(p.Frame) is { } f ? InEnv(f, q) : StructureDef.Kestrel.Envelope.Grow(0.02).Has(q); return Beside(p) is { } s && InEnv(s, BayOf(s).In(q)); }
@@ -108,7 +108,7 @@ public partial class World
         var (s, room) = RoomOf(p); if (s != null && room >= 0) { pressure = s.P(room); temp = s.Rooms[room].Temp; return pressure > 0.45; }
         if (DenAirAt(p) is >= 0 and var den) { pressure = den; temp = 14; return den > 0.45; }
         if (InStation(p)) { pressure = BayOf(p.Frame, DefOf(Site(p.Frame)!).RoomAt(p.Pos)) is { } bay ? DefOf(Site(p.Frame)!) is { Tubes: true } td && td.Berths[bay].Place(InBay(p.Frame, bay)?.Def.TubeTo ?? StructureDef.TubeIn).Has(p.Pos) ? TubeAir(p.Frame, bay) : BayAir(p.Frame, bay) : 1; temp = 19 - 60 * (1 - pressure); return pressure > 0.45; }   // a bay is only as full as its pumps have made it
-        pressure = 0; temp = -120; return false;
+        pressure = 0; temp = GroundBody(p.Frame) >= 0 ? OutsideTemp(p) : -120; return false;
     }
 
     /// <summary>The pull of air rushing through doorways. It follows the air that really moves, so a full ship emptying through the airlock pulls far harder than the airlock alone.</summary>
@@ -128,7 +128,8 @@ public partial class World
         p.Wind = p.Dead || p.Seated ? D3.Zero : Draught(p); double pull = p.Wind.Length; p.Swept = Math.Max(0, p.Swept - dt); if (pull > 2 && !Mirror) p.Asleep = false;
         if (pull > (p.Boots && p.SuitOn ? 30 : 7)) { p.Swept = 0.5; p.AtTerminal = false; }  // a person can brace against a little; magnetic boots hold against an airlock, not against a whole ship
         p.Thrusting = false; var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
-        var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.Heavy(room) : InStation(p);
+        var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.Heavy(room) : InStation(p); int gb = GroundBody(p.Frame); if (gb >= 0) grav = true;   /* on a body's ground, in a landed ship or out of it, there is weight everywhere */
+        double gee = gb < 0 || ship != null && room >= 0 && ship.GravityOn ? 9.81 : GroundG(gb);
         if (p.Seated)
         {
             p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.2, 1.2); p.Walking = true; return;
@@ -154,18 +155,19 @@ public partial class World
             else { p.Pos = feet; p.Up = up; p.Walking = true; p.Crouched = Blocked(Body(feet, up, 1.75)); var flat = look - up * look.Dot(up); if (flat.Length < 0.05) flat = p.Rot * D3.Up * -Math.Sign(look.Dot(up)); p.Rot = Quat.Look(flat, up); p.Pitch = Math.Asin(Math.Clamp(look.Dot(up), -0.99, 0.99)); }
         }
         if (!stick && p.Walking) { p.Pos += p.Up * 0.9; p.Walking = false; p.Rot = p.View; p.Pitch = 0; p.Grounded = 0; }
-        if (p.Walking) Walk(p, i, dt, grav); else { p.Vel += p.Wind * dt; if (grav && p.Swept > 0) p.Vel += D3.Up * (-9.81 * dt); Float(p, i, dt, ship, room); }
+        if (p.Walking) Walk(p, i, dt, grav, gee, gb >= 0 && room < 0); else { p.Vel += p.Wind * dt; if (grav && p.Swept > 0) p.Vel += D3.Up * (-9.81 * dt); Float(p, i, dt, ship, room); }
         Reframe(p);
     }
 
-    void Walk(Player p, MoveInput i, double dt, bool grav)
+    void Walk(Player p, MoveInput i, double dt, bool grav, double gee = 9.81, bool ground = false)
     {
         p.Rot = (Quat.Axis(p.Up, i.LookX) * p.Rot).Norm(); p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.5, 1.5);
         bool crouch = i.Crouch || p.Crawling; if (crouch != p.Crouched) { if (crouch) p.Crouched = true; else if (!Blocked(Body(p.Pos, p.Up, 1.75))) p.Crouched = false; }
         bool run = i.Sprint && p.Load == null && !p.Crouched && p.Stamina > 2 && p.Legs > 0.5 && i.Z < 0; double sp = (p.Crawling ? 0.6 : p.Crouched ? 1.5 : run ? 5 : 3) * (0.45 + 0.55 * p.Legs) * (grav ? 1 : 0.6) * (p.Load != null && grav ? 0.7 : 1);
-        var want = p.Rot * new D3(i.X, 0, i.Z).ClampLen(1) * sp + (p.Wind - p.Up * p.Wind.Dot(p.Up)) * (p.Boots && p.SuitOn ? 0.03 : 0.3); double vu = p.Vel.Dot(p.Up); var lat = p.Vel - p.Up * vu; lat += (want - lat) * Math.Min(1, (p.Grounded > 0 ? 12 : 3) * dt); if (run && lat.Length > 2) p.Stamina = Math.Max(0, p.Stamina - 7 * dt);
-        vu -= (grav ? 9.81 : 6) * dt; if (i.Jump && p.Grounded > 0 && p.Stamina > 5 && !p.Crouched && p.Legs > 0.3) { if (!grav) { p.Boots = false; p.Vel = lat + p.Up * 1.6; return; } vu = 4.1; p.Stamina -= 5; p.Grounded = 0; }
-        p.Vel = lat + p.Up * vu; var mv = p.Vel * dt; if (p.Grounded > 0 && grav) foreach (var b in FrameDef(p.Frame).Belts) if (b.Box.Has(p.Pos)) { mv += b.Vel * dt; break; } if (p.Grounded > 0) p.Grounded--;
+        var want = p.Rot * new D3(i.X, 0, i.Z).ClampLen(1) * sp + (p.Wind - p.Up * p.Wind.Dot(p.Up)) * (p.Boots && p.SuitOn ? 0.03 : 0.3); double vu = p.Vel.Dot(p.Up); var lat = p.Vel - p.Up * vu; lat += (want - lat) * Math.Min(1, (p.Grounded > 0 ? 12 * Math.Clamp(gee / 4, 0.35, 1) : gee < 5 ? 0.8 : 3) * dt); if (run && lat.Length > 2) p.Stamina = Math.Max(0, p.Stamina - 7 * dt);
+        vu -= (grav ? gee : 6) * dt; if (i.Jump && p.Grounded > 0 && p.Stamina > 5 && !p.Crouched && p.Legs > 0.3) { if (!grav) { p.Boots = false; p.Vel = lat + p.Up * 1.6; return; } vu = gee < 5 ? 2.6 : 4.1; p.Stamina -= 5; p.Grounded = 0; }
+        if (ground && Ladder(p, i)) { vu = 1.4; lat *= 0.5; p.Grounded = 3; }   /* the boarding ladder under the airlock */
+        p.Vel = lat + p.Up * vu; var mv = p.Vel * dt; if (p.Grounded > 0 && grav) foreach (var b in FrameDef(p.Frame).Belts) if (b.Box.Has(p.Pos)) { mv += b.Vel * dt; break; } if (p.Grounded > 0) p.Grounded--; if (ground) mv = Steep(p, mv);
         for (int ax = 0; ax < 3; ax++)
         {
             double d = mv[ax]; if (d == 0) continue; var to = p.Pos.With(ax, p.Pos[ax] + d); bool vertical = p.Up[ax] != 0;
@@ -181,6 +183,7 @@ public partial class World
             }
             p.Vel = p.Vel.With(ax, 0);
         }
+        if (ground) Underfoot(p, vu);
     }
 
     void Float(Player p, MoveInput i, double dt, Ship? ship, int room)
@@ -208,6 +211,7 @@ public partial class World
     /// <summary>Keep the player attached to whichever structure they are nearest, carrying velocity across.</summary>
     void Reframe(Player p)
     {   // a copy leaves close calls to the server: it does not know exactly where far ships are
+        if (GroundFrames(p)) return;
         if (Ship_(p.Frame) is { Dock: not DockState.Free } sh) { if (sh.Dock == DockState.Docked && !InShipEnvelope(p)) ToStationFrame(p, sh); return; }
         if (InStation(p)) return;
         if (Ship_(p.Frame) != null && InShipEnvelope(p)) return; var (fp, fv, fr, fa) = FramePose(p.Frame); var wp = fp + fr * p.Pos; string best = p.Frame; double cur = Gap(p.Frame, wp) * (Mirror ? 0.4 : 0.8) - 2, bd = cur;

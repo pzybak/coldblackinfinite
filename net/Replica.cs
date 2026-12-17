@@ -78,7 +78,7 @@ public sealed class Replica
     // ------------------------------------------------------------------ what moves
     void Pose(ref Reader r)
     {
-        double t = r.Double(); uint ack = (uint)r.UInt(); int depth = r.Byte(); var s = Stance.Read(ref r); double hold = r.Float(); var hid = r.Text(); bool done = r.Bool(); Motion? m = r.Bool() ? Motion.Read(ref r) : null; if (t <= _last && _last - t < 5 || s.Frame == "") return; if (m is { } m0 && W.Ship_(m0.Id) == null || W.Ship_(s.Frame) == null && W.Site(s.Frame) == null) return; _last = t; Poses++;
+        double t = r.Double(); uint ack = (uint)r.UInt(); int depth = r.Byte(); var s = Stance.Read(ref r); double hold = r.Float(); var hid = r.Text(); bool done = r.Bool(); Motion? m = r.Bool() ? Motion.Read(ref r) : null; if (t <= _last && _last - t < 5 || s.Frame == "") return; if (m is { } m0 && W.Ship_(m0.Id) == null || W.Ship_(s.Frame) == null && W.Site(s.Frame) == null && W.Spot(s.Frame) == null) return; _last = t; Poses++;
         // keep about two steps waiting on the server: fewer and it runs dry, more and everything answers late
         _depth += (depth - _depth) * 0.1; Rate = 1 + Math.Clamp((2 - _depth) * 0.012, -0.04, 0.04); if (P.HoldId != hid || Math.Abs(P.Hold - hold) > 0.5) { P.HoldId = hid; P.Hold = hold; } P.HoldDone = done;
         _pending.RemoveAll(p => p.seq <= ack); bool first = Stage == Step.Loading; double want = t + _pending.Count * World.Dt; if (Math.Abs(want - W.Now) > 1e-6) W.Retime(want); var was = _past[ack % 256]; if (!first && was.Seq == ack && was.S.Near(s) && (m == null) == (was.M == null) && (m == null || was.M!.Value.Near(m.Value))) return;

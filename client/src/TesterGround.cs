@@ -20,5 +20,17 @@ public partial class Tester
         // outside, a body falls away from a ship that is holding herself up, so both are put back once the ground is built
         foreach (var (n, alt, from, look) in new[] { ("gr-out", 40.0, new D3(14, 9, 26), new D3(0, -2, 0)), ("gr-high", 3e3, new D3(0, 4, 30), new D3(0, -300, -900)) })
         { void Put(World w, Player p, Ship s) { OverMoon(w, p, s, alt, 0.05, false); Float(p, w, s.Id, from, look); } await Shot(n, Put, 30, 7, () => Put(M.W!, M.P, M.W!.Ships[0])); GroundStats(n); }
+        // set down: from outside, on foot by the airlock ladder, and from the seat
+        await Shot("gr-landed-out", (w, p, s) => Afoot(w, p, s, new(22, 0, -16), new(0, 0.5, 0)), 40); GroundStats("gr-landed-out");
+        await Shot("gr-landed-foot", (w, p, s) => Afoot(w, p, s, new(9, 0, 4.5), new(2.9, 0.3, 0.1)), 40);
+        await Shot("gr-landed-seat", (w, p, s) => { OnMoon(w, s); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.12; }, 40);
+    }
+    /// <summary>The tester's ship set down on the first landing target, the sun low.</summary>
+    static void OnMoon(World w, Ship s) { var b = w.FirstLanding()!; var (up, along) = w.LowSun(b); if (!w.PutDown(s, b.Id, up, along)) GD.PrintErr("FAIL  could not set the ship down"); }
+    /// <summary>On foot on the ground beside her, at and looking at points given in her axes.</summary>
+    static void Afoot(World w, Player p, Ship s, D3 at, D3 look)
+    {
+        OnMoon(w, s); p.Seated = false; p.SuitOn = true; p.Frame = s.LandedAt; D3 G(D3 q) => s.LandPos + s.LandRot * q; var g = G(at); p.Pos = new(g.X, 0, g.Z); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos));
+        p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; Aim2(p, G(look));
     }
 }

@@ -72,7 +72,7 @@ public partial class Main : Node3D
             case var s when s.StartsWith("slot"): Hold(s[4] - '1'); break; case "next": Cycle(1); break; case "prev": Cycle(-1); break;
             case "rollleft" or "rollright" when pad && P.Walking: Cycle(job == "rollright" ? 1 : -1); break;   // on the floor the shoulder buttons choose what is in hand
             case "stand": Send(new CShip("stand")); Free = Stick = default; _fUsed = true; break; case "assist": Send(new CShip("assist")); Snd.Play("click"); break; case "cruise": Send(new CShip("super")); break; case "stop": Throttle = 0; break;
-            case "clearance": Send(new CShip("dock")); break; case "launch": Send(new CShip("launch")); break; case "approach": Auto(1); break; case "dockauto": Auto(2); break; case "holdauto": Auto(3); break; case "autooff": Auto(0); break;
+            case "clearance": Send(new CShip("dock")); break; case "launch": Send(new CShip("launch")); break; case "approach": Auto(1); break; case "dockauto": Auto(2); break; case "holdauto": Auto(3); break; case "landauto": Auto(4); break; case "gear": Send(new CShip("gear")); Snd.Play("click"); break; case "autooff": Auto(0); break;
             case "tow": Ui.Confirm("Call for a tow?", $"Ansel Freight will deliver the ship to the nearest station. {World.RescueFee} cr is added to your debt.", () => Send(new CShip("tow"))); break;
         }
     }
