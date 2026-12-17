@@ -74,7 +74,7 @@ public partial class World
         {
             bool shielded = !IsRaider(who) && !IsRaider(hit) && Rules.Protect == Protection.PvE;   // a protected server: players cannot hurt each other
             if (shielded) { kind = "glance"; if (!_toldShield.Contains(who.Id)) { _toldShield.Add(who.Id); Tell(who, "This server protects players from each other"); } }
-            else { Hurt(hit, part, Wound(part), "a gunshot"); if (hit.SuitOn) { hit.SuitHull = Math.Max(0, hit.SuitHull - 15); if (hit.SuitHull <= 0) kind = "suit"; } Startle(hit, who, o); }
+            else { Hurt(hit, part, Wound(part), "a gunshot"); if (hit.SuitOn) { hit.SuitHull = Math.Max(0, hit.SuitHull - 15); if (hit.SuitHull <= 0) { kind = "suit"; Tell(hit, "Your suit is holed and losing air. The jets still work: get inside."); } } Startle(hit, who, o); }
         }
         else if (kind == "wall" && pierce >= HullStops && Puncture(frame, end, d)) kind = "hull";
         Event("shot", frame, kind switch { "flesh" or "suit" => 2, "hull" => 3, "wall" => 1, _ => 0 }, FormattableString.Invariant($"{who.Id} {o.X:0.###} {o.Y:0.###} {o.Z:0.###} {end.X:0.###} {end.Y:0.###} {end.Z:0.###} {part}"));

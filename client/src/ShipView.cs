@@ -126,7 +126,7 @@ public partial class ShipView : Node3D
                 foreach (var (from, to, sgn) in new[] { (d.A, d.B, -1), (d.B, d.A, 1) })
                 {
                     var rb = D.Rooms[from].Box; var n = x ? new D3(0, 0, Math.Sign(rb.Center.Z - b.Center.Z)) : new D3(Math.Sign(rb.Center.X - b.Center.X), 0, 0); var at = b.Center + n * (x ? b.Size.Z / 2 + 0.018 : b.Size.X / 2 + 0.018);
-                    Art.Put(_rooms[from], Art.RoomSign(to, D.Rooms[to].Name), new((float)at.X, y, (float)at.Z), Mathf.Atan2((float)n.X, (float)n.Z), 0.5f, 0.5f * 224 / 768, 0.35f);
+                    Art.Put(_rooms[from], Art.RoomSign(to, D.Rooms[to].Name, S.H.Name), new((float)at.X, y, (float)at.Z), Mathf.Atan2((float)n.X, (float)n.Z), 0.5f, 0.5f * 224 / 768, 0.35f);
                 }
             }
             foreach (var (rm, tex, p, yaw, w, h) in L.Hangs) Art.Put(_rooms[rm], tex(), p, yaw, w, h, 0.4f);

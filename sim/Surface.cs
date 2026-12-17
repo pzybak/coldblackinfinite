@@ -27,7 +27,12 @@ public partial class World
     double GroundR(int i, D3 pos) { var b = Sys.Bodies[i]; if (!b.Landable) return b.R; var d = pos - BodyNow[i]; return d.Length - b.R > b.Land.Relief * 3 ? b.R : b.R + b.Land.Height(BodyRot(i, Now).Inv() * d.Norm(), 20); }
 
     /// <summary>What flight assist adds, in the ship's axes, to hold the ship up against the body under it in the ground frame; nothing elsewhere.</summary>
-    D3 Hold(Ship s) { int i = Over(s.Pos); if (i < 0 || Nearest(s.Pos, 40000) != null) return D3.Zero; var d = s.Pos - BodyNow[i]; double l = d.Length; return s.Rot.Inv() * (d * (Sys.Bodies[i].Mu / (l * l * l))); }
+    D3 Hold(Ship s)
+    {
+        int i = Over(s.Pos); if (i < 0 || Nearest(s.Pos, 40000) != null) return D3.Zero; var d = s.Pos - BodyNow[i]; double l = d.Length, g = Sys.Bodies[i].Mu / (l * l); var up = d / l;
+        var v = s.Vel - Sys.BodyVel(i, Now); var vh = v - up * v.Dot(up); double carried = Math.Clamp(vh.LengthSq / l / g, 0, 1);   /* moving sideways round the body is part of an orbit: that much of gravity needs no holding up, and holding it anyway lifts her */
+        return s.Rot.Inv() * (up * (g * (1 - carried)));
+    }
     /// <summary>The first place to try landing: the home planet's moon if it can be landed on, otherwise the landable moon nearest home, otherwise any landable body nearest home (which may be the home planet itself).
     /// Moons first because they are small and light: a first landing should not be on a world near the limit of what the Kestrel can hold up.</summary>
     public Body? FirstLanding()

@@ -23,6 +23,8 @@ public partial class World
         {
             var d = p.Loan; if (d.Officer == "") d.Officer = OfficerOf(p); if (!p.Listening) continue;
             if (p.RadioQ.Count > 0 && Now >= p.RadioAt) { var l = p.RadioQ.Dequeue(); Radio(p, l); p.RadioAt = Now + 1.6 + l.Length / 15.0; }
+            if (!p.Dead && p.Seated && Mine(p) is { Landed: false } gs && Over(gs.Pos) is >= 0 and var gi) Beat(p, "ground", $"You're low over {Sys.Bodies[gi].Name}. Before you put my collateral into it:",
+                "Easiest is four. The set-down autopilot kills your speed, finds flat ground and lands her.", "By hand: assist on, throttle back until she stops sliding across the ground, gear down with G, and touch down slower than two metres a second.");
             if (d.Debt <= 0 && d.Said.Contains("free") || p.Dead || p.Asleep) continue;
             var s = Mine(p); if (s == null) continue; var st = Site(d.Station)?.Name ?? "the station"; var (rs, room) = RoomOf(p);
             if (d.Debt <= 0) { Beat(p, "free", "Paid in full. I've signed the title over. She's yours, and so is everything that goes wrong with her.", "Give her a better name than Kestrel. Then go wherever you like. Don't call me. I'll be busy with the next one."); continue; }

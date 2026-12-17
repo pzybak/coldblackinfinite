@@ -150,6 +150,7 @@ public partial class World
         int i = Over(s.Pos); if (i < 0 || s.H.Feet.Length == 0) { s.Autopilot = 0; Say(s, "Set-down: lost the ground"); return; } if (s.Super == Sc.On) { ToggleSuper(s); return; } s.Super = Sc.Off;
         s.Gear = true; var b = Sys.Bodies[i]; var c = BodyNow[i]; var rot = BodyRot(i, Now); var up = (s.Pos - c).Norm(); var aim = rot * s.LandAim; double r = (s.Pos - c).Length;
         var spot = c + aim * (b.R + b.Land.Height(s.LandAim)); var off = spot - s.Pos; var flat = off - up * off.Dot(up); double d = flat.Length;
+        var slide = s.Vel - s.RefVel; slide -= up * slide.Dot(up); if (d > SetDownLook * 2 && slide.Length < 30) { (s.LandAim, _) = FlatSpot(i, s.Pos); aim = rot * s.LandAim; spot = c + aim * (b.R + b.Land.Height(s.LandAim)); off = spot - s.Pos; flat = off - up * off.Dot(up); d = flat.Length; }   /* from orbit she overshoots the first pick while she sheds speed: choose again under her once she has stopped sliding */
         double alt = r - Math.Max(b.R + b.Land.Height(rot.Inv() * up, 2), (spot - c).Length) + s.H.Feet[0].Y;
         double Down(double h) => h <= 20 ? SetDownSlow : Math.Max(SetDownSlow, Math.Min(Math.Min(h * SetDownRate, Math.Sqrt(6 * h)), SetDownFast));
         double vs = d > 15 ? alt > 60 ? -Down(alt - 60) : (60 - alt) * 0.5 : -Down(alt); double vh = d < 0.3 ? 0 : Math.Min(25, Math.Sqrt(2 * 1.0 * d));

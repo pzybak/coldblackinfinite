@@ -10,7 +10,7 @@ public class Player
     /* what their loan officer has still to say, and when the next line comes */ [JsonIgnore] public Queue<string> RadioQ = new(); [JsonIgnore] public double RadioAt; /* false while their game is still loading the world: nothing is said to them until it can be heard */ [JsonIgnore] public bool Listening = true;
     [JsonIgnore] public bool Online = true, Lamp; /* who may come aboard and use their things */ public HashSet<string> Crew = new(); /* proves who they are when they join a server; see net/Identity.cs */ [NoNet] public string Key = ""; public bool Admin; /* when they first came, and when they last left */ public double Joined, Left = -1; public bool God; /* debug mode: takes no damage and has no needs */ [NoNet] public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; [NoNet] public D3 Up = D3.Up;
     public double Oxygen = 100, Food = 82, Water = 74, Warmth = 100; [NoNet] public double Stamina = 100; public double Head = 100, Torso = 100, ArmL = 100, ArmR = 100, LegL = 100, LegR = 100, StimT; [NoNet] public double Blackout;
-    public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; public int Credits = 900; /* what they owe on their ship */ public Loan Loan = new(); /* contracts they have taken */ public List<Contract> Jobs = new(); public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
+    public double SuitO2 = 100, SuitBattery = 100, SuitHull = 100; /* the body still wears the suit it died in, though the suit is counted in what it dropped */ public bool DiedSuited; public int Credits = 900; /* what they owe on their ship */ public Loan Loan = new(); /* contracts they have taken */ public List<Contract> Jobs = new(); public Dictionary<string, int> Bag = new(); public Layout Grid = new(); public List<string> Tracked = new(); public HashSet<string> Learned = new(); public string CarriedPlug = "";
     /// <summary>The one big thing in their hands.</summary>
     public Drop? Load;
     public string Cause = ""; public double DeadAt; public int Deaths; /* rounds in the pistol */ public int Mag; [JsonIgnore, Net] public double Reload; [JsonIgnore] public double ShotT; /* the gun is up: for drawing others */ [JsonIgnore] public bool Aiming;
@@ -193,11 +193,11 @@ public partial class World
         p.Thrusting = false;
         if (wish.Length > 0.05)
         {
-            if (SuitWorks(p) && p.SuitBattery > 0) { p.Vel += p.Rot * wish * ((p.Load != null ? 2.2 : 3.2) * dt); p.Thrusting = true; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 900); }
+            if (p.SuitOn && p.SuitBattery > 0) { p.Vel += p.Rot * wish * ((p.Load != null ? 2.2 : 3.2) * dt); p.Thrusting = true; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 900); }
             else if (p.Near) { p.Vel += p.Rot * wish * (3.4 * dt); if (p.Swept <= 0) p.Vel = p.Vel.ClampLen(2.6); }
         }
         else if (p.Near && p.Swept <= 0) p.Vel -= p.Vel * Math.Min(1, 2.2 * dt);             // hands find something to hold
-        else if (SuitWorks(p) && p.SuitBattery > 0 && i.Crouch) { var b = p.Vel.ClampLen(3.2 * dt); p.Vel -= b; if (b.Length > 1e-4) { p.Thrusting = true; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 900 * 0.6); } }
+        else if (p.SuitOn && p.SuitBattery > 0 && i.Crouch) { var b = p.Vel.ClampLen(3.2 * dt); p.Vel -= b; if (b.Length > 1e-4) { p.Thrusting = true; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 900 * 0.6); } }
         if (Ship_(p.Frame) is { } s && s.Dock != DockState.Docked)
         {   // the ship accelerates and turns under a floating body; the body does not
             var w = s.AngVel; p.Vel += (-s.Felt - w.Cross(p.Vel) * 2 - w.Cross(w.Cross(p.Pos))) * dt;
@@ -250,7 +250,7 @@ public partial class World
     {
         if (Mirror || p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1); PutDown(p); if (p.Mag > 0) { p.Give("rounds", p.Mag); p.Mag = 0; } p.Reload = 0;
         if (p.Bag.Count > 0 || p.SuitOn) { var loot = new Dictionary<string, int>(p.Bag); if (p.SuitOn) loot["suit"] = loot.GetValueOrDefault("suit") + 1; Lay(new Drop { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 : p.Pos, Items = loot, Owner = p.Id, Expires = Now + 86400 }); }
-        p.Bag.Clear(); p.SuitOn = p.Boots = false; p.CarriedPlug = "";
+        p.DiedSuited = p.SuitOn; p.Bag.Clear(); p.SuitOn = p.Boots = false; p.CarriedPlug = "";
     }
     public bool UseItem(Player p, string id)
     {

@@ -407,6 +407,13 @@ T("landing: a hard touchdown on the gear is a collision, and hurts her", () =>
     var w = OverFlat(out var s, out var b, 0.5, 6); Run(w, 0.5); Is(!s.Landed && s.Hull < 100, $"landed {s.Landed}, hull {s.Hull}");
     w = OverFlat(out s, out b, 0.5, 1.2); s.Vel += s.Rot * D3.Right * 4; Run(w, 0.4); Is(!s.Landed, "landed sliding at 4 m/s");
 });
+T("landing: from the moon playtest's orbit, assist does not lift her, and the set-down autopilot brings her all the way down", () =>
+{
+    var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; w.Submit(p.Id, new CCheat("test moon")); w.Tick(); var s = w.Ships.First(x => x.Owner == p.Id); var b = w.FirstLanding()!; Quiet(w);
+    double h0 = Above(w, s, b); s.Assist = true; Run(w, 60); double h1 = Above(w, s, b); Is(h1 < h0 + 2000, $"assist in orbit climbed from {h0:0} m to {h1:0} m");
+    w.Submit(p.Id, new CShip("auto", 4)); double t = 0; while (!s.Landed && !s.Destroyed && t < 1500) { Run(w, 5); t += 5; }
+    Console.WriteLine($"        down from orbit in {t:0} s"); Is(s.Landed && s.Hull == 100, $"landed {s.Landed} after {t} s at {Above(w, s, b):0} m, hull {s.Hull}, {s.ApNote}");
+});
 T("landing: the set-down autopilot finds flat ground and lands her; thrust up lifts her off", () =>
 {
     var w = Moon(out var s, out var b, 400, 0, true); var p = w.Players[0]; Quiet(w); w.Submit(p.Id, new CShip("auto", 4)); Run(w, 0.1); Is(s.Autopilot == 4 && s.Gear, $"autopilot {s.Autopilot} {s.ApNote} {string.Join(" / ", s.Log.TakeLast(3))}"); double t = 0; while (!s.Landed && t < 240) { Run(w, 1); t++; }

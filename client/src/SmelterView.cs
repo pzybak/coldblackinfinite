@@ -11,7 +11,7 @@ public partial class SmelterView : HallView
     protected override void Furnish()
     {
         (Night, Bar_, Row_, Rule, Cream, Amber) = (new("0c0805"), new("3a2212"), new("1a110a"), new("b8741f"), new("f2dfc0"), new("ffa63a")); (Frame_, Edge, NumberInk) = ("plate", "paint_ochre", "ffcf8a");
-        Lights(); Boards(); Signs(); for (int i = 0; i < 4; i++) Door(i, "smelt_leaf");
+        Lights(); Boards(); Signs(); for (int i = 0; i < 4; i++) Door(i, i == 1 ? "exch_leaf_clinic" : "smelt_leaf");   // the burns ward keeps a clinic door, pale on its tiled side
         foreach (var q in new[] { -1f, 1f }) { Arm(Hall, q * 20.6f, 4.6f, 13, q * Pi / 2); Arm(Hall, q * 20.6f, 4.6f, -13, q * Pi / 2); } Arm(Office, -31.3f + 4.4f, 2.6f, -17.2f, 0); Arm(Canteen, 35.3f, 2.9f, 17.2f, Pi / 2);
         _chain = Models.Make("smelt_chain", _room[Hall]); for (int i = 0; i < 2; i++) { _ladle[i] = Models.Make("smelt_ladle", _room[Hall]); _ladle[i].AddChild(new OmniLight3D { Position = new(0, -2.2f, 0), LightColor = new("ff7a2a"), LightEnergy = 3, OmniRange = 8, LightSpecular = 0 }); }
         _sparks = Sparks(new(0, Low + 1.2f, 11.4f), 70, 1.1f, new(0, 1, 0.3f), 3.2f, 0.018f, "ffb050", 6); _smoke = Steam(new(0, Low + 0.6f, -11.4f), new(5.5f, 0.1f, 0.8f), 16); Steam(new(0, Low + 1.6f, 11.8f), new(3, 0.1f, 0.5f), 10);
