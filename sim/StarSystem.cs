@@ -41,7 +41,7 @@ public class StarSystem
     public Body? BodyAt(string id) => SystemOf(id) == Id && Local(id) is ['b', .. var n] && int.TryParse(n, out var i) && i >= 0 && i < Bodies.Count ? Bodies[i] : null;
 
     static readonly string[] A = { "Ker", "Vos", "Tal", "Mor", "Ish", "Cal", "Den", "Ori", "Sab", "Hel", "Nar", "Umb" }, B = { "a", "o", "i", "u", "ae", "e" }, C = { "rin", "dax", "meth", "lune", "sk", "thane", "vex", "ros", "quay", "nith" };
-    static string Word(ref Rng r) => r.Pick(A) + r.Pick(B) + r.Pick(C);
+    public static string Word(ref Rng r) => r.Pick(A) + r.Pick(B) + r.Pick(C);
     public static readonly string[] Companies = { "Orecore Extraction", "Halden Metals", "Tessaract Shipworks", "Kessler-Vance Arms", "Saint Clair Biomedical", "Lattice Systems", "Ansel Freight", "Gatewright Consortium", "Pell & Okafor Credit", "Sunfall Power" };
 
     public static StarSystem Generate(ulong seed, string id = Home)

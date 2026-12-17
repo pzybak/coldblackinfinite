@@ -18,6 +18,7 @@ public partial class World
         new("fight", "People in a wreck", "Outside the second wreck with a pistol, a medkit and spare rounds. Two or three people live inside and will not talk. Get in, deal with them and take what they had. Is it over quickly? Does a hit feel serious? Behind their soft airlock there is air: do shots sound different in there, and what happens if you take a torch to it?"),
         new("moon", "Down to a moon", "In the seat, in a low orbit 40 km over the first moon you can land on, with flight assist off so the orbit holds. Switch assist on ({key:assist}) and she stops over the ground; then go down on thrusters, skim the craters, and try hitting a crater wall. Is the descent the right length? Does the ground look right at every height, with no seams or popping?"),
         new("landed", "Down on a moon", "In the seat, already set down on the first moon you can land on. Stand up, suit up, cycle the airlock and step out: walk away from her and look back, try the long, slow jumps, climb the ladder under the airlock and come back aboard. Then lift off with {key:up}, fly a little way, and set her down again by hand or with {key:landauto}. Does walking on the ground feel right? Is the touchdown gentle when it should be?"),
+        new("outcrop", "Ore on the ground", "In the seat, 1.5 km over the first moon you can land on, with a drill, an extractor and a cell aboard. Fly low and watch the sensors chart outcrops, pick one as the target on the map and press {key:landauto} to be set down beside it. Walk over, drill a seam, anchor the extractor. Are outcrops easy to find? Is it worth the trip?"),
         new("air", "Down through the air", "In a Pelican where supercruise ends, over a world with air. Fly her down nose first, or press {key:landauto} to be set down. Does the air feel like air: the slowing, the roar, the light? Is it too long?"),
         new("ashore", "On a world with air", "Set down by daylight in a Pelican. Look at the sky, then go out and walk. Do the ground, the haze and the wind look and sound right? Watch the frame rate."),
         new("together", "Two aboard", "Everybody playing is brought aboard your ship and made crew. One flies hard while another walks about, then swap. Does anybody slide, jump or fall through?"),
@@ -63,6 +64,12 @@ public partial class World
                 {
                     if (FirstLanding() is not { } b) { Out("No body in this system can be landed on"); return; } Jump(p, s, Sys.Ref(b)); var (up, along) = LowSun(b);
                     if (!PutDown(s, b.Id, up, along)) { Out("Could not find ground to stand her on"); return; } Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break;
+                }
+            case "outcrop":
+                {
+                    if (FirstLanding() is not { } b) { Out("No body in this system can be landed on"); return; } Jump(p, s, Sys.Ref(b)); var (up, along) = LowSun(b); int i = b.Id; double g = b.Land.Height(BodyRot(i, Now).Inv() * up);
+                    s.Pos = BodyNow[i] + up * (b.R + g + 1500); s.Vel = s.RefVel = SurfaceVel(i, s.Pos, Now); s.Rot = Quat.Look(along, up); s.Assist = true; s.Throttle = 0; s.Dock = DockState.Free; _grav.Remove(s.Id); Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true;
+                    foreach (var (it, n) in new[] { ("drill", 1), ("icell", 1) }) if (!p.Has(it)) p.Give(it, n); Stow("extractor", 1); break;
                 }
             case "air": case "ashore":
                 {

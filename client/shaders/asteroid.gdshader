@@ -2,7 +2,7 @@ shader_type spatial;
 // Bare rock with no UVs: two scans laid on from three sides, plus the stain and veins round each ore seam. Vertex colour r: 1 in pits and cracks, 0 on ridges.
 uniform sampler2D rock_col : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D rock_nrm : repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D rock_orm : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D slab_col : source_color, repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D slab_nrm : repeat_enable, filter_linear_mipmap_anisotropic; uniform sampler2D slab_orm : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform vec3 tone : source_color = vec3(0.5); uniform vec3 tone2 : source_color = vec3(0.4); uniform vec4 seams[8]; uniform int count = 0; uniform float shift = 0.0;
+uniform vec3 tone : source_color = vec3(0.5); uniform vec3 tone2 : source_color = vec3(0.4); uniform vec4 seams[8]; uniform int count = 0; uniform float shift = 0.0; uniform float reach = 6.5;   // how far round a seam the stone is stained, m
 varying vec3 o; varying vec3 on;
 float hi(ivec3 p) { uvec3 q = uvec3(p) * uvec3(1597334673u, 3812015801u, 2798796415u); uint n = (q.x ^ q.y ^ q.z) * 1597334673u; n = (n ^ (n >> 15u)) * 2246822519u; n ^= n >> 13u; return float(n >> 8u) / 16777215.0; }
 float n3(vec3 p) { ivec3 i = ivec3(floor(p)); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -23,7 +23,7 @@ void fragment() {
 	for (int i = 0; i < count; i++) {
 		float q = length(o - seams[i].xyz); if (q > 8.0) continue; int t = int(seams[i].w);
 		vec3 c = t == 0 ? vec3(0.19, 0.075, 0.04) : t == 1 ? vec3(0.07, 0.155, 0.125) : vec3(0.21, 0.185, 0.24);
-		float nn = n3(o * 0.8 + float(i) * 7.0), v = abs(n3(o * 1.15 + float(i) * 3.0) + 0.35 * n3(o * 4.7) + 0.1 * n3(o * 17.0) - 0.72); float near = 1.0 - smoothstep(0.8, 6.5 - nn * 2.5, q);
+		float nn = n3(o * 0.8 + float(i) * 7.0), v = abs(n3(o * 1.15 + float(i) * 3.0) + 0.35 * n3(o * 4.7) + 0.1 * n3(o * 17.0) - 0.72); float near = 1.0 - smoothstep(0.8 * reach / 6.5, reach - nn * reach * 0.38, q);
 		float stain = near * near * smoothstep(0.35, 0.85, nn * 0.8 + (oa.r - 0.5) * 0.6 + near * 0.3) * 0.7; a = mix(a, c * (0.35 + la * 3.2), stain);
 		float vein = smoothstep(0.012 + 0.03 * near * n3(o * 2.3 + 9.0), 0.002, v) * smoothstep(0.05, 0.45, near) * smoothstep(0.25, 0.5, n3(o * 1.7 + 31.0) + near * 0.25); vec3 vc = t == 0 ? vec3(0.30, 0.27, 0.255) : t == 1 ? vec3(0.5, 0.21, 0.12) : vec3(0.27, 0.235, 0.34);
 		a = mix(a, vc, vein * 0.85); me = max(me, vein * (t == 2 ? 0.1 : 0.85)); r = mix(r, t == 2 ? 0.2 : 0.36, vein); if (t == 2) glowing = max(glowing, vein * 0.05);

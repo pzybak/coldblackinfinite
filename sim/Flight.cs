@@ -7,13 +7,14 @@ public partial class World
     public const double Cap = 220, AccFwd = 22, AccBack = 14, AccSide = 9, C = 299792458;
 
     public SiteDef? Site(string id) => Sys.Sites.FirstOrDefault(s => s.Id == id);
-    public List<(string id, string name, string type)> Targets() => _targets ??= Sys.Sites.Select(s => (s.Id, s.Name, s.Type)).Concat(Sys.Bodies.Select(b => (Sys.Ref(b), b.Name, b.Kind.ToString()))).ToList();
+    public List<(string id, string name, string type)> Targets() { if (_targetsFor != Charted.Count) _targets = null; _targetsFor = Charted.Count; return _targets ??= Sys.Sites.Select(s => (s.Id, s.Name, s.Type)).Concat(Sys.Bodies.Select(b => (Sys.Ref(b), b.Name, b.Kind.ToString()))).Concat(PlaceTargets()).ToList(); }
+    int _targetsFor = -1;
     List<(string, string, string)>? _targets;
-    public D3 PosOf(string id) => Sys.BodyAt(id) is { } b ? BodyNow[b.Id] : SiteNow.TryGetValue(id, out var p) ? p.pos : D3.Zero;
+    public D3 PosOf(string id) => IsGround(id) ? FramePose(id).pos : Sys.BodyAt(id) is { } b ? BodyNow[b.Id] : SiteNow.TryGetValue(id, out var p) ? p.pos : D3.Zero;
     public D3 TargetPos(Ship s) => s.Target == "" ? s.Pos : PosOf(s.Target);
     /// <summary>Attitude of a site. Stations hold still; wrecks drift at whatever angle they were left at.</summary>
     public Quat SiteRot(SiteDef s) { if (s.Def == "station") return Quat.Identity; var r = new Rng(s.Seed); return Quat.FromVec(new(r.Int(-90, 90) / 100.0, r.Int(-150, 150) / 100.0, r.Int(-60, 60) / 100.0)); }
-    public StructureDef DefOf(SiteDef s) => s.Def switch { "station" => StructureDef.StationOf(s.Type), "wreck" => StructureDef.WreckOf(s.Id), _ => Fields.TryGetValue(s.Id, out var f) ? f : Fields[s.Id] = StructureDef.Field(s.Seed) };
+    public StructureDef DefOf(SiteDef s) => s.Def switch { "station" => StructureDef.StationOf(s.Type), "wreck" => StructureDef.WreckOf(s.Id), "outcrop" => PlaceDef(PlaceOf(s.Id)!), _ => Fields.TryGetValue(s.Id, out var f) ? f : Fields[s.Id] = StructureDef.Field(s.Seed) };
 
     public SiteDef? Nearest(D3 p, double within) { SiteDef? best = null; foreach (var s in Sys.Sites) { var d = (SiteNow[s.Id].pos - p).Length; if (d < within) { within = d; best = s; } } return best; }
 

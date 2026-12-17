@@ -28,6 +28,19 @@ public partial class Tester
         await Shot("gr-landed-rock", (w, p, s) => { Afoot(w, p, s, new(-15, 0, -24), new(0, 0, 0)); ByRock(w, p); }, 40); GD.Print($"   {RockView.Count} rocks");
         await Shot("gr-landed-seat", (w, p, s) => { OnMoon(w, s); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.12; }, 40);
     }
+    /// <summary>Things on the ground worth landing for. `tools/shots.sh OUT pl-`.</summary>
+    async Task Places()
+    {
+        static Place Near(World w, Ship s) { int i = w.GroundBody(s.LandedAt); return w.PlacesNear(i, w.BodyRot(i, w.BodyAt).Inv() * (s.Pos - w.BodyNow[i]).Norm(), 80000)[0]; }
+        void By(World w, Player p, Ship s, double dist, double ang, double lift)
+        {
+            OnMoon(w, s); var pl = Near(w, s); var d = w.PlaceDef(pl); var k = d.Rocks[0]; p.Seated = false; p.SuitOn = true; p.Frame = pl.Id; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero;
+            p.Pos = k.Pos + new D3(Math.Cos(ang), 0, Math.Sin(ang)) * (k.R + dist); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Aim2(p, k.Pos + new D3(0, lift, 0)); w.Charted.Add(pl.Id);
+        }
+        await Shot("pl-outcrop", (w, p, s) => By(w, p, s, 9, 0.6, 1.5), 40);
+        await Shot("pl-seam", (w, p, s) => { By(w, p, s, 3, 0.6, 0); var pl = w.PlaceOf(p.Frame)!; var f = w.PlaceDef(pl).Fixtures[0]; var fl = new D3(f.Face.X, 0, f.Face.Z).Norm(); p.Pos = f.Box.Center + fl * 1.3; p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Aim2(p, f.Box.Center); }, 40);
+        await Shot("pl-above", (w, p, s) => { OnMoon(w, s); var pl = Near(w, s); w.Charted.Add(pl.Id); w.TakeOff(s); var (fp, _, fr, _) = w.FramePose(pl.Id); s.Pos = fp + fr * new D3(0, 260, 420); s.Rot = Quat.Look(fp - s.Pos, fr * D3.Up); s.Vel = s.RefVel = w.SurfaceVel(pl.Body, s.Pos, w.Now); s.Landed = false; s.Target = pl.Id; p.Frame = s.Id; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; }, 40);
+    }
     /// <summary>Worlds with air, from far out to the ground: a wet one, a dry one and an icy one. `tools/shots.sh OUT air-`.</summary>
     async Task Airs()
     {

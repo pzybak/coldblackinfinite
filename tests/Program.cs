@@ -457,6 +457,29 @@ T("on foot: a boulder stops people, lets them round it, and can be stood on", ()
     Put(0); Walk1(1.0); Is(up < 0.6, $"walked up a rock {r.Top - r.Ground:0.0} m high to {up:0.00} m"); up = 0; Put(Math.Min(r.A, r.B) * 0.6); Walk1(12); Is(p.Pos.X > at.X + 1 && up < 0.6, $"went round: {p.Pos.X - at.X:0.0} m past, {up:0.00} m up");
     p.Pos = at + new D3(0, 6, 0); p.Vel = D3.Zero; p.Grounded = 0; w.Submit(p.Id, new CInput(default)); Run(w, 6); double stand = p.Pos.Y - w.Floor(p.Frame, p.Pos, false); Is(stand > (r.Top - r.Ground) * 0.7, $"stands {stand:0.00} m up on a rock {r.Top - r.Ground:0.00} m high");
 });
+T("places: outcrops are the same everywhere, found from their ids, charted from low flight, and drilled and mined on foot", () =>
+{
+    var w = Landed(out var s, out var b, out var p); var v = World.Create(7, "Tester", false); int i = b.Id; var rot = w.BodyRot(i, w.Now); var n = rot.Inv() * (s.Pos - w.BodyNow[i]).Norm();
+    var sw = System.Diagnostics.Stopwatch.StartNew(); var near = w.PlacesNear(i, n, 60000); double ms = sw.Elapsed.TotalMilliseconds; var far = v.PlacesNear(i, n, 60000); Is(near.Count > 3 && near.Select(x => x.Id).SequenceEqual(far.Select(x => x.Id)), $"{near.Count} within 60 km, the same in another world");
+    var u = World.Create(7, "Tester", false); Is(near.All(x => u.PlaceOf(x.Id)?.Name == x.Name) && u.PlaceOf(s.LandedAt) == null, "known from the id alone"); Console.WriteLine($"        {near.Count} outcrops within 60 km, {ms:0.0} ms to find them cold; nearest {(near[0].N - n).Length * b.R / 1000:0.0} km");
+    foreach (var x in near) { var d = w.PlaceDef(x); Is(d.Rocks.Count >= 1 && d.Fixtures.Count(f => f.Kind == Fx.Ore) >= 2, $"{x.Name}: {d.Rocks.Count} rocks, {d.Fixtures.Count} seams"); }
+    var pl = near[0]; var g = w.Spot(pl.Id)!; s.Landed = false; s.Pos = w.BodyNow[i] + rot * (pl.N * (b.R + 8000)); s.Vel = w.SurfaceVel(i, s.Pos, w.Now); s.Dock = DockState.Free; Run(w, 1.2); Is(w.Charted.Contains(pl.Id) && w.Targets().Any(x => x.id == pl.Id) && (w.PosOf(pl.Id) - w.FramePose(pl.Id).pos).Length < 1, "charted from 8 km up, and a target");
+    var o = rot * (pl.N * b.R); var off = rot * (g.Rot * new D3(1, 0, 0)); var at = (o + off * 200).Norm(); p.Seated = false; p.SuitOn = true; p.Frame = World.GroundId(i, rot.Inv() * at, 0); p.Walking = true; p.Up = D3.Up; p.Pos = new D3(0, w.Floor(p.Frame, D3.Zero), 0); p.Vel = D3.Zero;
+    for (int k = 0; k < 60 * 70 && p.Frame != pl.Id; k++) { var (fp, _, fr, _) = w.FramePose(p.Frame); var to = fr.Inv() * (w.FramePose(pl.Id).pos - fp); p.Rot = Quat.Look(new D3(to.X, 0, to.Z), D3.Up); w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); }
+    Is(p.Frame == pl.Id && new D3(p.Pos.X, 0, p.Pos.Z).Length < World.PlaceReach + 5, $"walked into its frame: {p.Frame} at {p.Pos}"); w.Submit(p.Id, new CInput(default));
+    var def = w.PlaceDef(pl); var f = def.Fixtures.First(x => x.Kind == Fx.Ore); var flat = new D3(f.Face.X, 0, f.Face.Z).Norm(); p.Pos = f.Box.Center + flat * 1.1; p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Run(w, 0.5); var aim = f.Box.Center - p.Eye; p.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p.Pitch = Math.Asin(aim.Norm().Y);
+    Is(w.Look(p)?.Key == f.Id, $"sees the seam: {w.Look(p)?.Key}, eye {p.Eye}, seam {f.Box.Center}, stands {p.Pos.Y - w.Floor(p.Frame, p.Pos, false):0.00} over the ground"); p.Give("drill"); w.Ready(p, "drill"); int top = w.TopLeft(pl.Id, f); Hold(w, p, 3); Is(w.TopLeft(pl.Id, f) < top && p.Has(World.OreIds[f.Idx]), $"drilled: {top} to {w.TopLeft(pl.Id, f)}");
+    Run(w, 0.3); p.Load = new() { Big = "extractor", Items = new() { ["extractor"] = 1 } }; Hold(w, p, 3); var r = w.RigOn(pl.Id, f.Id); Is(r != null, $"anchored: {p.Load?.Big}, looking at {w.Look(p)?.Key}"); r!.Power = World.CellLife; w.Now += 900; Is(w.Read(r).Ore > 0 && World.Load(w.Save()).Rigs.Count == 1, $"an extractor digs on the ground: {w.Read(r)}");
+    var (spot, _) = w.FlatSpot(i, w.FramePose(pl.Id).pos, 300); Is((spot - pl.N).Length * b.R > World.PlaceKeep, $"set-down keeps {(spot - pl.N).Length * b.R:0} m off");
+    var x0 = def.Rocks[0]; p.Pos = x0.Pos + new D3(0, x0.R + 3, 0); p.Vel = D3.Zero; p.Grounded = 0; Run(w, 4); Is(p.Pos.Y > w.Floor(p.Frame, p.Pos, false) + 0.5, $"stands on the rock: {p.Pos.Y - w.Floor(p.Frame, p.Pos, false):0.0} m over the ground");
+});
+T("places: the set-down autopilot flies across to a charted outcrop and lands beside it", () =>
+{
+    var w = Moon(out var s, out var b, 1500, 0, true); var p = w.Players[0]; Quiet(w); int i = b.Id; var n = w.BodyRot(i, w.Now).Inv() * (s.Pos - w.BodyNow[i]).Norm(); var pl = w.PlacesNear(i, n, 40000).First(x => (x.N - n).Length * b.R > 6000); w.Charted.Add(pl.Id); s.Target = pl.Id;
+    double far = (pl.N - n).Length * b.R; w.Submit(p.Id, new CShip("auto", 4)); Run(w, 0.1); Is(s.Autopilot == 4, $"autopilot {s.Autopilot}: {string.Join(" / ", s.Log.TakeLast(2))}"); double t = 0; while (!s.Landed && t < 600) { Run(w, 1); t++; }
+    var at = w.BodyRot(i, w.Now).Inv() * (s.Pos - w.BodyNow[i]).Norm(); double off = (at - pl.N).Length * b.R; Console.WriteLine($"        {far / 1000:0.0} km across and down from 1.5 km in {t:0} s, {off:0} m from its middle");
+    Is(s.Landed && s.Hull == 100 && off < 260 && off > World.PlaceKeep, $"landed {s.Landed} hull {s.Hull} {off:0} m off: {s.ApNote}");
+});
 T("landing: a boulder under the hull is struck, and the set-down autopilot keeps clear of them", () =>
 {
     var w = Landed(out var s, out var b, out var p); var (r, _) = RockNear(w, s, b, p, 1.5, 4); Is(r.A > 0, "no boulder near"); int i = b.Id; var up = w.BodyRot(i, w.Now) * r.N; var n = w.BodyRot(i, w.Now) * b.Land.Normal(r.N, 10, 1);

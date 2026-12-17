@@ -40,10 +40,12 @@ public partial class Main : Node3D
     public void Send(Cmd c) { if (Remote) Join!.R!.Send(c); else W?.Submit(Me, c); }
     public void Capture(bool on) => Input.MouseMode = on && _test == null ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
 
+    /// <summary>How far off places on the ground are drawn, m.</summary>
+    const double PlaceSeen = 5000;
     Snap Take()
     {
         var s = new Snap { Frame = P.Frame, Eye = Remote ? P.Eye + Join!.R!.Slip : P.Eye, View = P.View }; var (fp, _, fr, _) = W!.FramePose(P.Frame); var inv = fr.Inv(); var eye = fp + fr * P.Eye;
-        foreach (var x in W.Ships) if (!x.Destroyed && (x.Dock != DockState.Stored || x.Id == P.Frame) /* in storage, out of sight */ && (x.Pos - eye).Length < 60000) s.Rel[x.Id] = (inv * (x.Pos - fp), inv * x.Rot); foreach (var x in W.Sys.Sites) { var p = W.SiteNow[x.Id].pos; if ((p - eye).Length < 60000) s.Rel[x.Id] = (inv * (p - fp), inv * W.SiteRot(x)); } return s;
+        foreach (var x in W.Ships) if (!x.Destroyed && (x.Dock != DockState.Stored || x.Id == P.Frame) /* in storage, out of sight */ && (x.Pos - eye).Length < 60000) s.Rel[x.Id] = (inv * (x.Pos - fp), inv * x.Rot); foreach (var x in W.Sys.Sites) { var p = W.SiteNow[x.Id].pos; if ((p - eye).Length < 60000) s.Rel[x.Id] = (inv * (p - fp), inv * W.SiteRot(x)); } foreach (var x in W.PlacesAround(eye, PlaceSeen)) { var (pp, _, pr, _) = W.FramePose(x.Id); if ((pp - eye).Length < PlaceSeen) s.Rel[x.Id] = (inv * (pp - fp), inv * pr); } return s;
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -176,7 +178,7 @@ public partial class Main : Node3D
         var (ship, room) = w.RoomOf(P); bool built = false; foreach (var id in _b.Rel.OrderBy(x => (x.Value.p - _b.Eye).LengthSq).Select(x => x.Key))
         {
             var (p, r) = Rel(id); if (w.Ship_(id) is { } s) { if (!_ships.TryGetValue(id, out var v) || v.S != s) { if (built && s != ship && id != P.Frame) continue; /* one a frame: each takes a moment */ built = true; v?.QueueFree(); v = new ShipView { S = s }; _world.AddChild(v); _ships[id] = v; } v.Transform = new Transform3D(new Basis(r.Q()), p.V()); v.Manned = P.Seated && s == ship; v.Stick = v.Manned ? Stick : Vector2.Zero; if (s == ship) v.Order = w.Objective(P); if (v.Due(dt, s == ship || id == P.Frame) is > 0 and var owed) v.Sync(w, owed, s == ship ? P.CarriedPlug : ""); }
-            else { var d = w.Site(id)!; if (!_sites.TryGetValue(id, out var v)) { v = d.Def switch { "station" => StationView.Of(d), "wreck" => new WreckView(), _ => new FieldView() }; v.Site = d; v.W = w; _world.AddChild(v); _sites[id] = v; } v.Transform = new Transform3D(new Basis(r.Q()), p.V()); v.Sync(w, dt, P); }
+            else { var d = w.Site(id) ?? w.PlaceOf(id)!.Site; if (!_sites.TryGetValue(id, out var v)) { v = d.Def switch { "station" => StationView.Of(d), "wreck" => new WreckView(), "outcrop" => new FieldView { Ground = true }, _ => new FieldView() }; v.Site = d; v.W = w; _world.AddChild(v); _sites[id] = v; } v.Transform = new Transform3D(new Basis(r.Q()), p.V()); v.Sync(w, dt, P); }
         }
         foreach (var id in _ships.Keys.Where(k => !_b.Rel.ContainsKey(k)).ToList()) { _ships[id].QueueFree(); _ships.Remove(id); } foreach (var id in _sites.Keys.Where(k => !_b.Rel.ContainsKey(k)).ToList()) { _sites[id].QueueFree(); _sites.Remove(id); }
         Dropped(w); Others(w, dt);

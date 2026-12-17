@@ -19,7 +19,7 @@ public partial class World
     public List<Player> Players = new(); public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public List<Drop> Drops = new(); public Dictionary<string, int> Mined = new();
     public Dictionary<string, StructureDef> Fields = new(); public D3[] BodyNow = null!, BodyNext = null!; public Dictionary<string, (D3 pos, D3 vel)> SiteNow = new(), SiteNext = new();
     public List<GameEvent> Events = new(); Rng _r; int _nextDrop = 1, _nextShip = 2; readonly System.Collections.Concurrent.ConcurrentQueue<(string, Cmd)> _in = new();
-    static readonly string[] OreIds = { "ferrite", "cuprite", "rareearth" };
+    public static readonly string[] OreIds = { "ferrite", "cuprite", "rareearth" };
 
     World(ulong seed) { Seed = seed; Sys = StarSystem.Generate(seed); _r = new(Rng.Hash(seed, "runtime")); Clockwork(); }
     void Clockwork()

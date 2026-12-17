@@ -4,6 +4,8 @@ namespace ColdBlack.Client;
 /// <summary>A cluster of rocks. The meshes are sampled from the same outline the collision uses (sim/Rocks.cs), finer near the ore. Seams lose one lump for every piece drilled.</summary>
 public partial class FieldView : SiteView
 {
+    /// <summary>An outcrop on a body's ground: no stones drifting round it, and what the drill throws up falls.</summary>
+    public bool Ground;
     sealed class Seam { public Node3D N = null!; public Node3D[] Lump = null!; public int Max, Left; public Fixture F = null!; }
     readonly Dictionary<string, Seam> _ore = new(); readonly List<(Node3D n, Vector3 axis, float v)> _turn = new(); StructureDef D = null!; GpuParticles3D _chips = null!, _dust = null!; OmniLight3D _spark = null!; float _on; readonly StandardMaterial3D[] _bits = new StandardMaterial3D[3]; int _kind = -1;
     static readonly (string a, string b)[] Tones = { ("6a625a", "57534f"), ("5b5c5e", "6c675f"), ("73604f", "54493f"), ("4b4a4a", "5f6164"), ("6a675a", "4d4b43") };
@@ -14,7 +16,7 @@ public partial class FieldView : SiteView
         for (int i = 0; i < rk.Count; i++)
         {
             var r = rk[i]; var d = data[i]; var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = d.v; a[(int)Mesh.ArrayType.Normal] = d.n; a[(int)Mesh.ArrayType.Color] = d.c; a[(int)Mesh.ArrayType.Index] = d.i; var am = new ArrayMesh(); am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
-            var mat = new ShaderMaterial { Shader = Mats.Sh("asteroid") }; foreach (var t in new[] { "rock", "slab" }) foreach (var k in new[] { "col", "nrm", "orm" }) mat.SetShaderParameter($"{t}_{k}", GD.Load<Texture2D>($"res://textures/{t}_{k}.jpg")); var (ta, tb) = Tones[(r.Seed / 7 + i) % Tones.Length]; mat.SetShaderParameter("tone", new Color(ta)); mat.SetShaderParameter("tone2", new Color(tb)); mat.SetShaderParameter("shift", r.Seed % 977 * 0.37f);
+            var mat = new ShaderMaterial { Shader = Mats.Sh("asteroid") }; foreach (var t in new[] { "rock", "slab" }) foreach (var k in new[] { "col", "nrm", "orm" }) mat.SetShaderParameter($"{t}_{k}", GD.Load<Texture2D>($"res://textures/{t}_{k}.jpg")); var (ta, tb) = Tones[(r.Seed / 7 + i) % Tones.Length]; Color c1 = new(ta), c2 = new(tb); if (Ground && W.PlaceOf(Site.Id) is { } pl) { var land = W.Sys.Bodies[pl.Body].Land; var g = GroundView.Paint(land.At(pl.N, 0), 0.4, -0.5, land, pl.N); c1 = g * 1.05f; c2 = g * 0.85f; c1.A = c2.A = 1; mat.SetShaderParameter("reach", 2.6f); }   /* the bedrock under the soil: the soil's colour, darker and unweathered */ mat.SetShaderParameter("tone", c1); mat.SetShaderParameter("tone2", c2); mat.SetShaderParameter("shift", r.Seed % 977 * 0.37f);
             var here = D.Fixtures.Where(f => f.Room == i).ToList(); var sm = new Vector4[8]; for (int k = 0; k < Math.Min(8, here.Count); k++) { var q = (here[k].Box.Center - r.Pos).V(); sm[k] = new(q.X, q.Y, q.Z, here[k].Idx); } mat.SetShaderParameter("seams", sm); mat.SetShaderParameter("count", Math.Min(8, here.Count));
             AddChild(new MeshInstance3D { Mesh = am, Position = r.Pos.V(), MaterialOverride = mat }); Litter(r, stone);
         }
@@ -33,7 +35,7 @@ public partial class FieldView : SiteView
     /// <summary>Nothing out here has weight, so chips and dust just keep going.</summary>
     GpuParticles3D Puff(int n, float life, float v, float spread, Mesh mesh, float lo, float hi)
     {
-        var ramp = new GradientTexture1D { Gradient = new Gradient { Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 0.7f), new Color(1, 1, 1, 0) }, Offsets = new[] { 0f, 0.5f, 1f } } }; var p = new GpuParticles3D { Amount = n, Lifetime = life, Emitting = false, LocalCoords = false, DrawPass1 = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityAabb = new(new(-5, -5, -5), new(10, 10, 10)), ProcessMaterial = new ParticleProcessMaterial { Direction = Vector3.Up, Spread = spread, InitialVelocityMin = v * 0.25f, InitialVelocityMax = v, Gravity = Vector3.Zero, DampingMin = 0.1f, DampingMax = 0.5f, ScaleMin = lo, ScaleMax = hi, AngularVelocityMin = -400, AngularVelocityMax = 400, AngleMin = 0, AngleMax = 360, EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere, EmissionSphereRadius = 0.05f, ColorRamp = ramp } }; AddChild(p); return p;
+        var ramp = new GradientTexture1D { Gradient = new Gradient { Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 0.7f), new Color(1, 1, 1, 0) }, Offsets = new[] { 0f, 0.5f, 1f } } }; var p = new GpuParticles3D { Amount = n, Lifetime = life, Emitting = false, LocalCoords = false, DrawPass1 = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityAabb = new(new(-5, -5, -5), new(10, 10, 10)), ProcessMaterial = new ParticleProcessMaterial { Direction = Vector3.Up, Spread = spread, InitialVelocityMin = v * 0.25f, InitialVelocityMax = v, Gravity = Ground ? new Vector3(0, -(float)W.Sys.Bodies[W.PlaceOf(Site.Id)!.Body].SurfaceG, 0) : Vector3.Zero, DampingMin = 0.1f, DampingMax = 0.5f, ScaleMin = lo, ScaleMax = hi, AngularVelocityMin = -400, AngularVelocityMax = 400, AngleMin = 0, AngleMax = 360, EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Sphere, EmissionSphereRadius = 0.05f, ColorRamp = ramp } }; AddChild(p); return p;
     }
     /// <summary>Stones lying on a rock and drifting round it.</summary>
     void Litter(Rock r, Mesh[] stone)
@@ -45,7 +47,7 @@ public partial class FieldView : SiteView
             for (int i = 0; i < n; i++) { D3 d = Dir(); for (int q = 0; q < 5; q++) { r.Surface(d, out var low); if (low > 0.45) break; d = Dir(); } float z = 0.08f + 0.34f * Mathf.Pow((float)g.Unit(), 3); var b = new Basis(new Quaternion(Dir().V(), (float)g.Range(0, 6))).Scaled(new(z, z, z)); mm.SetInstanceTransform(i, new(b, (d * (r.Surface(d) - z * 0.06)).V())); }
             AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = Models.Mat("rock_broken"), Position = r.Pos.V(), VisibilityRangeEnd = 160 + (float)r.R });
         }
-        var drift = new Node3D { Position = r.Pos.V() }; AddChild(drift); _turn.Add((drift, Dir().V(), (float)g.Range(-0.004, 0.004)));
+        if (Ground) return; var drift = new Node3D { Position = r.Pos.V() }; AddChild(drift); _turn.Add((drift, Dir().V(), (float)g.Range(-0.004, 0.004)));
         for (int k = 0; k < 2; k++) { int n = 34; var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = stone[k], InstanceCount = n }; for (int i = 0; i < n; i++) { float z = 0.05f + 0.2f * Mathf.Pow((float)g.Unit(), 2); mm.SetInstanceTransform(i, new(new Basis(new Quaternion(Dir().V(), (float)g.Range(0, 6))).Scaled(new(z, z, z)), (Dir() * (r.R + 3 + 34 * g.Unit() * g.Unit())).V())); } drift.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = Models.Mat("rock_broken"), VisibilityRangeEnd = 190 }); }
     }
     /// <summary>The rock as patches of 8 x 8 squares, split until they are fine enough: about a metre, down to 14 cm round a seam. Skirts hide the joints between sizes.</summary>

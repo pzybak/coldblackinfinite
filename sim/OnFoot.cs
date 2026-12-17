@@ -26,7 +26,7 @@ public partial class World
     /// <summary>The middle, in somebody's frame, of a rock at a point there that stands more than a step over their feet. Null if there is none.</summary>
     D3? RockBy(Player p, D3 l)
     {
-        int i = GroundBody(p.Frame); if (i < 0) return null; var (fp, _, fr, _) = FramePose(p.Frame); var b = Sys.Bodies[i]; var rot = BodyRot(i, BodyAt); var w = rot.Inv() * (fp + fr * l - BodyNow[i]);
+        if (PlaceRockBy(p, l) is { } pr) return pr; int i = GroundBody(p.Frame); if (i < 0) return null; var (fp, _, fr, _) = FramePose(p.Frame); var b = Sys.Bodies[i]; var rot = BodyRot(i, BodyAt); var w = rot.Inv() * (fp + fr * l - BodyNow[i]);
         if (b.Land.RockAt(w.Norm()) is not { } k || k.top + b.R - w.Length < StepUp) return null; return fr.Inv() * (BodyNow[i] + rot * (k.rock.N * (b.R + k.rock.Ground)) - fp);
     }
     /// <summary>Feet on the ground: never below it, landing hurts as on a deck, and walking down a slope follows it rather than leaving it at every step.</summary>
@@ -54,6 +54,7 @@ public partial class World
         {
             var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * (p.Pos + p.Up * (p.Walking ? 0.9 : 0));
             foreach (var s in Ships) if (s.Landed && !s.Destroyed && (s.Pos - wp).LengthSq < 90 * 90 && EnvGap(s, wp) < ShipReach) { Carry(p, s.Id); return true; }
+            if ((long)Math.Round(Now / Dt) % 30 == 7 && Spot(p.Frame) is { } pg) { var inv = BodyRot(pg.Body, BodyAt).Inv(); var n = inv * (wp - BodyNow[pg.Body]).Norm(); foreach (var pl in PlacesNear(pg.Body, n, PlaceReach)) { if (pl.Id != p.Frame) Carry(p, pl.Id); return true; } }   /* near a place, in its frame, so its seams and machines are there to use */
             if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward))); }   /* a fresh frame where they are, so numbers stay small */
             return true;
         }

@@ -1,0 +1,108 @@
+namespace ColdBlack.Sim;
+
+/// <summary>Something on a body's ground worth landing for: for now an outcrop of ore. A place is worked out from the body's seed like the ground itself, so a galaxy of bodies costs nothing until somebody comes near one; only what people change there (ore dug, machines left, what is charted) is stored.
+/// Its id is a ground frame id (see World.Spot), so it is a frame people stand in, drill in and leave machines in like any rock cluster.</summary>
+public sealed class Place
+{
+    public string Id = "", Kind = "", Name = ""; public int Body; public ulong Seed; /// <summary>Its direction from the body's centre, in the body's axes.</summary>
+    public D3 N; public SiteDef Site = null!; internal StructureDef? Def;
+}
+
+public partial class World
+{
+    // ---- tuning
+    /// <summary>Places lie in cells about this wide (m) on each body; this share of cells holds one.</summary>
+    public const double PlaceCell = 9000, PlaceShare = 0.3;
+    /// <summary>Ships lower than ScanHigh (m) over a body chart the places within ScanReach (m) of the ground under them.</summary>
+    public const double ScanHigh = 30000, ScanReach = 12000;
+    /// <summary>People within this of a place (m) are measured in its frame.</summary>
+    public const double PlaceReach = 120;
+    /// <summary>The set-down autopilot keeps this far (m) from the middle of a place.</summary>
+    public const double PlaceKeep = 45;
+
+    readonly Dictionary<(int, int, long, long), Place?> _cells = new(); readonly Dictionary<string, Place?> _places = new();
+    static readonly (D3 n, D3 u, D3 v)[] Faces = { (D3.Right, D3.Up, new(0, 0, 1)), (-D3.Right, new(0, 0, 1), D3.Up), (D3.Up, new(0, 0, 1), D3.Right), (-D3.Up, D3.Right, new(0, 0, 1)), (new(0, 0, 1), D3.Right, D3.Up), (new(0, 0, -1), D3.Up, D3.Right) };
+    static long Cells(Body b) => (long)Math.Ceiling(b.R * Math.PI / 2 / PlaceCell);
+
+    /// <summary>The places on body i whose middles lie within reach (m) of the ground at direction n (body axes), nearest first.</summary>
+    public List<Place> PlacesNear(int i, D3 n, double reach)
+    {
+        var l = new List<Place>(); var b = Sys.Bodies[i]; if (!b.Landable) return l; long cells = Cells(b); double pad = (reach * 1.5 / b.R + 1e-12) * 4 / Math.PI, far2 = reach * reach / (b.R * b.R);
+        for (int f = 0; f < 6; f++)
+        {
+            var (fn, fu, fv) = Faces[f]; double z = n.Dot(fn); if (z < 0.5) continue; double a = Math.Atan(n.Dot(fu) / z) * 4 / Math.PI, c = Math.Atan(n.Dot(fv) / z) * 4 / Math.PI; if (Math.Abs(a) > 1 + pad || Math.Abs(c) > 1 + pad) continue;
+            long Cell(double q) => Math.Clamp((long)Math.Floor((q + 1) / 2 * cells), 0, cells - 1);
+            for (long x = Cell(a - pad); x <= Cell(a + pad); x++) for (long y = Cell(c - pad); y <= Cell(c + pad); y++) if (PlaceIn(i, f, x, y) is { } p && (p.N - n).LengthSq < far2 && !l.Contains(p)) l.Add(p);
+        }
+        l.Sort((p, q) => (p.N - n).LengthSq.CompareTo((q.N - n).LengthSq)); return l;
+    }
+    /// <summary>The place in one cell of a body, or null. The same on every machine.</summary>
+    Place? PlaceIn(int i, int f, long x, long y)
+    {
+        if (_cells.TryGetValue((i, f, x, y), out var got)) return got; if (_cells.Count > 20000) _cells.Clear(); var b = Sys.Bodies[i]; var t = b.Land; long cells = Cells(b); var (fn, fu, fv) = Faces[f]; ulong h = Rng.Hash(Rng.Hash(Sys.Seed, (ulong)b.Seed), Rng.Hash((ulong)f, (ulong)x, (ulong)y)); var r = new Rng(h); Place? pl = null;
+        if (r.Unit() < PlaceShare)
+            for (int k = 0; k < 4 && pl == null; k++)
+            {
+                double ca = -1 + 2 * (x + r.Range(0.12, 0.88)) / cells, cb = -1 + 2 * (y + r.Range(0.12, 0.88)) / cells; var n = (fn + fu * Math.Tan(ca * Math.PI / 4) + fv * Math.Tan(cb * Math.PI / 4)).Norm(); double yaw = r.Range(-Math.PI, Math.PI);
+                if (t.HasSea && t.Height(n, 50) < t.Sea + 6 || Math.Acos(Math.Clamp(t.Normal(n, 25, 2).Dot(n), -1, 1)) > 0.16) continue;   /* dry and fairly flat */
+                var id = GroundId(i, n, yaw); var g = Spot(id); if (g == null) break; var q = new Rng(Rng.Hash(h, "name"));
+                pl = new() { Id = id, Kind = "outcrop", Body = i, N = g.Origin.Norm(), Seed = h }; pl.Name = $"Outcrop {StarSystem.Word(ref q)}-{q.Int(100, 999)}"; pl.Site = new() { Id = id, Name = pl.Name, Type = "Outcrop", Def = pl.Kind, Body = i, Seed = h };
+            }
+        _cells[(i, f, x, y)] = pl; if (pl != null) _places[pl.Id] = pl; return pl;
+    }
+    /// <summary>The place a frame id names, or null if it names none.</summary>
+    public Place? PlaceOf(string id)
+    {
+        if (!IsGround(id)) return null; if (_places.TryGetValue(id, out var p)) return p; if (Spot(id) is not { } g) return null; var n = g.Origin.Norm(); var b = Sys.Bodies[g.Body]; long cells = Cells(b); Place? hit = null;
+        for (int f = 0; f < 6 && hit == null; f++) { var (fn, fu, fv) = Faces[f]; double z = n.Dot(fn); if (z < 0.5) continue; double a = Math.Atan(n.Dot(fu) / z) * 4 / Math.PI, c = Math.Atan(n.Dot(fv) / z) * 4 / Math.PI; if (Math.Abs(a) > 1 || Math.Abs(c) > 1) continue; long x = Math.Clamp((long)Math.Floor((a + 1) / 2 * cells), 0, cells - 1), y = Math.Clamp((long)Math.Floor((c + 1) / 2 * cells), 0, cells - 1); if (PlaceIn(g.Body, f, x, y) is { } q && q.Id == id) hit = q; }
+        if (_places.Count > 20000) _places.Clear(); return _places[id] = hit;
+    }
+    /// <summary>What is laid out in a place's frame: its rocks and seams.</summary>
+    public StructureDef PlaceDef(Place p) => p.Def ??= Outcrop(p);
+    /// <summary>The places near a point in space: on the body whose ground is under it, within reach (m).</summary>
+    public List<Place> PlacesAround(D3 at, double reach) { int i = Over(at); if (i < 0) return new(); return PlacesNear(i, BodyRot(i, BodyAt).Inv() * (at - BodyNow[i]).Norm(), reach); }
+
+    /// <summary>Height of the ground (frame Y) under a point x, z of a ground frame, worked out in the body's axes, so it is the same at any time.</summary>
+    double LocalGround(GroundSpot g, double x, double z) { var b = Sys.Bodies[g.Body]; var n = (g.Origin + g.Rot * new D3(x, 0, z)).Norm(); return (g.Rot.Inv() * (n * (b.R + b.Land.Height(n)) - g.Origin)).Y; }
+
+    /// <summary>Two to five rocks of the body's bedrock standing out of the ground, with seams of ore on their sides within reach of somebody standing beside them. Which ores is set by the body.</summary>
+    StructureDef Outcrop(Place pl)
+    {
+        var d = new StructureDef { Id = "outcrop" }; var g = Spot(pl.Id)!; var r = new Rng(Rng.Hash(pl.Seed, "outcrop")); var mix = new Rng(Rng.Hash((ulong)Sys.Bodies[pl.Body].Seed, "ores")); double copper = mix.Range(0.2, 0.5), rare = mix.Range(0.06, 0.3); double ext = 0; int n = (int)r.Int(2, 5);
+        for (int i = 0; i < n; i++)
+        {
+            double R = i == 0 ? r.Range(5, 8.5) : r.Range(2.8, 6), a = r.Range(0, Math.Tau), at = i == 0 ? 0 : r.Range(9, 26); double x = Math.Cos(a) * at, z = Math.Sin(a) * at; if (d.Rocks.Any(k => new D3(k.Pos.X - x, 0, k.Pos.Z - z).Length < k.R + R * 0.6)) continue;
+            int seed = (int)r.Int(0, 99999); double tall = new Rock(D3.Zero, R, seed).Surface(D3.Up); var rock = new Rock(new D3(x, LocalGround(g, x, z) - tall * r.Range(0.2, 0.4), z), R, seed);   /* its top stands 60 to 80% of its height out of the ground */ d.Rocks.Add(rock); ext = Math.Max(ext, at + R); int want = (int)r.Int(2, 4);
+            for (int k = 0, got = 0; k < (i == 0 ? 90 : 30) && got < want; k++)
+            {
+                double az = r.Range(0, Math.Tau), want0 = r.Range(0.5, 1.5), sy = 0.3; D3 nd = D3.Up; for (int it = 0; it < 4; it++) { nd = new D3(Math.Cos(az) * Math.Sqrt(1 - sy * sy), sy, Math.Sin(az) * Math.Sqrt(1 - sy * sy)); var q = rock.Pos + nd * rock.Surface(nd); sy = Math.Clamp((LocalGround(g, q.X, q.Z) + want0 - rock.Pos.Y) / rock.Surface(nd), 0, 0.95); }   /* the height on its side within reach of somebody standing */
+                var p = rock.Pos + nd * rock.Surface(nd); double up = p.Y - LocalGround(g, p.X, p.Z); if (up is < 0.3 or > 1.9 || rock.Seams.Any(s => (s - nd).Length * R < 5)) continue;
+                double roll = r.Unit(); int kind = roll < rare ? 2 : roll < rare + copper ? 1 : 0; rock.Seam(nd); var o = rock.Normal(nd); d.Fixtures.Add(new($"ore{i}_{k}", Fx.Ore, kind, Box.At(rock.Pos + nd * rock.Surface(nd) + o * 0.25, 1.7, 1.7, 1.7), o, "", d.Rocks.Count - 1)); got++;
+            }
+        }
+        d.Envelope = Box.At(D3.Zero, ext * 2, 20, ext * 2); return d;
+    }
+    /// <summary>The top of a rock (frame Y) over a point x, z of its frame, or null if the point is not over it.</summary>
+    static double? RockTop(Rock k, double x, double z)
+    {
+        double dx = x - k.Pos.X, dz = z - k.Pos.Z, s2 = dx * dx + dz * dz; if (s2 >= k.R * k.R) return null; double y = k.R;
+        for (int it = 0; it < 5; it++) { var q = new D3(dx, y, dz); double s = k.Surface(q / q.Length); if (s * s <= s2) return null; y = Math.Sqrt(s * s - s2); }
+        return k.Pos.Y + y;
+    }
+    /// <summary>The highest rock top of a place under a point of its frame, or -infinity.</summary>
+    double PlaceRocks(string frame, D3 l) { if (PlaceOf(frame) is not { } pl) return double.NegativeInfinity; double top = double.NegativeInfinity; foreach (var k in PlaceDef(pl).Rocks) if (RockTop(k, l.X, l.Z) is { } y) top = Math.Max(top, y); return top; }
+    /// <summary>The middle of a place's rock that stands more than a step over somebody's feet at a point of the place's frame.</summary>
+    D3? PlaceRockBy(Player p, D3 l) { if (PlaceOf(p.Frame) is not { } pl) return null; foreach (var k in PlaceDef(pl).Rocks) if (RockTop(k, l.X, l.Z) is { } y && y > p.Pos.Y + StepUp) return k.Pos; return null; }
+
+    /// <summary>Once a second: ships low over a body chart the places round the ground under them, and say what they found.</summary>
+    void ScanGround()
+    {
+        foreach (var s in Ships)
+        {
+            if (s.Destroyed || s.Dock != DockState.Free || !s.D("sensors").Powered) continue; int i = Over(s.Pos); if (i < 0) continue; var b = Sys.Bodies[i]; var w = s.Pos - BodyNow[i]; if (w.Length - b.R > ScanHigh) continue;
+            foreach (var pl in PlacesNear(i, BodyRot(i, Now).Inv() * w.Norm(), ScanReach)) { if (!Charted.Add(pl.Id)) continue; _targets = null; var o = Ores(pl.Id); Say(s, $"Sensors: {pl.Name}, " + string.Join(", ", o.Where(k => k.Value > 0).Select(k => $"{k.Value} {Items.Get(k.Key).Name.ToLower()}"))); }
+        }
+    }
+    /// <summary>Charted places, as targets.</summary>
+    IEnumerable<(string, string, string)> PlaceTargets() { foreach (var id in Charted) if (IsGround(id) && PlaceOf(id) is { } p) yield return (p.Id, p.Name, p.Site.Type); }
+}

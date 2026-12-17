@@ -83,6 +83,17 @@ The first two pieces of the design above: landing, and walking. Per-hull limits 
 - **A small planetary outpost with a pad** that lowers the ship in, as the design asks of planet ports, and that trades.
 - **Contracts that go to surfaces.** Planetary production feeds station economies, which is the direction you set for the economy.
 
+#### Stage 3 as built, piece 1: outcrops (17 December 2026)
+Asked for with a rule: it has to scale to a whole galaxy. So nothing on the ground is listed anywhere; it is worked out from the body's seed when somebody comes near, and only what people change is kept (`Mined`, `Rigs`, `Charted`, all keyed by place id).
+- **Places** (`sim/Places.cs`): each landable body has a grid of cells about `PlaceCell` (9 km) wide on the six faces of a cube; `PlaceShare` (30%) of them hold one place, on dry ground flatter than about 9°. A place's id is a ground frame id, so it is a frame like any other: people stand, drill and leave machines in it. `PlacesNear` and `PlaceOf` (from an id alone, on any machine) are cached; 35 places within 60 km take 9 ms to find cold.
+- **Outcrops**, the first kind: two to five rocks of bedrock (the asteroid `Rock` shape, two thirds out of the ground) with two to four ore seams each at a height somebody standing can drill. The body sets the share of cuprite and rare earth. Hand drill and extractors work as on rock clusters. Rocks are solid to feet; the set-down autopilot keeps `PlaceKeep` (45 m) off.
+- **Finding them:** a ship with sensors powered, lower than `ScanHigh` (30 km), charts the places within `ScanReach` (12 km) of the ground under her and says what ore each holds. Charted places are targets, marked on the glass, listed on the map under their body and on their own page.
+- **Getting there:** with a charted place as the target and within `SetDownTo` (40 km), the set-down autopilot (4) crosses to it, higher and faster the further it is (up to `SetDownAcross`, 160 m/s), and lands within 160 m of it: 10 km from 1.5 km up in three minutes.
+- **On foot:** within `PlaceReach` (120 m) people are moved into the place's frame.
+- **Drawing:** `FieldView` with `Ground` set: the soil's colour, darker, and stains kept close to the seams.
+- **Trying it:** playtest "Ore on the ground" (`test outcrop`). Scenes `tools/shots.sh OUT pl-`. Tests "places: …".
+- **Not yet:** hulls do not collide with outcrop rocks (the autopilot keeps clear of them); places on worlds with air have not been looked at.
+
 ### Stage 4: atmospheres
 - Scattering light (MIT Godot shaders exist to start from), drag and heating on the way in, clouds, weather from the body's physics, and sound that comes back when there is air.
 - This is the hardest stage and should wait until airless worlds feel right. Elite Dangerous shipped airless landings years before atmospheric ones.

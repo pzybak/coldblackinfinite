@@ -32,7 +32,7 @@ public record struct MoveInput(double X, double Y, double Z, double Roll, double
 
 public partial class World
 {
-    public StructureDef FrameDef(string id) => id.StartsWith("ship") ? Ship_(id)!.Def : IsGround(id) ? StructureDef.Ground : DefOf(Site(id)!);
+    public StructureDef FrameDef(string id) => id.StartsWith("ship") ? Ship_(id)!.Def : IsGround(id) ? PlaceOf(id) is { } pl ? PlaceDef(pl) : StructureDef.Ground : DefOf(Site(id)!);
     public (D3 pos, D3 vel, Quat rot, D3 ang) FramePose(string id) { if (Ship_(id) is { } s) return (s.Pos, s.Vel, s.Rot, s.AngVel); if (IsGround(id)) return Spot(id) is { } g ? GroundPose(g) : (D3.Zero, D3.Zero, Quat.Identity, D3.Zero); var d = Site(id)!; var n = SiteNow[id]; return (n.pos, n.vel, SiteRot(d), D3.Zero); }
     public Ship? Ship_(string id) => Ships.FirstOrDefault(s => s.Id == id);
     static bool InEnv(Ship s, D3 p) => s.Def.Envelope.Grow(0.02).Has(p);
