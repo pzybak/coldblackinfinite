@@ -4,6 +4,8 @@ namespace ColdBlack.Sim;
 public class Player
 {
     public string Id = "", Name = ""; [NoNet] public string Frame = "";          // structure this position is measured in
+    /// <summary>The ship of theirs they are using now. The others wait in storage. Empty in saves from before anyone could own two: then it is their only one.</summary>
+    public string Flies = "";
     [NoNet] public D3 Pos, Vel; [NoNet] public Quat Rot = Quat.Identity; [NoNet] public double Pitch; // walking: Pos is the feet. Floating: Pos is the body's centre.
     /* what their loan officer has still to say, and when the next line comes */ [JsonIgnore] public Queue<string> RadioQ = new(); [JsonIgnore] public double RadioAt; /* false while their game is still loading the world: nothing is said to them until it can be heard */ [JsonIgnore] public bool Listening = true;
     [JsonIgnore] public bool Online = true, Lamp; /* who may come aboard and use their things */ public HashSet<string> Crew = new(); /* proves who they are when they join a server; see net/Identity.cs */ [NoNet] public string Key = ""; public bool Admin; /* when they first came, and when they last left */ public double Joined, Left = -1; public bool God; /* debug mode: takes no damage and has no needs */ [NoNet] public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; [NoNet] public D3 Up = D3.Up;
@@ -33,8 +35,8 @@ public partial class World
     public StructureDef FrameDef(string id) => id.StartsWith("ship") ? Ship_(id)!.Def : DefOf(Site(id)!);
     public (D3 pos, D3 vel, Quat rot, D3 ang) FramePose(string id) { if (Ship_(id) is { } s) return (s.Pos, s.Vel, s.Rot, s.AngVel); var d = Site(id)!; var n = SiteNow[id]; return (n.pos, n.vel, SiteRot(d), D3.Zero); }
     public Ship? Ship_(string id) => Ships.FirstOrDefault(s => s.Id == id);
-    static bool InEnv(D3 p) => StructureDef.Kestrel.Envelope.Grow(0.02).Has(p);
-    public bool InShipEnvelope(Player p) { var q = p.Pos + p.Up * (p.Walking ? 0.5 : 0); if (p.Frame.StartsWith("ship")) return InEnv(q); return Beside(p) is { } s && InEnv(BayOf(s).In(q)); }
+    static bool InEnv(Ship s, D3 p) => s.Def.Envelope.Grow(0.02).Has(p);
+    public bool InShipEnvelope(Player p) { var q = p.Pos + p.Up * (p.Walking ? 0.5 : 0); if (p.Frame.StartsWith("ship")) return Ship_(p.Frame) is { } f ? InEnv(f, q) : StructureDef.Kestrel.Envelope.Grow(0.02).Has(q); return Beside(p) is { } s && InEnv(s, BayOf(s).In(q)); }
     /// <summary>Everybody who is in the game now. People who are offline are not in the world at all: nothing sees, moves or hurts them.</summary>
     public IEnumerable<Player> People { get { foreach (var p in Players) if (p.Online) yield return p; } }
     public Player? Who(string id) { foreach (var p in Players) if (p.Id == id) return p; return null; }
@@ -55,7 +57,7 @@ public partial class World
         if (clear) _near.Clear(); var def = FrameDef(frame); if (via != null) at = via.In(at); var q = Box.At(at, r * 2, r * 2, r * 2); bool inside = def.Exterior.Count == 0 || def.Envelope.Grow(0.5).Has(at); void Add(in Box b) { if (b.Hits(q)) _near.Add(via?.Out(b) ?? b); }
         foreach (var b in inside ? def.Solids : def.Exterior) Add(b.Box); if (!inside) return;
         if (Ship_(frame) is { Crates.Count: > 0 } cs) { var me = People.Where(x => x.Frame == frame || via != null && x.Frame == cs.DockedAt).Select(x => (x.Walking ? Body(x.Pos, x.Up, 1.75) : Box.At(x.Pos, 0.7, 0.7, 0.7)) is var b && x.Frame == frame ? b : via!.In(b)).ToList(); foreach (var k in cs.Crates) if (!me.Any(m => m.Grow(-1e-4).Hits(k.Box))) Add(k.Box); }  // cargo loaded onto somebody lets them walk out of it
-        if (def.Tubes && via == null) for (int k = 0; k < def.Berths.Count; k++) if (InBay(frame, k) is { Dock: DockState.Docked, Tube: >= 1 }) foreach (var t in StructureDef.TubeWalls) Add(def.Berths[k].Place(t));   // a tube that has reached its ship
+        if (def.Tubes && via == null) for (int k = 0; k < def.Berths.Count; k++) if (InBay(frame, k) is { Dock: DockState.Docked, Tube: >= 1 } ts) foreach (var t in ts.Def.TubeWallsTo) Add(def.Berths[k].Place(t));   // a tube that has reached its ship
         foreach (var b in def.Glass) Add(b.Box); if (def.Patches.Count > 0 && HasDen(frame)) foreach (var b in def.Patches) Add(b);
         for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i)) Add(def.Doors[i].Box);
         if (def.Parts.Count > 0) foreach (var f in def.Fixtures) if (f.Kind == Fx.Part && !PartGone(frame, f.Idx)) Add(f.Box);
@@ -105,7 +107,7 @@ public partial class World
     {
         var (s, room) = RoomOf(p); if (s != null && room >= 0) { pressure = s.P(room); temp = s.Rooms[room].Temp; return pressure > 0.45; }
         if (DenAirAt(p) is >= 0 and var den) { pressure = den; temp = 14; return den > 0.45; }
-        if (InStation(p)) { pressure = BayOf(p.Frame, DefOf(Site(p.Frame)!).RoomAt(p.Pos)) is { } bay ? DefOf(Site(p.Frame)!) is { Tubes: true } td && td.Berths[bay].Place(StructureDef.TubeIn).Has(p.Pos) ? TubeAir(p.Frame, bay) : BayAir(p.Frame, bay) : 1; temp = 19 - 60 * (1 - pressure); return pressure > 0.45; }   // a bay is only as full as its pumps have made it
+        if (InStation(p)) { pressure = BayOf(p.Frame, DefOf(Site(p.Frame)!).RoomAt(p.Pos)) is { } bay ? DefOf(Site(p.Frame)!) is { Tubes: true } td && td.Berths[bay].Place(InBay(p.Frame, bay)?.Def.TubeTo ?? StructureDef.TubeIn).Has(p.Pos) ? TubeAir(p.Frame, bay) : BayAir(p.Frame, bay) : 1; temp = 19 - 60 * (1 - pressure); return pressure > 0.45; }   // a bay is only as full as its pumps have made it
         pressure = 0; temp = -120; return false;
     }
 
@@ -228,7 +230,7 @@ public partial class World
         double feels = temp; if (p.SuitOn && p.SuitBattery > 0 && (temp < 12 || temp > 35)) { feels = 20; p.SuitBattery = Math.Max(0, p.SuitBattery - 100 * dt / 14400); }
         double dw = feels < 10 ? (feels - 10) * 0.010 : feels > 45 ? -(feels - 45) * 0.03 : 1.2; if (pr < 0.1 && feels < 0) dw *= 0.45; p.Warmth = Math.Clamp(p.Warmth + dw * dt, 0, 100);
         p.Stamina = Math.Min(p.MaxStamina, p.Stamina + (p.Vel.Length < 3.6 ? 11 : 0) * (p.Food < 15 || p.Water < 15 ? 0.4 : 1) * dt); p.StimT = Math.Max(0, p.StimT - dt);
-        p.Charging = false; if (p.SuitOn && ship != null && room == 4 && true) { var c = ship.Def.Fix("charger").Box.Center; if (p.Frame != ship.Id) c = BayOf(ship).Out(c); if ((c - p.Pos).Length < 2.4) { p.Charging = p.SuitBattery < 100; if (ship.D("charger").Powered) p.SuitBattery = Math.Min(100, p.SuitBattery + 1.6 * dt); if (ship.Air > 5 && p.SuitO2 < 100 && ship.P(4) > 0.3) { p.SuitO2 = Math.Min(100, p.SuitO2 + 3 * dt); ship.Air -= 0.05 * dt; } } }
+        p.Charging = false; if (p.SuitOn && ship != null && room == ship.Def.Fix("charger").Room) { var c = ship.Def.Fix("charger").Box.Center; if (p.Frame != ship.Id) c = BayOf(ship).Out(c); if ((c - p.Pos).Length < 2.4) { p.Charging = p.SuitBattery < 100; if (ship.D("charger").Powered) p.SuitBattery = Math.Min(100, p.SuitBattery + 1.6 * dt); if (ship.Air > 5 && p.SuitO2 < 100 && ship.P(4) > 0.3) { p.SuitO2 = Math.Min(100, p.SuitO2 + 3 * dt); ship.Air -= 0.05 * dt; } } }
         if (ship != null && room >= 0 && ship.Rooms[room].Fire > 0.15) { var f = ship.Rooms[room].Fire * (p.SuitOn ? 0.35 : 1); Hurt(p, "armr", 2 * f * dt, "fire"); Hurt(p, "legl", 2 * f * dt, "fire"); Hurt(p, "torso", 1.6 * f * dt, "fire"); }
         if (ship == null && Site(p.Frame) is { Def: "station" } hs && DefOf(hs).Hot is { Count: > 0 } hot && hot.Any(h => h.Grow(0.05).Has(p.Pos + new D3(0, 0.1, 0)))) { foreach (var k in new[] { "legl", "legr" }) Hurt(p, k, 45 * dt, "molten metal"); Hurt(p, "torso", 30 * dt, "molten metal"); }
         if (p.Head < 30 && p.StimT <= 0 && p.Blackout <= 0 && _r.Unit() < 0.02 * dt) p.Blackout = 3;

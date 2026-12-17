@@ -3,8 +3,8 @@ namespace ColdBlack.Sim;
 /// <summary>Flight half of the world: Newtonian motion under real gravity, flight assist, supercruise, autopilot, docking, collisions.</summary>
 public partial class World
 {
+    /// <summary>The Kestrel's speed cap and thrusts. Every hull has its own in HullDef; these are where the Kestrel's come from.</summary>
     public const double Cap = 220, AccFwd = 22, AccBack = 14, AccSide = 9, C = 299792458;
-    static readonly (D3 p, double r)[] HullSpheres = { (new(0, 1.1, -8), 1.9), (new(0, 1.2, -4), 2.9), (new(0, 1.2, 0), 2.9), (new(0, 1.2, 4), 2.9), (new(0, 1.2, 8), 2.9), (new(0, 1.2, 11), 2.4), (new(-4.5, 1.1, 8.5), 1.5), (new(4.5, 1.1, 8.5), 1.5) };
 
     public SiteDef? Site(string id) => Sys.Sites.FirstOrDefault(s => s.Id == id);
     public List<(string id, string name, string type)> Targets() => _targets ??= Sys.Sites.Select(s => (s.Id, s.Name, s.Type)).Concat(Sys.Bodies.Select(b => (Sys.Ref(b), b.Name, b.Kind.ToString()))).ToList();
@@ -34,9 +34,9 @@ public partial class World
             double dist = Math.Max(0, -b - Math.Sqrt(q)); if (dist < sp * 60 && (best == null || dist / sp < best.Time)) best = new(Sys.Bodies[i].Name, dist, sp, dist / sp);
         }
         if (near == null || Now < s.Grace) return best; var (pos, vel) = SiteNext[near.Id]; var rel = s.Vel - vel; double c = rel.Length; if (c < (s.Cleared ? 6 : 3)) return best;
-        double see = c * c / (2 * AccBack) * 1.5 + c * 3; var def = DefOf(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400 + see) return best;
+        double see = c * c / (2 * s.H.Back) * 1.5 + c * 3; var def = DefOf(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400 + see) return best;
         // step along the path by the gap to the nearest surface, which can never jump past one
-        var inv = SiteRot(near).Inv(); var p = inv * rp; var dir = inv * rel / c; var lq = inv * s.Rot; var boxes = def.Exterior.Count > 0 ? def.Exterior : def.Solids; var hull = HullSpheres.Select(h => (p: lq * h.p, h.r)).ToArray();
+        var inv = SiteRot(near).Inv(); var p = inv * rp; var dir = inv * rel / c; var lq = inv * s.Rot; var boxes = def.Exterior.Count > 0 ? def.Exterior : def.Solids; var hull = s.H.Spheres.Select(h => (p: lq * h.p, h.r)).ToArray();
         for (double t = 0; t < see;)
         {
             double gap = see; foreach (var (hp, hr) in hull) { var o = p + dir * t + hp; foreach (var b in boxes) gap = Math.Min(gap, (b.Box.Closest(o) - o).Length - hr); foreach (var k in def.Rocks) gap = Math.Min(gap, (k.Pos - o).Length - k.R - hr); }
@@ -71,7 +71,7 @@ public partial class World
     {
         if (s.Dock != DockState.Docked) return; if (Who(s.Owner)?.Loan is { Missed: >= 3 } debt) { Say(s, $"Docking clamps locked. {debt.Lender} has impounded this ship until the arrears are paid"); return; }
         if (!s.D("flight").Powered) { Say(s, "Flight controls have no power"); return; }
-        if (s.Venting) return; s.ToStore = false; s.DoorOpen[4] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Venting = true; s.Held = false; Say(s, Tubed(s) ? $"{Site(s.DockedAt)!.Name} control: emptying the tube to {BayOf(s).Name.ToLower()}. Clear it." : $"{Site(s.DockedAt)!.Name} control: pumping down {BayOf(s).Name.ToLower()}. Clear the floor.");
+        if (s.Venting) return; s.ToStore = false; s.DoorOpen[s.Def.LockOut] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Venting = true; s.Held = false; Say(s, Tubed(s) ? $"{Site(s.DockedAt)!.Name} control: emptying the tube to {BayOf(s).Name.ToLower()}. Clear it." : $"{Site(s.DockedAt)!.Name} control: pumping down {BayOf(s).Name.ToLower()}. Clear the floor.");
     }
     /// <summary>The bay's air goes back into the station's tanks before the lift moves, and comes out of them after; nobody unsuited may be on the floor while it is out.</summary>
     public const double BayVent = 7, BayPump = 14, TubeVent = 3, TubePump = 5, TubeReach = 6;
@@ -83,7 +83,7 @@ public partial class World
         s.Held = false; s.BayP = to < s.BayP ? Math.Max(to, s.BayP - dt / (tube ? TubeVent : BayVent)) : Math.Min(to, s.BayP + dt / (tube ? TubePump : BayPump)); return s.BayP == to;
     }
     /// <summary>Someone who would be hurt by the air going: in the bay, or its tube, outside the ship, with no working suit.</summary>
-    string? OnBayFloor(Ship s) { var b = BayOf(s); var def = DefOf(Site(s.DockedAt)!); return Players.FirstOrDefault(p => !p.Dead && p.Frame == s.DockedAt && (def.Tubes ? b.Place(StructureDef.TubeIn).Has(p.Pos) : def.RoomAt(p.Pos) == b.Room) && !InShipEnvelope(p) && !SuitWorks(p))?.Name; }
+    string? OnBayFloor(Ship s) { var b = BayOf(s); var def = DefOf(Site(s.DockedAt)!); return Players.FirstOrDefault(p => !p.Dead && p.Frame == s.DockedAt && (def.Tubes ? b.Place(s.Def.TubeTo).Has(p.Pos) : def.RoomAt(p.Pos) == b.Room) && !InShipEnvelope(p) && !SuitWorks(p))?.Name; }
     /// <summary>The air in a docking tube: what the ship at the end of it has let in, if it reaches the ship.</summary>
     public double TubeAir(string st, int i) => InBay(st, i) is { Dock: DockState.Docked, Tube: >= 1 } s ? s.BayP : 0;
     /// <summary>The air in a station's bay: whatever the ship in it has made of it, nothing while a lift is moving, otherwise full. A tube station's bays are never filled.</summary>
@@ -126,14 +126,14 @@ public partial class World
         if (s.Super == Sc.Charging) { if (!s.ScReady) { s.Super = Sc.Off; Say(s, "Supercruise stopped: the drive lost power or fuel"); } else if (Lock(s, 0.95) is { } lk) { s.Super = Sc.Off; Say(s, $"Supercruise stopped: too close to {lk.name}"); } else if ((s.ScCharge += dt / 5) >= 1) { s.Super = Sc.On; s.ScSpeed = 3000; s.Cleared = false; s.ScFrom = Nearest(s.Pos, DropOut + 3000)?.Id ?? ""; } }
         if (s.Super == Sc.On) { Cruise(s, thr, dt); s.D("flight").Work = 0.1; s.Felt = D3.Zero; return; }
         // --- thrust, in the ship's axes
-        var acc = D3.Zero; var rel = s.Vel - s.RefVel;
+        var acc = D3.Zero; var rel = s.Vel - s.RefVel; var h = s.H;   /* this hull's thrust on each axis */
         if (power && s.Fuel > 0)
         {
             if (s.Autopilot > 0) acc = (s.Rot.Inv() * ((_apVel - rel) * 1.6)).ClampLen(12);
-            else if (s.Assist) { var lv = s.Rot.Inv() * rel; var e = (new D3(s.Strafe.X * 45, s.Strafe.Y * 45, -thr * Cap) - lv) * 1.8; acc = new(Math.Clamp(e.X, -AccSide, AccSide), Math.Clamp(e.Y, -AccSide, AccSide), Math.Clamp(e.Z, -AccFwd, AccBack)); }
-            else acc = new(s.Strafe.X * AccSide, s.Strafe.Y * AccSide, thr > 0 ? -thr * AccFwd : -thr * AccBack);
+            else if (s.Assist) { var lv = s.Rot.Inv() * rel; var e = (new D3(s.Strafe.X * 45, s.Strafe.Y * 45, -thr * h.Cap) - lv) * 1.8; acc = new(Math.Clamp(e.X, -h.Side, h.Side), Math.Clamp(e.Y, -h.Down, h.Up), Math.Clamp(e.Z, -h.Fwd, h.Back)); }
+            else acc = new(s.Strafe.X * h.Side, s.Strafe.Y * (s.Strafe.Y > 0 ? h.Up : h.Down), thr > 0 ? -thr * h.Fwd : -thr * h.Back);
         }
-        s.Felt = acc; s.D("flight").Work = Math.Min(1, acc.Length / AccFwd); s.Fuel = Math.Max(0, s.Fuel - acc.Length / AccFwd * 0.012 * dt);
+        s.Felt = acc; s.D("flight").Work = Math.Min(1, acc.Length / h.Fwd); s.Fuel = Math.Max(0, s.Fuel - acc.Length / h.Fwd * 0.012 * h.Burn * dt);
         // --- velocity Verlet under gravity from every body
         if (!_grav.TryGetValue(s.Id, out var g0)) g0 = Sys.Gravity(s.Pos, BodyNow); var th = s.Rot * acc;
         s.Pos += s.Vel * dt + (g0 + th) * (0.5 * dt * dt); var g1 = Sys.Gravity(s.Pos, BodyNext); _grav[s.Id] = g1; s.Vel += (g0 + g1) * (0.5 * dt) + th * dt;
@@ -143,7 +143,7 @@ public partial class World
 
     void Cruise(Ship s, double thr, double dt)
     {
-        s.Fuel = Math.Max(0, s.Fuel - 0.035 * dt); if (!s.ScReady) { Drop(s, true); return; }
+        s.Fuel = Math.Max(0, s.Fuel - 0.035 * s.H.Burn * dt); if (!s.ScReady) { Drop(s, true); return; }
         double limit = 300 * C; int lockBody = -1;
         for (int i = 0; i < Sys.Bodies.Count; i++) { var d = (BodyNow[i] - s.Pos).Length; var alt = d - Sys.Bodies[i].R * 1.11; if (alt <= 0) lockBody = i; limit = Math.Min(limit, Math.Max(30000, alt / 5)); }
         foreach (var t in Sys.Sites) { var d = (SiteNow[t.Id].pos - s.Pos).Length; if (t.Id == s.Target) limit = Math.Min(limit, Math.Max(2000, d / 5)); if (t.Id == s.ScFrom) { if (d > DropOut + 3000) s.ScFrom = ""; if (d > 4500) continue; } if (d < 5000 || d < (t.Id == s.Target ? DropOut : 6000) && (SiteNow[t.Id].pos - s.Pos).Dot(s.Rot * D3.Forward) > 0) { Say(s, $"Dropping out near {t.Name}"); Drop(s, false); return; } }
@@ -196,7 +196,7 @@ public partial class World
                 else if (r.Length < 5000) { dir = (th + r.Norm()).Norm(); why = $"Clearing mass lock: {dep.Name}"; }
             }
             if (why == "" && lk != null) { var n = Nearest(s.Pos, 5200); dir = n != null ? (s.Pos - SiteNow[n.Id].pos).Norm() : (s.Pos - BodyNow[Enumerable.Range(0, Sys.Bodies.Count).MinBy(i => (BodyNow[i] - s.Pos).Length - Sys.Bodies[i].R)]).Norm(); why = $"Clearing mass lock: {lk}"; }
-            if (why != "") { _apVel = dir * Cap; s.ApNote = why; return; }
+            if (why != "") { _apVel = dir * s.H.Cap; s.ApNote = why; return; }
             s.ApNote = "Aligning"; if (off < 0.1 && s.Super == Sc.Off) { if (s.ScReady) ToggleSuper(s); else { s.Autopilot = 0; Say(s, "Autopilot: supercruise drive unavailable"); } } else if (s.Super == Sc.Charging) s.ApNote = "Drive charging"; return;
         }
         if (s.Super != Sc.Off) { ToggleSuper(s); return; }
@@ -228,12 +228,12 @@ public partial class World
                 s.Pos = pos + b.Ship;
                 if (DefOf(st).Tubes)   // the tube reaches out and seals before its air comes; going, it is emptied and drawn back
                 {
-                    if (s.Venting) { if (s.BayP > 0) Pump(s, 0, dt); else if (s.Tube > 0) s.Tube = Math.Max(0, s.Tube - dt / TubeReach); else { s.Venting = false; s.DoorOpen[4] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0; } }
+                    if (s.Venting) { if (s.BayP > 0) Pump(s, 0, dt); else if (s.Tube > 0) s.Tube = Math.Max(0, s.Tube - dt / TubeReach); else { s.Venting = false; s.DoorOpen[s.Def.LockOut] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0; } }
                     else if (s.Tube < 1) { s.Tube = Math.Min(1, s.Tube + dt / TubeReach); if (s.Tube >= 1 && !Mirror) Say(s, $"{st.Name} control: tube sealed to your airlock. Filling it."); }
                     else if (s.BayP < 1 && Pump(s, 1, dt) && !Mirror) Arrive(s, st);
                     break;
                 }
-                if (s.Venting) { if (Pump(s, 0, dt)) { s.Venting = false; s.DoorOpen[4] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0; } }
+                if (s.Venting) { if (Pump(s, 0, dt)) { s.Venting = false; s.DoorOpen[s.Def.LockOut] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0; } }
                 else if (s.BayP < 1 && Pump(s, 1, dt) && !Mirror) Arrive(s, st);
                 break;
             case DockState.Raising:
@@ -258,7 +258,7 @@ public partial class World
         }
         if (def.Rocks.Count > 0 && lv.Length > 60 && _r.Unit() < (lv.Length - 60) * 0.0012 * dt) s.Impact(lq * D3.Zero + new D3(_r.Range(-2, 2), 1, _r.Range(-9, 11)), 0.22, $"debris strike at {lv.Length:0} m/s inside a rock cluster", Now, ref _r);
         double worst = 0; D3 wn = D3.Zero, wp = D3.Zero; double deepest = 0;
-        foreach (var (hp, hr) in HullSpheres)
+        foreach (var (hp, hr) in s.H.Spheres)
         {
             var c = lp + lq * hp;
             void Hit(D3 q, double r) { var d = c - q; double l = d.Length; if (l >= hr + r) return; double pen = hr + r - l; if (pen > deepest) { deepest = pen; wn = l < 1e-6 ? D3.Up : d / l; wp = hp; } }

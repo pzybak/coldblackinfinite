@@ -333,15 +333,23 @@ al_x:   ret
 c_room: mov r0, m_rooms
         call puts
         mov r4, 0
-rm_lp:  mov r0, r4
+rm_lp:  in r0, LIFE+8           ; how many rooms this hull has
+        cmp r4, r0
+        jae rm_x
+        mov r0, r4
         mov r1, 2
         call putn
         mov r0, ' '
         call putc
-        mov r3, names
-        add r3, r4
-        ld r0, [r3]
-        call puts
+        mov r3, r4              ; its name, a letter a register from LIFE+128 + 16 * room
+        shl r3, 4
+        add r3, LIFE+128
+        mov r2, 11
+rm_nm:  in r0, r3
+        call putc
+        add r3, 1
+        sub r2, 1
+        jnz rm_nm
         mov r3, LIFE+16         ; pressure, thousandths of an atmosphere
         add r3, r4
         in r0, r3
@@ -356,9 +364,8 @@ rm_lp:  mov r0, r4
         call putt
         call nl
         add r4, 1
-        cmp r4, 8
-        jnz rm_lp
-        ret
+        jmp rm_lp
+rm_x:   ret
 
 c_pwr:  mov r0, m_power
         call puts
@@ -588,13 +595,4 @@ a_air:  .asciz "!! LOW AIR\n"
 a_cold: .asciz "!! COLD\n"
 a_pow:  .asciz "!! LOW POWER\n"
 a_grav: .asciz "!! GRAVITY OFFLINE\n"
-names:  .word r0n, r1n, r2n, r3n, r4n, r5n, r6n, r7n
-r0n:    .asciz "cockpit    "
-r1n:    .asciz "cabin      "
-r2n:    .asciz "corridor   "
-r3n:    .asciz "life supp. "
-r4n:    .asciz "airlock    "
-r5n:    .asciz "workshop   "
-r6n:    .asciz "engineering"
-r7n:    .asciz "cargo hold "
 secret: .asciz "kestrel-9-umbra"

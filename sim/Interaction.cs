@@ -35,7 +35,7 @@ public partial class World
     Aim Describe(Player p, string key, string frame)
     {
         if (Barred(p, key, frame) is { } why) return About(p, key, frame) with { Use = "", Hold = 0, Alt = why };
-        if (p.Load != null && Ship_(frame) is { } hs && (key.StartsWith("crate") || key.StartsWith("hold"))) return new(key, $"Hold  {hs.CargoBulk():0}/{Ship.HoldMax:0}", "stow " + (p.Load.Big == Canister ? "the ore" : "the " + NameOf(p.Load).ToLower()), 0.4, Tool: true);
+        if (p.Load != null && Ship_(frame) is { } hs && (key.StartsWith("crate") || key.StartsWith("hold"))) return new(key, $"Hold  {hs.CargoBulk():0}/{hs.HoldMax:0}", "stow " + (p.Load.Big == Canister ? "the ore" : "the " + NameOf(p.Load).ToLower()), 0.4, Tool: true);
         var a = About(p, key, frame); if (p.Load == null || a.Use == "" || key.StartsWith("leaf") || !key.StartsWith("drop") && !key.StartsWith("fire") && !key.StartsWith("fault") && !key.StartsWith("rig") && !HandsFull(FrameDef(frame).Fix(key).Kind) || key.EndsWith(".body") || key.EndsWith(".cell")) return a; return a with { Use = "", Hold = 0, Alt = "your hands are full" };
     }
     /// <summary>What to do about a tool that is not in hand.</summary>
@@ -73,19 +73,19 @@ public partial class World
             case Fx.Plug: { int c = ship!.Devs[x.Idx].Circuit; return p.CarriedPlug == x.Id ? new(key, $"{name} cable in hand", "put back") : new(key, $"{name}  on {StructureDef.Circuits[c]}  {ship.Devs[x.Idx].Load:0.0} kW", "pull its plug", 0, ship.Devs[x.Idx].On ? "{key:alt} switch off" : "{key:alt} switch on"); }
             case Fx.Socket: return p.CarriedPlug != "" ? new(key, name, $"connect {ship!.Def.Fix(p.CarriedPlug).Name}") : new(key, $"{name}  {ship!.Breakers[x.Idx].Load:0.0}/{ship.Breakers[x.Idx].Rating:0} kW", "");
             case Fx.Valve: return new(key, $"{name}  {ship!.Rooms[x.Idx].Valve * 100:0}% open  {ship.P(x.Idx) * 100:0}% atm", "hold to turn", 99, "", true);
-            case Fx.AirlockPanel: return new(key, $"Airlock  {ship!.P(4) * 100:0}% atm{(ship.AirlockPump < 0 ? ", pumping out" : ship.AirlockPump > 0 ? ", filling" : "")}", ship.DoorOpen[3] || ship.DoorOpen[4] ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, ship.DoorOpen[3] || ship.DoorOpen[4] ? "close both doors first" : "");
+            case Fx.AirlockPanel: { bool open = ship!.DoorOpen[ship.Def.LockIn] || ship.DoorOpen[ship.Def.LockOut]; return new(key, $"Airlock  {ship.P(ship.Def.Airlock) * 100:0}% atm{(ship.AirlockPump < 0 ? ", pumping out" : ship.AirlockPump > 0 ? ", filling" : "")}", open ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, open ? "close both doors first" : ""); }
             case Fx.Terminal: return frame.StartsWith("ship") && !ship!.D("computer").Powered ? new(key, name, "", 0, "no power") : new(key, name, "use");
             case Fx.Plc: return new(key, name, "", 0, "programmed from the ship computer (F2)");
             case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5, p.Jobs.Any(c => c.Expires < Now + 8 * 3600) ? "a contract will expire before you wake" : "");
             case Fx.PilotSeat: return new(key, name, "sit");
-            case Fx.Galley: return new(key, $"{name}  water {ship!.Water:0}%", "drink", 0, "{key:alt} heat a ration from the hold");
+            case Fx.Galley: return new(key, $"{name}  water {ship!.Water / ship.WaterMax * 100:0}%", "drink", 0, "{key:alt} heat a ration from the hold");
             case Fx.Locker: return new(key, name, ship == null ? "" : (p.SuitOn || p.Has("suit")) && Taken(ship) ? "hang up suit" : !Taken(ship) ? (ship.DrillTaken ? "take suit" : "take suit and drill") : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "{key:alt} take the emergency hull patch");
             case Fx.Charger: return new(key, $"{name}  battery {p.SuitBattery:0}%  oxygen {p.SuitO2:0}%", "", 0, p.SuitOn ? ship!.D("charger").Powered ? "charging while you stand here" : "no power" : "wear the suit to charge it");
-            case Fx.Reactor: return new(key, $"{name}  {ship!.Breakers.Sum(b => b.Load):0.0}/{Ship.ReactorMax * ship.Reactor / 100:0} kW  fuel {ship.Fuel:0}%", "");
-            case Fx.Battery: return new(key, $"{name}  {ship!.Battery / Ship.BatteryMax * 100:0}%", "");
-            case Fx.GravGen: case Fx.O2Gen: case Fx.Heater: case Fx.Recycler: case Fx.Drive: { var id = x.Id == "grav" ? "grav" : x.Id; var d = ship!.D(id); string extra = x.Kind == Fx.O2Gen ? $"  air tank {ship.Air / Ship.AirMax * 100:0}%" : x.Kind == Fx.Recycler ? $"  water {ship.Water:0}%" : ""; return new(key, $"{name}  {(d.Powered ? "running" : !d.Cable ? "cable cut" : d.Health <= 20 ? "damaged" : "no power")}{extra}", ""); }
+            case Fx.Reactor: return new(key, $"{name}  {ship!.Breakers.Sum(b => b.Load):0.0}/{ship.ReactorMax * ship.Reactor / 100:0} kW  fuel {ship.Fuel / ship.FuelMax * 100:0}%", "");
+            case Fx.Battery: return new(key, $"{name}  {ship!.Battery / ship.BatteryMax * 100:0}%", "");
+            case Fx.GravGen: case Fx.O2Gen: case Fx.Heater: case Fx.Recycler: case Fx.Drive: { var id = x.Id == "grav" ? "grav" : x.Id; var d = ship!.D(id); string extra = x.Kind == Fx.O2Gen ? $"  air tank {ship.Air / ship.AirMax * 100:0}%" : x.Kind == Fx.Recycler ? $"  water {ship.Water / ship.WaterMax * 100:0}%" : ""; return new(key, $"{name}  {(d.Powered ? "running" : !d.Cable ? "cable cut" : d.Health <= 20 ? "damaged" : "no power")}{extra}", ""); }
             case Fx.Slot: { var s = ship!.Slots[x.Idx]; return new(key, s.Module == "" ? $"{name} (empty)" : Items.Modules.First(m => m.Id == s.Module).Name, s.Module == "medbay" ? "treat injuries" : s.Module == "" ? "" : "use", s.Module == "medbay" ? 4 : 0, s.Module == "" ? "fit a module at a shipyard" : ""); }
-            case Fx.Hold: return new(key, $"{name}  {ship!.CargoBulk():0}/{Ship.HoldMax:0}", "open");
+            case Fx.Hold: return new(key, $"{name}  {ship!.CargoBulk():0}/{ship.HoldMax:0}", "open");
             case Fx.Container: { var l = Wrecks.First(w => w.Id == frame).Loot.GetValueOrDefault($"box{x.Idx}"); bool any = l is { Count: > 0 }; return new(key, name, any ? "search" : "", any ? 1.2 : 0, any ? "" : "empty"); }
             case Fx.Recorder: { bool t = Wrecks.First(w => w.Id == frame).RecorderTaken; return new(key, name, t ? "" : "cut loose", t ? 0 : 3, t ? "already removed" : ""); }
             case Fx.Log: return new(key, name, "read");
@@ -106,9 +106,9 @@ public partial class World
         if (!open && dp > 0.25) return new(key, $"{d.Name} door{warn}", "force open", 2.5); return new(key, $"{d.Name} door{warn}", open ? "close" : "open", s.D("doors").Powered ? 0 : 1.6, s.D("doors").Powered ? "" : "no power, cranking by hand");
     }
     /// <summary>What the airlock button does next: the opposite of what the pump is doing, or of how the room is now.</summary>
-    static bool PumpOut(Ship s) => s.AirlockPump != 0 ? s.AirlockPump > 0 : s.P(4) > 0.5;
+    static bool PumpOut(Ship s) => s.AirlockPump != 0 ? s.AirlockPump > 0 : s.P(s.Def.Airlock) > 0.5;
     /// <summary>The outer door, used from outside with air behind it, runs the airlock instead of opening.</summary>
-    bool Cycles(Player p, Ship s, int i, double dp) => i == 4 && !s.DoorOpen[4] && dp > 0.1 && s.ExtP < 0.5 && RoomOf(p).room < 0;
+    bool Cycles(Player p, Ship s, int i, double dp) => i == s.Def.LockOut && !s.DoorOpen[i] && dp > 0.1 && s.ExtP < 0.5 && RoomOf(p).room < 0;
     static bool Taken(Ship s) => s.LockerEmpty;
 
     void Interact(Player p, double dt)
@@ -141,8 +141,8 @@ public partial class World
         if (key.StartsWith("fault")) { var f = s!.Faults.First(x => "fault" + x.Id == key); if (!p.Has(f.Need)) return; p.Give(f.Need, -1); s.Repair(f); s.Note(Now, $"Repaired: {f.Label}"); Event("repair", p.Id, 1); return; }
         var fx = key.StartsWith("leaf") ? null : FrameDef(frame).Fix(key); int i = fx?.Idx ?? int.Parse(key[4..]);
         if (fx == null || fx.Kind == Fx.DoorPanel) { if (s == null) return; double dp = Math.Abs(s.P(s.Def.Doors[i].A) - s.P(s.Def.Doors[i].B));
-            if (Cycles(p, s, i, dp)) { if (s.DoorOpen[3]) { s.DoorOpen[3] = false; Event("door", frame, 0); } s.AirlockPump = -1; s.LockCycle = true; Event("pump", frame, 1); return; }
-            s.DoorOpen[i] = !s.DoorOpen[i]; s.ForcedDoor = -1; s.ForcedT = 0; if (s.DoorOpen[i] && dp > 0.25) { s.ForcedDoor = i; s.ForcedT = Ship.ForcedHold; } Event("door", frame, s.DoorOpen[i] ? 1 : 0); if (i is 3 or 4 && s.DoorOpen[i]) s.AirlockPump = 0; return; }
+            if (Cycles(p, s, i, dp)) { if (s.DoorOpen[s.Def.LockIn]) { s.DoorOpen[s.Def.LockIn] = false; Event("door", frame, 0); } s.AirlockPump = -1; s.LockCycle = true; Event("pump", frame, 1); return; }
+            s.DoorOpen[i] = !s.DoorOpen[i]; s.ForcedDoor = -1; s.ForcedT = 0; if (s.DoorOpen[i] && dp > 0.25) { s.ForcedDoor = i; s.ForcedT = Ship.ForcedHold; } Event("door", frame, s.DoorOpen[i] ? 1 : 0); if ((i == s.Def.LockIn || i == s.Def.LockOut) && s.DoorOpen[i]) s.AirlockPump = 0; return; }
         switch (fx.Kind)
         {
             case Fx.Breaker: { var b = s!.Breakers[i]; b.Closed = !b.Closed; if (b.Closed) b.Heat = 0; Event("breaker", p.Id, b.Closed ? 1 : 0); break; }
@@ -151,7 +151,7 @@ public partial class World
             case Fx.AirlockPanel: s!.AirlockPump = PumpOut(s) ? -1 : 1; Event("pump", frame, 1); break;
             case Fx.Terminal: p.AtTerminal = true; p.TermAt = frame; p.TermIdx = i; break;
             case Fx.Bunk: if (CantSleep(p) is { } why) Tell(p, why); else p.Asleep = true; break;
-            case Fx.PilotSeat: if (People.Any(q => q.Seated && RoomOf(q).ship == s)) break; p.Seated = true; p.Walking = true; p.Vel = D3.Zero; PutAboard(p, s!, new(0, 0, -7.35)); p.Pitch = 0; p.Crouched = false; break;
+            case Fx.PilotSeat: if (People.Any(q => q.Seated && RoomOf(q).ship == s)) break; p.Seated = true; p.Walking = true; p.Vel = D3.Zero; PutAboard(p, s!, s!.Def.Seat); p.Pitch = 0; p.Crouched = false; break;
             case Fx.Galley: if (s!.Water < 1) { Tell(p, "The tank is dry"); break; } s.Water -= 1; p.Water = Math.Min(100, p.Water + 35); Event("use", p.Id, 1); break;
             case Fx.Locker:
                 if (s == null) break;

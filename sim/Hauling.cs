@@ -41,7 +41,7 @@ public partial class World
     /// <summary>The next thing to do for the most urgent job, or null without one.</summary>
     public string? Job(Player p)
     {
-        if (p.Jobs.Count == 0) return null; var here = StationOf(p); var ship = Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed); bool Ready(Contract c) => c.Kind == "salvage" ? Have(p, "recorder") > 0 : Have(p, c.Good) >= c.Qty;
+        if (p.Jobs.Count == 0) return null; var here = StationOf(p); var ship = Mine(p); bool Ready(Contract c) => c.Kind == "salvage" ? Have(p, "recorder") > 0 : Have(p, c.Good) >= c.Qty;
         if (p.Jobs.FirstOrDefault(c => c.To == here && Ready(c)) is { } now) return $"{(now.Kind == "salvage" ? "Hand in the flight recorder" : $"Hand in {now.Qty}x {Items.Get(now.Good).Name}")} at the contracts desk here for {now.Pay:#,0} cr.";
         var c = p.Jobs.MinBy(c => c.Expires)!; string To(string id) => ship?.Target == id ? "" : " Set the course on the map from the pilot seat."; var left = $"{Left(c.Expires - Now)} left.";
         if (Ready(c)) return $"Deliver {(c.Kind == "salvage" ? "the flight recorder" : $"{c.Qty}x {Items.Get(c.Good).Name}")} to {Site(c.To)!.Name}, {left}{To(c.To)}";

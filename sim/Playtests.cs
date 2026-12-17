@@ -21,8 +21,8 @@ public partial class World
     void RunTest(Player p, string name)
     {
         void Out(string t) => Event("cheat", p.Id, 1, t); var t = Playtests.FirstOrDefault(x => x.Id == name); if (t == null) { Out("test NAME, one of: " + string.Join(", ", Playtests.Select(x => x.Id))); return; }
-        var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) { Cheat(p, "newship"); s = Ships.First(x => x.Owner == p.Id && !x.Destroyed); }
-        p.Load = null; p.HoldId = ""; p.Hold = 0; p.CarriedPlug = ""; Restore(p); Cheat(p, "fix"); Cheat(p, "fill"); void Have(string id) { if (!p.Has(id)) p.Give(id); } void Stow(string id, int n) { int k = Math.Min(n - s.Cargo.GetValueOrDefault(id), (int)((Ship.HoldMax - s.CargoBulk()) / Items.Get(id).Bulk)); if (k > 0) AddCargo(s, id, k); }
+        var s = Mine(p); if (s == null) { Cheat(p, "newship"); s = Mine(p)!; }
+        p.Load = null; p.HoldId = ""; p.Hold = 0; p.CarriedPlug = ""; Restore(p); Cheat(p, "fix"); Cheat(p, "fill"); void Have(string id) { if (!p.Has(id)) p.Give(id); } void Stow(string id, int n) { int k = Math.Min(n - s.Cargo.GetValueOrDefault(id), (int)((s.HoldMax - s.CargoBulk()) / Items.Get(id).Bulk)); if (k > 0) AddCargo(s, id, k); }
         string Near(bool wreck) => Sys.Sites.First(x => x.Def != "station" && x.Def == "wreck" == wreck).Id; Fixture Seam(string at) => DefOf(Site(at)!).Fixtures.First(f => f.Kind == Fx.Ore && RigOn(at, f.Id) == null && TopLeft(at, f) > 0 && DeepLeft(at, f) > 20);
         void FloatAt(string at, D3 pos, D3 look, D3? up = null) { p.Seated = p.AtTerminal = p.Asleep = p.Crouched = p.Boots = p.Walking = false; p.SuitOn = true; p.Frame = at; p.Pos = pos; p.Vel = D3.Zero; p.Pitch = 0; var d = look - pos; p.Rot = Quat.Look(d, up ?? (Math.Abs(d.Norm().Y) > 0.95 ? D3.Forward : D3.Up)); p.Up = D3.Up; }
         void AtSeam(string at, Fixture f, double far) { var (o, x, y, z) = Stand(f); FloatAt(at, o + y * 1.6 + z * far, o + y * 0.5, y); } static Drop Whole(string id) => new() { Big = id, Items = new() { [id] = 1 } };

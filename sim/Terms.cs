@@ -32,7 +32,7 @@ public partial class World
     {
         foreach (var p in People)
         {
-            var d = p.Loan; if (d.Debt <= 0 || d.Shown.Contains("power") && d.Shown.Contains("hull") && d.Shown.Contains("dock")) continue; var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed); if (s == null) continue;
+            var d = p.Loan; if (d.Debt <= 0 || d.Shown.Contains("power") && d.Shown.Contains("hull") && d.Shown.Contains("dock")) continue; var s = Mine(p); if (s == null) continue;
             if (s.GravityOn) Showed(p, "power"); if (!s.Faults.Any(f => f.Kind == "breach")) Showed(p, "hull"); if (s.Dock == DockState.Docked && s.BayP >= 1) Showed(p, "dock");
         }
     }
@@ -42,5 +42,5 @@ public partial class World
     void Release(Player p) { bool first = p.Loan.Released < 0; if (first) p.Loan.Released = Now; p.Loan.Bought.Clear(); p.Loan.Missed = 0; p.Loan.Arrears = 0; Tell(p, $"{p.Loan.Lender}: paid in full. The ship is yours"); if (first) Event("title", p.Id, 1); }
     /// <summary>Only an owner names a ship, at a station, and only with nothing owed on it.</summary>
     public bool MayName(Player p) => p.Loan.Debt <= 0 && StationOf(p) != null && Ships.Any(s => s.Owner == p.Id && !s.Destroyed);
-    void Rename(Player p, string name) { if (!MayName(p) || string.IsNullOrWhiteSpace(name)) return; var s = Ships.First(x => x.Owner == p.Id && !x.Destroyed); var n = Clean(name); if (n == s.Name) return; s.Note(Now, $"Renamed from {s.Name} to {n}"); s.Name = n; Tell(p, $"Registered as the {n}"); }
+    void Rename(Player p, string name) { if (!MayName(p) || string.IsNullOrWhiteSpace(name)) return; var s = (ShipAt(p) ?? Mine(p))!; var n = Clean(name); if (n == s.Name) return; s.Note(Now, $"Renamed from {s.Name} to {n}"); s.Name = n; Tell(p, $"Registered as the {n}"); }
 }

@@ -34,7 +34,7 @@ public partial class World
     public Container? Store(Player p, string name)
     {
         if (name == "pack") return new(p.Bag, p.Grid, Player.BagMax, PackSlots);
-        if (name == "hold") { var (s, room) = RoomOf(p); return s != null && room == 7 && May(p, s.Owner) ? new(s.Cargo, s.Grid, Ship.HoldMax, HoldSlots) : null; }
+        if (name == "hold") { var (s, room) = RoomOf(p); return s != null && room == s.Def.HoldRoom && May(p, s.Owner) ? new(s.Cargo, s.Grid, s.HoldMax, HoldSlots) : null; }
         if (name.StartsWith("box") && Wrecks.FirstOrDefault(w => w.Id == p.Frame) is { } k && k.Loot.TryGetValue(name, out var loot) && FrameDef(p.Frame).Fixtures.FirstOrDefault(f => f.Id == name) is { } fx && (fx.Box.Closest(p.Eye) - p.Eye).Length < 3) { if (!k.Grids.TryGetValue(name, out var g)) k.Grids[name] = g = new(); return new(loot, g, 999, BoxSlots); }
         return null;
     }
@@ -75,5 +75,5 @@ public partial class World
     public (string id, int price)? BestSeller(string g) => Prices.Where(p => p.Value.Stock(g) > 0).OrderBy(p => p.Value.Ask(g)).Select(p => ((string, int)?)(p.Key, p.Value.Ask(g))).FirstOrDefault();
     /// <summary>How many of a good the player's contracts still call for, and how many are on board.</summary>
     public int Needed(Player p, string g) => p.Jobs.Where(c => c.Kind == "supply" && c.Good == g).Sum(c => c.Qty);
-    public int Have(Player p, string g) => p.Bag.GetValueOrDefault(g) + (Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed)?.Cargo.GetValueOrDefault(g) ?? 0);
+    public int Have(Player p, string g) => p.Bag.GetValueOrDefault(g) + (Mine(p)?.Cargo.GetValueOrDefault(g) ?? 0);
 }

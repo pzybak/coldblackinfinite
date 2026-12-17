@@ -36,7 +36,7 @@ public partial class World
     /// <summary>Empties what the player carries into the hold of the ship they stand in.</summary>
     void Stow(Player p, Ship s)
     {
-        if (p.Load is not { } d) return; double room = Ship.HoldMax - s.CargoBulk(); int moved = 0; foreach (var (id, n) in d.Items.ToList()) { int k = Math.Min(n, (int)(room / Items.Get(id).Bulk + 1e-6)); if (k < 1) continue; AddCargo(s, id, k); room -= k * Items.Get(id).Bulk; moved += k; if ((d.Items[id] -= k) <= 0) d.Items.Remove(id); }
+        if (p.Load is not { } d) return; double room = s.HoldMax - s.CargoBulk(); int moved = 0; foreach (var (id, n) in d.Items.ToList()) { int k = Math.Min(n, (int)(room / Items.Get(id).Bulk + 1e-6)); if (k < 1) continue; AddCargo(s, id, k); room -= k * Items.Get(id).Bulk; moved += k; if ((d.Items[id] -= k) <= 0) d.Items.Remove(id); }
         if (moved == 0) { Tell(p, "No room in the hold"); return; } if (d.Items.Count == 0) p.Load = null; else Tell(p, "The hold is full"); Tidy(); Event("clunk", p.Id, 0.8);
     }
     /// <summary>Takes one big thing out of the hold and into the player's hands.</summary>
