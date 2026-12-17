@@ -122,7 +122,27 @@ public partial class World
     }
     void Stow(Ship s) { s.DoorOpen[s.Def.LockOut] = false; s.Dock = DockState.Raising; s.DockT = 0; s.ToStore = true; if (Who(s.Owner) is { } o) Tell(o, $"{Site(s.DockedAt)!.Name} has moved {s.Name} to storage. Call it back from the berth desk there"); }
     /// <summary>Asks for a stored ship back.</summary>
-    void CallUp(Player p, string sid) { var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Dock == DockState.Stored && x.DockedAt == sid); if (s == null || s.Queued != "") return; s.Queued = sid; s.QueuedAt = Now; Assign(sid); if (s.Dock == DockState.Stored) Tell(p, $"Every berth is taken. {s.Name} is number {Queue(sid).IndexOf(s) + 1} in the queue"); }
+    void CallUp(Player p, string sid, string id = "") { var s = Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Dock == DockState.Stored && x.DockedAt == sid && (id == "" || x.Id == id)); if (s == null || s.Queued != "") return; s.Queued = sid; s.QueuedAt = Now; Assign(sid); if (s.Dock == DockState.Stored) Tell(p, $"Every berth is taken. {s.Name} is number {Queue(sid).IndexOf(s) + 1} in the queue"); }
+    /// <summary>Most ships one player may own at once.</summary>
+    public const int FleetMax = 4;
+    /// <summary>Buys a new hull at a station's shipyard. Only once the loan is paid off. The ship you were using, if it is in a bay here and nobody is aboard, goes below to storage; the new one comes up in its place and is the one you use from now on.</summary>
+    void BuyShip(Player p, string sid, string hull, Func<int, bool> pay)
+    {
+        var h = HullDef.All.FirstOrDefault(x => x.Id == hull && x.Price > 0); if (h == null) return;
+        if (p.Loan.Debt > 0) { Tell(p, $"Tessaract Shipworks sells new hulls only to clear accounts. Settle with {p.Loan.Lender} first"); return; }
+        if (Fleet(p).Count() >= FleetMax) { Tell(p, $"The registry allows one captain {FleetMax} hulls. Sell or scrap one first"); return; }
+        if (!pay(h.Price)) return;
+        var s = Ship.New($"ship{_nextShip++}", h.Name, h.Id); s.Owner = p.Id; s.Target = sid; Ships.Add(s); Leave_(p, sid); Moor(s, sid); p.Flies = s.Id; s.Note(Now, $"Bought new from Tessaract Shipworks at {Site(sid)!.Name}");
+        Tell(p, s.Dock == DockState.Docked ? $"Your {h.Name} is in {BayOf(s).Name.ToLower()}" : $"Your {h.Name} is in storage below. Ask for it at the berth desk");
+    }
+    /// <summary>Switches to another of your ships kept at this station. The one you were using goes below if it is in a bay here with nobody aboard.</summary>
+    void TakeOut(Player p, string sid, string id)
+    {
+        var s = Fleet(p).FirstOrDefault(x => x.Id == id && x.DockedAt == sid && x.Dock != DockState.Free); if (s == null || s.Id == Mine(p)?.Id) return; Leave_(p, sid); p.Flies = s.Id;
+        if (s.Dock == DockState.Stored) CallUp(p, sid, s.Id); else Tell(p, $"{s.Name} is in {BayOf(s).Name.ToLower()}");
+    }
+    /// <summary>Sends the ship a player was using below, if it is in a bay at this station and empty.</summary>
+    void Leave_(Player p, string sid) { if (Mine(p) is { Dock: DockState.Docked } old && old.DockedAt == sid && !People.Any(q => q.Frame == old.Id || RoomOf(q).ship == old)) Stow(old); }
     /// <summary>The player's own ship at the station they are in, if it is in a bay: the one they stand in, or the one they use, or any other of theirs.</summary>
     public Ship? ShipAt(Player p) { var st = StationOf(p); return st == null ? null : RoomOf(p).ship is { Dock: DockState.Docked } r && r.Owner == p.Id ? r : Mine(p) is { Dock: DockState.Docked } m && m.DockedAt == st ? m : Ships.FirstOrDefault(s => s.Owner == p.Id && !s.Destroyed && s.Dock == DockState.Docked && s.DockedAt == st); }
     /// <summary>The ship a player is using now, whichever station or stretch of space it is in.</summary>
