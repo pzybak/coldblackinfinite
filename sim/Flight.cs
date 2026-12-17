@@ -49,7 +49,7 @@ public partial class World
         if (Mirror) return;
         if (s.Super == Sc.On) { Drop(s, s.ScSpeed > 3e6); return; }
         if (s.Super == Sc.Charging) { s.Super = Sc.Off; s.ScCharge = 0; return; }
-        if (s.Dock != DockState.Free) return; if (!s.ScReady) { Say(s, "Supercruise drive has no power or fuel"); return; }
+        if (s.Dock != DockState.Free || s.Landed) return; if (!s.ScReady) { Say(s, "Supercruise drive has no power or fuel"); return; }
         if (Lock(s) is { } m) { foreach (var p in Aboard(s)) Event("msg", p.Id, 1, $"Too close for supercruise. Get {(m.need < 10000 ? $"{m.need / 1000:0} km" : $"{m.need / 1000:#,0} km")} clear of {m.name}"); return; }
         // a drive started pointing at something close by would only drop out again at once
         if (s.Autopilot == 0) foreach (var t in Sys.Sites)
@@ -61,7 +61,7 @@ public partial class World
     }
     public void SetAutopilot(Ship s, int mode)
     {
-        s.Autopilot = mode is >= 0 and <= 3 ? mode : 0; s.ApNote = ""; if (mode == 0) { s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; return; }
+        s.Autopilot = mode is >= 0 and <= 4 ? mode : 0; s.ApNote = ""; if (mode == 0) { s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; return; } if (mode == 4) { StartSetDown(s); return; }
         if (mode == 2) { if (Site(s.Target)?.Def != "station") { s.Autopilot = 0; Say(s, "Docking needs a station selected"); } else if ((SiteNow[s.Target].pos - s.Pos).Length <= DockRange) RequestDock(s); else Say(s, $"Autopilot: flying to {Site(s.Target)!.Name}. Clearance is asked for within {DockRange / 1000:0} km"); }
         else if (mode == 1 && s.Target == "") { s.Autopilot = 0; Say(s, "No target selected"); }
     }
@@ -69,7 +69,7 @@ public partial class World
     public const double DropOut = 12000, DockRange = 15000, Clear = 7000; /* how wide a berth the autopilot gives a place it is leaving */
     public void Launch(Ship s)
     {
-        if (s.Dock != DockState.Docked) return; if (Who(s.Owner)?.Loan is { Missed: >= 3 } debt) { Say(s, $"Docking clamps locked. {debt.Lender} has impounded this ship until the arrears are paid"); return; }
+        if (s.Landed && s.D("flight").Powered && s.Fuel > 0) { TakeOff(s); return; } if (s.Dock != DockState.Docked) return; if (Who(s.Owner)?.Loan is { Missed: >= 3 } debt) { Say(s, $"Docking clamps locked. {debt.Lender} has impounded this ship until the arrears are paid"); return; }
         if (!s.D("flight").Powered) { Say(s, "Flight controls have no power"); return; }
         if (s.Venting) return; s.ToStore = false; s.DoorOpen[s.Def.LockOut] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Venting = true; s.Held = false; Say(s, Tubed(s) ? $"{Site(s.DockedAt)!.Name} control: emptying the tube to {BayOf(s).Name.ToLower()}. Clear it." : $"{Site(s.DockedAt)!.Name} control: pumping down {BayOf(s).Name.ToLower()}. Clear the floor.");
     }
@@ -111,8 +111,9 @@ public partial class World
     void Fly(Ship s, double dt)
     {
         if (s.Destroyed) return; s.Safe = Mirror || Who(s.Owner) is { God: true }; if (s.Dock != DockState.Free || s.Super == Sc.On) s.Warn = null;
+        if (s.Landed) { OnGround(s, dt); return; }
         if (s.Dock != DockState.Free) { Docking(s, dt); return; }
-        bool power = s.D("flight").Powered; if (!power) { s.Autopilot = 0; s.CpuControl = false; }
+        Legs(s, dt); bool power = s.D("flight").Powered; if (!power) { s.Autopilot = 0; s.CpuControl = false; }
         var near = Nearest(s.Pos, 40000); s.Ref = near?.Name ?? "free-fall frame";
         if (s.Autopilot > 0 && power) { Pilot(s, near, dt); if (near?.Def == "station" && s.Super == Sc.Off && s.ApNote != "Descending to pad" && (s.Pos - SiteNow[near.Id].pos).Length < 1200) _apVel = Traffic(s, _apVel, near, !s.ApNote.StartsWith("Clearing") && !s.ApNote.StartsWith("Going round")); }   /* near any station, coming, going or passing: give way */
         var thr = power ? Math.Clamp(s.Throttle, -1, 1) : 0; var rate = power ? s.Rates : D3.Zero;
@@ -171,6 +172,7 @@ public partial class World
         s.Strafe = D3.Zero; s.Assist = true; _apVel = D3.Zero; s.Throttle = 0; s.Rates = D3.Zero;
         void Turn(Quat to) { var e = (s.Rot.Inv() * to).ToVec() * 1.5; s.Rates = new(Math.Clamp(e.X / 0.9, -1, 1), Math.Clamp(e.Y / 0.55, -1, 1), Math.Clamp(e.Z / 1.5, -1, 1)); }
         if (s.Autopilot == 3) { s.ApNote = "Holding position"; if (s.Super == Sc.On) ToggleSuper(s); return; }
+        if (s.Autopilot == 4) { SetDown(s); return; }
         var t = Site(s.Target); var tp = TargetPos(s); var to = tp - s.Pos; double dist = to.Length; var up = s.Rot * D3.Up;
         if (t == null || dist > 30000)
         {

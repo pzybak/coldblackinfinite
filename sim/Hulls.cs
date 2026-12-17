@@ -14,6 +14,8 @@ public sealed class HullDef
     public double Burn = 1;
     /// <summary>Spheres round the hull for collisions, in the ship's axes, and boxes other ships bump into.</summary>
     public (D3 p, double r)[] Spheres = Array.Empty<(D3, double)>(); public Box[] Outline = Array.Empty<Box>();
+    /// <summary>Where the landing gear's feet touch the ground when it is down, in the ship's axes: a nose leg and two mains, or four legs. Taken from the gear models.</summary>
+    public D3[] Feet = Array.Empty<D3>();
     Func<StructureDef> _make = null!; StructureDef? _def;
     public StructureDef Def => _def ??= _make();
     /// <summary>The heaviest surface gravity it can hold itself up against with a margin to spare.</summary>
@@ -25,7 +27,7 @@ public sealed class HullDef
         Id = "kestrel", Name = "Kestrel", Kind = "light freighter", Mark = "TSW-4", Price = 0 /* out of production: sold second-hand, on credit */, Mass = 38, Cap = World.Cap, Fwd = World.AccFwd, Back = World.AccBack, Side = World.AccSide, Up = World.AccSide, Down = World.AccSide,
         Hold = 160, Air = 500, Water = 100, Fuel = 100, Battery = 3000, Reactor = 36, _make = () => StructureDef.Kestrel,
         Spheres = new (D3, double)[] { (new(0, 1.1, -8), 1.9), (new(0, 1.2, -4), 2.9), (new(0, 1.2, 0), 2.9), (new(0, 1.2, 4), 2.9), (new(0, 1.2, 8), 2.9), (new(0, 1.2, 11), 2.4), (new(-4.5, 1.1, 8.5), 1.5), (new(4.5, 1.1, 8.5), 1.5) },
-        Outline = StructureDef.Outline[0],
+        Outline = StructureDef.Outline[0], Feet = new D3[] { new(0, -1.3, -7.45), new(-2.2, -1.3, 9.45), new(2.2, -1.3, 9.45) },
         Blurb = "One deck, eight rooms, two module slots. Twenty years in service and still the most common hull in the system.",
     };
     /// <summary>The light prospector: small, quick, a modest hold, lift enough for moons and middling worlds. The cheap step up from the Kestrel.</summary>
@@ -34,7 +36,7 @@ public sealed class HullDef
         Id = "merlin", Name = "Merlin", Kind = "light prospector", Mark = "TSW-2", Price = 26000, Mass = 24, Cap = 250, Fwd = 28, Back = 16, Side = 12, Up = 15, Down = 12,
         Hold = 90, Air = 380, Water = 80, Fuel = 90, Battery = 2400, Reactor = 30, Burn = 0.8, _make = () => StructureDef.Merlin,
         Spheres = new (D3, double)[] { (new(0, 1.1, -5.8), 1.9), (new(0, 1.2, -2.2), 2.6), (new(0, 1.2, 1), 2.9), (new(0, 1.2, 4.6), 2.9), (new(0, 1.2, 8.2), 2.4), (new(0, 1.2, 10.2), 2.1) },
-        Outline = new[] { Box.Of(-3.45, 3.45, -0.55, 2.95, -7.75, 11.05) },
+        Outline = new[] { Box.Of(-3.45, 3.45, -0.55, 2.95, -7.75, 11.05) }, Feet = new D3[] { new(0, -1.3, -5.45), new(-1.9, -1.3, 8.5), new(1.9, -1.3, 8.5) },
         Blurb = "A prospector's cabin with an engine behind it. Quick on her feet, light on the fuel, and she will sit down on a moon or a small world without complaint. Holds about half a Kestrel's cargo; both module bays are in the hold.",
     };
     /// <summary>The heavy lander: slow and broad, with belly thrusters that will hold her up on a heavy world, and twice the Kestrel's hold.</summary>
@@ -43,7 +45,7 @@ public sealed class HullDef
         Id = "pelican", Name = "Pelican", Kind = "heavy lander", Mark = "TSW-7", Price = 140000, Mass = 110, Cap = 180, Fwd = 14, Back = 10, Side = 6, Up = 28, Down = 8,
         Hold = 400, Air = 900, Water = 200, Fuel = 220, Battery = 6000, Reactor = 60, Burn = 2, _make = () => StructureDef.Pelican,
         Spheres = new (D3, double)[] { (new(0, 1.1, -10.5), 1.9), (new(0, 1.2, -6), 2.9), (new(0, 1.2, -1.5), 3.6), (new(0, 1.2, 3), 3.6), (new(0, 1.2, 7.5), 3.9), (new(0, 1.2, 11.5), 3.9), (new(0, 1.2, 14), 2.6) },
-        Outline = new[] { Box.Of(-4.15, 4.15, -0.55, 2.95, -12.45, 15) },
+        Outline = new[] { Box.Of(-4.15, 4.15, -0.55, 2.95, -12.45, 15) }, Feet = new D3[] { new(-2.55, -1.3, -6.55), new(2.55, -1.3, -6.55), new(3.25, -1.3, 11.7), new(-3.25, -1.3, 11.7) },
         Blurb = "Two bunks, a mess, a workshop, and a hold twice the size of a Kestrel's. Her belly thrusters will hold her up where a Kestrel falls out of the sky. She is slow, she is thirsty, and she will carry anything.",
     };
     public static readonly List<HullDef> All = new() { Kestrel, Merlin, Pelican };

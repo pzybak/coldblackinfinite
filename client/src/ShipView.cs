@@ -158,7 +158,7 @@ public partial class ShipView : Node3D
     }
     void Exterior()
     {
-        _hull = Models.Make(L.Hull, this); _gear = Models.Make(L.Gear, this);
+        _hull = Models.Make(L.Hull, this); _gear = Models.Make(L.Gear, this); Ladder();
         foreach (var (at, c) in new[] { (L.Nav[0], "ff3018"), (L.Nav[1], "30ff60") }) AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new(0.06f, 0.12f, 0.34f) }, Position = at, MaterialOverride = Mats.Glow(c, 6) });
         _flame = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, AlbedoColor = new(0.35f, 0.7f, 1, 0.6f), CullMode = BaseMaterial3D.CullModeEnum.Disabled }; _exhaust = new Node3D { Position = new(0, 0, L.Burners[0].at.Z) }; AddChild(_exhaust); var f = new Kit(); foreach (var (b, r) in L.Burners) { var c = new Vector3(b.X, b.Y, 0); f.Cyl(c, c + new Vector3(0, 0, 3.4f * r / 0.78f), r, _flame, 18, 0.05f, false); f.Cyl(c, c + new Vector3(0, 0, 2 * r / 0.78f), r * 0.58f, _flame, 14, 0.03f, false); } f.Build(_exhaust, false); _engineLights = new OmniLight3D[L.Burners.Length]; for (int i = 0; i < L.Burners.Length; i++) { _engineLights[i] = new OmniLight3D { Position = L.Burners[i].at + new Vector3(0, 0, 0.9f), LightColor = new("7fc0ff"), OmniRange = 9, LightEnergy = 0 }; AddChild(_engineLights[i]); }
     }
@@ -204,10 +204,26 @@ public partial class ShipView : Node3D
         for (int i = 0; i < _cables.Length; i++) { int want = carried == "plug" + i ? -2 : S.Devs[i].Circuit; if (_cableFor[i] == want) continue; _cableFor[i] = want; _cables[i]?.QueueFree(); _cables[i] = null; if (want == -2) continue; var k = new Kit(); var a = PlugPos(i) + new Vector3(0.02f, 0.03f, 0); var e = new Vector3(-2.32f, 1.52f, 3.65f + (5 - want) * 0.44f); k.Cyl(a - new Vector3(0.02f, 0, 0), a + new Vector3(0.05f, 0, 0), 0.025f, "rubber"); k.Cable(a + new Vector3(0.05f, 0, 0), e + new Vector3(0.03f + i * 0.002f, -0.02f, (i % 5 - 2) * 0.014f), new(0.05f + (i % 3) * 0.025f, 0, 0), 0.06f + (i % 4) * 0.025f, 0.011f, Std(Mats.CircuitCol[want])); _cables[i] = k.Build(K(6)); }
         _ring.Rotate(Vector3.Up, S.GravityOn && S.D("grav").Powered ? dt * 5 : 0); for (int i = 0; i < 2; i++) if (_modName[i] != S.Slots[i].Module) Module(i);
         Term.T = S.Computers[0].Term; Term.Poll(); Mfd.Poll(); float on = S.D("computer").Powered ? 1 : 0; _termMat.SetShaderParameter("power", on); _mfdMat.SetShaderParameter("power", on); SyncCockpit(w, dt);
-        float th = S.Super == Sc.On ? 1.6f : Mathf.Clamp((float)(-S.Felt.Z / S.H.Fwd), 0, 1); _exhaust.Scale = new(1, 1, Mathf.Max(0.02f, th * (1 + 0.06f * Mathf.Sin(_t * 60)))); _exhaust.Visible = th > 0.02f; _flame.AlbedoColor = S.Super == Sc.On ? new(0.5f, 0.4f, 1, 0.6f) : new(0.35f, 0.7f, 1, 0.5f); foreach (var l in _engineLights) { l.LightEnergy = th * 3; l.Visible = th > 0.02f; } _gear.Visible = S.Dock != DockState.Free || S.Cleared;
+        float th = S.Super == Sc.On ? 1.6f : Mathf.Clamp((float)(-S.Felt.Z / S.H.Fwd), 0, 1); _exhaust.Scale = new(1, 1, Mathf.Max(0.02f, th * (1 + 0.06f * Mathf.Sin(_t * 60)))); _exhaust.Visible = th > 0.02f; _flame.AlbedoColor = S.Super == Sc.On ? new(0.5f, 0.4f, 1, 0.6f) : new(0.35f, 0.7f, 1, 0.5f); foreach (var l in _engineLights) { l.LightEnergy = th * 3; l.Visible = th > 0.02f; } Legs();
         foreach (var f in S.Faults) if (!_faults.ContainsKey(f.Id)) _faults[f.Id] = MakeFault(f); foreach (var id in _faults.Keys.ToList()) if (!S.Faults.Any(f => f.Id == id)) { _faults[id].QueueFree(); _faults.Remove(id); }
         foreach (var f in S.Faults) if (f.Kind == "breach" && _faults[f.Id].GetNodeOrNull<CpuParticles3D>("jet") is { } j) j.Emitting = S.P(f.Room) - S.Around > 0.05;
         for (int i = 0; i < _rooms.Length; i++) { var fire = S.Rooms[i].Fire; if (fire > 0 && !_fires.ContainsKey(i)) _fires[i] = MakeFire(i); if (_fires.TryGetValue(i, out var n)) { if (fire <= 0) { n.QueueFree(); _fires.Remove(i); } else { n.Scale = Vector3.One * (0.4f + (float)fire); n.GetNode<OmniLight3D>("l").LightEnergy = (float)fire * 4 * (0.8f + 0.2f * Mathf.Sin(_t * 23) * Mathf.Sin(_t * 13.7f)); } } }
+    }
+    /// <summary>The gear folds up into the hull as it retracts, and the legs give a little under her on the ground, so the feet stay where they touched.</summary>
+    void Legs()
+    {
+        float g = S.Dock != DockState.Free || S.Cleared ? 1 : (float)S.GearT, sag = (float)World.Sag(S); if (g == _gearAt && sag == _sagAt) return; _gearAt = g; _sagAt = sag;
+        _gear.Visible = g > 0.02f; _gear.Scale = new(1, Mathf.Max(0.05f, g), 1); _gear.Position = new(0, sag, 0); _ladder.Visible = S.Landed; _ladder.Position = new(0, sag, 0);
+    }
+    float _gearAt = -1, _sagAt = -1; Node3D _ladder = null!;
+    /// <summary>A boarding ladder that hangs from the outer airlock door's sill when she stands on the ground.</summary>
+    void Ladder()
+    {
+        _ladder = new Node3D { Visible = false }; AddChild(_ladder); var (top, n) = World.LadderAt(S); var t = top.V(); var o = n.V(); var side = new Vector3(o.Z, 0, -o.X); float foot = (float)S.H.Feet[0].Y; var k = new Kit(); var m = Models.Mat("hull_d");
+        Vector3 At(float y) => t + o * (0.08f + 0.22f * (t.Y - y) / (t.Y - foot)) + new Vector3(0, y - t.Y, 0);
+        foreach (float sd in new[] { -0.24f, 0.24f }) k.Cyl(At(t.Y + 0.02f) + side * sd, At(foot) + side * sd, 0.025f, m, 8);
+        for (float y = t.Y - 0.25f; y > foot + 0.1f; y -= 0.3f) k.Cyl(At(y) - side * 0.24f, At(y) + side * 0.24f, 0.018f, m, 6);
+        k.Build(_ladder);
     }
     static StandardMaterial3D Puff(Color c, bool add) => new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = add ? BaseMaterial3D.BlendModeEnum.Add : BaseMaterial3D.BlendModeEnum.Mix, BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, AlbedoColor = c, AlbedoTexture = Soft(), VertexColorUseAsAlbedo = true };
     static GradientTexture2D? _soft; public static GradientTexture2D Soft() => _soft ??= new() { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new(0.5f, 0.5f), FillTo = new(0.5f, 0), Width = 64, Height = 64, Gradient = new Gradient { Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 0) }, Offsets = new[] { 0f, 1f } } };

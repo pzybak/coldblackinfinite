@@ -386,6 +386,45 @@ T("the ground: a touch bumps, a hard landing hurts, a dive destroys", () =>
     w = Moon(out s, out b, 30, 20, false); Run(w, 4); Is(s.Hull < 100 && !s.Destroyed && Above(w, s, b) > -2, $"hard landing: hull {s.Hull}");
     w = Moon(out s, out b, 300, 250, false); Run(w, 4); Is(s.Destroyed, $"dive: hull {s.Hull}");
 });
+// set down on the moon, the player seated, the ship standing on her gear
+World Landed(out Ship s, out Body b, out Player p) { var w = World.Create(7, "Tester", false, true); var q = w.Players[0]; p = q; w.Submit(q.Id, new CCheat("test landed")); w.Tick(); s = w.Ships.First(x => x.Owner == q.Id); b = w.FirstLanding()!; return w; }
+// over the flattest ground near where the moon test starts, feet a little above it, sinking
+World OverFlat(out Ship s, out Body b, double feet, double sink)
+{
+    var w = Moon(out s, out b, 50, 0, false); int i = b.Id; var (aim, _) = w.FlatSpot(i, s.Pos); var rot = w.BodyRot(i, w.Now); var up = rot * aim; var n = rot * b.Land.Normal(aim, 10, 1);
+    s.Rot = Quat.Look(up.Perp() - n * up.Perp().Dot(n), n); s.Pos = w.BodyNow[i] + up * (b.R + b.Land.Height(aim) + feet) - s.Rot * new D3(0, s.H.Feet[0].Y, 0); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now) - up * sink; s.Gear = true; s.GearT = 1; s.AngVel = D3.Zero; w.Moved(s); return w;
+}
+T("landing: a gentle touchdown on the gear lands her, and she stays put on the turning ground", () =>
+{
+    var w = OverFlat(out var s, out var b, 0.6, 1.2); Run(w, 3); Is(s.Landed && s.Hull == 100 && World.IsGround(s.LandedAt), $"landed {s.Landed}, hull {s.Hull}, at {s.LandedAt}");
+    int i = b.Id; D3 Rel() => w.BodyRot(i, w.Now).Inv() * (s.Pos - w.BodyNow[i]); Run(w, 7); var r0 = Rel(); var p0 = s.Pos; Run(w, 600); var moved = (s.Pos - p0).Length; var slip = (Rel() - r0).Length;
+    Console.WriteLine($"        in ten minutes she went {moved / 1000:0} km with the moon and slipped {slip * 1000:0.0} mm on the ground"); Is(slip < 0.01 && moved > 1000, $"slipped {slip} m, moved {moved} m");
+    var feet = s.H.Feet.Select(f => { var d = s.Pos + s.Rot * f - w.BodyNow[i]; return d.Length - b.R - b.Land.Height(w.BodyRot(i, w.Now).Inv() * d.Norm()); }).ToArray(); Is(feet.All(h => Math.Abs(h + World.SagRest) < 0.35), "feet off the ground: " + string.Join(", ", feet.Select(h => h.ToString("0.00"))));
+    foreach (var m in new[] { "merlin", "pelican" }) { var x = Ship.New("ship9" + m.Length, m, m); w.Ships.Add(x); var (up, al) = w.LowSun(b); Is(w.PutDown(x, i, up, al) && x.Landed, m + " stands on her gear"); Run(w, 1); Is(x.Landed && w.OverGround(x) is { alt: < 0.2 and > -0.3 }, $"{m}: altitude {w.OverGround(x)?.alt:0.00} on the ground"); }
+});
+T("landing: a hard touchdown on the gear is a collision, and hurts her", () =>
+{
+    var w = OverFlat(out var s, out var b, 0.5, 6); Run(w, 0.5); Is(!s.Landed && s.Hull < 100, $"landed {s.Landed}, hull {s.Hull}");
+    w = OverFlat(out s, out b, 0.5, 1.2); s.Vel += s.Rot * D3.Right * 4; Run(w, 0.4); Is(!s.Landed, "landed sliding at 4 m/s");
+});
+T("landing: the set-down autopilot finds flat ground and lands her; thrust up lifts her off", () =>
+{
+    var w = Moon(out var s, out var b, 400, 0, true); var p = w.Players[0]; Quiet(w); w.Submit(p.Id, new CShip("auto", 4)); Run(w, 0.1); Is(s.Autopilot == 4 && s.Gear, $"autopilot {s.Autopilot} {s.ApNote} {string.Join(" / ", s.Log.TakeLast(3))}"); double t = 0; while (!s.Landed && t < 240) { Run(w, 1); t++; }
+    Console.WriteLine($"        down from 400 m in {t:0} s"); Is(s.Landed && s.Hull == 100, $"landed {s.Landed} after {t} s, hull {s.Hull}, {s.ApNote}");
+    w = Landed(out s, out b, out p); Is(s.Landed && p.Seated, "the landed playtest"); s.Strafe = new(0, 1, 0); Run(w, 3); s.Strafe = D3.Zero; Is(!s.Landed && Above(w, s, b) > 3, $"lifted {Above(w, s, b):0.0} m");
+    Run(w, 1); w.Submit(p.Id, new CShip("gear")); Run(w, 4); Is(!s.Gear && s.GearT == 0, "gear up in flight");
+});
+T("on foot: out of the airlock onto the ground, a walk, and back up the ladder", () =>
+{
+    var w = Landed(out var s, out var b, out var p); p.Seated = false; p.SuitOn = true; var lk = s.Def.Doors[s.Def.LockOut].Box; s.Rooms[s.Def.Airlock].Gas = 0; s.DoorOpen[s.Def.LockOut] = true; double z = lk.Center.Z;
+    D3 In(D3 at) { if (p.Frame == s.Id) return at; var (fp, _, fr, _) = w.FramePose(p.Frame); return fr.Inv() * (s.Pos + s.Rot * at - fp); }
+    double low = 9; bool Go(D3 to, double sec, Func<bool>? done = null) { for (int k = 0; k < sec * 60; k++) { var d = In(to) - p.Pos; d = new(d.X, 0, d.Z); if (done?.Invoke() ?? d.Length < 0.15) return true; p.Rot = Quat.Look(d, D3.Up); w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); if (w.GroundBody(p.Frame) >= 0 && w.RoomOf(p).room < 0) low = Math.Min(low, p.Pos.Y - w.Floor(p.Frame, p.Pos)); } return false; }
+    p.Pos = new(1.6, 0.02, z); p.Up = D3.Up; p.Walking = true; Run(w, 0.5); Is(p.Frame == s.Id && w.RoomOf(p).room == s.Def.Airlock && p.Walking, $"standing in the airlock: {p.Frame} room {w.RoomOf(p).room} walking {p.Walking}");
+    Is(Go(new(16, 0, z), 20, () => World.IsGround(p.Frame)), $"stepped out: {p.Frame} at {p.Pos}"); Run(w, 3); double fl = w.Floor(p.Frame, p.Pos); Is(p.Walking && Math.Abs(p.Pos.Y - fl) < 0.05, $"standing on the ground: {p.Pos.Y:0.00} over {fl:0.00}");
+    Is(!w.Breathable(p, out var pr, out _) && pr == 0, "vacuum outside"); var at = p.Pos; Go(new(16, 0, z + 25), 20); Is((p.Pos - at).Length > 15 && World.IsGround(p.Frame), $"walked {(p.Pos - at).Length:0.0} m");
+    Is(low > -0.05, $"sank {low:0.00} m into the ground"); var y0 = p.Pos.Y; for (int k = 0; k < 30; k++) { w.Submit(p.Id, new CInput(new() { Jump = k == 0 })); w.Tick(); } Is(p.Pos.Y - y0 > 0.5, $"a long jump on a moon: {p.Pos.Y - y0:0.00} m up after half a second");
+    Run(w, 4); Is(Go(new(4.5, 0, z), 30), $"back to the ship: {p.Frame} {p.Pos}"); Is(Go(new(1.6, 0.02, z), 15, () => p.Frame == s.Id && w.RoomOf(p).room == s.Def.Airlock), $"up the ladder into the airlock: {p.Frame} {p.Pos} room {w.RoomOf(p).room}");
+});
 Console.WriteLine("economy");
 T("ore is freight: on the boards and in the hold's trade list, though it is small", () =>
 {
@@ -775,6 +814,15 @@ T("playtests: each one starts where it says, and nobody dies of it", () =>
 });
 Console.WriteLine("network");
 Player Server(Lan n, Replica r) => n.W.Who(r.Me)!;
+T("a landed ship and people on the ground reach everybody", () =>
+{
+    var n = new Lan(New()); var a = n.Add("Ada"); var bo = n.Add("Bob"); n.Run(2); var pa = Server(n, a); var pb = Server(n, bo); var s = n.W.Ships.First(x => x.Owner == pa.Id); var b = n.W.FirstLanding()!; var (up, along) = n.W.LowSun(b); Is(n.W.PutDown(s, b.Id, up, along), "set down");
+    foreach (var (q, x) in new[] { (pa, 25.0), (pb, 28.0) }) { q.Seated = q.AtTerminal = false; q.SuitOn = true; q.Frame = s.LandedAt; q.Pos = new(x, 0, 0); q.Pos = q.Pos.With(1, n.W.Floor(q.Frame, q.Pos)); q.Walking = true; q.Up = D3.Up; q.Vel = D3.Zero; }
+    n.Run(4); D3 On(World w, Ship x) => w.BodyRot(b.Id, w.Now).Inv() * (x.Pos - w.BodyNow[b.Id]); /* clocks differ a little: compare on the turning ground */ var cs = a.W.Ship_(s.Id)!; Is(cs.Landed && cs.LandedAt == s.LandedAt && (On(a.W, cs) - On(n.W, s)).Length < 0.1, $"Ada's copy of her ship: landed {cs.Landed}, {(On(a.W, cs) - On(n.W, s)).Length:0.00} m off");
+    Is(a.P.Frame == s.LandedAt && (a.P.Pos - pa.Pos).Length < 0.05, $"Ada on the ground: {a.P.Frame} {(a.P.Pos - pa.Pos).Length:0.00} m off");
+    Is(bo.W.Who(pa.Id) is { } ada && ada.Frame == s.LandedAt && (ada.Pos - pa.Pos).Length < 0.3, $"Bob sees Ada on the ground: {bo.W.Who(pa.Id)?.Frame}");
+    Is(bo.W.Ship_(s.Id) is { Landed: true } bs && (On(bo.W, bs) - On(n.W, s)).Length < 0.5, "Bob sees her ship standing there");
+});
 T("differences between versions always rebuild the new one", () =>
 {
     var r = new Rng(4); for (int k = 0; k < 4000; k++) { var a = Enumerable.Range(0, (int)r.Int(0, 80)).Select(_ => (byte)r.Int(0, 3)).ToArray(); var b = a.ToList(); for (int i = (int)r.Int(0, 4); i > 0; i--) { int at = (int)r.Int(0, b.Count); if (r.Int(0, 2) == 0 && at < b.Count) b[at] = (byte)r.Int(0, 9); else if (r.Int(0, 1) == 0) b.Insert(at, 7); else if (at < b.Count) b.RemoveAt(at); } Is(Patch.Apply(a, Patch.Make(a, b.ToArray())).SequenceEqual(b), "case " + k); }

@@ -99,7 +99,7 @@ public sealed class NetServer
     {
         var v = new View { At = Where(p), Aboard = W.Ship_(p.Frame) ?? W.RoomOf(p).ship }; v.Frames.Add(p.Frame); foreach (var s in W.Sys.Sites) if ((W.SiteNow[s.Id].pos - v.At).LengthSq < Sight * Sight) { v.Frames.Add(s.Id); if (s.Def == "station") v.Station = s.Id; } v.Station = W.StationOf(p) ?? v.Station;
         foreach (var s in W.Ships) { if (s.Owner != p.Id && s != v.Aboard && (s.Destroyed || s.Dock == DockState.Stored || (s.Pos - v.At).LengthSq > Sight * Sight)) continue; v.Ships.Add(s); v.Frames.Add(s.Id); }
-        foreach (var q in W.People) if (q != p && v.Frames.Contains(q.Frame) && (q.Frame == p.Frame ? (q.Pos - p.Pos).LengthSq : (Where(q) - v.At).LengthSq) < PeopleSight * PeopleSight) v.People.Add(q); return v;
+        foreach (var q in W.People) if (q != p && (v.Frames.Contains(q.Frame) || World.IsGround(q.Frame)) && (q.Frame == p.Frame ? (q.Pos - p.Pos).LengthSq : (Where(q) - v.At).LengthSq) < PeopleSight * PeopleSight) v.People.Add(q); return v;
     }
     void Events(Client c, View v)
     {

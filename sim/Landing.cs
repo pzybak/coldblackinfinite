@@ -1,0 +1,166 @@
+using System.Globalization;
+namespace ColdBlack.Sim;
+
+/// <summary>A place on a body's ground that landed ships and people on foot are measured from: its origin on the ground, Y straight up, -Z along a heading, all turning with the body. Origin and axes are in the body's own axes.</summary>
+public sealed record GroundSpot(int Body, D3 Origin, Quat Rot);
+
+/// <summary>Landing gear, ground frames, setting down, standing on the ground and taking off again.</summary>
+public partial class World
+{
+    // ---- tuning: setting down. A touchdown on the feet slower than these, on ground flatter than LandSlope, with the ship level with the ground to within LandTilt, lands her; anything worse is a collision.
+    /// <summary>Fastest sink rate (m/s) and slide across the ground (m/s) a touchdown can take.</summary>
+    public const double LandSink = 2, LandSlide = 1;
+    /// <summary>Steepest ground (degrees) the feet can stand on, and how far from level with it (degrees) the ship may come down.</summary>
+    public const double LandSlope = 15, LandTilt = 12;
+    /// <summary>Seconds the gear takes to come down or go up; the height over the ground (m) under which it comes down by itself when sinking.</summary>
+    public const double GearTime = 3, GearAuto = 200;
+    /// <summary>How far over the feet the belly is when the gear is down, m: ground higher than that between the legs touches the hull.</summary>
+    public const double GearClear = 0.7;
+    /// <summary>How far the springs in the legs give under her weight, m.</summary>
+    public const double SagRest = 0.08;
+    /// <summary>The set-down autopilot looks this far round (m) for the flattest ground, and comes down at this fraction of its height a second, never faster than SetDownFast and at SetDownSlow under 20 m.</summary>
+    public const double SetDownLook = 300, SetDownRate = 0.05, SetDownFast = 500, SetDownSlow = 1.2;
+
+    // ------------------------------------------------------------------ ground frames
+    readonly Dictionary<string, GroundSpot?> _spots = new();
+    /// <summary>The time BodyNow is for: the clock, except while people move at the end of a tick, when the bodies have already moved on.</summary>
+    public double BodyAt;
+    /// <summary>Whether a frame id names a place on a body's ground ("@body_latitude_longitude_heading": latitude and longitude in microradians, heading in milliradians, each with an offset so no number is negative, since ids elsewhere are split at '-' and '/'). The id is the whole of it: nothing about a ground frame is stored or sent.</summary>
+    const long LatOff = 1600000, LonOff = 3200000, YawOff = 3200;
+    public static bool IsGround(string id) => id.Length > 1 && id[0] == '@';
+    /// <summary>The ground frame an id names, or null if it names none.</summary>
+    public GroundSpot? Spot(string id)
+    {
+        if (!IsGround(id)) return null; if (_spots.TryGetValue(id, out var g)) return g; var f = id[1..].Split('_'); static bool L(string s, out long v) => long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
+        if (f.Length == 4 && int.TryParse(f[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) && i > 0 && i < Sys.Bodies.Count && Sys.Bodies[i].Landable && L(f[1], out var la) && L(f[2], out var lo) && L(f[3], out var ya))
+        { double lat = (la - LatOff) * 1e-6, lon = (lo - LonOff) * 1e-6; var n = new D3(Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat), Math.Cos(lat) * Math.Cos(lon)); var b = Sys.Bodies[i]; g = new(i, n * (b.R + b.Land.Height(n)), Tangent(n, (ya - YawOff) * 1e-3)); }
+        if (_spots.Count > 4096) _spots.Clear(); return _spots[id] = g;
+    }
+    /// <summary>Axes on the ground at a direction from the body's centre: Y up, -Z north turned by a heading.</summary>
+    static Quat Tangent(D3 n, double yaw) { var north = D3.Up - n * n.Y; if (north.Length < 1e-6) north = D3.Forward - n * n.Dot(D3.Forward); return (Quat.Look(north.Norm(), n) * Quat.Axis(D3.Up, yaw)).Norm(); }
+    /// <summary>The id of the ground frame at a direction from body i's centre (in its own axes), headed so that -Z points along heading (also in its axes).</summary>
+    public static string GroundId(int i, D3 n, D3 heading)
+    {
+        n = n.Norm(); var l = Tangent(n, 0).Inv() * heading; double yaw = l.X * l.X + l.Z * l.Z < 1e-9 ? 0 : Math.Atan2(-l.X, -l.Z);
+        return FormattableString.Invariant($"@{i}_{(long)Math.Round(Math.Asin(Math.Clamp(n.Y, -1, 1)) * 1e6) + LatOff}_{(long)Math.Round(Math.Atan2(n.X, n.Z) * 1e6) + LonOff}_{(long)Math.Round(yaw * 1e3) + YawOff}");
+    }
+    /// <summary>Where a ground frame is and how it moves, now or at the end of this tick: the same four things FramePose gives for a ship or a site. Its turn is the body's spin, in its own axes.</summary>
+    public (D3 pos, D3 vel, Quat rot, D3 ang) GroundPose(GroundSpot g, bool next = false)
+    {
+        double t = next ? Now + Dt : BodyAt; var c = (next ? BodyNext : BodyNow)[g.Body]; var r = BodyRot(g.Body, t); var fr = (r * g.Rot).Norm(); var fp = c + r * g.Origin; var b = Sys.Bodies[g.Body];
+        return (fp, SurfaceVel(g.Body, fp, t), fr, fr.Inv() * (Quat.Axis(D3.Right, b.Tilt) * D3.Up * (2 * Math.PI / b.Spin)));
+    }
+    /// <summary>The landable body whose ground a frame is on or near: the body of a ground frame, the one a landed ship stands on, or -1.</summary>
+    public int GroundBody(string frame) => Spot(frame) is { } g ? g.Body : Ship_(frame) is { Landed: true } s && Spot(s.LandedAt) is { } h ? h.Body : -1;
+    /// <summary>Height of the ground, along the frame's Y, under a point in the frame (a ground frame, or a landed ship's), relative to that point's frame Y.</summary>
+    public double Floor(string frame, D3 l)
+    {
+        int i = GroundBody(frame); if (i < 0) return double.NegativeInfinity; var (fp, _, fr, _) = FramePose(frame); var b = Sys.Bodies[i]; var w = fp + fr * l - BodyNow[i]; double r = w.Length; var up = w / r;
+        double above = r - b.R - b.Land.Height(BodyRot(i, BodyAt).Inv() * up); return l.Y - above / Math.Max(0.5, (fr * D3.Up).Dot(up));
+    }
+    /// <summary>The weight of a body's surface, m/s², at the ground.</summary>
+    public double GroundG(int i) => Sys.Bodies[i].SurfaceG;
+    /// <summary>The air temperature outside on a body's ground, °C. A hook: the surface's own heat and the time of day come later; for now it is the cold of open space, as for anyone outside a ship.</summary>
+    public double OutsideTemp(Player p) => -120;
+
+    // ------------------------------------------------------------------ the gear
+    /// <summary>Gear up or down at the pilot's word. It needs the flight controls' power, and it will not come up with her weight on it.</summary>
+    public void ToggleGear(Ship s)
+    {
+        if (Mirror) return; if (s.Landed) { Say(s, "Gear: weight on the legs. Lift off first"); return; } if (!s.D("flight").Powered) { Say(s, "Gear: no power to the flight controls"); return; }
+        s.Gear = !s.Gear; Event("gear", s.Id, s.Gear ? 1 : 0);
+    }
+    /// <summary>Moves the gear toward what was asked, and lowers it by itself low over the ground when she is sinking.</summary>
+    void Legs(Ship s, double dt)
+    {
+        if (s.Landed) { s.Gear = true; s.GearT = 1; return; } if (s.D("flight").Powered) s.GearT = Math.Clamp(s.GearT + (s.Gear ? dt : -dt) / GearTime, 0, 1);
+        if (!Mirror && !s.Gear && s.Super == Sc.Off && (_scan + IdNum(s.Id)) % 10 == 0 && s.D("flight").Powered && OverGround(s) is { alt: < GearAuto, vs: < -0.3, hs: < 40 }) { s.Gear = true; Say(s, "Gear coming down"); }
+    }
+    static int IdNum(string id) { int n = 0; foreach (var ch in id) if (char.IsAsciiDigit(ch)) n = n * 10 + ch - 48; return n; }
+    /// <summary>How far the gear's springs are pressed in, m: they settle with a small bounce after touchdown.</summary>
+    public static double Sag(Ship s) => !s.Landed ? 0 : s.LandT > 6 ? SagRest : SagRest * (1 - Math.Exp(-4 * s.LandT) * Math.Cos(9 * s.LandT));
+
+    // ------------------------------------------------------------------ touching down
+    /// <summary>A foot has touched: lands her if the touchdown is gentle, square and on flat enough ground, settling her on the ground under her feet. False if it is a collision instead.</summary>
+    bool TryLand(Ship s, int i, D3 gv)
+    {
+        var b = Sys.Bodies[i]; var feet = s.H.Feet; if (feet.Length < 3 || s.Super != Sc.Off) return false; var c = BodyNext[i]; var rot = BodyRot(i, Now + Dt); var inv = rot.Inv(); var up = (s.Pos - c).Norm(); var v = s.Vel - gv; double sink = -v.Dot(up), slide = (v + up * sink).Length;
+        if (sink > LandSink || sink < -0.5 || slide > LandSlide || s.AngVel.Length > 0.35) return false;
+        var pts = new D3[feet.Length]; for (int k = 0; k < feet.Length; k++) { var n = inv * (s.Pos + s.Rot * feet[k] - c).Norm(); pts[k] = c + rot * (n * (b.R + b.Land.Height(n))); }
+        var nrm = (feet.Length >= 4 ? (pts[2] - pts[0]).Cross(pts[3] - pts[1]) : (pts[1] - pts[0]).Cross(pts[2] - pts[0])).Norm(); if (nrm.Dot(up) < 0) nrm = -nrm; var sup = s.Rot * D3.Up;
+        static double Deg(double cos) => Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI; if (Deg(nrm.Dot(up)) > LandSlope || Deg(nrm.Dot(sup)) > LandTilt) return false;
+        // settle: turn her square to the ground under the feet, and set the feet on it
+        var q = (Quat.FromTo(sup, nrm) * s.Rot).Norm(); D3 fc = D3.Zero, pc = D3.Zero; for (int k = 0; k < feet.Length; k++) { fc += feet[k]; pc += pts[k]; } fc /= feet.Length; pc /= feet.Length; var pos = s.Pos - nrm * nrm.Dot(s.Pos + q * fc - pc);
+        var id = GroundId(i, inv * (pos - c), inv * (q * D3.Forward)); var g = Spot(id)!; var fr = (rot * g.Rot).Norm(); var fp = c + rot * g.Origin;
+        s.LandedAt = id; s.LandPos = fr.Inv() * (pos - fp); s.LandRot = (fr.Inv() * q).Norm(); s.Landed = true; s.LandT = 0; s.Gear = true; s.GearT = 1; s.Autopilot = 0; s.CpuControl = false; s.Throttle = 0; s.Strafe = s.Rates = s.AngVel = D3.Zero; s.Super = Sc.Off; s.ScCharge = 0;
+        Sit(s, 0); Event("land", s.Id, Math.Clamp(sink / LandSink, 0.1, 1)); Say(s, $"Down on {b.Name}"); return true;
+    }
+    /// <summary>A landed ship's pose for the end of this tick, from where she stands in her ground frame. She costs nothing more to keep.</summary>
+    void Sit(Ship s, double dt)
+    {
+        if (Spot(s.LandedAt) is not { } g) { s.Landed = false; return; } var (fp, fv, fr, _) = GroundPose(g, true); s.LandT += dt;
+        s.Pos = fp + fr * (s.LandPos - s.LandRot * D3.Up * Sag(s)); s.Rot = (fr * s.LandRot).Norm(); s.Vel = s.RefVel = fv; s.AngVel = s.Felt = D3.Zero; s.Warn = null; s.Ref = Sys.Bodies[g.Body].Name; s.D("flight").Work = 0; _grav.Remove(s.Id);
+    }
+    /// <summary>A tick standing on the ground: she stays put unless the pilot lifts her (thrust up, the launch key, or an autopilot other than setting down).</summary>
+    void OnGround(Ship s, double dt)
+    {
+        Legs(s, dt); s.Super = Sc.Off; s.ScCharge = 0; bool lift = s.D("flight").Powered && s.Fuel > 0 && (s.Strafe.Y > 0.3 || s.Autopilot is > 0 and not 4); if (s.Autopilot == 4) s.Autopilot = 0;
+        if (lift) { TakeOff(s); return; } Sit(s, dt);
+    }
+    /// <summary>Leaves the ground: she rises off her feet with the ground's motion, and anyone standing outside her stays on the ground.</summary>
+    public void TakeOff(Ship s)
+    {
+        if (!s.Landed) return; Sit(s, 0); var up = s.Rot * D3.Up; s.Landed = false; s.Pos += up * 0.15; s.Vel = s.RefVel + up * 1.5; s.Throttle = 0; s.Grace = Now + 2; _grav.Remove(s.Id);
+        var at = s.LandedAt; foreach (var p in People.Where(p => p.Frame == s.Id && !InShipEnvelope(p)).ToList()) Carry(p, at); Event("liftoff", s.Id, 1); Say(s, "Lifting off");
+    }
+
+    /// <summary>Sets a ship straight down, gear and all, on the flattest ground near a direction (world axes) from body i's centre, nose along a heading. For playtests and tests. False if she would not stand there.</summary>
+    public bool PutDown(Ship s, int i, D3 up, D3 along)
+    {
+        var b = Sys.Bodies[i]; var (aim, _) = FlatSpot(i, BodyNow[i] + up.Norm() * b.R, 3000); var rot = BodyRot(i, Now + Dt); var c = BodyNext[i]; var n = rot * b.Land.Normal(aim, 10, 1); up = rot * aim;
+        s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.ScCharge = 0; s.Autopilot = 0; s.Landed = false; s.Gear = true; s.GearT = 1; s.Rot = Quat.Look(along - n * along.Dot(n), n); D3 fc = D3.Zero; foreach (var f in s.H.Feet) fc += f; fc /= Math.Max(1, s.H.Feet.Length);
+        s.Pos = c + up * (b.R + b.Land.Height(aim) - 0.01) - s.Rot * fc; s.Vel = s.RefVel = SurfaceVel(i, s.Pos, Now + Dt); s.AngVel = s.Felt = s.Strafe = s.Rates = D3.Zero; s.Throttle = 0; _grav.Remove(s.Id); return TryLand(s, i, s.Vel);
+    }
+
+    // ------------------------------------------------------------------ the set-down autopilot (mode 4)
+    /// <summary>Starts the set-down: picks the flattest ground within SetDownLook of the point below and lowers the gear.</summary>
+    void StartSetDown(Ship s)
+    {
+        if (s.Landed) { s.Autopilot = 0; Say(s, "Set-down: already on the ground"); return; } int i = Over(s.Pos);
+        if (i < 0) { s.Autopilot = 0; Say(s, $"Set-down: no ground below. Come within {GroundFrame / 1000:0} km of a body you can land on"); return; }
+        var b = Sys.Bodies[i]; if (b.SurfaceG > s.H.Lifts) { s.Autopilot = 0; Say(s, $"Set-down: {b.Name} pulls {b.SurfaceG:0.0} m/s². Her belly thrusters hold {s.H.Lifts:0.0}"); return; }   /* a hook for per-hull limits on the map */
+        var (aim, slope) = FlatSpot(i, s.Pos); s.LandAim = aim; s.Gear = true; var c = BodyNow[i]; var below = (s.Pos - c).Norm(); double far = (BodyRot(i, Now) * aim - below).Length * b.R;
+        Say(s, $"Set-down: ground picked {far:0} m off, {slope:0}° slope");
+    }
+    /// <summary>The flattest ground near the point under a position: six rings out to look, the slope at the scale of a hull and of a foot, with a little against distance. A direction in the body's axes, and its slope in degrees.</summary>
+    public (D3 dir, double slope) FlatSpot(int i, D3 pos, double look = SetDownLook)
+    {
+        var b = Sys.Bodies[i]; var inv = BodyRot(i, Now).Inv(); var n0 = inv * (pos - BodyNow[i]).Norm(); var e1 = n0.Perp(); var e2 = n0.Cross(e1); var best = n0; double bs = double.MaxValue, bsl = 90;
+        for (double r = 0, step = look / 6; r <= look; r += step) for (int k = 0, m = r == 0 ? 1 : 12; k < m; k++)
+        {
+            double a = Math.Tau * k / m; var n = (n0 * b.R + (e1 * Math.Cos(a) + e2 * Math.Sin(a)) * r).Norm(); double sl = 0;
+            foreach (var e in new[] { 10.0, 3.0 }) sl = Math.Max(sl, Math.Acos(Math.Clamp(b.Land.Normal(n, e, 1).Dot(n), -1, 1)) * 180 / Math.PI);
+            double sc = sl + r * 1.2 / look; if (sc < bs) { bs = sc; best = n; bsl = sl; }
+        }
+        return (best, bsl);
+    }
+    /// <summary>One tick of the set-down: across to the spot at a height of at least 60 m, then straight down, slowing with height, square to the ground and keeping her heading.</summary>
+    void SetDown(Ship s)
+    {
+        int i = Over(s.Pos); if (i < 0 || s.H.Feet.Length == 0) { s.Autopilot = 0; Say(s, "Set-down: lost the ground"); return; } if (s.Super == Sc.On) { ToggleSuper(s); return; } s.Super = Sc.Off;
+        s.Gear = true; var b = Sys.Bodies[i]; var c = BodyNow[i]; var rot = BodyRot(i, Now); var up = (s.Pos - c).Norm(); var aim = rot * s.LandAim; double r = (s.Pos - c).Length;
+        var spot = c + aim * (b.R + b.Land.Height(s.LandAim)); var off = spot - s.Pos; var flat = off - up * off.Dot(up); double d = flat.Length;
+        double alt = r - Math.Max(b.R + b.Land.Height(rot.Inv() * up, 2), (spot - c).Length) + s.H.Feet[0].Y;
+        double Down(double h) => h <= 20 ? SetDownSlow : Math.Max(SetDownSlow, Math.Min(Math.Min(h * SetDownRate, Math.Sqrt(6 * h)), SetDownFast));
+        double vs = d > 15 ? alt > 60 ? -Down(alt - 60) : (60 - alt) * 0.5 : -Down(alt); double vh = d < 0.3 ? 0 : Math.Min(25, Math.Sqrt(2 * 1.0 * d));
+        _apVel = (d < 0.3 ? D3.Zero : flat / d * vh) + up * vs;
+        var fwd = s.Rot * D3.Forward; fwd -= up * fwd.Dot(up); if (fwd.Length < 0.1) fwd = up.Perp(); var e = (s.Rot.Inv() * Quat.Look(fwd, up)).ToVec() * 1.5; s.Rates = new(Math.Clamp(e.X / 0.9, -1, 1), Math.Clamp(e.Y / 0.55, -1, 1), Math.Clamp(e.Z / 1.5, -1, 1));
+        s.ApNote = d > 15 ? $"Landing spot {d:0} m off" : alt > 20 ? "Setting down" : "Touching down";
+    }
+}
+
+public partial class StructureDef
+{
+    /// <summary>What a ground frame holds: nothing built. The ground itself is Terrain heights, not boxes, and reaches everywhere.</summary>
+    public static readonly StructureDef Ground = new() { Id = "ground", Envelope = Box.Of(-1e7, 1e7, -1e7, 1e7, -1e7, 1e7) };
+}

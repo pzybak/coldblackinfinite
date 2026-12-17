@@ -64,6 +64,12 @@ public class Ship
     // flight
     [NoNet] public double Throttle; [NoNet] public D3 Strafe, Rates; [NoNet] public bool Assist = true, CpuControl; [NoNet] public int Autopilot; public string ApNote = "", Target = ""; [NoNet] public Sc Super; [NoNet] public double ScCharge, ScSpeed; public string ScFrom = "";
     [NoNet] public DockState Dock; [NoNet] public string DockedAt = ""; [NoNet] public double DockT; public bool Cleared; public D3 DockFrom; public Quat DockRot;
+    /// <summary>Standing on the ground of a body: the ground frame it stands in (see World.GroundPose), and its place and attitude in that frame. Its world pose is worked out from these every tick, so it turns with the ground.</summary>
+    public bool Landed; public string LandedAt = ""; public D3 LandPos; public Quat LandRot = Quat.Identity;
+    /// <summary>Landing gear asked for down; how far down it is, 0 to 1 (moves on every copy from Gear); seconds since touching down, for the springs.</summary>
+    public bool Gear; [JsonIgnore] public double GearT, LandT = 99;
+    /// <summary>Where the set-down autopilot means to land, as a direction from the body's centre in the body's own axes.</summary>
+    public D3 LandAim;
     /// <summary>The berth it stands in or is cleared for, who cleared it, and its place in a queue.</summary>
     [NoNet] public int Bay; public string ClearedBy = "", Queued = ""; public double ClearedAt, QueuedAt; [NoNet] public double SeenAt; public bool ToStore; [JsonIgnore, Net] public double Grace;
     public List<string> Log = new(); [NoNet] public double SysAcc; public int AlarmBits;
@@ -82,8 +88,8 @@ public class Ship
     /// <summary>What a hole in the hull lets in: the bay's air, but only a tube's air at the airlock, the rest of the hull still being in vacuum.</summary>
     [JsonIgnore] public double Around => Tube > 0 ? 0 : ExtP;
     [JsonIgnore] public bool GravityOn => D("grav").Powered || Dock == DockState.Docked;
-    /// <summary>Whether a room has weight. The airlock's floor plates cut out when it is pumped down, so nobody is thrown at the outer door when it opens: boots, or float.</summary>
-    public bool Heavy(int room) => GravityOn && room >= 0 && (room != Def.Airlock || P(room) > 0.3);
+    /// <summary>Whether a room has weight. On the ground every room has: the body's own, or the plates' if they are on. The airlock's floor plates cut out when it is pumped down, so nobody is thrown at the outer door when it opens: boots, or float.</summary>
+    public bool Heavy(int room) => Landed ? room >= 0 : GravityOn && room >= 0 && (room != Def.Airlock || P(room) > 0.3);
     [JsonIgnore] public bool ScReady => D("drive").Powered && Fuel > 0.5;
     public double CargoBulk() => Cargo.Sum(c => Items.Get(c.Key).Bulk * c.Value);
     public void Note(double now, string s) { Log.Add($"{(long)now / 3600:00}:{(long)now / 60 % 60:00}:{(long)now % 60:00}  {s}"); if (Log.Count > 60) Log.RemoveAt(0); }

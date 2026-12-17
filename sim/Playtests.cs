@@ -17,8 +17,15 @@ public partial class World
         new("dock", "Flying in by hand", "In the seat, 12 km out and moving. Ask for clearance and dock without the autopilot. In a shared game: does the ship answer at once?"),
         new("fight", "People in a wreck", "Outside the second wreck with a pistol, a medkit and spare rounds. Two or three people live inside and will not talk. Get in, deal with them and take what they had. Is it over quickly? Does a hit feel serious? Behind their soft airlock there is air: do shots sound different in there, and what happens if you take a torch to it?"),
         new("moon", "Down to a moon", "In the seat, in a low orbit 40 km over the first moon you can land on, with flight assist off so the orbit holds. Switch assist on ({key:assist}) and she stops over the ground; then go down on thrusters, skim the craters, and try hitting a crater wall. Is the descent the right length? Does the ground look right at every height, with no seams or popping?"),
+        new("landed", "Down on a moon", "In the seat, already set down on the first moon you can land on. Stand up, suit up, cycle the airlock and step out: walk away from her and look back, try the long, slow jumps, climb the ladder under the airlock and come back aboard. Then lift off with {key:up}, fly a little way, and set her down again by hand or with {key:landauto}. Does walking on the ground feel right? Is the touchdown gentle when it should be?"),
         new("together", "Two aboard", "Everybody playing is brought aboard your ship and made crew. One flies hard while another walks about, then swap. Does anybody slide, jump or fall through?"),
     };
+    /// <summary>A place on a body where the sun stands 24° over the horizon, so shadows are long, and a heading across the sun's line.</summary>
+    public (D3 up, D3 along) LowSun(Body b)
+    {
+        var c = BodyNow[b.Id]; var sun = (BodyNow[0] - c).Norm(); var side = sun.Cross(D3.Up).Norm(); if (side.Length < 0.5) side = sun.Perp();
+        var up = (sun * Math.Cos(1.15) + side * Math.Sin(1.15)).Norm(); var along = up.Cross(sun.Cross(up)).Norm() * -1; if (along.Length < 0.5) along = up.Perp(); return (up, along);
+    }
     void RunTest(Player p, string name)
     {
         void Out(string t) => Event("cheat", p.Id, 1, t); var t = Playtests.FirstOrDefault(x => x.Id == name); if (t == null) { Out("test NAME, one of: " + string.Join(", ", Playtests.Select(x => x.Id))); return; }
@@ -41,9 +48,13 @@ public partial class World
             case "dock": { var at = Sys.Ref("st0"); Jump(p, s, at); var (c, v) = SiteNow[at]; s.Pos = c + (s.Pos - c).Norm() * 12000; s.Rot = Quat.Look(c - s.Pos, D3.Up); s.RefVel = v; s.Vel = v + (c - s.Pos).Norm() * 80; s.Assist = true; s.Throttle = 0.3; _grav.Remove(s.Id); Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break; }
             case "moon":
                 {
-                    if (FirstLanding() is not { } b) { Out("No body in this system can be landed on"); return; } Jump(p, s, Sys.Ref(b)); int i = b.Id; var c = BodyNow[i]; var sun = (BodyNow[0] - c).Norm(); var side = sun.Cross(D3.Up).Norm(); if (side.Length < 0.5) side = sun.Perp();
-                    var up = (sun * Math.Cos(1.15) + side * Math.Sin(1.15)).Norm(); /* the sun 24° over the horizon, so shadows are long */ var along = up.Cross(sun.Cross(up)).Norm() * -1; if (along.Length < 0.5) along = up.Perp(); double r = b.R + b.Land.Height(BodyRot(i, Now).Inv() * up) + 40000;
+                    if (FirstLanding() is not { } b) { Out("No body in this system can be landed on"); return; } Jump(p, s, Sys.Ref(b)); int i = b.Id; var c = BodyNow[i]; var (up, along) = LowSun(b); double r = b.R + b.Land.Height(BodyRot(i, Now).Inv() * up) + 40000;
                     s.Pos = c + up * r; s.Vel = s.RefVel = Sys.BodyVel(i, Now) + along * Math.Sqrt(b.Mu / r); s.Rot = Quat.Look(along, up); s.Assist = false; s.Throttle = 0; _grav.Remove(s.Id); Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break;
+                }
+            case "landed":
+                {
+                    if (FirstLanding() is not { } b) { Out("No body in this system can be landed on"); return; } Jump(p, s, Sys.Ref(b)); var (up, along) = LowSun(b);
+                    if (!PutDown(s, b.Id, up, along)) { Out("Could not find ground to stand her on"); return; } Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break;
                 }
             case "together":
                 {

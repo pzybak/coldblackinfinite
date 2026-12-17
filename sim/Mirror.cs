@@ -17,7 +17,7 @@ public partial class World
     {
         BodyNext = Sys.Positions(Now + Dt); SiteNext = new(Sys.Sites.Count); foreach (var s in Sys.Sites) SiteNext[s.Id] = (Sys.SitePos(s, Now + Dt), Sys.SiteVel(s, Now + Dt));
         if (replay) { if (only is { Destroyed: false }) Fly(only, Dt); } else { _scan++; foreach (var s in Ships) if (!s.Destroyed) Fly(s, Dt); }
-        BodyNow = BodyNext; SiteNow = SiteNext; if (me.In.Use && me.HoldId != "" && !me.HoldDone) me.Hold += Dt; Move(me, Dt); ClearPlate(me); Now += Dt;
+        BodyNow = BodyNext; SiteNow = SiteNext; BodyAt = Now + Dt; if (me.In.Use && me.HoldId != "" && !me.HoldDone) me.Hold += Dt; Move(me, Dt); ClearPlate(me); Now += Dt;
     }
     /// <summary>What a ship's position is best measured from: the place it is at, or the body it is near.</summary>
     public (string site, int body) Anchor(D3 pos) => Nearest(pos, 60000) is { } n ? (n.Id, -1) : ("", Enumerable.Range(0, Sys.Bodies.Count).MinBy(i => (BodyNow[i] - pos).Length - Sys.Bodies[i].R));
@@ -38,5 +38,5 @@ public partial class World
     public void TakeRigs(IEnumerable<Rig> r) { Rigs.Clear(); Rigs.AddRange(r); _nRigs = -1; }
     public void Moved(Ship s) => _grav.Remove(s.Id);
     /// <summary>Keeps the berth in step while a ship is in a station.</summary>
-    public void Reseat(Ship s) { if (s.Dock != DockState.Free && Site(s.DockedAt) != null) { if (s.Dock == DockState.Docked) Seat(s); else Docking(s, 0); } }
+    public void Reseat(Ship s) { if (s.Landed) { Sit(s, 0); return; } if (s.Dock != DockState.Free && Site(s.DockedAt) != null) { if (s.Dock == DockState.Docked) Seat(s); else Docking(s, 0); } }
 }

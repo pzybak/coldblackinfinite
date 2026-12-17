@@ -17,9 +17,18 @@ public partial class ShipView
         p.T(Type.Text, "SLOPE", 342, 236, 22, CDim, -1, 2); p.T(Type.Bold, $"{slope:0}°", 342, 276, 38, slope > 20 ? CAmber : CInk);
         p.T(Type.Text, eta < 0 ? "" : eta > 3600 ? "ground in over an hour" : $"ground in {(int)eta / 60}:{(int)eta % 60:00}", 22, 318, 24, hot ? ac : CDim);
         // a tape: height on a scale of tens, with the sink or climb as an arrow beside the mark
-        float x = 500, y0 = 34, y1 = 318; float Y(double h) => y1 - (float)Math.Clamp(Math.Log10(Math.Max(1, h)) / 5, 0, 1) * (y1 - y0);
+        Gear(p, alt, vs);
+        float x = 500, y0 = 104, y1 = 318; float Y(double h) => y1 - (float)Math.Clamp(Math.Log10(Math.Max(1, h)) / 5, 0, 1) * (y1 - y0);
         p.Ln(x, y0, x, y1, new Color(CInk, 0.35f), 2); foreach (var (h, l) in new[] { (1.0, "1 m"), (10.0, "10"), (100.0, "100"), (1000.0, "1 km"), (10000.0, "10"), (100000.0, "100") }) { float ty = Y(h); p.Ln(x - 8, ty, x, ty, new Color(CInk, 0.35f), 2); p.T(Type.Text, l, x - 14, ty + 7, 18, CDim, 1); }
-        float my = Y(alt); p.P(ac, x + 4, my, x + 22, my - 10, x + 22, my + 10);
+        float my = Y(alt + 1); p.P(ac, x + 4, my, x + 22, my - 10, x + 22, my + 10);
         if (Math.Abs(vs) > 0.3) { float len = (float)Math.Min(90, 12 * Math.Log10(1 + Math.Abs(vs) * 3)) * (vs < 0 ? 1 : -1); float ax = x + 46; p.Ln(ax, my, ax, my + len, hot ? ac : CCyan, 4); float tip = my + len; p.P(hot ? ac : CCyan, ax - 8, tip - Math.Sign(len) * 10, ax + 8, tip - Math.Sign(len) * 10, ax, tip + Math.Sign(len) * 2); }
+    }
+    /// <summary>The gear's state in the top corner: three legs and a word, green when down and locked, amber while moving, red when she is sinking low with it up.</summary>
+    void Gear(Pen p, double alt, double vs)
+    {
+        double g = S.GearT; bool down = g >= 1, up = g <= 0, warn = up && alt < 120 && vs < -0.5; var c = S.Landed || down ? CGreen : up ? warn ? Blink ? CRed : new Color(CRed, 0.5f) : new Color(CInk, 0.5f) : CAmber;
+        string w = S.Landed ? "ON THE GROUND" : down ? "DOWN" : up ? "UP" : g > 0.5 == S.Gear ? "LOCKING" : "MOVING";
+        p.T(Type.Text, "GEAR", 452, 34, 22, CDim, -1, 2); p.T(Type.Bold, w, 452, 68, Pen.Fit(Type.Bold, w, 136, 30), c);
+        for (int i = 0; i < 3; i++) { float lx = 416 + (i == 0 ? 10 : i == 1 ? 0 : 20), ly = i == 0 ? 22 : 48; p.R(lx, ly, 12, 4 + 14 * (float)g, c); }
     }
 }

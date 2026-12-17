@@ -39,7 +39,7 @@ public partial class World
     void Arrive(Player p)
     {
         if (Ship_(p.Frame) is { Destroyed: false } s) { if (s.Dock == DockState.Docked) ToStationFrame(p, s); else if (s.Dock is DockState.Stored or DockState.Recall) ToClinic(p, s.DockedAt); }
-        else if (Site(p.Frame) == null) ToClinic(p, NearestStation(Mine(p)?.Pos ?? SiteNow[Sys.Ref("st0")].pos));
+        else if (Site(p.Frame) == null && Spot(p.Frame) == null) ToClinic(p, NearestStation(Mine(p)?.Pos ?? SiteNow[Sys.Ref("st0")].pos));
         Unstick(p);
     }
     string NearestStation(D3 at) => Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - at).Length)!.Id;
@@ -49,7 +49,7 @@ public partial class World
     public bool Parked(Ship s) { if (s.Owner == "" || s.Dock is not (DockState.Free or DockState.Docked or DockState.Stored) || Who(s.Owner) is not { Online: false }) return false; foreach (var p in People) if (p.Frame == s.Id || s.Dock == DockState.Docked && p.Frame == s.DockedAt && RoomOf(p).ship == s) return false; return true; }
     void Hold(Ship s, double dt)
     {
-        s.AngVel = s.Felt = D3.Zero; s.Warn = null; if (s.Dock != DockState.Free) { var (at, v) = SiteNext[s.DockedAt]; s.Vel = s.RefVel = v; s.Pos = at + (s.Dock == DockState.Docked ? BayOf(s).Ship : D3.Zero); return; }
+        if (s.Landed) { Sit(s, dt); return; } s.AngVel = s.Felt = D3.Zero; s.Warn = null; if (s.Dock != DockState.Free) { var (at, v) = SiteNext[s.DockedAt]; s.Vel = s.RefVel = v; s.Pos = at + (s.Dock == DockState.Docked ? BayOf(s).Ship : D3.Zero); return; }
         if (s.Super != Sc.Off) { if (s.Super == Sc.On) Drop(s, false); s.Super = Sc.Off; s.ScCharge = 0; } s.Autopilot = 0; s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; s.CpuControl = false;
         if (Nearest(s.Pos, 40000) is { } n) s.Vel = s.RefVel = SiteNext[n.Id].vel; else { int b = Escort(s); var r = s.Pos - BodyNow[b]; s.Pos = BodyNext[b] + r; Orbit(s, b, BodyNext[b], s.Rot * D3.Forward); _grav.Remove(s.Id); return; }
         s.Pos += s.Vel * dt; _grav.Remove(s.Id);

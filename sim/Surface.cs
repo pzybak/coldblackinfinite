@@ -36,10 +36,10 @@ public partial class World
         return land.FirstOrDefault(b => b.Parent == home.Id) ?? land.Where(b => b.Parent > 0).MinBy(Far) ?? land.MinBy(Far);
     }
 
-    /// <summary>What a pilot's instruments say over a landable body: height above the ground below, vertical and ground speed, and the slope under the ship in degrees. Null away from one.</summary>
+    /// <summary>What a pilot's instruments say over a landable body: height above the ground below (of the feet, as far as the gear is down), vertical and ground speed, and the slope under the ship in degrees. Null away from one.</summary>
     public (Body body, double alt, double vs, double hs, double slope)? OverGround(Ship s)
     {
-        int i = Over(s.Pos); if (i < 0) return null; var b = Sys.Bodies[i]; var d = s.Pos - BodyNow[i]; var up = d.Norm(); var n = BodyRot(i, Now).Inv() * up; double alt = d.Length - b.R - b.Land.Height(n, 2);
+        int i = Over(s.Pos); if (i < 0) return null; var b = Sys.Bodies[i]; var d = s.Pos - BodyNow[i]; var up = d.Norm(); var n = BodyRot(i, Now).Inv() * up; double alt = d.Length - b.R - b.Land.Height(n, 2) + (s.H.Feet.Length > 0 ? s.H.Feet[0].Y * s.GearT : 0);   /* with the gear down, the height of the feet */
         var v = s.Super == Sc.On ? s.Rot * D3.Forward * s.ScSpeed : s.Vel - SurfaceVel(i, s.Pos, Now); double vs = v.Dot(up); double slope = Math.Acos(Math.Clamp(b.Land.Normal(n, Math.Clamp(alt * 0.05, 4, 400), 2).Dot(n), -1, 1)) * 180 / Math.PI;
         return (b, alt, vs, (v - up * vs).Length, slope);
     }
@@ -62,13 +62,19 @@ public partial class World
     {
         var b = Sys.Bodies[i]; var c = BodyNext[i]; var sd = s.Pos - c; double sl = sd.Length; if (sl - b.R > b.Land.Relief + 16) return; var inv = BodyRot(i, Now + Dt).Inv();
         if (sl - b.R - b.Land.Height(inv * (sd / sl), 64) > b.Land.Finer(64) + 30) return;   /* one coarse look under the middle of the ship first: a hull is at most about 30 m long and slopes are not cliffs */ var gv = SurfaceVel(i, s.Pos, Now + Dt);
-        double deepest = 0; D3 wn = D3.Zero, wp = D3.Zero, up = D3.Zero;
-        foreach (var (hp, hr) in s.H.Spheres)
-        {
+        double deepest = 0; D3 wn = D3.Zero, wp = D3.Zero, up = D3.Zero; bool gear = s.GearT >= 1 && s.H.Feet.Length > 0, foot = false; double sole = gear ? s.H.Feet[0].Y + GearClear : 0;
+        foreach (var (hp, h0) in s.H.Spheres)
+        {   /* with the gear down the hull stands clear of the ground on it: the spheres stop at the belly, GearClear over the feet */
+            double hr = gear ? Math.Min(h0, hp.Y - sole) : h0; if (hr <= 0) continue;
             var d = s.Pos + s.Rot * hp - c; double l = d.Length; var n = inv * (d / l); double pen = b.R + b.Land.Height(n) + hr - l; if (pen <= deepest) continue;
-            deepest = pen; up = d / l; wp = hp; wn = BodyRot(i, Now + Dt) * b.Land.Normal(n, Math.Max(1, hr));
+            deepest = pen; up = d / l; wp = hp; wn = BodyRot(i, Now + Dt) * b.Land.Normal(n, Math.Max(1, hr)); foot = false;
         }
-        if (deepest <= 0) return; double worst = -(s.Vel - gv).Dot(wn); s.Pos += up * deepest; _grav.Remove(s.Id);
+        if (gear) foreach (var f in s.H.Feet)
+        {
+            var d = s.Pos + s.Rot * f - c; double l = d.Length; var n = inv * (d / l); double pen = b.R + b.Land.Height(n) - l; if (pen <= deepest) continue;
+            deepest = pen; up = d / l; wp = f; wn = BodyRot(i, Now + Dt) * b.Land.Normal(n, 1); foot = true;
+        }
+        if (deepest <= 0) return; if (foot && TryLand(s, i, gv)) return; double worst = -(s.Vel - gv).Dot(wn); s.Pos += up * deepest; _grav.Remove(s.Id);
         if (worst <= 0) return; var vt = s.Vel - gv + wn * worst; s.Vel += wn * (worst * 1.25) - vt.Norm() * Math.Min(vt.Length, worst * 0.4);   /* a bounce, and the ground drags along the hull */
         s.AngVel += new D3(_r.Range(-1, 1), _r.Range(-1, 1), _r.Range(-1, 1)) * Math.Min(1.2, worst * 0.03);
         if (worst > 2.5) { var e = worst * worst / 900; var from = s.Rot.Inv() * -wn; s.Impact(wp + from * 2, e, $"struck the ground of {b.Name} at {worst:0.0} m/s", Now, ref _r); Event("crash", s.Id, Math.Min(1, worst / 25)); foreach (var p in Aboard(s)) if (worst > 9) { Hurt(p, "torso", (worst - 9) * 2.2, "a crash"); Hurt(p, "head", (worst - 9) * 1.2, "a crash"); } if (s.Hull <= 0) Destroy(s, $"flew into the ground of {b.Name} at {worst:0} m/s"); }

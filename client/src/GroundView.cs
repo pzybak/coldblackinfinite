@@ -16,6 +16,8 @@ public partial class GroundView : Node3D
     public const double Take = 0.3, Leave = 0.36;
     /// <summary>Far ground is drawn scaled toward the eye so that it ends within this distance; other bodies are pushed out to just beyond it.</summary>
     public const double FarFit = 215000, Behind = 232000;
+    /// <summary>Ground within this of the eye (by a chunk's far edge) is drawn at its true distance; beyond, distances are squeezed evenly so the horizon ends at FarFit.</summary>
+    public const double Near = 20000;
     /// <summary>The finest chunk's vertex spacing, metres.</summary>
     public const double Finest = 0.8;
     /// <summary>Most finished chunks handed to the renderer in one frame, and most built at once.</summary>
@@ -33,7 +35,7 @@ public partial class GroundView : Node3D
     public static int Busy; public static double BuildMs, LastBuildMs; public static int Built, Shown;
 
     sealed class Patch { public int Face, Level; public long X, Y; public Patch[]? Kids; public D3 Mid; public double Size; public Chunk? Mesh; public Job? Job; public ulong Seen, Wanted, Split; public D3 Sun; public D3 Origin; }
-    sealed class Chunk { public MeshInstance3D M = null!; public ArrayMesh A = null!; }
+    sealed class Chunk { public MeshInstance3D M = null!; public ArrayMesh A = null!; public float K = -1; }
     sealed class Job { public Patch P = null!; public D3 Sun; public volatile bool Cancel; public Vector3[] V = null!, N = null!; public Color[] C = null!; public Vector2[] Uv = null!, Uv2 = null!; public D3 Origin; public double Ms; }
 
     public void Setup(World w, SpaceView space) { _w = w; _space = space; }
@@ -61,9 +63,13 @@ public partial class GroundView : Node3D
         Busy = _want.Count + _running;
         for (int k = 0; k < ApplyPerFrame && _done.TryDequeue(out var j); k++) Apply(j);
         // scale: the far ground is pulled in toward the eye so that it ends inside the depth range, and everything else in the sky is pushed out behind it
-        double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, Math.Pow(body.R + _t.Relief, 2) - rin * rin)); double k2 = Math.Min(1, FarFit / Math.Max(1, far));
-        _space.Behind = ready ? (float)Behind : 0; _mat.SetShaderParameter("scale", (float)k2); var cpd = new D3(cp.X, cp.Y, cp.Z); Shown = 0;
-        foreach (var p in _live) if (p.Mesh != null && p.Mesh.M.Visible) { Shown++; var at = rel + rot * p.Origin; var dp = cpd + (at - cpd) * k2; p.Mesh.M.Transform = new Transform3D(new Basis(rot.Q()).Scaled(Vector3.One * (float)k2), dp.V()); }
+        double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, Math.Pow(body.R + _t.Relief, 2) - rin * rin)); double squeeze = far > FarFit ? (FarFit - Near) / (far - Near) : 1;
+        _space.Behind = ready ? (float)Behind : 0; var cpd = new D3(cp.X, cp.Y, cp.Z); Shown = 0; _mat.SetShaderParameter("near", (float)Near); _mat.SetShaderParameter("squeeze", (float)squeeze);
+        foreach (var p in _live) if (p.Mesh != null && p.Mesh.M.Visible)
+        {   /* each chunk placed by its own factor, from its far edge, and the shader moves each vertex to the same squeeze: true size within Near, so things standing on the ground are not hidden behind ground drawn nearer than it is */
+            Shown++; var at = rel + rot * p.Origin; double dmax = (at - cpd).Length + p.Size * 0.75, k2 = dmax <= Near || squeeze >= 1 ? 1 : (Near + (dmax - Near) * squeeze) / dmax; var dp = cpd + (at - cpd) * k2;
+            p.Mesh.M.Transform = new Transform3D(new Basis(rot.Q()).Scaled(Vector3.One * (float)k2), dp.V()); if (p.Mesh.K != (float)k2) { p.Mesh.K = (float)k2; p.Mesh.M.SetInstanceShaderParameter("scale", p.Mesh.K); p.Mesh.M.ExtraCullMargin = k2 < 1 ? (float)(p.Size * k2) : 0; }
+        }
         // let go of chunks nobody has needed for a while
         if (_frame % 30 == 0) foreach (var p in _live.Where(p => _frame - p.Seen > 120).ToList()) { if (p.Job != null) { p.Job.Cancel = true; p.Job = null; } p.Mesh!.M.Visible = false; _pool.Push(p.Mesh); p.Mesh = null; _live.Remove(p); }
     }
