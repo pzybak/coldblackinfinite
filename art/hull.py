@@ -143,9 +143,10 @@ def hull():
         for k, (y, m) in enumerate(((1.56, "copper"), (1.56, "pipe"), (1.55, "steel"))): z = 7.3 + k * 0.22; s.tube([(q * 2.85, y, z), (q * 3.7, y, z)], 0.045 - k * 0.008, m, 14)
     return s
 
-def gear():
-    s = Set("gear", 111)
-    for x, z in ((0, -7.4), (-2.2, 9.5), (2.2, 9.5)):
+def gear(name="gear", legs=((0, -7.4), (-2.2, 9.5), (2.2, 9.5)), seed=111):
+    """Landing legs, one at each (x, z); the game shows them only when they are down."""
+    s = Set(name, seed)
+    for x, z in legs:
         top = -0.42 if z < 0 else -0.5; s.lathe((x, top, z), (0, -1, 0), [(0, 0.16), (0.12, 0.16), (0.14, 0.115), (0.42, 0.115), (0.44, 0.13), (0.48, 0.13), (0.49, 0.07), (0.76, 0.07)], "hull_b", 24); s.lathe((x, -1.0, z), (0, -1, 0), [(0, 0.072), (0.2, 0.072)], "steel", 24)
         s.lathe((x, -1.15, z), (0, -1, 0), [(0, 0.1), (0.06, 0.13), (0.08, 0.13)], "iron", 20); s.box(x - 0.3, x + 0.3, -1.27, -1.2, z - 0.4, z + 0.4, "hull_d", 0.03); s.box(x - 0.31, x + 0.31, -1.3, -1.26, z - 0.41, z + 0.41, "rubber", 0.01)
         for q in (-1, 1): s.tube([(x + q * 0.26, top, z + 0.3), (x + q * 0.1, -0.85, z + 0.05)], 0.028, "steel", 12); s.box(x + q * 0.2 - 0.02, x + q * 0.2 + 0.02, -1.22, -1.14, z - 0.35, z + 0.35, "hull_b", 0.01)

@@ -28,7 +28,25 @@ public sealed class HullDef
         Outline = StructureDef.Outline[0],
         Blurb = "One deck, eight rooms, two module slots. Twenty years in service and still the most common hull in the system.",
     };
-    public static readonly List<HullDef> All = new() { Kestrel };
+    /// <summary>The light prospector: small, quick, a modest hold, lift enough for moons and middling worlds. The cheap step up from the Kestrel.</summary>
+    public static readonly HullDef Merlin = new()
+    {
+        Id = "merlin", Name = "Merlin", Kind = "light prospector", Mark = "TSW-2", Price = 26000, Mass = 24, Cap = 250, Fwd = 28, Back = 16, Side = 12, Up = 15, Down = 12,
+        Hold = 90, Air = 380, Water = 80, Fuel = 90, Battery = 2400, Reactor = 30, Burn = 0.8, _make = () => StructureDef.Merlin,
+        Spheres = new (D3, double)[] { (new(0, 1.1, -5.8), 1.9), (new(0, 1.2, -2.2), 2.6), (new(0, 1.2, 1), 2.9), (new(0, 1.2, 4.6), 2.9), (new(0, 1.2, 8.2), 2.4), (new(0, 1.2, 10.2), 2.1) },
+        Outline = new[] { Box.Of(-3.45, 3.45, -0.55, 2.95, -7.75, 11.05) },
+        Blurb = "A prospector's cabin with an engine behind it. Quick on her feet, light on the fuel, and she will sit down on a moon or a small world without complaint. Holds about half a Kestrel's cargo; both module bays are in the hold.",
+    };
+    /// <summary>The heavy lander: slow and broad, with belly thrusters that will hold her up on a heavy world, and twice the Kestrel's hold.</summary>
+    public static readonly HullDef Pelican = new()
+    {
+        Id = "pelican", Name = "Pelican", Kind = "heavy lander", Mark = "TSW-7", Price = 140000, Mass = 110, Cap = 180, Fwd = 14, Back = 10, Side = 6, Up = 28, Down = 8,
+        Hold = 400, Air = 900, Water = 200, Fuel = 220, Battery = 6000, Reactor = 60, Burn = 2, _make = () => StructureDef.Pelican,
+        Spheres = new (D3, double)[] { (new(0, 1.1, -10.5), 1.9), (new(0, 1.2, -6), 2.9), (new(0, 1.2, -1.5), 3.6), (new(0, 1.2, 3), 3.6), (new(0, 1.2, 7.5), 3.9), (new(0, 1.2, 11.5), 3.9), (new(0, 1.2, 14), 2.6) },
+        Outline = new[] { Box.Of(-4.15, 4.15, -0.55, 2.95, -12.45, 15) },
+        Blurb = "Two bunks, a mess, a workshop, and a hold twice the size of a Kestrel's. Her belly thrusters will hold her up where a Kestrel falls out of the sky. She is slow, she is thirsty, and she will carry anything.",
+    };
+    public static readonly List<HullDef> All = new() { Kestrel, Merlin, Pelican };
     public static HullDef Of(string id) => id switch { "kestrel" or "" => Kestrel, _ => All.FirstOrDefault(h => h.Id == id) ?? Kestrel };
 }
 

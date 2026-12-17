@@ -1,10 +1,10 @@
 """Builds every model. Run through art/build.sh, which passes the names wanted, or none for all."""
 import sys, os, json
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import kestrel as k, arms as am, rooms as r, hull as h, harbour as w, drover as dr, exchange as x, smelter as sm, gardens as g, works as wk, warren as wa, wrecks as wr, people as pe, crew as cr, ores as oe, items as it, salvage as sv
+import kestrel as k, fleet as fl, arms as am, rooms as r, hull as h, harbour as w, drover as dr, exchange as x, smelter as sm, gardens as g, works as wk, warren as wa, wrecks as wr, people as pe, crew as cr, ores as oe, items as it, salvage as sv
 OUT = os.path.join(HERE, "../client/models"); os.makedirs(OUT, exist_ok=True)
-ALL = {"door100": lambda: k.door("door100", 1.0), "door120": lambda: k.door("door120", 1.2), "doorpad": k.pad, "corridor": k.corridor, "cockpit": k.cockpit, **r.ALL, **h.ALL, **w.ALL, **dr.ALL, **x.ALL, **sm.ALL, **g.ALL, **wk.ALL, **wa.ALL, **wr.ALL, **pe.ALL, **cr.ALL, **oe.ALL, **it.ALL, **sv.ALL, **am.ALL}
-want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []; CHECK = {"kestrel": r.ROOMS, "exchange": x.ROOMS, "smelter": sm.ROOMS, "gardens": g.ROOMS, "works": wk.ROOMS, "warren": wa.ROOMS, "bay": ["exch_bay", "smelt_bay", "gard_bay", "works_bay", "warr_bay"], "bay0": ["stores0"], "bay1": ["stores1"], "bay2": ["stores2"]}   # which models to compare with which layout's collision boxes
+ALL = {"door100": lambda: k.door("door100", 1.0), "door120": lambda: k.door("door120", 1.2), "doorpad": k.pad, "corridor": k.corridor, "cockpit": k.cockpit, **r.ALL, **h.ALL, **w.ALL, **dr.ALL, **x.ALL, **sm.ALL, **g.ALL, **wk.ALL, **wa.ALL, **wr.ALL, **pe.ALL, **cr.ALL, **oe.ALL, **it.ALL, **sv.ALL, **fl.ALL, **am.ALL}
+want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []; CHECK = {"kestrel": r.ROOMS, "merlin": ("merlin_cabin", "merlin_hold"), "pelican": ("pelican_quarters", "pelican_mess", "pelican_hold"), "exchange": x.ROOMS, "smelter": sm.ROOMS, "gardens": g.ROOMS, "works": wk.ROOMS, "warren": wa.ROOMS, "bay": ["exch_bay", "smelt_bay", "gard_bay", "works_bay", "warr_bay"], "bay0": ["stores0"], "bay1": ["stores1"], "bay2": ["stores2"]}   # which models to compare with which layout's collision boxes
 for n, f in ALL.items():
     if not want or n in want:
         s = f(); s.save(OUT)

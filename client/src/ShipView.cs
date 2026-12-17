@@ -4,8 +4,8 @@ namespace ColdBlack.Client;
 /// <summary>Draws one ship from its definition and live state. Reads the simulation, never writes it.</summary>
 public partial class ShipView : Node3D
 {
-    public Ship S = null!; readonly StructureDef D = StructureDef.Kestrel; readonly List<(OmniLight3D l, int room, float e)> _lights = new(); readonly List<(MeshInstance3D m, int room)> _strips = new(); readonly List<StandardMaterial3D> _stripMats = new();
-    readonly List<Node3D> _doors = new(); readonly List<float> _doorT = new(); readonly Node3D[] _levers = new Node3D[6]; readonly MeshInstance3D[] _leds = new MeshInstance3D[6]; readonly Node3D[] _valves = new Node3D[8]; readonly MeshInstance3D?[] _cables = new MeshInstance3D?[14]; readonly int[] _cableFor = new int[14];
+    public Ship S = null!; StructureDef D = StructureDef.Kestrel; ShipLook L = ShipLook.Kestrel; bool _kestrel = true; readonly List<(OmniLight3D l, int room, float e)> _lights = new(); readonly List<(MeshInstance3D m, int room)> _strips = new(); readonly List<StandardMaterial3D> _stripMats = new();
+    readonly List<Node3D> _doors = new(); readonly List<float> _doorT = new(); readonly Node3D[] _levers = new Node3D[6]; readonly MeshInstance3D[] _leds = new MeshInstance3D[6]; Node3D[] _valves = new Node3D[8]; readonly MeshInstance3D?[] _cables = new MeshInstance3D?[14]; readonly int[] _cableFor = new int[14];
     readonly List<MeshInstance3D> _doorLeds = new(); readonly Dictionary<int, Node3D> _faults = new(); readonly Dictionary<int, Node3D> _fires = new(); OmniLight3D _core = null!, _siren = null!; Node3D _ring = null!; public TermDraw Term = null!, Mfd = null!; ShaderMaterial _termMat = null!, _mfdMat = null!; Node3D _exhaust = null!; StandardMaterial3D _flame = null!; readonly Node3D[] _mods = new Node3D[2]; readonly string[] _modName = { "?", "?" }; OmniLight3D[] _engineLights = new OmniLight3D[2]; float _t; Node3D _gear = null!;
     public static Color CabinTint = new("ffe3c2"); string _carried = "";
 
@@ -13,8 +13,16 @@ public partial class ShipView : Node3D
     static Vector3 V(double x, double y, double z) => new((float)x, (float)y, (float)z);
 
     static readonly string[] RoomModel = { "", "cabin", "corridor", "life", "airlock", "workshop", "engineering", "hold" };
-    readonly Node3D[] _rooms = new Node3D[8]; readonly bool[] _seen = new bool[8]; readonly Node3D[] _needles = new Node3D[6]; readonly MeshInstance3D[] _cells = new MeshInstance3D[6]; Node3D? _suit; Node3D _hull = null!;
-    public override void _Ready() { for (int i = 0; i < 8; i++) { AddChild(_rooms[i] = new Node3D()); _seen[i] = true; if (RoomModel[i] != "") Models.Make(RoomModel[i], _rooms[i]); } Shell(); Dress(); Fixtures(); Cockpit(); Signs(); Exterior(); }
+    Node3D[] _rooms = new Node3D[8]; bool[] _seen = new bool[8]; readonly Node3D?[] _k = new Node3D?[8];
+    /// <summary>Where the Kestrel's room k is in this hull: a node in whichever room holds that module, placed so the Kestrel's coordinates work inside it. Null if this hull has none.</summary>
+    Node3D K(int k) => _k[k]!; readonly Node3D[] _needles = new Node3D[6]; readonly MeshInstance3D[] _cells = new MeshInstance3D[6]; Node3D? _suit; Node3D _hull = null!;
+    public override void _Ready()
+    {
+        D = S.Def; L = ShipLook.Of(S.Model); _kestrel = S.Model is "kestrel" or ""; int n = D.Rooms.Count; _rooms = new Node3D[n]; _seen = new bool[n]; _valves = new Node3D[n];
+        for (int i = 0; i < n; i++) { AddChild(_rooms[i] = new Node3D()); _seen[i] = true; if (L.Rooms.TryGetValue(i, out var m)) Models.Make(m, _rooms[i]); }
+        for (int k = 0; k < 8; k++) { var (r, off) = D.Graft[k]; if (r < 0) continue; if (off.Length < 1e-9) _k[k] = _rooms[r]; else { _k[k] = new Node3D { Position = off.V() }; _rooms[r].AddChild(_k[k]); } if (RoomModel[k] != "") Models.Make(RoomModel[k], _k[k]); }
+        Shell(); Dress(); Fixtures(); Cockpit(); Signs(); Exterior();
+    }
 
     /// <summary>Rooms nobody can see into are not drawn. Sight passes through open doors, the cockpit glass and the cabin window.</summary>
     float _owed; int _turn; bool _away;
@@ -25,12 +33,12 @@ public partial class ShipView : Node3D
     }
     void Look()
     {
-        var cam = GetViewport().GetCamera3D(); if (cam == null) return; var at = ToLocal(cam.GlobalPosition); int room = D.RoomAt(new(at.X, at.Y, at.Z)); var see = new bool[8]; var q = new Queue<int>(); void Add(int r) { if (!_away && r >= 0 && !see[r]) { see[r] = true; q.Enqueue(r); } }
-        if (room >= 0) Add(room); else { Add(0); if (at.X < -2.4f) Add(1); if (_doorT[4] > 0) Add(4); }
+        var cam = GetViewport().GetCamera3D(); if (cam == null) return; var at = ToLocal(cam.GlobalPosition); int room = D.RoomAt(new(at.X, at.Y, at.Z)); var see = new bool[_rooms.Length]; var q = new Queue<int>(); void Add(int r) { if (!_away && r >= 0 && !see[r]) { see[r] = true; q.Enqueue(r); } }
+        if (room >= 0) Add(room); else { Add(D.Bridge); if (_kestrel && at.X < -2.4f) Add(1); if (_doorT[D.LockOut] > 0) Add(D.Airlock); }
         for (int i = 0; i < _doors.Count; i++) { var b = D.Doors[i].Box.Grow(0.12); if (b.Has(new(at.X, at.Y, at.Z))) { Add(D.Doors[i].A); Add(D.Doors[i].B); } }
         while (q.TryDequeue(out int r)) for (int i = 0; i < _doors.Count; i++) if (_doorT[i] > 0) { if (D.Doors[i].A == r) Add(D.Doors[i].B); else if (D.Doors[i].B == r) Add(D.Doors[i].A); }
-        _hull.Visible = _away || room < 0 || see[0] || see[4] && _doorT[4] > 0;
-        for (int i = 0; i < 8; i++) if (_seen[i] != see[i]) { _seen[i] = see[i]; _rooms[i].Visible = see[i]; }
+        _hull.Visible = _away || room < 0 || see[D.Bridge] || see[D.Airlock] && _doorT[D.LockOut] > 0;
+        for (int i = 0; i < _rooms.Length; i++) if (_seen[i] != see[i]) { _seen[i] = see[i]; _rooms[i].Visible = see[i]; }
     }
 
     void Shell()
@@ -39,7 +47,7 @@ public partial class ShipView : Node3D
         var g = new Kit(); foreach (var s in D.Glass) g.Box(s.Box, "glass"); g.Build(this, false);
         for (int i = 0; i < D.Doors.Count; i++)
         {
-            var b = D.Doors[i].Box; bool x = b.Size.X > b.Size.Z && i != 4; var sz = b.Size.V(); var n = new Node3D { Position = b.Center.V(), Rotation = new(0, x ? 0 : Mathf.Pi / 2, 0) }; AddChild(n); var leaf = Models.Make((x ? sz.X : sz.Z) > 1.1f ? "door120" : "door100"); n.AddChild(leaf);
+            var b = D.Doors[i].Box; bool x = b.Size.X > b.Size.Z && i != D.LockOut; var sz = b.Size.V(); var n = new Node3D { Position = b.Center.V(), Rotation = new(0, x ? 0 : Mathf.Pi / 2, 0) }; AddChild(n); var leaf = Models.Make((x ? sz.X : sz.Z) > 1.1f ? "door120" : "door100"); n.AddChild(leaf);
             foreach (var (side, yaw) in new[] { (1, 0f), (-1, Mathf.Pi) })
             {   // stencils: where the door leads, seen from each side
                 var ctr = b.Center + (x ? new D3(0, 0, -side * 0.4) : new D3(-side * 0.4, 0, 0)); int to = D.RoomAt(new(ctr.X, 1, ctr.Z)); string nm = to < 0 ? "Vacuum" : D.Rooms[to].Name;
@@ -49,27 +57,28 @@ public partial class ShipView : Node3D
         }
     }
 
-    void Lamp(int room, float x, float y, float z, float len, bool alongZ, float energy, float range, bool shadow = false)
+    void Lamp(int room, float x, float y, float z, float len, bool alongZ, float energy, float range, bool shadow = false) { if (_kestrel) Lamp(_rooms[room], room, x, y, z, len, alongZ, energy, range, shadow); else if (_k[room] != null) Lamp(_k[room]!, D.Graft[room].room, x, y, z, len, alongZ, energy, range, shadow); }
+    void Lamp(Node3D home, int room, float x, float y, float z, float len, bool alongZ, float energy, float range, bool shadow = false)
     {
-        var m = new StandardMaterial3D { EmissionEnabled = true, AlbedoColor = new(0.1f, 0.1f, 0.1f) }; var s = new Kit(); s.Box(new(x, y - 0.035f, z), alongZ ? new(0.2f, 0.02f, len) : new(len, 0.02f, 0.2f), m); _strips.Add((s.Build(_rooms[room], false), room)); _stripMats.Add(m);
-        var l = new OmniLight3D { Position = new(x, y - 0.25f, z), OmniRange = range, OmniAttenuation = 1.3f, ShadowEnabled = shadow, LightSize = 0.12f, LightVolumetricFogEnergy = 0.6f }; _rooms[room].AddChild(l); _lights.Add((l, room, energy));
+        var m = new StandardMaterial3D { EmissionEnabled = true, AlbedoColor = new(0.1f, 0.1f, 0.1f) }; var s = new Kit(); s.Box(new(x, y - 0.035f, z), alongZ ? new(0.2f, 0.02f, len) : new(len, 0.02f, 0.2f), m); _strips.Add((s.Build(home, false), room)); _stripMats.Add(m);
+        var l = new OmniLight3D { Position = new(x, y - 0.25f, z), OmniRange = range, OmniAttenuation = 1.3f, ShadowEnabled = shadow, LightSize = 0.12f, LightVolumetricFogEnergy = 0.6f }; home.AddChild(l); _lights.Add((l, room, energy));
     }
     readonly List<ReflectionProbe> _probes = new(); readonly float[] _probeLit = { -1, -1, -1, -1, -1, -1, -1, -1 };
-    void Probe(Vector3 c, Vector3 size, Vector3 eye) { var p = new ReflectionProbe { Position = c, Size = size, OriginOffset = eye - c, Interior = true, BoxProjection = true, UpdateMode = ReflectionProbe.UpdateModeEnum.Once, AmbientMode = ReflectionProbe.AmbientModeEnum.Color, AmbientColor = CabinTint, MaxDistance = 30 }; _rooms[_probes.Count].AddChild(p); _probes.Add(p); }
+    void Probe(Vector3 c, Vector3 size, Vector3 eye, Node3D? home = null) { var p = new ReflectionProbe { Position = c, Size = size, OriginOffset = eye - c, Interior = true, BoxProjection = true, UpdateMode = ReflectionProbe.UpdateModeEnum.Once, AmbientMode = ReflectionProbe.AmbientModeEnum.Color, AmbientColor = CabinTint, MaxDistance = 30 }; (home ?? _rooms[_probes.Count]).AddChild(p); _probes.Add(p); }
     const float T = 2.407f;
     void Dress()
     {
         Lamp(0, 0, 2.3f, -6.74f, 0.72f, false, 1.3f, 4, true); Lamp(1, 0, T, -4.7f, 1.3f, true, 1.62f, 5.5f, true); Lamp(1, 0, T, -2.4f, 1.3f, true, 1.49f, 5.5f, true); Lamp(2, 0, T, 0.075f, 0.9f, true, 1.1f, 4.5f, true); Lamp(2, 0, T, 2.23f, 0.8f, true, 1.0f, 4, true); Lamp(3, -1.4f, T, 1, 1.6f, true, 1.62f, 4.5f, true); Lamp(4, 1.65f, T, 0.1f, 1, true, 1.49f, 4, true); Lamp(5, 1.3f, T, 2.2f, 0.9f, true, 1.35f, 3.5f, true); Lamp(6, 0, T, 4.2f, 1.2f, true, 1.62f, 5.5f, true); Lamp(6, -0.8f, T, 6, 1.2f, true, 1.35f, 5, true); Lamp(7, 0, T, 8.5f, 1.4f, true, 1.49f, 5.5f, true); Lamp(7, 0, T, 10.9f, 1.4f, true, 1.22f, 5, true);
         // what the polished parts reflect, and the light that bounces about: one box each, drawn once and again when the lighting changes
-        Probe(new(0, 1.0f, -7.9f), new(4.2f, 3.1f, 4.2f), new(0, 1.35f, -7.1f)); for (int i = 1; i < 8; i++) { var b = D.Rooms[i].Box; Probe(b.Center.V(), b.Size.V() + new Vector3(0.4f, 0.3f, 0.4f), b.Center.V() + new Vector3(0, 0.3f, 0)); }
+        Probe(new(0, 1.0f, -7.9f), new(4.2f, 3.1f, 4.2f), new(0, 1.35f, -7.1f), K(0)); foreach (var (rm, lp, len, az, e, rg) in L.Lamps) Lamp(_rooms[rm], rm, lp.X, lp.Y, lp.Z, len, az, e, rg, true); for (int i = 1; i < _rooms.Length; i++) { var b = D.Rooms[i].Box; Probe(b.Center.V(), b.Size.V() + new Vector3(0.4f, 0.3f, 0.4f), b.Center.V() + new Vector3(0, 0.3f, 0)); }
         _siren = new OmniLight3D { LightColor = new("ff2a12"), OmniRange = 6, LightEnergy = 0, Position = new(0, 2, 1) }; AddChild(_siren);
     }
 
     void Fixtures()
     {
-        float half = Mathf.Pi / 2; var cabin = _rooms[1]; var eng = _rooms[6];
+        float half = Mathf.Pi / 2; var eng = K(6); var life = K(3); var term = D.Fix("term0"); var cabin = _rooms[term.Room];
         // --- life support: a handwheel for each room's air
-        for (int i = 0; i < 8; i++) { float y = 1.25f + (i / 4) * 0.42f, z = 0.45f + (3 - i % 4) * 0.4f; var n = Models.Make("valve", _rooms[3]); n.Position = new(-2.275f, y, z); _valves[i] = n; Tag(_rooms[3], D.Rooms[i].Name, new(-2.302f, y + 0.152f, z), half, 0.3f, Art.Rooms[i].col, "ffffff", Art.Rooms[i].icon); }
+        for (int i = 0; i < _rooms.Length; i++) { float y = 1.25f + (i / 4) * 0.42f, z = 0.45f + (3 - i % 4) * 0.4f; var n = Models.Make("valve", life); n.Position = new(-2.275f, y, z); _valves[i] = n; Tag(life, D.Rooms[i].Name, new(-2.302f, y + 0.152f, z), half, 0.3f, Art.Rooms[i].col, "ffffff", Art.Rooms[i].icon); }
         // --- switchboard: handle, ammeter and lamp per breaker
         for (int i = 0; i < 6; i++)
         {
@@ -80,13 +89,14 @@ public partial class ShipView : Node3D
         for (int i = 0; i < 6; i++) _cells[i] = Led(eng, new(1.652f, 0.1f + i / 3 * 0.49f + 0.3975f, 5.72f + i % 3 * 0.405f + 0.2f), 0.02f, 0.28f);
         _ring = Models.Make("gravring", eng); _ring.Position = new(1.075f, 0.52f, 6.6f);
         // --- door pads, one set per room so they hide with it
-        foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.DoorPanel)) { var home = f.Room >= 0 ? _rooms[f.Room] : this; var pd = Models.Make("doorpad", home); pd.Position = f.Box.Center.V(); pd.Rotation = new(0, Mathf.Atan2((float)f.Face.X, (float)f.Face.Z), 0); var l = Led(home, f.Box.Center.V() + f.Face.V() * 0.006f + new Vector3(0, 0.057f, 0), 0.022f); l.SetMeta("door", f.Idx); _doorLeds.Add(l); if (f.Idx is 3 or 4) { int di = f.Idx, rm = f.Room; float yaw = Mathf.Atan2((float)f.Face.X, (float)f.Face.Z); _gauges.Add(Live.Make(home, new Transform3D(new Basis(Vector3.Up, yaw), f.Box.Center.V() + f.Face.V() * 0.012f + new Vector3(0, 0.24f, 0)), 0.25f, 0.147f, 340, 200, q => Gauge(q, di, rm))); } }
+        foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.DoorPanel)) { var home = f.Room >= 0 ? _rooms[f.Room] : this; var pd = Models.Make("doorpad", home); pd.Position = f.Box.Center.V(); pd.Rotation = new(0, Mathf.Atan2((float)f.Face.X, (float)f.Face.Z), 0); var l = Led(home, f.Box.Center.V() + f.Face.V() * 0.006f + new Vector3(0, 0.057f, 0), 0.022f); l.SetMeta("door", f.Idx); _doorLeds.Add(l); if (f.Idx == D.LockIn || f.Idx == D.LockOut) { int di = f.Idx, rm = f.Room; float yaw = Mathf.Atan2((float)f.Face.X, (float)f.Face.Z); _gauges.Add(Live.Make(home, new Transform3D(new Basis(Vector3.Up, yaw), f.Box.Center.V() + f.Face.V() * 0.012f + new Vector3(0, 0.24f, 0)), 0.25f, 0.147f, 340, 200, q => Gauge(q, di, rm))); } }
         _core = new OmniLight3D { Position = new(0.8f, 1.1f, 4.6f), LightColor = new("46c8d8"), OmniRange = 4, LightEnergy = 0.8f, ShadowEnabled = true }; eng.AddChild(_core);
-        cabin.AddChild(new OmniLight3D { Position = new(2.15f, 1.36f, -5.2f), LightColor = new("ffe2b8"), OmniRange = 1.5f, LightEnergy = 0.5f }); _lights.Add((cabin.GetChild<OmniLight3D>(cabin.GetChildCount() - 1), 1, 0.5f)); _strips.Add((null!, 1)); _stripMats.Add(new());
-        _suit = Models.Part(_rooms[4], "suit");
-        (_, Term, _termMat) = TermDraw.Make(cabin, new(2.052f, 1.16f, -3), Vector3.Left, 0.92f, 0.6f, 0, S.Computers[0].Term, false);
-        for (int i = 0; i < 4; i++) Led(cabin, new(-2.262f, 1.49f, -2.32f + i * 0.09f), 0.014f).MaterialOverride = Mats.Glow(i == 1 ? "f2a33a" : "58e08a", 2); Tag(cabin, "Door interlock", new(-2.264f, 1.567f, -2.15f), half, 0.3f, "0b1b2a", "7fe3ff"); Tag(eng, "Keep breakers honest", new(-2.336f, 0.23f, 4.37f), half, 0.5f, "e2a51d", "15171a", "warn");
-        Art.Put(_rooms[7], Art.Bake("manifest", 480, 390, p => { p.R(0, 0, 480, 390, new("06140f")); var g = new Color("6fe0a8"); p.T(Type.Bold, "CARGO MANIFEST", 26, 66, 44, g); p.R(26, 86, 428, 3, g); for (int i = 0; i < 6; i++) { p.R(26, 116 + i * 34, 150 + i * 53 % 110, 12, new Color(g, 0.55f)); p.R(390, 116 + i * 34, 64, 12, new Color(g, 0.55f)); } p.T(Type.Text, "Touch to open the hold list", 26, 362, 28, g); }), new(-2.262f, 1.325f, 8), half, 0.47f, 0.38f, 0.2f);
+        var gal = D.Fix("galley"); float gw = (float)(gal.Face.X < 0 ? gal.Box.Max.X : gal.Box.Min.X); var gh = _rooms[gal.Room];
+        gh.AddChild(new OmniLight3D { Position = new(gw + (float)gal.Face.X * 0.25f, 1.36f, (float)gal.Box.Center.Z), LightColor = new("ffe2b8"), OmniRange = 1.5f, LightEnergy = 0.5f }); _lights.Add((gh.GetChild<OmniLight3D>(gh.GetChildCount() - 1), gal.Room, 0.5f)); _strips.Add((null!, gal.Room)); _stripMats.Add(new());
+        _suit = Models.Part(K(4), "suit");
+        (_, Term, _termMat) = TermDraw.Make(cabin, new((float)term.Box.Center.X + 0.002f * -(float)term.Face.X, 1.16f, (float)term.Box.Center.Z), term.Face.V(), 0.92f, 0.6f, 0, S.Computers[0].Term, false);
+        var plc = D.Fix("plc1").Box; var pr = _rooms[D.Fix("plc1").Room]; float px = (float)plc.Max.X, pz = (float)plc.Min.Z; for (int i = 0; i < 4; i++) Led(pr, new(px - 0.012f, 1.49f, pz + 0.08f + i * 0.09f), 0.014f).MaterialOverride = Mats.Glow(i == 1 ? "f2a33a" : "58e08a", 2); Tag(pr, "Door interlock", new(px - 0.014f, 1.567f, pz + 0.25f), half, 0.3f, "0b1b2a", "7fe3ff"); Tag(eng, "Keep breakers honest", new(-2.336f, 0.23f, 4.37f), half, 0.5f, "e2a51d", "15171a", "warn");
+        var mf = D.Fix("hold"); Art.Put(_rooms[mf.Room], Art.Bake("manifest", 480, 390, p => { p.R(0, 0, 480, 390, new("06140f")); var g = new Color("6fe0a8"); p.T(Type.Bold, "CARGO MANIFEST", 26, 66, 44, g); p.R(26, 86, 428, 3, g); for (int i = 0; i < 6; i++) { p.R(26, 116 + i * 34, 150 + i * 53 % 110, 12, new Color(g, 0.55f)); p.R(390, 116 + i * 34, 64, 12, new Color(g, 0.55f)); } p.T(Type.Text, "Touch to open the hold list", 26, 362, 28, g); }), new((float)mf.Box.Max.X - 0.062f, 1.325f, (float)mf.Box.Center.Z), half, 0.47f, 0.38f, 0.2f);
     }
     static StandardMaterial3D Std(string c) { var m = new StandardMaterial3D { AlbedoColor = new Color(c) * 0.6f, Roughness = 0.6f }; return m; }
     readonly List<Live> _gauges = new(); int _gaugeF;
@@ -94,10 +104,10 @@ public partial class ShipView : Node3D
     void Gauge(Pen p, int door, int room)
     {
         var d = D.Doors[door]; int other = d.A == room ? d.B : d.A; double here = S.P(room), there = S.P(other); var ink = new Color("e9e1cf"); var dim = new Color(ink, 0.5f);
-        p.R(0, 0, p.W, p.H, new("04080b")); p.T(Type.Bold, door == 4 ? "OUTER DOOR" : "INNER DOOR", 16, 34, 24, dim, -1, 2);
+        p.R(0, 0, p.W, p.H, new("04080b")); p.T(Type.Bold, door == D.LockOut ? "OUTER DOOR" : "INNER DOOR", 16, 34, 24, dim, -1, 2);
         p.T(Type.Text, "THIS SIDE", 16, 80, 22, dim, -1, 1); p.T(Type.Bold, $"{here:0.00} atm", p.W - 16, 80, 30, ink, 1);
         p.T(Type.Text, "BEYOND", 16, 118, 22, dim, -1, 1); p.T(Type.Bold, $"{there:0.00} atm", p.W - 16, 118, 30, ink, 1);
-        bool pump = S.AirlockPump != 0 && (room == 4 || other == 4); bool risk = Math.Abs(here - there) > 0.15; bool blink = (int)(Time.GetTicksMsec() / 400) % 2 == 0;
+        bool pump = S.AirlockPump != 0 && (room == D.Airlock || other == D.Airlock); bool risk = Math.Abs(here - there) > 0.15; bool blink = (int)(Time.GetTicksMsec() / 400) % 2 == 0;
         var (st, c) = pump ? (S.AirlockPump > 0 ? "FILLING" : "EMPTYING", new Color("ffae3d")) : risk ? ("DO NOT OPEN", new Color("ff4a2c")) : ("EQUAL", new Color("6fe39a"));
         p.R(10, 140, p.W - 20, 50, new Color(c, risk && !pump && blink ? 0.9f : 0.2f)); p.T(Type.Bold, st, p.W / 2, 177, 30, risk && !pump && blink ? new("0a0c0e") : c, 0, 2);
     }
@@ -105,21 +115,37 @@ public partial class ShipView : Node3D
     static void Tag(Node3D home, string t, Vector3 p, float yaw, float w, string bg = "15171a", string fg = "e9e1cf", string? icon = null, float h = 0) { var tex = Art.Plate(t, bg, fg, icon); Art.Put(home, tex, p + new Vector3(0.005f * Mathf.Sin(yaw), 0, 0.005f * Mathf.Cos(yaw)), yaw, w, h > 0 ? h : w * 72 / 384, 0.25f); }
     void Signs()
     {
-        float pi = Mathf.Pi; void Room(int at, int i, double x, double y, double z, float yaw) => Art.Put(_rooms[at], Art.RoomSign(i, D.Rooms[i].Name), V(x, y, z), yaw, 0.5f, 0.5f * 224 / 768, 0.35f); void Hang(int at, Texture2D t, Vector3 p, float yaw, float w, float h, float worn = 0.35f) => Art.Put(_rooms[at], t, p, yaw, w, h, worn);
+        float pi = Mathf.Pi; void Room(int at, int i, double x, double y, double z, float yaw) { if (_kestrel) Art.Put(_rooms[at], Art.RoomSign(i, D.Rooms[i].Name), V(x, y, z), yaw, 0.5f, 0.5f * 224 / 768, 0.35f); }
+        /* on another hull, only what hangs in a Kestrel module goes up, moved with it; the rest is the Kestrel's own */
+        void Hang(int at, Texture2D t, Vector3 p, float yaw, float w, float h, float worn = 0.35f) { if (_kestrel) Art.Put(_rooms[at], t, p, yaw, w, h, worn); else if (at is >= 3 and <= 6 && _k[at] != null) Art.Put(_k[at]!, t, p, yaw, w, h, worn); }
+        if (!_kestrel)
+        {   // a plate over every door naming the room beyond it, on both sides; the hull's own posters; the terminal's maker
+            for (int i = 0; i < D.Doors.Count; i++)
+            {
+                var d = D.Doors[i]; if (d.B < 0) continue; var b = d.Box; bool x = b.Size.X > b.Size.Z && i != D.LockOut; float y = (float)b.Max.Y + 0.2f;
+                foreach (var (from, to, sgn) in new[] { (d.A, d.B, -1), (d.B, d.A, 1) })
+                {
+                    var rb = D.Rooms[from].Box; var n = x ? new D3(0, 0, Math.Sign(rb.Center.Z - b.Center.Z)) : new D3(Math.Sign(rb.Center.X - b.Center.X), 0, 0); var at = b.Center + n * (x ? b.Size.Z / 2 + 0.018 : b.Size.X / 2 + 0.018);
+                    Art.Put(_rooms[from], Art.RoomSign(to, D.Rooms[to].Name), new((float)at.X, y, (float)at.Z), Mathf.Atan2((float)n.X, (float)n.Z), 0.5f, 0.5f * 224 / 768, 0.35f);
+                }
+            }
+            foreach (var (rm, tex, p, yaw, w, h) in L.Hangs) Art.Put(_rooms[rm], tex(), p, yaw, w, h, 0.4f);
+            var tm = D.Fix("term0"); Art.Put(_rooms[tm.Room], Art.Logo("Lattice Systems"), new((float)tm.Box.Center.X - 0.032f, 0.832f, (float)tm.Box.Center.Z - 0.3f), -pi / 2, 0.17f, 0.04f);
+        }
         // each plate names the room beyond the door it hangs over, on both sides
         Room(1, 0, 0, 2.25, -5.982, 0); Room(0, 1, 0, 2.2, -6.224, pi); Room(1, 2, 0, 2.25, -1.218, pi); Room(2, 1, 0, 2.24, -0.982, 0); Room(2, 3, -0.456, 2.285, 1.0, pi / 2); Room(2, 4, 0.456, 2.285, 0.1, -pi / 2); Room(2, 5, 0.456, 2.285, 2.2, -pi / 2); Room(2, 6, 0, 2.24, 2.982, pi); Room(3, 2, -1.146, 2.285, 1.0, -pi / 2); Room(4, 2, 1.146, 2.285, 0.1, pi / 2); Room(5, 2, 1.146, 2.285, 2.2, pi / 2); Room(6, 2, 0, 2.25, 3.218, 0); Room(6, 7, 0, 2.25, 6.982, pi); Room(7, 6, 0, 2.25, 7.218, 0);
         Hang(6, Art.Caution("HIGH VOLTAGE", "Pull the breaker before you pull the plug.", "bolt"), new(-0.98f, 1.55f, 3.226f), 0, 0.36f, 0.2f); Hang(4, Art.Caution("VACUUM", "Check the gauge. Then check it again.", "lock"), new(1.18f, 1.55f, 1.174f), pi, 0.36f, 0.2f); Hang(6, Art.Caution("HOT CORE", "No hands. No hair. No drinks.", "fire"), new(0.968f, 1.95f, 4.6f), -pi / 2, 0.32f, 0.18f);
         Hang(6, Art.Logo("Sunfall Power"), new(0.938f, 0.16f, 4.6f), -pi / 2, 0.62f, 0.148f); Hang(1, Art.Logo("Lattice Systems"), new(2.02f, 0.832f, -3.3f), -pi / 2, 0.17f, 0.04f); Hang(7, Art.Logo("Orecore Extraction"), new(0, 2.275f, 11.984f), pi, 0.86f, 0.205f, 0.8f); Hang(4, Art.Logo("Saint Clair Biomedical"), new(1.65f, 2.2f, -0.984f), 0, 0.5f, 0.119f);
         Hang(7, Art.Poster(2), new(2.342f, 1.35f, 11.1f), -pi / 2, 0.8f, 1.2f, 0.7f); Hang(7, Art.Poster(1), new(-2.342f, 1.35f, 10.6f), pi / 2, 0.8f, 1.2f, 0.6f); Hang(1, Art.Poster(7), new(2.374f, 1.5f, -1.78f), -pi / 2, 0.55f, 0.825f, 0.3f);
         // what the hull says about her
-        Christen(); foreach (var s in new[] { 1f, -1f }) { Art.Put(this, Art.Bake("hullmark", 400, 400, p => Art.Mark(p, Art.Of("Tessaract Shipworks"), 20, 20, 360, new("c8391b"), new("c8391b"))), new(s * 5.535f, 1.1f, 8.7f), s * pi / 2, 0.9f, 0.9f, 0.6f); }
+        Christen(); foreach (var s in new[] { 1f, -1f }) { Art.Put(this, Art.Bake("hullmark", 400, 400, p => Art.Mark(p, Art.Of("Tessaract Shipworks"), 20, 20, 360, new("c8391b"), new("c8391b"))), new(s * L.Mark.X, L.Mark.Y, L.Mark.Z), s * pi / 2, L.MarkW, L.MarkW, 0.6f); }
     }
     string _named = ""; readonly List<Node3D> _names = new();
     /// <summary>Paints the ship's name on both sides, again when she is given another.</summary>
     void Christen()
     {
         if (_named != "" && _named != S.Name) Art.Forget("shipname" + _named); var name = _named = S.Name; foreach (var n in _names) n.QueueFree(); _names.Clear();
-        foreach (var s in new[] { 1f, -1f }) _names.Add(Art.Put(this, Art.Bake("shipname" + name, 1600, 420, p => { p.T(Type.Wide, name.ToUpper(), 20, 230, Pen.Fit(Type.Wide, name.ToUpper(), 1560, 230), new Color("23282a")); p.R(20, 268, 1560, 14, new("c8391b")); p.T(Type.Bold, "TSW-4471   TESSARACT SHIPWORKS   YARD 3", 22, 380, 84, new Color("23282a", 0.85f), -1, 4); }), new(s * 2.925f, 1.71f, s > 0 ? -3.5f : 2.9f), s * Mathf.Pi / 2, 3.3f, 0.866f, name == "Kestrel" ? 0.7f : 0.12f));  // a name of one's own is fresh paint
+        foreach (var s in new[] { 1f, -1f }) _names.Add(Art.Put(this, Art.Bake("shipname" + name, 1600, 420, p => { p.T(Type.Wide, name.ToUpper(), 20, 230, Pen.Fit(Type.Wide, name.ToUpper(), 1560, 230), new Color("23282a")); p.R(20, 268, 1560, 14, new("c8391b")); p.T(Type.Bold, "TSW-4471   TESSARACT SHIPWORKS   YARD 3", 22, 380, 84, new Color("23282a", 0.85f), -1, 4); }), new(s * L.NameX, L.NameY, s > 0 ? L.NameZs : L.NameZp), s * Mathf.Pi / 2, L.NameW, L.NameW * 0.2624f, name == "Kestrel" ? 0.7f : 0.12f));  // a name of one's own is fresh paint
     }
     static Vector3 PlugPos(int i) => new(-2.35f, 0.95f - (i / 7) * 0.3f, 3.5f + (6 - i % 7) * 0.4f);
 
@@ -132,15 +158,15 @@ public partial class ShipView : Node3D
     }
     void Exterior()
     {
-        _hull = Models.Make("hull", this); _gear = Models.Make("gear", this);
-        foreach (var (x, c) in new[] { (-5.55f, "ff3018"), (5.55f, "30ff60") }) AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new(0.06f, 0.12f, 0.34f) }, Position = new(x, 1.1f, 5.2f), MaterialOverride = Mats.Glow(c, 6) });
-        _flame = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, AlbedoColor = new(0.35f, 0.7f, 1, 0.6f), CullMode = BaseMaterial3D.CullModeEnum.Disabled }; _exhaust = new Node3D { Position = new(0, 1.1f, 13.7f) }; AddChild(_exhaust); var f = new Kit(); foreach (var s in new[] { -1f, 1f }) { f.Cyl(new(s * 4.5f, 0, 0), new(s * 4.5f, 0, 3.4f), 0.78f, _flame, 18, 0.05f, false); f.Cyl(new(s * 4.5f, 0, 0), new(s * 4.5f, 0, 2), 0.45f, _flame, 14, 0.03f, false); } f.Build(_exhaust, false); for (int i = 0; i < 2; i++) { _engineLights[i] = new OmniLight3D { Position = new(i == 0 ? -4.5f : 4.5f, 1.1f, 14.6f), LightColor = new("7fc0ff"), OmniRange = 9, LightEnergy = 0 }; AddChild(_engineLights[i]); }
+        _hull = Models.Make(L.Hull, this); _gear = Models.Make(L.Gear, this);
+        foreach (var (at, c) in new[] { (L.Nav[0], "ff3018"), (L.Nav[1], "30ff60") }) AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new(0.06f, 0.12f, 0.34f) }, Position = at, MaterialOverride = Mats.Glow(c, 6) });
+        _flame = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, AlbedoColor = new(0.35f, 0.7f, 1, 0.6f), CullMode = BaseMaterial3D.CullModeEnum.Disabled }; _exhaust = new Node3D { Position = new(0, 0, L.Burners[0].at.Z) }; AddChild(_exhaust); var f = new Kit(); foreach (var (b, r) in L.Burners) { var c = new Vector3(b.X, b.Y, 0); f.Cyl(c, c + new Vector3(0, 0, 3.4f * r / 0.78f), r, _flame, 18, 0.05f, false); f.Cyl(c, c + new Vector3(0, 0, 2 * r / 0.78f), r * 0.58f, _flame, 14, 0.03f, false); } f.Build(_exhaust, false); _engineLights = new OmniLight3D[L.Burners.Length]; for (int i = 0; i < L.Burners.Length; i++) { _engineLights[i] = new OmniLight3D { Position = L.Burners[i].at + new Vector3(0, 0, 0.9f), LightColor = new("7fc0ff"), OmniRange = 9, LightEnergy = 0 }; AddChild(_engineLights[i]); }
     }
 
     static Texture2D Readout(string head, string col, string state, string note) => Art.Bake("readout" + head, 720, head == "MEDICAL BAY" ? 480 : 220, p => { var c = new Color(col); p.R(0, 0, p.W, p.H, new("050a0c")); p.T(Type.Bold, head, 24, 66, Pen.Fit(Type.Bold, head, 480, 54), c); p.T(Type.Bold, state, 696, 64, 40, c, 1); p.R(24, 86, 672, 4, c); p.T(Type.Text, note, 24, 140, 36, new Color(c, 0.8f)); for (int i = 0; i < 24; i++) p.R(24 + i * 28, p.H - 18 - (8 + i * 37 % 41) * (p.H > 300 ? 4 : 1), 18, (8 + i * 37 % 41) * (p.H > 300 ? 4 : 1), new Color(c, 0.35f)); });
     void Module(int i)
     {
-        _mods[i]?.QueueFree(); var m = S.Slots[i].Module; int room = i == 0 ? 5 : 7; var n = Models.Make((m == "" ? "empty" : m) + i, _rooms[room]); _mods[i] = n; var f = D.Fix("slot" + i).Box; float deep = (float)f.Size.X; n.Position = new(2.4f, 0, (float)f.Center.Z); _modName[i] = m;
+        _mods[i]?.QueueFree(); var m = S.Slots[i].Module; var fx = D.Fix("slot" + i); int room = fx.Room; var n = Models.Make((m == "" ? "empty" : m) + i, _rooms[room]); _mods[i] = n; var f = fx.Box; float deep = (float)f.Size.X; bool port = fx.Face.X > 0; n.Position = new((float)(port ? f.Min.X : f.Max.X), 0, (float)f.Center.Z); if (port) n.Rotation = new(0, Mathf.Pi, 0); _modName[i] = m;
         float w = (float)f.Size.Z; if (m == "medbay") Art.Put(n, Readout("MEDICAL BAY", "3fd0a0", "ready", "lie down to be treated"), new(-0.104f, 1.3f, -0.04f), -Mathf.Pi / 2, 0.48f, 0.32f, 0.1f);
         else if (m != "") { float a = 0.05f, b = w / 2 - 0.12f; Art.Put(n, Readout(Items.Modules.First(x => x.Id == m).Name.ToUpper(), m == "refinery" ? "ff9a4a" : m == "medfab" ? "3fd0a0" : "7fd0ff", "ready", m == "refinery" ? "ore and scrap in, metal out" : "pick a blueprint"), new(-(deep - 0.04f - 0.06f + 0.034f), 1.52f, (a + b) / 2), -Mathf.Pi / 2, b - a, 0.14f, 0.1f); }
         if (m != "") n.AddChild(new OmniLight3D { Position = new(-deep * 0.55f, 1.15f, 0), LightColor = new(m switch { "refinery" => "ff7a1e", "medfab" => "3fd0a0", "medbay" => "bfe8ff", _ => "6fc7ff" }), OmniRange = 2.4f, LightEnergy = 0.5f });
@@ -150,7 +176,7 @@ public partial class ShipView : Node3D
     /// <summary>The hold's crates: a client's carry their logo and where they are going, the player's own show what is inside.</summary>
     void Cargo(World w)
     {
-        if (ReferenceEquals(_loaded, S.Crates)) return; _loaded = S.Crates; foreach (var n in _crates) n.QueueFree(); _crates.Clear(); if (S.Crates.Count == 0) return; var all = new Node3D(); _rooms[7].AddChild(all); _crates.Add(all);
+        if (ReferenceEquals(_loaded, S.Crates)) return; _loaded = S.Crates; foreach (var n in _crates) n.QueueFree(); _crates.Clear(); if (S.Crates.Count == 0) return; var all = new Node3D(); _rooms[D.HoldRoom].AddChild(all); _crates.Add(all);
         foreach (var c in S.Crates)
         {
             var m = c.Box.Center.V(); bool own = c.To == ""; Models.Make(own ? "crate_own" : "crate_client", all).Position = m;
@@ -169,19 +195,19 @@ public partial class ShipView : Node3D
         for (int i = 0; i < _lights.Count; i++) { var (l, room, e) = _lights[i]; l.LightColor = lit ? CabinTint : new("ff3b1e"); l.LightEnergy = e * (lit ? lvl * brown * (room == 0 && cockpit ? 0.3f : 1) : emer); l.Visible = l.LightEnergy > 0.01f; _stripMats[i].Emission = l.LightColor; _stripMats[i].EmissionEnergyMultiplier = lit ? 5 * lvl * brown : 0.6f; }
         float glowing = lit ? lvl : 0.12f; for (int i = 0; i < _probes.Count; i++) if (_seen[i] && Mathf.Abs(glowing - _probeLit[i]) > 0.04f) { _probeLit[i] = glowing; var p = _probes[i]; p.AmbientColor = lit ? CabinTint : new("ff3b1e"); p.AmbientColorEnergy = glowing * (i == 0 && cockpit ? 0.05f : 0.16f); p.OriginOffset += new Vector3(0, p.OriginOffset.Y > 0.3f ? -0.001f : 0.001f, 0); }
         _siren.LightEnergy = alarm ? Mathf.Max(0, Mathf.Sin(_t * 4.5f)) * 1.4f : 0; _core.LightEnergy = S.Fuel > 0 ? 0.65f + 0.1f * Mathf.Sin(_t * 2.1f) : 0;
-        for (int i = 0; i < _doors.Count; i++) { float was = _doorT[i]; _doorT[i] = Mathf.MoveToward(was, S.DoorOpen[i] ? 1 : 0, dt * 3.2f); if (_doorT[i] == was) continue; var b = D.Doors[i].Box; bool x = b.Size.X > b.Size.Z && i != 4; float tr = (float)(x ? b.Size.X : b.Size.Z) / 2 * Mathf.SmoothStep(0, 1, _doorT[i]) * 0.97f; var lf = (Node3D)_doors[i].GetChild(0); Models.Part(lf, "L").Position = new(-tr, 0, 0); Models.Part(lf, "R").Position = new(tr, 0, 0); }
+        for (int i = 0; i < _doors.Count; i++) { float was = _doorT[i]; _doorT[i] = Mathf.MoveToward(was, S.DoorOpen[i] ? 1 : 0, dt * 3.2f); if (_doorT[i] == was) continue; var b = D.Doors[i].Box; bool x = b.Size.X > b.Size.Z && i != D.LockOut; float tr = (float)(x ? b.Size.X : b.Size.Z) / 2 * Mathf.SmoothStep(0, 1, _doorT[i]) * 0.97f; var lf = (Node3D)_doors[i].GetChild(0); Models.Part(lf, "L").Position = new(-tr, 0, 0); Models.Part(lf, "R").Position = new(tr, 0, 0); }
         if (++_gaugeF % 10 == 0) foreach (var g in _gauges) { g.Power(S.D("doors").Powered ? 1 : 0); g.Refresh(); }
         foreach (var l in _doorLeds) { int i = (int)l.GetMeta("door"); var d = D.Doors[i]; bool risk = Math.Abs(S.P(d.A) - S.P(d.B)) > 0.15; l.MaterialOverride = Mats.Glow(!S.D("doors").Powered ? "331008" : risk ? "ff3b1e" : S.DoorOpen[i] ? "58e08a" : "f2a33a", 2.5f); }
         for (int i = 0; i < 6; i++) { var b = S.Breakers[i]; Turn(_levers[i], new(0, 0, Mathf.LerpAngle(_levers[i].Rotation.Z, b.Closed ? 0.5f : -0.5f, Mathf.Min(1, dt * 18)))); float amps = (float)Math.Clamp(b.Closed ? b.Load / b.Rating : 0, 0, 1.15) * 1.8f - 1.047f; _needles[i].Rotation = new(Mathf.Lerp(_needles[i].Rotation.X, -amps, Mathf.Min(1, dt * 5)), 0, 0); _leds[i].MaterialOverride = Mats.Glow(b.Bypass ? "d58cff" : !b.Closed ? "ff3b1e" : b.Load > b.Rating ? "f2a33a" : "58e08a", 2.5f); }
         for (int i = 0; i < 6; i++) { double c = S.Battery / S.BatteryMax * 6 - i; _cells[i].MaterialOverride = Mats.Glow(c > 0.5 ? "58e08a" : c > 0.1 ? "f2a33a" : "2a0d08", 1.8f); } if (_suit != null) _suit.Visible = !S.LockerEmpty;
-        for (int i = 0; i < 8; i++) Turn(_valves[i], new(Mathf.Wrap((float)S.Rooms[i].Valve * -7, -Mathf.Pi, Mathf.Pi), 0, 0));
-        for (int i = 0; i < _cables.Length; i++) { int want = carried == "plug" + i ? -2 : S.Devs[i].Circuit; if (_cableFor[i] == want) continue; _cableFor[i] = want; _cables[i]?.QueueFree(); _cables[i] = null; if (want == -2) continue; var k = new Kit(); var a = PlugPos(i) + new Vector3(0.02f, 0.03f, 0); var e = new Vector3(-2.32f, 1.52f, 3.65f + (5 - want) * 0.44f); k.Cyl(a - new Vector3(0.02f, 0, 0), a + new Vector3(0.05f, 0, 0), 0.025f, "rubber"); k.Cable(a + new Vector3(0.05f, 0, 0), e + new Vector3(0.03f + i * 0.002f, -0.02f, (i % 5 - 2) * 0.014f), new(0.05f + (i % 3) * 0.025f, 0, 0), 0.06f + (i % 4) * 0.025f, 0.011f, Std(Mats.CircuitCol[want])); _cables[i] = k.Build(_rooms[6]); }
+        for (int i = 0; i < _valves.Length; i++) Turn(_valves[i], new(Mathf.Wrap((float)S.Rooms[i].Valve * -7, -Mathf.Pi, Mathf.Pi), 0, 0));
+        for (int i = 0; i < _cables.Length; i++) { int want = carried == "plug" + i ? -2 : S.Devs[i].Circuit; if (_cableFor[i] == want) continue; _cableFor[i] = want; _cables[i]?.QueueFree(); _cables[i] = null; if (want == -2) continue; var k = new Kit(); var a = PlugPos(i) + new Vector3(0.02f, 0.03f, 0); var e = new Vector3(-2.32f, 1.52f, 3.65f + (5 - want) * 0.44f); k.Cyl(a - new Vector3(0.02f, 0, 0), a + new Vector3(0.05f, 0, 0), 0.025f, "rubber"); k.Cable(a + new Vector3(0.05f, 0, 0), e + new Vector3(0.03f + i * 0.002f, -0.02f, (i % 5 - 2) * 0.014f), new(0.05f + (i % 3) * 0.025f, 0, 0), 0.06f + (i % 4) * 0.025f, 0.011f, Std(Mats.CircuitCol[want])); _cables[i] = k.Build(K(6)); }
         _ring.Rotate(Vector3.Up, S.GravityOn && S.D("grav").Powered ? dt * 5 : 0); for (int i = 0; i < 2; i++) if (_modName[i] != S.Slots[i].Module) Module(i);
         Term.T = S.Computers[0].Term; Term.Poll(); Mfd.Poll(); float on = S.D("computer").Powered ? 1 : 0; _termMat.SetShaderParameter("power", on); _mfdMat.SetShaderParameter("power", on); SyncCockpit(w, dt);
-        float th = S.Super == Sc.On ? 1.6f : Mathf.Clamp((float)-S.Felt.Z / 22, 0, 1); _exhaust.Scale = new(1, 1, Mathf.Max(0.02f, th * (1 + 0.06f * Mathf.Sin(_t * 60)))); _exhaust.Visible = th > 0.02f; _flame.AlbedoColor = S.Super == Sc.On ? new(0.5f, 0.4f, 1, 0.6f) : new(0.35f, 0.7f, 1, 0.5f); foreach (var l in _engineLights) { l.LightEnergy = th * 3; l.Visible = th > 0.02f; } _gear.Visible = S.Dock != DockState.Free || S.Cleared;
+        float th = S.Super == Sc.On ? 1.6f : Mathf.Clamp((float)(-S.Felt.Z / S.H.Fwd), 0, 1); _exhaust.Scale = new(1, 1, Mathf.Max(0.02f, th * (1 + 0.06f * Mathf.Sin(_t * 60)))); _exhaust.Visible = th > 0.02f; _flame.AlbedoColor = S.Super == Sc.On ? new(0.5f, 0.4f, 1, 0.6f) : new(0.35f, 0.7f, 1, 0.5f); foreach (var l in _engineLights) { l.LightEnergy = th * 3; l.Visible = th > 0.02f; } _gear.Visible = S.Dock != DockState.Free || S.Cleared;
         foreach (var f in S.Faults) if (!_faults.ContainsKey(f.Id)) _faults[f.Id] = MakeFault(f); foreach (var id in _faults.Keys.ToList()) if (!S.Faults.Any(f => f.Id == id)) { _faults[id].QueueFree(); _faults.Remove(id); }
         foreach (var f in S.Faults) if (f.Kind == "breach" && _faults[f.Id].GetNodeOrNull<CpuParticles3D>("jet") is { } j) j.Emitting = S.P(f.Room) - S.Around > 0.05;
-        for (int i = 0; i < 8; i++) { var fire = S.Rooms[i].Fire; if (fire > 0 && !_fires.ContainsKey(i)) _fires[i] = MakeFire(i); if (_fires.TryGetValue(i, out var n)) { if (fire <= 0) { n.QueueFree(); _fires.Remove(i); } else { n.Scale = Vector3.One * (0.4f + (float)fire); n.GetNode<OmniLight3D>("l").LightEnergy = (float)fire * 4 * (0.8f + 0.2f * Mathf.Sin(_t * 23) * Mathf.Sin(_t * 13.7f)); } } }
+        for (int i = 0; i < _rooms.Length; i++) { var fire = S.Rooms[i].Fire; if (fire > 0 && !_fires.ContainsKey(i)) _fires[i] = MakeFire(i); if (_fires.TryGetValue(i, out var n)) { if (fire <= 0) { n.QueueFree(); _fires.Remove(i); } else { n.Scale = Vector3.One * (0.4f + (float)fire); n.GetNode<OmniLight3D>("l").LightEnergy = (float)fire * 4 * (0.8f + 0.2f * Mathf.Sin(_t * 23) * Mathf.Sin(_t * 13.7f)); } } }
     }
     static StandardMaterial3D Puff(Color c, bool add) => new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = add ? BaseMaterial3D.BlendModeEnum.Add : BaseMaterial3D.BlendModeEnum.Mix, BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, AlbedoColor = c, AlbedoTexture = Soft(), VertexColorUseAsAlbedo = true };
     static GradientTexture2D? _soft; public static GradientTexture2D Soft() => _soft ??= new() { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new(0.5f, 0.5f), FillTo = new(0.5f, 0), Width = 64, Height = 64, Gradient = new Gradient { Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 0) }, Offsets = new[] { 0f, 1f } } };
