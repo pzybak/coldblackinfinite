@@ -190,6 +190,8 @@ public partial class Tester : Node
             await Shot(h + "-cockpit", (w, p, s) => { s = Swap(w, s, h); s.Dock = DockState.Free; var c = s.Def.Rooms[s.Def.Bridge].Box; Stand(p, 0, c.Max.Z + 0.6); s.DoorOpen[0] = true; Aim2(p, new(0, 1.1, c.Min.Z)); });
             await Shot(h + "-eng", (w, p, s) => { s = Swap(w, s, h); var e = s.Def.Rooms[s.Def.Engine].Box; Stand(p, 0.3, e.Min.Z + 0.4); Aim2(p, new(-1.2, 1.1, e.Max.Z)); });
         }
+        await Shot("yard-hulls", (w, p, s) => { Docked(w, s, p); Stand(p, 29.8, 10.3); p.Loan.Debt = 0; p.Credits = 31200; }, 20, 7, () => M.Ui.Service("shipyard", 0));
+        await Shot("berths-fleet", (w, p, s) => { Docked(w, s, p); Stand(p, 29.8, 10.3); p.Loan.Debt = 0; var m = Ship.New("ship9", "Magpie", "merlin"); m.Owner = p.Id; m.Dock = DockState.Stored; m.DockedAt = "home/st0"; w.Ships.Add(m); }, 20, 7, () => M.Ui.Service("berths", 0));
         await Shot("merlin-cabin", (w, p, s) => { s = Swap(w, s, "merlin"); Stand(p, 0.2, 2.6); Aim2(p, new(-0.1, 1.1, -3.8)); });
         await Shot("merlin-cabin2", (w, p, s) => { s = Swap(w, s, "merlin"); Stand(p, 0.4, -3.3); Aim2(p, new(-0.3, 0.9, 3)); });
         await Shot("merlin-hold", (w, p, s) => { s = Swap(w, s, "merlin"); s.DoorOpen[5] = true; Stand(p, 0, 7.5); Aim2(p, new(0, 0.9, 10.6)); });
