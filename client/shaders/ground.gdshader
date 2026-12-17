@@ -16,8 +16,8 @@ void fragment() {
 	if (has_map) {
 		float w = smoothstep(map_from, map_full, d);
 		if (w > 0.0) {
-			vec3 p = normalize(bdir); float u1 = atan(p.x, p.z) / 6.2831853 + 0.5, u2 = fract(u1 + 0.5) - 0.5; vec2 uv = vec2(u1, acos(clamp(p.y, -1.0, 1.0)) / 3.14159265); vec2 uvd = vec2(fwidth(u1) < fwidth(u2) ? u1 : u2, uv.y);
-			vec3 mc = textureGrad(albedo_map, uv, dFdx(uvd), dFdy(uvd)).rgb; vec3 mn = textureGrad(normal_map, uv, dFdx(uvd), dFdy(uvd)).rgb * 2.0 - 1.0; vec3 mv = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * mn);
+			vec3 p = normalize(bdir); float u1 = atan(p.x, p.z) / 6.2831853 + 0.5, u2 = fract(u1 + 0.5) - 0.5; vec2 uv = vec2(u1, acos(clamp(p.y, -1.0, 1.0)) / 3.14159265); vec2 gx = vec2(abs(dFdx(u1)) < abs(dFdx(u2)) ? dFdx(u1) : dFdx(u2), dFdx(uv.y)), gy = vec2(abs(dFdy(u1)) < abs(dFdy(u2)) ? dFdy(u1) : dFdy(u2), dFdy(uv.y));   /* the smaller of the two longitudes' steps, so the seam does not pick the smallest mip */
+			vec3 mc = textureGrad(albedo_map, uv, gx, gy).rgb; vec3 mn = textureGrad(normal_map, uv, gx, gy).rgb * 2.0 - 1.0; vec3 mv = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * mn);
 			col = mix(col, mc, w); n = normalize(mix(n, mv, w)); sv = mix(sv, 1.0, w);
 		}
 	}

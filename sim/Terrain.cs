@@ -20,6 +20,8 @@ public sealed class Terrain
     public readonly double R; public readonly bool Icy;
     /// <summary>No point of the ground is further than this from the mean radius, above or below. Anything higher than R + Relief is clear of the ground without asking.</summary>
     public readonly double Relief;
+    /// <summary>A closer guess at the highest ground: sampled, plus everything finer than the sampling could add. For drawing (where a sun ray clears all ground), not for collisions.</summary>
+    public readonly double Peak;
     readonly ulong _seed; readonly double _top; /* radius of the largest crater class's cells */ readonly double[] _cell = new double[Classes];
     readonly (D3 c, double ang, double depth, double rim, bool flood)[] _basins;
     readonly double _wave0; readonly int _octaves;
@@ -33,8 +35,9 @@ public sealed class Terrain
         int nb = (int)g.Int(2, 5); _basins = new (D3, double, double, double, bool)[nb];
         for (int i = 0; i < nb; i++) { var c = new D3(g.Range(-1, 1), g.Range(-1, 1), g.Range(-1, 1)).Norm(); double ang = g.Range(0.12, 0.34), depth = Math.Min(R * 0.003, 6000) * g.Range(0.6, 1.0); _basins[i] = (c, ang, depth, depth * g.Range(0.25, 0.45), g.Chance(70)); }
         _wave0 = Math.Min(R * 0.06, 90000); _octaves = 0; for (double w = _wave0; w >= FinestNoise; w *= 0.5) _octaves++;
-        double relief = 0; foreach (var x in _basins) relief = Math.Max(relief, x.depth + x.rim); for (int k = 0; k < Classes; k++) { var (d, rim) = Bowl(_cell[k] * 0.3, 0); relief += d + rim; } relief += _wave0 * Rough * 2.2;
+        double relief = 0; foreach (var x in _basins) relief = Math.Max(relief, x.depth + x.rim); for (int k = 0; k < Classes; k++) { var (d, rim) = Bowl(_cell[k] * 0.3, 0); relief += d + rim; } relief += _wave0 * Rough * 2.2 + 400 * Rough * 2.6 * 2;
         Relief = relief;
+        var q = new Rng(seed); double top = -1e9; for (int i = 0; i < 3000; i++) top = Math.Max(top, Height(new D3(q.Range(-1, 1), q.Range(-1, 1), q.Range(-1, 1)).Norm(), 2000)); Peak = Math.Min(Relief, top + Finer(2000) + 200);
     }
 
     /// <summary>Height above the mean radius in metres, straight down the unit direction n. Collisions ask with detail 0.</summary>
@@ -53,7 +56,7 @@ public sealed class Terrain
         // hills and fine roughness: ridged at the largest wavelengths, plain noise below; the flooded plains are smoother but wrinkled
         double w = _wave0; for (int o = 0; o < _octaves && w >= Math.Max(FinestNoise, detail * 2); o++, w *= 0.5)
         {
-            double v = Noise(p.X / w, p.Y / w, p.Z / w, (ulong)o); double amp = w * (Rough + (RoughMare - Rough) * mare);
+            double v = Noise(p.X / w, p.Y / w, p.Z / w, (ulong)o); double amp = w * (Rough + (RoughMare - Rough) * mare) * (w < 400 ? 2.6 : 1);   /* metre-scale ground is rougher: regolith over rubble */
             if (o < 3) { double rr = 1 - Math.Abs(v) * 1.6; v = rr * rr * Math.Sign(rr) - 0.3; }
             if (w < 2000 && w > 200 && mare > 0) amp += w * 0.004 * mare * Math.Max(0, Noise(p.X / w * 0.5, p.Y / w * 0.5, p.Z / w * 0.5, 99UL) - 0.15);   // wrinkle ridges on the plains
             h += v * amp;
@@ -93,7 +96,7 @@ public sealed class Terrain
     public double Finer(double detail)
     {
         double b = 0; for (int k = 0; k < Classes; k++) { double r = _cell[k] * 0.3; if (r < Math.Max(detail, FinestCrater) && r >= FinestCrater) { var (d, rim) = Bowl(r, 0); b += (d + rim) * 2; } }
-        for (double w = _wave0; w >= FinestNoise; w *= 0.5) if (w < detail * 2) b += w * (Rough + 0.004); return b;
+        for (double w = _wave0; w >= FinestNoise; w *= 0.5) if (w < detail * 2) b += w * (Rough * (w < 400 ? 2.6 : 1) + 0.004); return b;
     }
     /// <summary>The ground's outward normal at unit direction n, from heights a step of about e metres apart.</summary>
     public D3 Normal(D3 n, double e = 1, double detail = 0)

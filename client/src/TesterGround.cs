@@ -15,9 +15,10 @@ public partial class Tester
     void GroundStats(string n) => GD.Print($"   {n}: {GroundView.Built} chunks built, {GroundView.BuildMs / Math.Max(1, GroundView.Built):0.0} ms each on a worker, {GroundView.Shown} shown");
     async Task Grounds()
     {
-        foreach (var (n, alt, pitch) in new[] { ("gr-1000km", 1000e3, 0.5), ("gr-450km", 450e3, 0.45), ("gr-300km", 300e3, 0.4), ("gr-50km", 50e3, 0.3), ("gr-5km", 5e3, 0.25), ("gr-500m", 500, 0.2), ("gr-50m", 50, 0.12), ("gr-10m", 10, 0.05) })
+        foreach (var (n, alt, pitch) in new[] { ("gr-1000km", 1000e3, 0.8), ("gr-450km", 450e3, 0.45), ("gr-300km", 300e3, 0.4), ("gr-50km", 50e3, 0.3), ("gr-5km", 5e3, 0.25), ("gr-500m", 500, 0.2), ("gr-50m", 50, 0.12), ("gr-10m", 10, 0.05) })
         { GroundView.Built = 0; GroundView.BuildMs = 0; await Shot(n, (w, p, s) => OverMoon(w, p, s, alt, pitch), 30); GroundStats(n); }
-        await Shot("gr-out", (w, p, s) => { OverMoon(w, p, s, 40, 0.05, false); Float(p, w, s.Id, new(14, 9, 26), new(0, -2, 0)); }, 30); GroundStats("gr-out");
-        await Shot("gr-high", (w, p, s) => { OverMoon(w, p, s, 3e3, 0.05, false); Float(p, w, s.Id, new(0, 4, 30), new(0, -300, -900)); }, 30); GroundStats("gr-high");
+        // outside, a body falls away from a ship that is holding herself up, so both are put back once the ground is built
+        foreach (var (n, alt, from, look) in new[] { ("gr-out", 40.0, new D3(14, 9, 26), new D3(0, -2, 0)), ("gr-high", 3e3, new D3(0, 4, 30), new D3(0, -300, -900)) })
+        { void Put(World w, Player p, Ship s) { OverMoon(w, p, s, alt, 0.05, false); Float(p, w, s.Id, from, look); } await Shot(n, Put, 30, 7, () => Put(M.W!, M.P, M.W!.Ships[0])); GroundStats(n); }
     }
 }

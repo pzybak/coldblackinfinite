@@ -11,7 +11,7 @@ public partial class GroundView : Node3D
     /// <summary>Quads along a chunk's edge.</summary>
     public const int Seg = 32;
     /// <summary>A chunk splits in four when the eye is nearer than this many of its own widths: higher is finer and costlier. Set from the picture detail.</summary>
-    public static double SplitK = 4;
+    public static double SplitK = 2.2;
     /// <summary>Chunks take over from the far sphere below this height, as a fraction of the body's radius, and give it back above Leave.</summary>
     public const double Take = 0.3, Leave = 0.36;
     /// <summary>Far ground is drawn scaled toward the eye so that it ends within this distance; other bodies are pushed out to just beyond it.</summary>
@@ -42,7 +42,7 @@ public partial class GroundView : Node3D
     /// <param name="frame">the frame everything is drawn in, and its</param><param name="fp">position and</param><param name="fr">rotation at the latest tick</param><param name="eye">the eye in frame axes, as drawn</param><param name="cp">the camera as drawn</param><param name="t">how far between the last two ticks this frame is drawn</param>
     public void Sync(World w, string frame, D3 fp, Quat fr, D3 eye, Vector3 cp, float t)
     {
-        _w = w; _frame++; var inv = fr.Inv(); var eyeW = fp + fr * eye; SplitK = SpaceView.Detail switch { 2 => 4, 1 => 3.2, _ => 2.6 };
+        _w = w; _frame++; var inv = fr.Inv(); var eyeW = fp + fr * eye; SplitK = SpaceView.Detail switch { 2 => 2.2, 1 => 1.8, _ => 1.4 };
         foreach (var b in w.Sys.Bodies) if (b.Landable && !_maps.ContainsKey(b.Id) && (w.BodyNow[b.Id] - eyeW).Length < b.R * 120) { _maps[b.Id] = null; var bb = b; System.Threading.Tasks.Task.Run(() => { var (a, n) = Bake(bb); _baked.Enqueue((bb.Id, a, n)); }); }
         while (_baked.TryDequeue(out var m)) { _maps[m.id] = (m.a, m.n); var at = ImageTexture.CreateFromImage(m.a); var nt = ImageTexture.CreateFromImage(m.n); _space.Map(m.id, at, nt); Mat(m.id).SetShaderParameter("albedo_map", at); Mat(m.id).SetShaderParameter("normal_map", nt); Mat(m.id).SetShaderParameter("has_map", true); }
         // the body: the nearest landable one low enough, kept until the eye is clearly away
@@ -132,18 +132,20 @@ public partial class GroundView : Node3D
         for (int i = 0; i < G; i++) for (int k = 0; k < G; k++)
         {
             if (j.Cancel) return; int q = (i + 1) * W + k + 1, v = i * G + k; var d = dir[q]; var nn = (pos[q + W] - pos[q - W]).Cross(pos[q + 1] - pos[q - 1]).Norm(); if (nn.Dot(d) < 0) nn = -nn;
-            V[v] = (pos[q] - origin).V(); N[v] = nn.V(); C[v] = Paint(spot[q], 1 - nn.Dot(d), t.Tone(d, sp), t.Icy); U[v] = new((float)d.X, (float)d.Y); U2[v] = new((float)d.Z, Shade(t, pos[q], d, nn, j.Sun, sp, size));
+            V[v] = (pos[q] - origin).V(); N[v] = nn.V(); C[v] = Paint(spot[q], 1 - nn.Dot(d), t.Tone(d, sp), t.Icy); U[v] = new((float)d.X, (float)d.Y); U2[v] = new((float)d.Z, i % 2 == 0 && k % 2 == 0 ? Shade(t, pos[q], d, nn, j.Sun, sp, size) : 0);
         }
+        // shadows were worked out at every other vertex; the rest take the mean of their worked-out neighbours
+        for (int i = 0; i < G; i++) for (int k = 0; k < G; k++) { if (i % 2 == 0 && k % 2 == 0) continue; float a = 0; int c = 0; for (int di = -1; di <= 1; di++) for (int dk = -1; dk <= 1; dk++) { int ii = i + di, kk = k + dk; if (ii < 0 || kk < 0 || ii >= G || kk >= G || ii % 2 != 0 || kk % 2 != 0) continue; a += U2[ii * G + kk].Y; c++; } U2[i * G + k].Y = c > 0 ? a / c : 1; }
         double skirt = sp * 4 + 2; for (int k = 0; k < Rim; k++) { int e = RingIdx[k], v = G * G + k; var d = new D3(U[e].X, U[e].Y, U2[e].X); V[v] = V[e] - (d * skirt).V(); N[v] = N[e]; C[v] = C[e]; U[v] = U[e]; U2[v] = U2[e]; }
         j.V = V; j.N = N; j.C = C; j.Uv = U; j.Uv2 = U2; j.Ms = sw.Elapsed.TotalMilliseconds;
     }
     /// <summary>How much of the sun a point of ground sees, 0 to 1: steps toward the sun in growing strides, each against coarser ground, keeping the lowest angle above it. The sun is half a degree wide, so the edge is that soft.</summary>
     static float Shade(Terrain t, D3 p, D3 up, D3 n, D3 sun, double sp, double size)
     {
-        double el = up.Dot(sun); if (el < -0.03 || n.Dot(sun) <= 0) return 0; if (el > 0.75) return 1; double low = 1, top = t.R + t.Relief, step = sp * 0.75, reach = Math.Min(t.R * 0.15, Math.Max(size * 60, 20000));
+        double el = up.Dot(sun); if (el < -0.03) return 0; if (el > 0.75) return 1; double low = 1, top = t.R + t.Peak, step = sp * 0.75, reach = Math.Min(t.R * 0.15, Math.Max(size * 60, 20000));
         for (double s = step; s < reach; s *= 1.45)
         {
-            var q = p + sun * s; double ql = q.Length; if (ql > top) break; double h = t.Height(q / ql, Math.Max(sp, s * 0.04)); low = Math.Min(low, (ql - t.R - h) / s); if (low < -0.006) return 0;
+            var q = p + sun * s; double ql = q.Length; if (ql > top) break; double h = t.Height(q / ql, Math.Max(sp, s * 0.08)); low = Math.Min(low, (ql - t.R - h) / s); if (low < -0.006) return 0;
         }
         return (float)Math.Clamp(0.5 + low / 0.0093, 0, 1);
     }
@@ -162,7 +164,7 @@ public partial class GroundView : Node3D
     {
         var t = b.Land; double texel = b.R * Math.PI / MapH; var h = new double[MapW * MapH]; var sp = new Terrain.Spot[MapW * MapH]; var tone = new double[MapW * MapH];
         static D3 At(int x, int y) { double th = (y + 0.5) / MapH * Math.PI, ph = ((x + 0.5) / MapW - 0.5) * 2 * Math.PI; return new(Math.Sin(th) * Math.Sin(ph), Math.Cos(th), Math.Sin(th) * Math.Cos(ph)); }
-        System.Threading.Tasks.Parallel.For(0, MapH, y => { for (int x = 0; x < MapW; x++) { var d = At(x, y); var s = t.At(d, texel); sp[y * MapW + x] = s; h[y * MapW + x] = s.H; tone[y * MapW + x] = t.Tone(d, texel); } });
+        System.Threading.Tasks.Parallel.For(0, MapH, y => { for (int x = 0; x < MapW; x++) { var d = At(x, y); var s = t.At(d, texel * 2.5); sp[y * MapW + x] = s; h[y * MapW + x] = s.H; tone[y * MapW + x] = t.Tone(d, texel); } });
         var ca = new byte[MapW * MapH * 3]; var cn = new byte[MapW * MapH * 3];
         System.Threading.Tasks.Parallel.For(0, MapH, y =>
         {
