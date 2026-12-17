@@ -308,6 +308,55 @@ T("inventory squares: move, split, merge, swap, transfer, and never lose an item
 });
 T("price bulletins arrive hourly by radio, live when docked", () => { var w = New(); Quiet(w); Is(w.Prices.Count == 5, "first bulletin"); var t = w.Prices["home/st2"].At; Run(w, 3700); Is(w.Prices["home/st2"].At > t && w.Now - w.Prices["home/st2"].At < 200, "hourly"); w.Ships[0].D("sensors").On = false; t = w.Prices["home/st2"].At; Run(w, 3700); Is(w.Prices["home/st2"].At == t, "radio off, no news"); Is(w.BestBuyer("ration") != null, "buyer"); });
 
+Console.WriteLine("planets");
+World Moon(out Ship s, out Body b, double alt, double down = 0, bool level = true)
+{
+    var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; w.Submit(p.Id, new CCheat("test moon")); w.Tick(); s = w.Ships.First(x => x.Owner == p.Id); b = w.FirstLanding()!; int i = b.Id;
+    var up = (s.Pos - w.BodyNow[i]).Norm(); double g = b.Land.Height(w.BodyRot(i, w.Now).Inv() * up); s.Pos = w.BodyNow[i] + up * (b.R + g + alt); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now) - up * down; s.Rot = Quat.Look(up.Perp(), up); s.Assist = level; s.Throttle = 0; s.AngVel = D3.Zero; return w;
+}
+double Above(World w, Ship s, Body b) { var d = s.Pos - w.BodyNow[b.Id]; return d.Length - b.R - b.Land.Height(w.BodyRot(b.Id, w.Now).Inv() * d.Norm()); }
+T("terrain heights are the same every time, smooth, bounded and cheap", () =>
+{
+    var b = World.Create(7, "Tester", false).FirstLanding(); Is(b != null, "system 7 has a body to land on"); var t1 = new Terrain(b!); var t2 = new Terrain(b!); var r = new Rng(3); double lo = 0, hi = 0;
+    var dirs = Enumerable.Range(0, 20000).Select(_ => new D3(r.Range(-1, 1), r.Range(-1, 1), r.Range(-1, 1)).Norm()).ToArray();
+    foreach (var n in dirs.Take(2000)) { double h = t1.Height(n); Is(h == t2.Height(n) && double.IsFinite(h), "not repeatable"); lo = Math.Min(lo, h); hi = Math.Max(hi, h); Is(Math.Abs(h) < t1.Relief, $"{h:0} outside relief {t1.Relief:0}"); }
+    // neighbouring points a metre apart never differ by a cliff: the slope stays under about 70 degrees
+    foreach (var n in dirs.Take(2000)) { var m = (n + n.Perp() * (1 / b!.R)).Norm(); Is(Math.Abs(t1.Height(n) - t1.Height(m)) < 3, "cliff"); }
+    double sum = 0; foreach (var n in dirs) sum += t1.Height(n); /* warm */ var sw = Stopwatch.StartNew(); foreach (var n in dirs) sum += t1.Height(n); double us = sw.Elapsed.TotalMicroseconds / dirs.Length;
+    sw.Restart(); foreach (var n in dirs) sum += t1.Height(n, 500); double coarse = sw.Elapsed.TotalMicroseconds / dirs.Length;
+    Console.WriteLine($"        {b!.Name}: radius {b.R / 1000:0} km, {b.SurfaceG:0.00} m/s², heights {lo:0} to {hi:0} m, relief bound {t1.Relief:0} m; {us:0.00} µs a height, {coarse:0.00} µs at 500 m detail");
+    Is(us < 6, $"a height takes {us:0.0} µs");
+});
+T("the air rolls on its own: every older number of 40 systems is unchanged", () =>
+{
+    ulong h = 1469598103934665603; void Add(double v) => h = (h ^ (ulong)BitConverter.DoubleToInt64Bits(v)) * 1099511628211; for (ulong sd = 0; sd < 40; sd++) { var sy = StarSystem.Generate(sd); foreach (var b in sy.Bodies) { Add(b.R); Add(b.Mu); Add(b.Sma); Add(b.M0); Add(b.Spin); Add(b.Seed); Add((int)b.Kind); Add(b.Atmosphere ? 1 : 0); Add(b.TempK); } foreach (var x in sy.Sites) { Add(x.Sma); Add(x.Seed); Add(x.Name.Length); } }
+    Is(h == 0x3c1056556999594aUL, $"systems changed: {h:x16}");   /* taken from the generator before the air was added */
+});
+T("air: airless bodies have none and only they are landable; air thins with height", () =>
+{
+    int land = 0, airy = 0; for (ulong sd = 0; sd < 60; sd++) foreach (var b in StarSystem.Generate(sd).Bodies.Skip(1))
+    {
+        if (b.Landable) { land++; Is(!b.Atmosphere && b.SurfaceP == 0 && b.SurfaceG <= Air.LandG && Air.Density(b, 0) == 0, b.Name); }
+        if (b.Atmosphere) { airy++; Is(b.SurfaceP > 0 && b.ScaleH > 1000 && b.ScaleH < 400000 && b.SurfaceT > 30, $"{b.Name} {b.SurfaceP} {b.ScaleH}"); Is(Air.Density(b, 0) > Air.Density(b, b.ScaleH) && Air.Density(b, Air.Top(b) + 1) == 0, "density"); }
+    }
+    Is(land > 30 && airy > 30, $"{land} landable, {airy} with air");
+});
+T("supercruise goes down to tens of kilometres over a moon and drops out moving with the ground", () =>
+{
+    var w = Moon(out var s, out var b, 400000); var up = (s.Pos - w.BodyNow[b.Id]).Norm(); s.Rot = Quat.Look(-up * 1.5 + up.Perp(), up); Run(w, 0.2); Is(s.ScReady, "drive not ready"); s.Super = Sc.On; s.ScSpeed = 3000; s.Throttle = 1; double t = 0;
+    while (s.Super == Sc.On && t < 300) { Run(w, 0.5); t += 0.5; } double a = Above(w, s, b); var rel = (s.Vel - w.SurfaceVel(b.Id, s.Pos, w.Now)).Length;
+    Console.WriteLine($"        dropped out after {t:0} s at {a / 1000:0.0} km, {rel:0} m/s over the ground"); Is(s.Super == Sc.Off && a > World.ScFloor - 15000 && a < World.ScFloor + 5000 && rel < 200, $"{s.Super} {a:0} {rel:0}");
+});
+T("over a moon, flight assist holds the ship still against the ground", () =>
+{
+    var w = Moon(out var s, out var b, 600); Run(w, 20); double a = Above(w, s, b), rel = (s.Vel - w.SurfaceVel(b.Id, s.Pos, w.Now)).Length; Is(Math.Abs(a - 600) < 40 && rel < 2 && s.Ref == b.Name, $"altitude {a:0}, drifting {rel:0.0} m/s, frame {s.Ref}");
+});
+T("the ground: a touch bumps, a hard landing hurts, a dive destroys", () =>
+{
+    var w = Moon(out var s, out var b, 2.1, 1, false); Run(w, 6); Is(s.Hull == 100 && !s.Destroyed && Above(w, s, b) > -0.5, $"touch: hull {s.Hull}, altitude {Above(w, s, b):0.0}");
+    w = Moon(out s, out b, 30, 20, false); Run(w, 4); Is(s.Hull < 100 && !s.Destroyed && Above(w, s, b) > -2, $"hard landing: hull {s.Hull}");
+    w = Moon(out s, out b, 300, 250, false); Run(w, 4); Is(s.Destroyed, $"dive: hull {s.Hull}");
+});
 Console.WriteLine("economy");
 T("ore is freight: on the boards and in the hold's trade list, though it is small", () =>
 {

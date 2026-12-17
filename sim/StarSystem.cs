@@ -8,6 +8,14 @@ public class Body
     public double R, Mu;                         // radius m, GM
     public double Sma, Ecc, Incl, Lan, Argp, M0; // orbit about Parent
     public double Spin, Tilt, TempK; public bool Rings, Atmosphere; public int Seed;
+    /// <summary>The air, worked out from the physics above by <see cref="Air.Fill"/>: pressure at the mean radius in pascals, scale height in metres, surface temperature in kelvin, mean molar mass in kg/mol, what it is made of, and its colour seen from space (0xRRGGBB). All zero and "none" for an airless body.</summary>
+    public double SurfaceP, ScaleH, SurfaceT, Molar; public string Gas = "none"; public uint AirCol;
+    /// <summary>Whether a ship may come down on it for now: airless, solid, and light enough for a Kestrel's belly thrusters.</summary>
+    public bool Landable;
+    /// <summary>The ground, for solid bodies. Built on first use; the same every time.</summary>
+    public Terrain Land => _land ??= new Terrain(this); Terrain? _land;
+    /// <summary>Surface gravity in m/s².</summary>
+    public double SurfaceG => Mu / (R * R);
 }
 /// <summary>Where a station, wreck or asteroid field rides: a circular orbit, computed from the clock like the planets.</summary>
 public class SiteDef
@@ -73,7 +81,7 @@ public class StarSystem
         for (int i = 0; i < 3; i++) { var b = i == 0 ? home : r.Pick(planets); s.Sites.Add(Site(ref r, s.Ref($"fd{i}"), $"Rock cluster {Word(ref r)}-{r.Int(10, 99)}", "Asteroids", "field", b, r.Int(36, 45) / 10.0)); }
         // the Warren has a roll of its own, so systems made before there was one keep everything else where it was
         { var q = new Rng(Rng.Hash(seed, "warren")); var b = order[^1]; var st = Site(ref q, s.Ref("st4"), $"{Word(ref q)} Warren", "Habitat", "station", b, q.Int(14, 22) / 10.0); double gap = Math.Abs((st.Sma - s.Sites.Where(x => x.Body == b.Id).Select(x => x.Sma).DefaultIfEmpty(0).MinBy(x => Math.Abs(x - st.Sma))) / b.R); if (gap < 0.02) st.Sma += b.R * 0.05; st.Faction = factions[2]; st.Companies = new[] { comp[3], comp[6], comp[9] }; s.Sites.Insert(4, st); }
-        return s;
+        Air.Fill(s); return s;
     }
     static readonly string[] Lost = { "Patient Margin", "Ninth Invoice", "Low Tithe", "Saint of Ballast", "Quiet Collateral", "Iron Remittance", "Second Mortgage", "Fair Copy", "Widow's Portion", "Net Thirty", "Honest Weight", "Cold Comfort", "Late Amendment", "Paid in Kind", "Long Division", "Small Print", "Good Faith", "Final Draft", "Kindly Remit", "Tare Weight", "Plain Tobacco", "Without Prejudice", "Salt and Iron", "Further Notice" };
     /// <summary>A wreck ("wk") or rock cluster ("fd") that was not there at the start: the same one every time for the same system, slot and turn.</summary>
