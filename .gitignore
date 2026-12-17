@@ -9,3 +9,4 @@ art/__pycache__/
 saves/
 server-data/
 dist/
+.claude/
