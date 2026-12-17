@@ -47,15 +47,18 @@ public partial class BayView : Node3D
         In.AddChild(_tube = new Node3D { Position = new(16, 0, 0) }); var tk = new Kit(); float L = (float)(StructureDef.TubeIn.Max.X - StructureDef.TubeIn.Min.X), z = 1.56f, top = 3.56f;
         tk.B(-L, 0, top - 0.04f, top + 0.04f, -z, z, Models.Mat("vinyl")); foreach (var q in new[] { -1f, 1f }) tk.B(-L, 0, 0, top, q * z - 0.04f, q * z + 0.04f, Models.Mat("vinyl"));   // the skin, a coated fabric
         for (float x = -0.25f; x > -L; x -= 0.55f) { foreach (var q in new[] { -1f, 1f }) tk.B(x - 0.05f, x + 0.05f, 0, top + 0.08f, q * (z + 0.06f) - 0.04f, q * (z + 0.06f) + 0.04f, Models.Mat("paint_grey")); tk.B(x - 0.05f, x + 0.05f, top + 0.06f, top + 0.14f, -z - 0.1f, z + 0.1f, Models.Mat("paint_grey")); foreach (var q in new[] { -1f, 1f }) tk.B(x - 0.03f, x + 0.03f, 0.05f, top - 0.04f, q * (z - 0.07f) - 0.03f, q * (z - 0.07f) + 0.03f, Models.Mat("paint_dark")); tk.B(x - 0.03f, x + 0.03f, top - 0.1f, top - 0.04f, -z + 0.04f, z - 0.04f, Models.Mat("paint_dark")); }   // its hoops, and the ribs that hold its shape inside
-        tk.B(-L - 0.12f, -L, 0, top + 0.12f, -z - 0.12f, z + 0.12f, Models.Mat("hazard"));   // the collar that seals on the hull
+        foreach (var q in new[] { -1f, 1f }) tk.B(-L - 0.12f, -L, 0, top + 0.12f, q * z - 0.12f, q * z + 0.12f, Models.Mat("hazard")); tk.B(-L - 0.12f, -L, top - 0.12f, top + 0.12f, -z - 0.12f, z + 0.12f, Models.Mat("hazard"));   // the collar that seals on the hull: a frame, open in the middle
         tk.Build(_tube); foreach (var f in new[] { 0.25f, 0.75f }) _tube.AddChild(new OmniLight3D { Position = new(-L * f, top - 0.5f, 0), LightColor = new("ffe2b8"), LightEnergy = 2.2f, OmniRange = 6, LightSpecular = 0.2f });
+        // where the tube meets the station: a bulkhead collar round its mouth, so no gap shows between the tube and the doorway
+        var ck = new Kit(); const float cx = 15.84f, ct = 0.1f, cw = 3.1f, ch = 4.7f; foreach (var q in new[] { -1f, 1f }) ck.B(cx - ct, cx + ct, 0, ch, q > 0 ? z + 0.02f : -cw, q > 0 ? cw : -z - 0.02f, Models.Mat("paint_dark")); ck.B(cx - ct, cx + ct, top + 0.02f, ch, -z - 0.02f, z + 0.02f, Models.Mat("paint_dark"));
+        foreach (var q in new[] { -1f, 1f }) ck.B(cx - ct - 0.05f, cx - ct, 0, top + 0.1f, q * z - 0.08f, q * z + 0.08f, Models.Mat("rubber")); ck.B(cx - ct - 0.05f, cx - ct, top - 0.04f, top + 0.1f, -z - 0.08f, z + 0.08f, Models.Mat("rubber")); ck.Build(In);
         _tube.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new(L - 1, 0.05f, 0.12f) }, Position = new(-L / 2, top - 0.05f, 0), MaterialOverride = Mats.Glow("ffe2b8", 1.4f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
     Node3D? _tube;
     void Pressure(World w, float dt, bool see, bool here)
     {
         var st = At.Site.Id; if (_di < 0) _di = w.DefOf(At.Site).Doors.FindIndex(d => d.B == B.Room); double air = w.BayAir(st, I); bool open = w.DoorIsOpen(st, _di);
-        if (_tube != null) { float reach = w.InBay(st, I) is { Dock: DockState.Docked } sh ? (float)sh.Tube : 0; _tube.Visible = reach > 0.01f; _tube.Scale = new(Mathf.Max(0.04f, Mathf.SmoothStep(0, 1, reach)), 1, 1); air = open ? 1 : 0; }   // its bays are never filled: the lamp only says whether the door may open
+        if (_tube != null) { float reach = w.InBay(st, I) is { Dock: DockState.Docked } sh ? (float)sh.Tube : 0; _tube.Scale = new(Mathf.Lerp(0.07f, 1, Mathf.SmoothStep(0, 1, reach)), 1, 1);   /* stowed, it is folded up against the collar, a metre deep; it runs out from there */ air = open ? 1 : 0; }   // its bays are never filled: the lamp only says whether the door may open
         float was = _door; _door = Mathf.MoveToward(_door, open ? 1 : 0, dt * 0.7f); if (was != _door && (was == 0 || was == 1) && here) StationView.Sound?.Invoke("door", 0.9f);
         float o = Mathf.SmoothStep(0, 1, _door) * 2.0f; _dL.Position = new(0, 0, -o); _dR.Position = new(0, 0, o);
         bool red = air < 0.98; if (red != _red || _lamps[0].MaterialOverride == null) { _red = red; foreach (var l in _lamps) l.MaterialOverride = Mats.Glow(red ? "ff3a1c" : "3fd06a", red ? 5 : 1.6f); }

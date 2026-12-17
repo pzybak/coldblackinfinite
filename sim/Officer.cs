@@ -12,6 +12,8 @@ public partial class World
     void Say(Player p, params string[] lines) { foreach (var l in lines) p.RadioQ.Enqueue(l); }
     /// <summary>A beat of the script, said once.</summary>
     bool Beat(Player p, string id, params string[] lines) { if (!p.Loan.Said.Add(id)) return false; Say(p, lines); return true; }
+    /// <summary>A step of the walk-through, said once. A player who moves fast has left whatever was still waiting to be said behind, so that is dropped and this comes next.</summary>
+    bool Step(Player p, string id, params string[] lines) { if (!p.Loan.Said.Add(id)) return false; p.RadioQ.Clear(); p.RadioAt = Math.Min(p.RadioAt, Now + 0.8); Say(p, lines); return true; }
 
     /// <summary>Every second: what the officer has to say to each player, and the next line of whatever they are saying.</summary>
     void Brief()
@@ -34,12 +36,12 @@ public partial class World
                 if (!s.GravityOn)
                 {
                     if (rs == s && room == 6) Beat(p, "eng", "The panel on the wall. Find the plug marked HEATER. It's on HAB. Pull it, put it in LIFE or SPARE, then reset breaker three.");
-                    if (p.CarriedPlug != "") Beat(p, "plug", "That's it. Any socket on LIFE or SPARE. Then breaker three.");
+                    if (p.CarriedPlug != "") Step(p, "plug", "That's it. Any socket on LIFE or SPARE. Then breaker three.");
                 }
-                else if (Beat(p, "grav", "Feel that? That's the floor. Mind your knees.", s.Faults.Any(f => f.Kind == "breach") ? "Now listen for the hiss. That's your air leaving through the hold. There's a patch in your pack. Take it in hand and hold it on the hole." : "Now your hold. Check it's holding air.")) { }
-                if (d.Said.Contains("grav") && !s.Faults.Any(f => f.Kind == "breach")) { if (Beat(p, "patched", "Patched. Now open the hold's air valve in Life support, or you're breathing what's left in the cabin.")) { } }
-                if (d.Said.Contains("patched") && s.Rooms[7].Valve > 0) Beat(p, "valve", $"Good. Now bring her in. Pilot seat, forward. The map's on {{key:map_s}}. Pick {st} and press {{key:dockauto}}. She'll fly herself in and dock.");
-                if (p.Seated && rs == s) Beat(p, "seat", "Leave the throttle alone. Two, and the autopilot brings you in and docks you. One only takes you there.");
+                else if (Step(p, "grav", "Feel that? That's the floor. Mind your knees.", s.Faults.Any(f => f.Kind == "breach") ? "Now listen for the hiss. That's your air leaving through the hold. There's a patch in your pack. Take it in hand and hold it on the hole." : "Now your hold. Check it's holding air.")) { }
+                if (d.Said.Contains("grav") && !s.Faults.Any(f => f.Kind == "breach")) { if (Step(p, "patched", "Patched. Now open the hold's air valve in Life support, or you're breathing what's left in the cabin.")) { } }
+                if (d.Said.Contains("patched") && s.Rooms[7].Valve > 0) Step(p, "valve", $"Good. Now bring her in. Pilot seat, forward. The map's on {{key:map_s}}. Pick {st} and press {{key:dockauto}}. She'll fly herself in and dock.");
+                if (p.Seated && rs == s) Step(p, "seat", "Leave the throttle alone. Two, and the autopilot brings you in and docks you. One only takes you there.");
                 if (Now - p.RadioAt > 200 && p.RadioQ.Count == 0 && Now - p.Joined > 60) { p.RadioAt = Now; Say(p, "Still with me? " + Objective(p)); }
             }
             if (s.Dock == DockState.Docked && d.Shown.Contains("dock"))

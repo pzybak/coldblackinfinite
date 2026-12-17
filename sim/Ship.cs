@@ -196,9 +196,10 @@ public class Ship
         Hull = Math.Max(0, Hull - energy * 22); if (Hull <= 0) return; if (energy < 0.08) return;
         energy = energy < 0.25 ? energy * energy / 0.25 : energy;   // under about 15 m/s a knock mostly dents the plating: what breaks inside grows with the square, so a fumbled docking is not a death sentence
         int room = Enumerable.Range(0, Def.Rooms.Count).MinBy(i => (Def.Rooms[i].Box.Closest(at) - at).LengthSq); var b = Def.Rooms[room].Box; var p = b.Closest(at); var c = b.Center;
-        // put the hole on the nearest wall, reachable at chest height
+        // put the hole on the nearest wall, reachable at chest height; AddFault moves it to open outer wall
         double dx = (p.X - c.X) / b.Size.X, dz = (p.Z - c.Z) / b.Size.Z; if (Math.Abs(dx) >= Math.Abs(dz)) p.X = dx > 0 ? b.Max.X : b.Min.X; else p.Z = dz > 0 ? b.Max.Z : b.Min.Z; p.Y = Math.Clamp(p.Y, 0.5, 1.7);
-        if (r.Unit() < energy * 1.4) AddFault("breach", "", room, p, Math.Clamp(energy, 0.08, 1.5), cause, now);
+        if (r.Unit() < energy * 1.4) { int hr = room; var hp = p; double bd = double.MaxValue; for (int i = 0; i < Def.Rooms.Count; i++) foreach (var q in Def.OuterWall(i)) { var d = (q - at).LengthSq; if (d < bd) { bd = d; hr = i; hp = q; } }   /* the hole is where plating meets space: a room walled in by glass or other rooms leaks through its neighbour */
+            AddFault("breach", "", hr, hp, Math.Clamp(energy, 0.08, 1.5), cause, now); }
         for (int i = 0; i < Devs.Length; i++)
         {
             if (StructureDef.ShipDevices[i].Room != room) continue; var n = StructureDef.ShipDevices[i].Name;

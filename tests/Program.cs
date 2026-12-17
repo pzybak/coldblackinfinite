@@ -47,6 +47,12 @@ T("os boots and runs commands", () =>
     var t = Type(w, c, "stat"); Is(t.Contains("REACTOR") && t.Contains("all nominal"), t); t = Type(w, c, "rooms"); Is(t.Contains("cargo hold"), t); t = Type(w, c, "power"); Is(t.Contains("18.0"), t);
     Type(w, c, "brk 3"); Is(!w.Ships[0].Breakers[2].Closed, "breaker"); t = Type(w, c, "nonsense"); Is(t.Contains("unknown"), t); t = Type(w, c, "peek 0x1004"); Is(t.Contains("FFFF"), t); Is(w.Ships[0].Mfd.Text(true).Contains("BREAKER OPEN"), "mfd: " + w.Ships[0].Mfd.Text(true));
 });
+T("the ship computer's help lists each command with its argument, and a word where a number goes is refused", () =>
+{
+    var w = New(); Quiet(w); var p = w.Players[0]; p.AtTerminal = true; p.TermAt = "ship1"; var c = w.Ships[0].Computers[0]; Run(w, 0.5);
+    var t = Type(w, c, "help"); Is(t.Contains("brk <1-6>") && t.Contains("ap <0-3>"), t); t = Type(w, c, "ap n"); Is(t.Contains("approach target") && !t.Contains("ok"), t); Is(w.Ships[0].Autopilot == 0, "autopilot " + w.Ships[0].Autopilot);
+    t = Type(w, c, "brk x"); Is(t.Contains("needs a valid number"), t);
+});
 T("user program runs and returns; background hook keeps running", () =>
 {
     var w = New(); Quiet(w); var p = w.Players[0]; p.AtTerminal = true; p.TermAt = "ship1"; var c = w.Ships[0].Computers[0];
@@ -594,6 +600,16 @@ T("saves keep the people in wrecks; a save from before them finds them there", (
 });
 
 Console.WriteLine("whole game");
+T("a knock holes an outer wall, never a wall with another room behind it", () =>
+{
+    var w = New(); var s = w.Ships[0]; var r = new Rng(5); int holes = 0;
+    for (int k = 0; k < 400; k++)
+    {
+        var at = new D3(r.Range(-4, 4), r.Range(0, 3), r.Range(-10, 12)); s.Faults.Clear(); s.Hull = 100; s.Impact(at, 1.2, "test", 0, ref r);
+        foreach (var f in s.Faults.Where(f => f.Kind == "breach")) { holes++; var b = s.Def.Rooms[f.Room].Box; bool onWall = Math.Abs(f.Pos.X - b.Min.X) < 1e-6 || Math.Abs(f.Pos.X - b.Max.X) < 1e-6 || Math.Abs(f.Pos.Z - b.Min.Z) < 1e-6 || Math.Abs(f.Pos.Z - b.Max.Z) < 1e-6; Is(onWall, $"{f.Pos} not on a wall of {s.Def.Rooms[f.Room].Name}"); var n = new D3(f.Pos.X == b.Min.X ? -1 : f.Pos.X == b.Max.X ? 1 : 0, 0, f.Pos.Z == b.Min.Z ? -1 : f.Pos.Z == b.Max.Z ? 1 : 0); Is(s.Def.RoomAt(f.Pos + n * 0.4) < 0, $"{f.Pos} in {s.Def.Rooms[f.Room].Name} opens into another room"); }
+    }
+    Is(holes > 50, "holes " + holes);
+});
 T("first hour, played through the same inputs a person has", () =>
 {
     var w = New(); var p = w.Players[0]; var s = w.Ships[0]; Is(!s.GravityOn, "starts in zero-g"); Run(w, 1); Is(!p.Walking, "floating");

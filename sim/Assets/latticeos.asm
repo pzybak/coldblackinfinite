@@ -153,12 +153,13 @@ gn_chk: cmp r0, 0
 gn_go:  mov r2, 10
         mov r3, 0
         cmp r0, '0'
-        jnz gn_lp
+        jnz gn_st
         ld r0, [r1+1]
         cmp r0, 'x'
-        jnz gn_lp
+        jnz gn_st
         mov r2, 16
         add r1, 2
+gn_st:  mov r5, r1              ; no digits at all is no number
 gn_lp:  ld r0, [r1]
         or r0, 0x20
         sub r0, '0'
@@ -175,7 +176,10 @@ gn_add: cmp r0, r2
         add r3, r0
         add r1, 1
         jmp gn_lp
-gn_end: mov r0, r3
+gn_end: cmp r1, r5
+        jnz gn_ok
+        mov r3, 0xFFFF
+gn_ok:  mov r0, r3
 gn_sk:  ld r2, [r1]             ; skip whatever is left of the word
         cmp r2, 0
         jz gn_x
@@ -544,13 +548,22 @@ m_bad:  .asciz "unknown command\n"
 m_need: .asciz "needs a valid number\n"
 m_ok:   .asciz "ok\n"
 m_norun: .asciz "no program at 0x1400. F2 opens the workbench\n"
-m_help: .ascii "stat      ship summary     rooms     pressure, temp\n"
-        .ascii "power     circuits         brk n     flip breaker 1-6\n"
-        .ascii "door n    open/close       vent n    air vent 0-7\n"
-        .ascii "nav       target range     ap n      autopilot\n"
-        .ascii "run       start program    stop      end background\n"
-        .asciz "peek a    poke a v         dump a    reboot  cls  ver\n"
-m_ap:   .asciz "ap 0 off  1 approach target  2 dock  3 hold\n"
+m_help: .ascii "stat              ship summary\n"
+        .ascii "rooms             pressure, temperature\n"
+        .ascii "power             circuits and loads\n"
+        .ascii "brk <1-6>         flip a breaker\n"
+        .ascii "door <0-7>        open or close a door\n"
+        .ascii "vent <0-7>        open or shut a room's vent\n"
+        .ascii "nav               range and speed to target\n"
+        .ascii "ap <0-3>          autopilot; ap alone explains\n"
+        .ascii "run, stop         program at 0x1400\n"
+        .ascii "peek <addr>       read a word\n"
+        .ascii "poke <addr> <v>   write a word\n"
+        .ascii "dump <addr>       show memory\n"
+        .ascii "reboot  cls  ver\n"
+        .asciz "<n>: type a number, as ap 1 or brk 3\n"
+m_ap:   .ascii "ap <0-3>\n"
+        .asciz "  0 off  1 approach target  2 dock  3 hold\n"
 m_react: .asciz "REACTOR"
 m_batt: .asciz "BATTERY"
 m_tank: .asciz "AIR TANK"

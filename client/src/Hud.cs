@@ -6,6 +6,9 @@ public partial class Hud : Control
     public Aim? Aimed;
     public Main M = null!; public Camera3D Cam = null!; public Quat Inv = Quat.Identity; public D3 EyeW; readonly List<(string t, double at, bool ship)> _msg = new(); string _say = ""; double _sayAt; double _now; static Font F => Type.Text; double _fl = -9; /// <summary>Another quick slot is in hand.</summary>
     public void Flash() => _fl = _now;
+    double _washAt = -9; bool _washIn;
+    /// <summary>The light changing as the drive takes hold or lets go: a pale wash over the view that fades in half a second.</summary>
+    public void Wash(bool into) { _washAt = _now; _washIn = into; }
     static readonly Color Ink = new("d8d2c0"), Dim = new(0.85f, 0.82f, 0.75f, 0.45f), Amber = new("f2a33a"), Red = new("ff4a2c"), Cyan = new("6fc7d8");
     public override void _Ready() { SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; }
     public override void _Process(double d) => _now += d;
@@ -54,12 +57,14 @@ public partial class Hud : Control
     public override void _Draw()
     {
         if (M.W == null || !M.Playing || Cam == null) return; var w = M.W; var p = M.P; float W = Size.X, H = Size.Y; float y = 40;
+        { var wa = (float)Math.Clamp(1 - (_now - _washAt) / (_washIn ? 0.7 : 0.45), 0, 1); if (wa > 0) DrawRect(new Rect2(0, 0, W, H), _washIn ? new Color(0.75f, 0.85f, 1f, wa * wa * 0.55f) : new Color(1f, 0.95f, 0.88f, wa * wa * 0.7f)); }
         if (M.Lids.Busy) { RadioBox(W, H); return; }   // coming to: only the voice
         for (int i = _msg.Count - 1, n = 0; i >= 0 && n < 5; i--, n++) { var a = (float)Math.Clamp(8 - (_now - _msg[i].at), 0, 1); if (a <= 0 || p.Seated && _msg[i].ship) continue; foreach (var line in Wrap(_msg[i].t, 52)) { var tw = F.GetStringSize(line, HorizontalAlignment.Left, -1, Z(14)).X; T(new(W - 28 - tw, y), line, 14, new Color(_msg[i].ship ? Amber : Ink, a)); y += 19; } y += 5; }
         if (_now - _sayAt < 9 && _say != "") { var ls = Wrap(_say, 76); for (int i = 0; i < ls.Count; i++) Mid(H - 190 + i * 24, ls[i], 17, Ink); }
         if (M.Shared || M.Hosting) { if (!M.Ui.Open || M.Ui.Is("chat")) Chat(H); if (M.Silent) Mid(60, "No answer from the server", 16, Red); } if (p.Asleep && M.Shared) { var (n, of) = M.Sleepers(); Mid(H / 2, $"The night passes when everybody is asleep: {n} of {of}", 16, Ink); Mid(H / 2 + 26, Binds.Label("use") + "  get up", 14, Amber); } if (p.Dead || p.Asleep) return; if (M.Ui.Open && !M.Ui.Is("chat")) return; if (!p.AtTerminal) Tags(); if (_now - _taskAt < 30) { var a = (float)Math.Clamp(30 - (_now - _taskAt), 0, 1); var wl = Wrap(_what, 70).ToList(); DrawRect(new(W / 2 - 250, 124, 500, 40 + 22 * wl.Count), new Color(0, 0, 0, 0.55f * a)); Mid(150, _task, 18, new Color(Amber, a)); int k = 0; foreach (var l in wl) Mid(176 + 22 * k++, l, 14, new Color(Ink, a)); } RadioBox(W, H); var obj = M.Paused ? "" : w.Objective(p); if (obj != "" && !p.AtTerminal && !p.Seated) { y = 40; if (p.Loan.Debt > 0 && p.Loan.Officer != "") { T(new(28, y), p.Loan.Officer.ToUpper() + ", LOAN OFFICER", 10, new Color(Amber, 0.7f)); y += 20; } foreach (var l in Wrap(obj, 46)) { T(new(28, y), l, 14, new Color(Ink, 0.8f)); y += 21; } Tracker(w, p, y + 14); } else if (!p.AtTerminal && !p.Seated) Tracker(w, p, 30);
         if (p.AtTerminal) { Mid(H - 24, (Pad.On ? Pad.Name(JoyButton.B) + " leave    typing needs a keyboard" : p.TermAt.StartsWith("ship") ? "ESC leave    F2 workbench: write, assemble, debug" : "ESC leave"), 13, Dim); return; }
-        var (ship, room) = w.RoomOf(p); Air(p, ship, room); if (p.Seated && ship != null) { if (!ship.D("sensors").Powered) Vitals(p, H); /* the left display has them, unless it is dark */ return; } Vitals(p, H);
+        if (!p.Seated) _seatAt = -1; else if (_seatAt < 0) _seatAt = _now;
+        var (ship, room) = w.RoomOf(p); Air(p, ship, room); Vitals(p, H); if (p.Seated && ship != null) { Seat(W, H); return; }
         Hotbar(p, W, H);
         var c = new Vector2(W, H) / 2; var aim = w.Look(p); Aimed = aim; DrawCircle(c, aim != null ? 3 : 1.8f, aim != null ? Amber : new Color(Ink, 0.6f));
         if (aim != null)
@@ -86,6 +91,15 @@ public partial class Hud : Control
         foreach (var g in p.Tracked) { int need = w.Needed(p, g), have = w.Have(p, g); DrawTextureRect(ItemArt.Icon(g), new(24, y, 36, 36), false); T(new(68, y + 16), Items.Get(g).Name + (need > 0 ? $"  {have}/{need}" : $"  x{have}"), 13, need > 0 && have >= need ? new("6fe39a") : Ink); var l = need > have ? w.BestSeller(g) is { } b ? $"buy at {w.Site(b.id)!.Name}, {b.price} cr" : Items.Get(g).Info.StartsWith("Salvage") ? "none for sale; strip one from a derelict" : "none for sale that we know of" : need > 0 ? "deliver to " + w.Site(p.Jobs.First(c => c.Good == g).To)!.Name : w.BestBuyer(g) is { } q ? $"sells best at {w.Site(q.id)!.Name}, {q.price} cr" : ""; T(new(68, y + 33), l, 12, Dim); y += 44; }
     }
     static List<string> Wrap(string s, int n) { s = Binds.Fill(s); var r = new List<string>(); foreach (var para in s.Split('\n')) { var l = ""; foreach (var x in para.Split(' ')) { if (l.Length + x.Length + 1 > n && l != "") { r.Add(l); l = x; } else l = l == "" ? x : l + " " + x; } r.Add(l); } return r; }
+    double _seatAt = -1;
+    /// <summary>For a few seconds after sitting down, the seat's keys along the bottom of the view; the cockpit screens carry no key labels.</summary>
+    void Seat(float W, float H)
+    {
+        var a = (float)Math.Clamp(12 - (_now - _seatAt), 0, 1) * 0.8f; if (a <= 0 || M.Ui.Open) return; static string L(string id) => Binds.Label(id);
+        var rows = Pad.On ? new[] { $"{L("stand")} leave seat    {L("map_s")} map    {L("clearance")} clearance    {L("launch")} launch", $"{L("approach")} autopilot    {L("assist")} assist    {L("cruise")} supercruise    {L("stop")} stop" } : new[] { $"{L("stand")} leave seat    {L("map_s")} map    {L("clearance")} clearance    {L("launch")} launch    {L("tow")} tow", $"{L("approach")} go    {L("dockauto")} dock    {L("holdauto")} hold    {L("assist")} assist    {L("cruise")} supercruise    {L("stop")} stop" };
+        float bw = rows.Max(r => F.GetStringSize(Binds.Fill(r), HorizontalAlignment.Left, -1, Z(15)).X) + 40; DrawRect(new Rect2((W - bw) / 2, H - 96, bw, rows.Length * 26 + 16), new Color(0, 0, 0, 0.55f * a));
+        for (int i = 0; i < rows.Length; i++) Mid(H - 74 + i * 26, rows[i], 15, new Color(Ink, a));
+    }
     void Vitals(Player p, float H)
     {
         float y = H - 110; Meter(new(28, y), "OXYGEN", p.Oxygen, Cyan); Meter(new(28, y + 17), "WATER", p.Water, new("5f9fd8")); Meter(new(28, y + 34), "FOOD", p.Food, new("b9a24c")); Meter(new(28, y + 51), "WARMTH", p.Warmth, new("d88a4a")); if (p.Stamina < p.MaxStamina - 2) Meter(new(28, y + 68), "STAMINA", p.Stamina, Ink);

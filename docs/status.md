@@ -77,6 +77,7 @@
 | An empty server | Its clock stops until somebody joins | `server/Program.cs` |
 | Permadeath with others | The dead player starts over as somebody new; the world goes on | `NetServer.Disconnected` |
 | Prices | Local only, driven by stock against target. The map shows each station's last broadcast, which can be up to an hour old | `StationState` in `sim/Economy.cs` |
+| Where the economy goes next | From the 16 December evening playtest: contracts and trade should both follow the local and the system-wide economy, and later what is produced on nearby planets and moons. Today only supply contracts follow local shortages | `sim/Economy.cs` |
 
 ## Needs a playtest
 Built and covered by automated checks, but not yet played by hand. Take a line out once it has been.
@@ -85,13 +86,14 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 - **Salvage** (`give torch`, `goto wk0`): cutting times, whether the isolators are noticed before something bursts.
 - **Carrying big things:** through doors and airlocks, in zero-g, into the hold.
 - **Prices** of everything above. Loads now sell and buy unit by unit, and a station will not sell what it has asked to be supplied with. A perfect bot clears the loan in 7 to 24 in-game hours, almost all from contracts.
-- **Since the 16 December playtest:** bay air and the Warren's docking tubes, key names in game text, the controller grid cursor and rumble, the autopilot giving way, softer small knocks, and the air warnings that name the suit key and count the breath left.
-- **The opening** (a new game): does waking up hook you, is the officer worth listening to, and are the radio lines paced right?
+- **Since the 16 December evening playtest:** the controls page as a table and no H key; cockpit screens without key labels or the pilot's own needs, a seat key hint that fades; the bay's air on the flight screen while it fills or empties; pressure gauges over the airlock doors; man-page help on the ship computer; crouching that eases; the walk-through dropping lines a fast player has passed; holes only in outer plating; the ship on the zoomed-out map; supercruise kick, wash and NORMAL SPACE on the sight; the tube collar, its open end and its stowed fold; the controller flying with the right stick.
+- **Busy stations** with traffic in the docking column: not met in either playtest; the career bot covers it.
 - **Network play** between two real computers, ideally over the internet: so far it has only run on one machine, with delay and loss simulated. How walking, flying and docking feel with 100 ms delay; two people aboard one ship, one flying and one walking about; docking side by side; sleeping together.
 
 ## Still open
 - **Traders do not give way.** A trader can still strike a ship descending the column into its bay, at about 12 m/s (twice in four half-day runs of four players; seeds 7 and 21). Traders follow fixed paths; they should hold off, or the column should be kept clear of their lanes.
-- **Not run since 86aa789:** the full unit suite and the play and net tours (`tools/shots.sh OUTDIR play`, `net`). Only the docking, autopilot, collision and restart tests were run. The new air warnings and alarm have not been rendered.
+- **See-through wall while lowering** into a Warren bay (16 December evening playtest): not reproduced in renders of the cockpit during the descent. Needs a picture of where it shows.
+- **Sound design.** The sounds are synthesised in code; the radio static was bad enough to be turned off. Recorded sounds under open licences would need choosing (see the playtest notes).
 - **Visual pass.** The Kestrel, all five stations, the three derelicts and the people are done. Asteroid fields and the hand drill are done too. So are extractors, salvage and the 41 items (`art/items.py`); each inventory icon is a photograph of the item's own model.
 - **Balance.** Numbers are checked by tests for sanity, not tuned by people playing.
 - **Determinism.** Generation mixes integer hashing with floating-point math, so identical results across different CPUs are likely but not guaranteed as the document asks.

@@ -47,17 +47,31 @@ public partial class Ui : Control
     public void Help() => Help(Close);
     void Help(Action back) => Show("help", "Controls", Front ? 1020 : 860, 620, () =>
     {
-        void K(string h, string t) { Head(h); Para(_body, t, Ink); } Keys(K); K("Notes", "F8 takes a picture and lets you write down what is wrong. They are kept in the playtest folder beside your saves."); K("With others", $"{Binds.Label("chat")} chat    {Binds.Label("players")} players: see who is here, and let somebody use your ship\nESC, then Open to other players, lets people into your game. The game does not pause while others are in it.\nYou can walk into a ship that is docked with its doors open, but only its owner and their crew can use what is aboard."); 
-        K("Pack and hold", "Drag, or click to pick up and click to put down. Right-click takes half, then places one at a time.\nSHIFT-click sends a stack across. Point at a square: 1 to 9 moves it to a quick slot, E uses, Q drops, T tracks its price."); K("Ship computer", "Type at the prompt; help lists commands. F2 opens the workbench, where you write assembly or LC for this computer and the door PLC.");
-        K("Ship maintenance", "Every failure has a cause. The ship log records it.\nBreakers trip when a circuit carries more than its rating. Move a load by pulling its plug and putting it in another socket.\nA room with its valve shut gets no air. A room with a leak needs a hull patch first.\nAirlock: shut both doors and use the panel to pump air out or in. From outside, use the outer door to cycle it.\nStand by the charging port in the airlock to refill the suit.\nThe airlock locker holds one emergency hull patch, replaced whenever you dock."); if (M.W is { Debug: true }) K("Debug mode", "` or F1 opens the console. Type help there for the commands."); B((Container)_foot, "Change controls", () => Rebind(() => Help(back)), true, 200); B((Container)_foot, "Back", back, true, 110);
+        foreach (var (h, rows) in Keys()) Table(h, rows);
+        if (Pad.On) Para(_body, "The pack and the ship computer still need the mouse and keyboard.", Dim);
+        Table("Pack and hold", new() { ("click", "pick up, then put down"), ("right-click", "take half, then place one"), ("SHIFT-click", "send a stack across"), ("1 to 9", "move to a quick slot"), ("E", "use"), ("Q", "drop"), ("T", "track its price") });
+        Table("With others", new() { (Binds.Label("chat"), "chat"), (Binds.Label("players"), "who is here; lend your ship"), ("ESC, Open", "let others into your game") });
+        Para(_body, "The game does not pause while others are in it. You can walk into a ship that is docked with its doors open, but only its owner and their crew can use what is aboard.", Dim);
+        Head("Ship computer"); Para(_body, "Type at the prompt; help lists the commands. F2 opens the workbench, where you write assembly or LC for this computer and the door PLC.", Ink);
+        Head("Ship maintenance"); Para(_body, "Every failure has a cause, and the ship log records it.\nBreakers trip when a circuit carries more than its rating. Move a load by pulling its plug and putting it in another socket.\nA room with its valve shut gets no air. A room with a leak needs a hull patch first.\nAirlock: shut both doors and use the panel to pump air out or in. From outside, use the outer door to cycle it.\nStand by the charging port in the airlock to refill the suit.\nThe airlock locker holds one emergency hull patch, replaced whenever you dock.", Ink);
+        Head("Playtest notes"); Para(_body, $"{Binds.Label("note")} takes a picture and lets you write down what is wrong. They are kept in the playtest folder beside your saves.", Ink);
+        if (M.W is { Debug: true }) { Head("Debug mode"); Para(_body, "` or F1 opens the console. Type help there for the commands.", Ink); }
+        B((Container)_foot, "Change controls", () => Rebind(() => Help(back)), true, 200); B((Container)_foot, "Back", back, true, 110);
     });
-    /// <summary>The controls as they are bound now, for the keyboard or for the controller in hand.</summary>
-    static void Keys(Action<string, string> K)
+    /// <summary>Keys on the left, what they do on the right, two pairs to a row so a group reads at a glance.</summary>
+    void Table(string head, List<(string key, string what)> rows)
     {
-        string List(string g) => string.Join("    ", Binds.All.Where(j => j.Group == g && !j.Id.StartsWith("slot")).Select(j => (j, l: Binds.Label(j.Id))).Where(x => x.l != "(unbound)" && (!Pad.On || x.j.Id is "fire" or "alt" || Binds.PadOf(x.j.Id) != "")).Select(x => $"{x.l}\u00a0{x.j.Name.ToLowerInvariant()}"));
-        if (Pad.On) { K("Controller", $"Left stick walk, or fly    right stick look, or yaw    {Pad.Trig(true)} {Pad.Trig(false)} throttle in the seat    {Pad.Name(JoyButton.Start)} menu, with the map and contracts\nIn the pilot seat, hold {Pad.Name(Binds.LayerButton)} for the jobs marked {Pad.Name(Binds.LayerButton)} +.\nMenus: D-pad or left stick move, {Pad.Name(JoyButton.A)} choose, {Pad.Name(JoyButton.B)} back. The pack and the ship computer still need the mouse and keyboard."); }
-        else K("Mouse", "Move to look; in the pilot seat it steers.    Wheel or 1 to 9 choose what is in your hand");
-        K("On foot", List("On foot")); K("Pilot seat", List("Pilot seat")); K("Everywhere", List("Everywhere"));
+        Head(head); var g = new GridContainer { Columns = 4 }; g.AddThemeConstantOverride("h_separation", 14); g.AddThemeConstantOverride("v_separation", 3); _body.AddChild(g);
+        float kw = Front ? 150 : 120, tw = Front ? 300 : 250;
+        foreach (var (k, t) in rows) { var a = L(g, k, Amber, 15, false, kw); a.HorizontalAlignment = HorizontalAlignment.Right; L(g, t, Ink, 15, false, tw); }
+    }
+    /// <summary>The controls as they are bound now, for the keyboard or for the controller in hand.</summary>
+    static IEnumerable<(string, List<(string, string)>)> Keys()
+    {
+        List<(string, string)> List(string g) => Binds.All.Where(j => j.Group == g && !j.Id.StartsWith("slot")).Select(j => (j, l: Binds.Label(j.Id))).Where(x => x.l != "(unbound)" && (!Pad.On || x.j.Id is "fire" or "alt" || Binds.PadOf(x.j.Id) != "")).Select(x => (x.l, x.j.Name.ToLowerInvariant())).ToList();
+        if (Pad.On) yield return ("Controller", new() { ("left stick", "walk; seated, strafe and lift"), ("right stick", "look; seated, steer"), ($"{Pad.Name(JoyButton.LeftShoulder)} {Pad.Name(JoyButton.RightShoulder)}", "roll in the seat"), ($"{Pad.Trig(true)} {Pad.Trig(false)}", "throttle in the seat"), (Pad.Name(JoyButton.Start), "menu, map, contracts"), ($"hold {Pad.Name(Binds.LayerButton)}", $"for jobs marked {Pad.Name(Binds.LayerButton)} +"), ("D-pad", "move in menus"), (Pad.Name(JoyButton.A), "choose"), (Pad.Name(JoyButton.B), "back") });
+        else yield return ("Mouse", new() { ("mouse", "look; in the seat, steer"), ("wheel, 1 to 9", "choose what is in your hand") });
+        foreach (var g in new[] { "On foot", "Pilot seat", "Everywhere" }) yield return (g, List(g));
     }
     // ---- changing the controls
     (string id, int slot)? _cap; string _said = "";
