@@ -1,10 +1,11 @@
-using Godot;
+using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>Every sound is synthesised at startup from noise and oscillators. No audio files.</summary>
+/// <summary>Plays every sound. Recorded ones come from client/sounds through <see cref="SoundBank"/>; any sound without a file is synthesised here at startup from noise and oscillators.
+/// Sounds that come from a place in a ship are played there (<see cref="At"/>, <see cref="Spot"/>), and <see cref="ShipSound"/> decides how much of them reaches the listener through the air and the doors.</summary>
 public partial class Sfx : Node
 {
-    const int SR = 22050; readonly Dictionary<string, AudioStreamWav> _w = new(); readonly Dictionary<string, AudioStreamPlayer> _loops = new(); readonly List<AudioStreamPlayer> _pool = new(); int _next; AudioEffectLowPassFilter _lp = new() { CutoffHz = 20000 }; readonly Random _r = new(3);
+    const int SR = 22050; readonly Dictionary<string, AudioStreamWav> _w = new(); readonly Dictionary<string, AudioStreamPlayer> _loops = new(); readonly List<AudioStreamPlayer> _pool = new(); int _next; AudioEffectLowPassFilter _lp = new() { CutoffHz = 20000 }; readonly Random _r = new(3); readonly Dictionary<string, AudioStream[]> _files = new(); readonly HashSet<AudioStreamPlayer3D> _3d = new(); bool _held;
     AudioStreamWav Make(double sec, Func<double, int, double> f, bool loop = false, int SR = SR)
     {
         int n = (int)(sec * SR); var s = new double[n]; for (int i = 0; i < n; i++) s[i] = f(i / (double)SR, i); if (loop) { int x = n / 8; for (int i = 0; i < x; i++) { double k = i / (double)x; s[i] = s[i] * k + s[n - x + i] * (1 - k); } n -= x; }
@@ -28,15 +29,58 @@ public partial class Sfx : Node
         _w["snap"] = Make(0.09, (t, i) => N() * Ex(t, 80) * 0.9 + Sin(2300, t) * Ex(t, 110) * 0.3); _w["dry"] = Make(0.06, (t, i) => N() * Ex(t, 220) * 0.6 + Sin(3100, t) * Ex(t, 160) * 0.3);
         _w["ping"] = Make(0.4, (t, i) => N() * Ex(t, 130) * 0.6 + Sin(1650, t) * Ex(t, 16) * 0.22 + Sin(2490, t) * Ex(t, 22) * 0.14); _w["thud"] = Make(0.2, (t, i) => g3(N()) * Ex(t, 30) * 3);
         double Clk(double t, double t0, double k, double hz) => t < t0 ? 0 : N() * Ex(t - t0, k) * 0.5 + Sin(hz, t) * Ex(t - t0, k * 0.7) * 0.3; _w["reload"] = Make(2.4, (t, i) => Clk(t, 0.2, 140, 1900) + Clk(t, 0.55, 60, 420) + Clk(t, 1.55, 90, 700) + Clk(t, 1.62, 160, 2100) + Clk(t, 2.1, 70, 900) + Clk(t, 2.2, 120, 1500)); var su = Low(1800); _w["suit"] = Make(0.9, (t, i) => su(N()) * Ex(t, 4) * 0.6 + (t > 0.5 ? Sin(140, t) * Ex(t - 0.5, 25) * 0.5 : 0)); var ex = Low(3500); _w["spray"] = Make(0.9, (t, i) => ex(N()) * 0.5 * Math.Min(1, (0.9 - t) * 6)); _w["repair"] = Make(0.6, (t, i) => (Math.Sin(t * 60) > 0 ? N() * 0.2 : 0) + Sin(300 + t * 500, t) * 0.12);
-        foreach (var n in new[] { "hum", "vent", "engine", "hiss", "fire", "warp", "station", "drill", "torch", "alarm", "jet", "breath", "static", "murmur" }) { var p = new AudioStreamPlayer { Stream = _w[n], VolumeDb = -80, Bus = n is "breath" or "static" or "murmur" ? "Master" : "World" }; AddChild(p); _loops[n] = p; p.Play(); } for (int i = 0; i < 28; i++) { var p = new AudioStreamPlayer(); AddChild(p); _pool.Add(p); }
+        foreach (var (n, e) in SoundBank.All) { var f = e.Files.Select(x => SoundBank.Load(x, e.Loop)).ToArray(); if (f.All(x => x != null)) _files[n] = f!; else GD.Print($"sound {n}: no file, synthesised"); }
+        foreach (var n in new[] { "hum", "vent", "engine", "hiss", "fire", "warp", "station", "drill", "torch", "alarm", "jet", "breath", "static", "murmur" }) { var p = new AudioStreamPlayer { Stream = _files.TryGetValue(n, out var fs) ? fs[0] : _w[n], VolumeDb = -80, Bus = n is "breath" or "static" or "murmur" ? "Master" : "World" }; AddChild(p); _loops[n] = p; p.Play(); } for (int i = 0; i < 28; i++) { var p = new AudioStreamPlayer(); AddChild(p); _pool.Add(p); }
         int g = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(g, "Guns"); AudioServer.SetBusSend(g, "World"); AudioServer.AddBusEffect(g, _verb); AudioServer.AddBusEffect(g, new AudioEffectLimiter { CeilingDb = -0.5f, ThresholdDb = -4 });
         int s = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(s, "Suit"); AudioServer.AddBusEffect(s, new AudioEffectLowPassFilter { CutoffHz = 1400 });   // what comes through the hands and the suit, air or not
-        Guns();
+        int b = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(b, "Behind"); AudioServer.SetBusSend(b, "World"); AudioServer.AddBusEffect(b, new AudioEffectLowPassFilter { CutoffHz = 520, Resonance = 0.5f });   // through a shut door or a bulkhead: only the low part arrives
+        Guns(); Aboard = new(this);
     }
-    public void Loop(string n, float v, float pitch = 1) { var p = _loops[n]; float db = v <= 0.001f ? -80 : Mathf.LinearToDb(v); p.VolumeDb = Mathf.Lerp(p.VolumeDb, db, 0.15f); p.PitchScale = pitch; }
-    public void Play(string n, float v = 1, float pitch = 1, bool ui = false, string? bus = null) { if (!_w.TryGetValue(n, out var s)) return; var p = _pool[_next++ % _pool.Count]; p.StreamPaused = false; p.Stream = s; p.Bus = bus ?? (ui ? "Master" : "World"); p.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.001f, v)); p.PitchScale = pitch * (float)(0.96 + _r.NextDouble() * 0.08); p.Play(); }
+    public void Loop(string n, float v, float pitch = 1) { var p = _loops[n]; if (_files.ContainsKey(n)) v *= SoundBank.All[n].Vol; float db = v <= 0.001f ? -80 : Mathf.LinearToDb(v); p.VolumeDb = Mathf.Lerp(p.VolumeDb, db, 0.15f); p.PitchScale = pitch; }
+    /// <summary>The stream for a sound with its volume and pitch: a recorded take at random when there are files, else the synthesised one.</summary>
+    AudioStream? Pick(string n, ref float v, ref float pitch)
+    {
+        if (_files.TryGetValue(n, out var f)) { var e = SoundBank.All[n]; v *= e.Vol; pitch *= e.Lo + (float)_r.NextDouble() * (e.Hi - e.Lo); return f[_r.Next(f.Length)]; }
+        pitch *= (float)(0.96 + _r.NextDouble() * 0.08); return _w.TryGetValue(n, out var s) ? s : SoundBank.All.TryGetValue(n, out var e2) && e2.Synth != null && _w.TryGetValue(e2.Synth, out var s2) ? s2 : null;
+    }
+    public void Play(string n, float v = 1, float pitch = 1, bool ui = false, string? bus = null) { if (Pick(n, ref v, ref pitch) is not { } s) return; var p = _pool[_next++ % _pool.Count]; p.StreamPaused = false; p.Stream = s; p.Bus = bus ?? (ui ? "Master" : "World"); p.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.001f, v)); p.PitchScale = pitch; p.Play(); }
     /// <summary>Stops every sound of the world where it is, and lets it go on later.</summary>
-    public void Hold(bool on) { foreach (var p in _loops.Values) p.StreamPaused = on; foreach (var p in _pool) if (p.Bus != "Master" || !on) p.StreamPaused = on; }
+    public void Hold(bool on) { _held = on; foreach (var p in _loops.Values) p.StreamPaused = on; foreach (var p in _pool) if (p.Bus != "Master" || !on) p.StreamPaused = on; foreach (var p in _3d) if (IsInstanceValid(p)) p.StreamPaused = on; }
+
+    // ---------------------------------------------------------------- sounds at a place
+    AudioStreamPlayer3D Player3D(Node3D where, Vector3 pos, AudioStream s, string bus)
+    {   // a ship is twenty metres long: full volume within three metres, about a third at ten; no Godot air filter, the buses do that from what the sim knows
+        var p = new AudioStreamPlayer3D { Stream = s, Position = pos, Bus = bus, UnitSize = 3, MaxDistance = 45, AttenuationFilterCutoffHz = 20500, DopplerTracking = AudioStreamPlayer3D.DopplerTrackingEnum.Disabled, PanningStrength = 0.8f };
+        where.AddChild(p); _3d.Add(p); p.TreeExiting += () => _3d.Remove(p); return p;
+    }
+    /// <summary>A sound once, at a place in a ship or station (its local coordinates). Behind = heard through a shut door or the frame.</summary>
+    public void At(Node3D where, Vector3 pos, string n, float v = 1, float pitch = 1, bool behind = false)
+    {
+        if (v < 0.005f || !IsInstanceValid(where) || Pick(n, ref v, ref pitch) is not { } s) return; var p = Player3D(where, pos, s, behind ? "Behind" : "World"); p.VolumeDb = Mathf.LinearToDb(v); p.PitchScale = pitch; p.Finished += p.QueueFree; p.Play();
+    }
+    /// <summary>A loop that runs at one place: two players, one heard straight through the air and one heard muffled, so a door shutting fades one into the other.</summary>
+    public sealed class Spot
+    {
+        readonly AudioStreamPlayer3D _clear, _muffled; float _c, _m; public float Run; /* how far the machine is spun up, 0..1 */ public readonly string Name;
+        internal Spot(Sfx x, Node3D where, Vector3 pos, string n) { Name = n; float v = 1, pt = 1; var s = x.Pick(n, ref v, ref pt)!; Base = x._files.ContainsKey(n) ? SoundBank.All[n].Vol : 1; _clear = x.Player3D(where, pos, s, "World"); _muffled = x.Player3D(where, pos, s, "Behind"); float at = (float)(x._r.NextDouble() * s.GetLength()); foreach (var p in new[] { _clear, _muffled }) { p.VolumeDb = -80; p.Play(at); p.StreamPaused = x._held; } }   // both from the same moment, or the two would comb
+        readonly float Base; public float Level;
+        /// <summary>Volume straight through the air and through walls; eases there over a few frames.</summary>
+        public void Set(float clear, float muffled, float pitch, float dt) { float k = 1 - Mathf.Exp(-dt * 6); _c = Mathf.Lerp(_c, clear * Base, k); _m = Mathf.Lerp(_m, muffled * Base, k); _clear.VolumeDb = _c < 0.002f ? -80 : Mathf.LinearToDb(_c); _muffled.VolumeDb = _m < 0.002f ? -80 : Mathf.LinearToDb(_m); _clear.PitchScale = _muffled.PitchScale = Mathf.Max(0.05f, pitch); }
+        public bool Alive => IsInstanceValid(_clear) && IsInstanceValid(_muffled);
+        public void Free() { if (IsInstanceValid(_clear)) _clear.QueueFree(); if (IsInstanceValid(_muffled)) _muffled.QueueFree(); }
+    }
+    public Spot Place(Node3D where, Vector3 pos, string n) => new(this, where, pos, n);
+    public bool Has(string n) => _files.ContainsKey(n) || _w.ContainsKey(n);
+
+    // ---------------------------------------------------------------- footsteps
+    float _stride; bool _foot;
+    /// <summary>Boots on the deck, one step every stride. In vacuum they still come up through the suit.</summary>
+    public void Steps(Player p, float dt, bool vacuum)
+    {
+        float sp = (float)(p.Vel - p.Up * p.Vel.Dot(p.Up)).Length; if (!p.Walking || p.Grounded <= 0 || p.Seated || p.Dead || sp < 0.4f) { _stride = Mathf.Min(_stride, 0.55f); return; }
+        _stride += sp * dt; float len = p.Crouched ? 0.5f : sp > 3 ? 0.95f : 0.72f; if (_stride < len) return; _stride -= len; _foot = !_foot;
+        float v = Mathf.Clamp(0.45f + sp * 0.18f, 0.4f, 1.1f) * (p.Crouched ? 0.5f : 1) * (p.SuitOn ? 1.2f : 1); Play("step", vacuum ? v * 0.8f : v, (_foot ? 1 : 0.94f) * (p.SuitOn ? 0.9f : 1), bus: vacuum ? "Suit" : "World");
+    }
 
     // ---------------------------------------------------------------- guns
     // A shot is layers, as in recorded gun sounds: the crack at the front, the body, a low punch, and the mechanism. Each has three takes so no two shots are the same.
@@ -82,7 +126,9 @@ public partial class Sfx : Node
         float near = 1 / (1 + dist * 0.12f), far = Mathf.Clamp((dist - 6) / 30, 0, 1);
         Play("gun_crack" + v, 0.7f * near * (1 - far), P(), bus: "Guns"); Play("gun_body" + v, 1.1f * near * (1 - far * 0.7f), P(), bus: "Guns"); Play("gun_punch" + v, 0.6f * near, P(), bus: "Guns"); Play("gun_far" + v, Mathf.Clamp(0.9f / (1 + dist * 0.025f), 0.02f, 0.9f) * (0.3f + 0.7f * far), P(), bus: "Guns");
     }
-    public void Quiet() { foreach (var n in _loops.Keys) Loop(n, 0); }
+    public void Quiet() { foreach (var n in _loops.Keys) Loop(n, 0); Aboard.Quiet(); }
+    /// <summary>The ship around the player: its machines, doors and breakers, each at its place.</summary>
+    public ShipSound Aboard = null!;
     /// <summary>Sound needs air. In vacuum only what comes through the suit is left.</summary>
     public void Air(float p) => _lp.CutoffHz = Mathf.Lerp(_lp.CutoffHz, Mathf.Lerp(260, 20000, Mathf.Clamp(p * 1.6f, 0, 1)), 0.1f);
 }
