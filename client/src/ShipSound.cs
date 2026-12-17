@@ -29,9 +29,9 @@ public class ShipSound
             int di = Array.FindIndex(StructureDef.ShipDevices, x => x.Id == dev); if (di < 0) continue; var def = StructureDef.ShipDevices[di]; var x = s.Devs[di]; float w = (float)x.Work;
             Run("m" + dev, snd, d.Fix(def.Fixture).Box.Center.V(), def.Room, x.Powered, Mathf.Lerp(idle, work, w) * k, Mathf.Lerp(p0, p1, w), dt);
         }
-        float load = Mathf.Clamp((float)(s.Breakers.Sum(b => b.Load) / Ship.ReactorMax), 0, 1); Run("reactor", "reactor", d.Fix("reactor").Box.Center.V(), 6, s.Fuel > 0 && s.Reactor > 0, (0.08f + 0.08f * load) * k, 0.9f + 0.2f * load, dt);
+        float load = Mathf.Clamp((float)(s.Breakers.Sum(b => b.Load) / s.ReactorMax), 0, 1); Run("reactor", "reactor", d.Fix("reactor").Box.Center.V(), d.Engine, s.Fuel > 0 && s.Reactor > 0, (0.08f + 0.08f * load) * k, 0.9f + 0.2f * load, dt);
         // the airlock pump, and the air it moves
-        var lp = d.Fix("lockpanel").Box.Center.V() + new Vector3(0, 0.6f, 0); Run("pump", "pump", lp, 4, s.AirlockPump != 0, 0.15f * (live ? 1 : 0), s.AirlockPump < 0 ? 1 : 0.9f, dt, 0.4f, 0.8f); Run("pumpair", "hiss", lp, 4, s.AirlockPump != 0, 0.06f * (live ? 1 : 0), 0.7f, dt, 0.3f, 0.5f);
+        var lp = d.Fix("lockpanel").Box.Center.V() + new Vector3(0, 0.6f, 0); Run("pump", "pump", lp, d.Airlock, s.AirlockPump != 0, 0.15f * (live ? 1 : 0), s.AirlockPump < 0 ? 1 : 0.9f, dt, 0.4f, 0.8f); Run("pumpair", "hiss", lp, d.Airlock, s.AirlockPump != 0, 0.06f * (live ? 1 : 0), 0.7f, dt, 0.3f, 0.5f);
         // air escaping through a hole: as loud as there is air left to push out
         foreach (var f in s.Faults) if (f.Kind is "breach" or "duct") { float pr = (float)s.P(f.Room); Run("f" + f.Id, "hiss", f.Pos.V(), f.Room, pr > 0.05f, 0.5f * Mathf.Clamp(pr * 1.5f, 0, 1) * (live ? 1 : 0), 0.85f + 0.3f * pr, dt, 0.1f, 0.6f); }
         foreach (var key in _spots.Keys.Where(x => !_seen.Contains(x) || !_spots[x].Alive).ToList()) { _spots[key].Free(); _spots.Remove(key); }
