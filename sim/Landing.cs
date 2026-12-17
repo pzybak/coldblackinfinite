@@ -29,13 +29,19 @@ public partial class World
     public double BodyAt;
     /// <summary>Whether a frame id names a place on a body's ground ("@body_latitude_longitude_heading": latitude and longitude in microradians, heading in milliradians, each with an offset so no number is negative, since ids elsewhere are split at '-' and '/'). The id is the whole of it: nothing about a ground frame is stored or sent.</summary>
     const long LatOff = 1600000, LonOff = 3200000, YawOff = 3200;
+    /// <summary>A fifth number, if there is one, raises the origin off the ground: centimetres, offset like the others. A wreck lying on the ground has its own origin in its middle, so its frame stands that far up.</summary>
+    const long HOff = 100000;
+    public static string Raised(string id, double h) => FormattableString.Invariant($"{id}_{(long)Math.Round(h * 100) + HOff}");
+    /// <summary>A ground id without its height.</summary>
+    public static string Unraised(string id) { int k = 0; for (int i = 0; i < id.Length; i++) if (id[i] == '_' && ++k == 4) return id[..i]; return id; }
     public static bool IsGround(string id) => id.Length > 1 && id[0] == '@';
     /// <summary>The ground frame an id names, or null if it names none.</summary>
     public GroundSpot? Spot(string id)
     {
         if (!IsGround(id)) return null; if (_spots.TryGetValue(id, out var g)) return g; var f = id[1..].Split('_'); static bool L(string s, out long v) => long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
+        long hc = HOff; if (f.Length == 5 && L(f[4], out hc)) f = f[..4];
         if (f.Length == 4 && int.TryParse(f[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) && i > 0 && i < Sys.Bodies.Count && Sys.Bodies[i].Landable && L(f[1], out var la) && L(f[2], out var lo) && L(f[3], out var ya))
-        { double lat = (la - LatOff) * 1e-6, lon = (lo - LonOff) * 1e-6; var n = new D3(Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat), Math.Cos(lat) * Math.Cos(lon)); var b = Sys.Bodies[i]; g = new(i, n * (b.R + b.Land.Height(n)), Tangent(n, (ya - YawOff) * 1e-3)); }
+        { double lat = (la - LatOff) * 1e-6, lon = (lo - LonOff) * 1e-6; var n = new D3(Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat), Math.Cos(lat) * Math.Cos(lon)); var b = Sys.Bodies[i]; g = new(i, n * (b.R + b.Land.Height(n) + (hc - HOff) * 0.01), Tangent(n, (ya - YawOff) * 1e-3)); }
         if (_spots.Count > 4096) _spots.Clear(); return _spots[id] = g;
     }
     /// <summary>Axes on the ground at a direction from the body's centre: Y up, -Z north turned by a heading.</summary>

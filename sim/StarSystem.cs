@@ -83,7 +83,7 @@ public class StarSystem
         { var q = new Rng(Rng.Hash(seed, "warren")); var b = order[^1]; var st = Site(ref q, s.Ref("st4"), $"{Word(ref q)} Warren", "Habitat", "station", b, q.Int(14, 22) / 10.0); double gap = Math.Abs((st.Sma - s.Sites.Where(x => x.Body == b.Id).Select(x => x.Sma).DefaultIfEmpty(0).MinBy(x => Math.Abs(x - st.Sma))) / b.R); if (gap < 0.02) st.Sma += b.R * 0.05; st.Faction = factions[2]; st.Companies = new[] { comp[3], comp[6], comp[9] }; s.Sites.Insert(4, st); }
         Air.Fill(s); return s;
     }
-    static readonly string[] Lost = { "Patient Margin", "Ninth Invoice", "Low Tithe", "Saint of Ballast", "Quiet Collateral", "Iron Remittance", "Second Mortgage", "Fair Copy", "Widow's Portion", "Net Thirty", "Honest Weight", "Cold Comfort", "Late Amendment", "Paid in Kind", "Long Division", "Small Print", "Good Faith", "Final Draft", "Kindly Remit", "Tare Weight", "Plain Tobacco", "Without Prejudice", "Salt and Iron", "Further Notice" };
+    public static readonly string[] Lost = { "Patient Margin", "Ninth Invoice", "Low Tithe", "Saint of Ballast", "Quiet Collateral", "Iron Remittance", "Second Mortgage", "Fair Copy", "Widow's Portion", "Net Thirty", "Honest Weight", "Cold Comfort", "Late Amendment", "Paid in Kind", "Long Division", "Small Print", "Good Faith", "Final Draft", "Kindly Remit", "Tare Weight", "Plain Tobacco", "Without Prejudice", "Salt and Iron", "Further Notice" };
     /// <summary>A wreck ("wk") or rock cluster ("fd") that was not there at the start: the same one every time for the same system, slot and turn.</summary>
     public SiteDef Wander(string kind, int slot, int turn, string local)
     {

@@ -39,6 +39,14 @@ public partial class Tester
         }
         await Shot("pl-outcrop", (w, p, s) => By(w, p, s, 9, 0.6, 1.5), 40);
         await Shot("pl-seam", (w, p, s) => { By(w, p, s, 3, 0.6, 0); var pl = w.PlaceOf(p.Frame)!; var f = w.PlaceDef(pl).Fixtures[0]; var fl = new D3(f.Face.X, 0, f.Face.Z).Norm(); p.Pos = f.Box.Center + fl * 1.3; p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Aim2(p, f.Box.Center); }, 40);
+        void Crash(World w, Player p, Ship s, D3 at, D3 look, bool inside = false)
+        {
+            OnMoon(w, s); int i = w.GroundBody(s.LandedAt); var pl = w.PlacesNear(i, w.BodyRot(i, w.BodyAt).Inv() * (s.Pos - w.BodyNow[i]).Norm(), 150000).First(x => x.Kind == "crash"); var d = w.PlaceDef(pl); w.Charted.Add(pl.Id);
+            p.Seated = false; p.SuitOn = true; p.Frame = pl.Id; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = inside ? at : at.With(1, w.Floor(p.Frame, at)); Aim2(p, look);
+        }
+        await Shot("pl-crash", (w, p, s) => Crash(w, p, s, new(28, 0, 26), new(0, 1.5, 0)), 60);
+        await Shot("pl-crash-side", (w, p, s) => Crash(w, p, s, new(-30, 0, -4), new(0, 1.5, 0)), 60);
+        await Shot("pl-crash-in", (w, p, s) => { Crash(w, p, s, D3.Zero, D3.Zero, true); var d = w.FrameDef(p.Frame); var r = d.Rooms[0].Box; p.Pos = new D3(r.Center.X, r.Min.Y, r.Center.Z); Aim2(p, new D3(r.Center.X, r.Min.Y + 1.2, r.Max.Z)); }, 60);
         await Shot("pl-above", (w, p, s) => { OnMoon(w, s); var pl = Near(w, s); w.Charted.Add(pl.Id); w.TakeOff(s); var (fp, _, fr, _) = w.FramePose(pl.Id); s.Pos = fp + fr * new D3(0, 260, 420); s.Rot = Quat.Look(fp - s.Pos, fr * D3.Up); s.Vel = s.RefVel = w.SurfaceVel(pl.Body, s.Pos, w.Now); s.Landed = false; s.Target = pl.Id; p.Frame = s.Id; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; }, 40);
     }
     /// <summary>Worlds with air, from far out to the ground: a wet one, a dry one and an icy one. `tools/shots.sh OUT air-`.</summary>

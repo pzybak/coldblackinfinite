@@ -86,8 +86,8 @@ public partial class World
             case Fx.GravGen: case Fx.O2Gen: case Fx.Heater: case Fx.Recycler: case Fx.Drive: { var id = x.Id == "grav" ? "grav" : x.Id; var d = ship!.D(id); string extra = x.Kind == Fx.O2Gen ? $"  air tank {ship.Air / ship.AirMax * 100:0}%" : x.Kind == Fx.Recycler ? $"  water {ship.Water / ship.WaterMax * 100:0}%" : ""; return new(key, $"{name}  {(d.Powered ? "running" : !d.Cable ? "cable cut" : d.Health <= 20 ? "damaged" : "no power")}{extra}", ""); }
             case Fx.Slot: { var s = ship!.Slots[x.Idx]; return new(key, s.Module == "" ? $"{name} (empty)" : Items.Modules.First(m => m.Id == s.Module).Name, s.Module == "medbay" ? "treat injuries" : s.Module == "" ? "" : "use", s.Module == "medbay" ? 4 : 0, s.Module == "" ? "fit a module at a shipyard" : ""); }
             case Fx.Hold: return new(key, $"{name}  {ship!.CargoBulk():0}/{ship.HoldMax:0}", "open");
-            case Fx.Container: { var l = Wrecks.First(w => w.Id == frame).Loot.GetValueOrDefault($"box{x.Idx}"); bool any = l is { Count: > 0 }; return new(key, name, any ? "search" : "", any ? 1.2 : 0, any ? "" : "empty"); }
-            case Fx.Recorder: { bool t = Wrecks.First(w => w.Id == frame).RecorderTaken; return new(key, name, t ? "" : "cut loose", t ? 0 : 3, t ? "already removed" : ""); }
+            case Fx.Container: { var l = WreckAt(frame)!.Loot.GetValueOrDefault($"box{x.Idx}"); bool any = l is { Count: > 0 }; return new(key, name, any ? "search" : "", any ? 1.2 : 0, any ? "" : "empty"); }
+            case Fx.Recorder: { bool t = WreckAt(frame)!.RecorderTaken; return new(key, name, t ? "" : "cut loose", t ? 0 : 3, t ? "already removed" : ""); }
             case Fx.Log: return new(key, name, "read");
             case Fx.Ore: 
                 {
@@ -161,7 +161,7 @@ public partial class World
             case Fx.Slot: { var sl = s!.Slots[i]; if (sl.Module == "medbay") { if (!s.D("slot" + i).Powered) { Tell(p, "No power"); break; } p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; Event("use", p.Id, 1); } else if (sl.Module != "") Event("ui", p.Id, i, "machine"); break; }
             case Fx.Hold: Event("ui", p.Id, 0, "hold"); break;
             case Fx.Container: Event("ui", p.Id, i, "loot"); break;
-            case Fx.Recorder: { var w = Wrecks.First(x => x.Id == frame); if (!p.Fits("recorder")) { Tell(p, "Your pack is full"); break; } w.RecorderTaken = true; p.Give("recorder"); Tell(p, "Flight recorder recovered"); Event("pick", p.Id, 1); break; }
+            case Fx.Recorder: { var w = WreckAt(frame)!; if (!p.Fits("recorder")) { Tell(p, "Your pack is full"); break; } w.RecorderTaken = true; p.Give("recorder"); Tell(p, "Flight recorder recovered"); Event("pick", p.Id, 1); break; }
             case Fx.Log: Event("log", p.Id, i, LogText(frame, i)); break;
             case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: DoSalvage(p, frame, fx); break;
             case Fx.Seal: if (p.InHand == "torch" && WreckAt(frame) is { VentedAt: 0 } wk && HasDen(frame)) { wk.VentedAt = Math.Max(Now, 1e-3); Event("vented", frame, 1); Heard(frame, fx.Box.Center, fx.Box.Center, p); } break;

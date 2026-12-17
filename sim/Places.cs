@@ -13,6 +13,8 @@ public partial class World
     // ---- tuning
     /// <summary>Places lie in cells about this wide (m) on each body; this share of cells holds one.</summary>
     public const double PlaceCell = 9000, PlaceShare = 0.3;
+    /// <summary>The share of places that are a ship that came down, and how uneven (m) the ground under one may be.</summary>
+    public const double CrashShare = 0.22, CrashRough = 3.5;
     /// <summary>Ships lower than ScanHigh (m) over a body chart the places within ScanReach (m) of the ground under them.</summary>
     public const double ScanHigh = 30000, ScanReach = 12000;
     /// <summary>People within this of a place (m) are measured in its frame.</summary>
@@ -40,14 +42,15 @@ public partial class World
     Place? PlaceIn(int i, int f, long x, long y)
     {
         if (_cells.TryGetValue((i, f, x, y), out var got)) return got; if (_cells.Count > 20000) _cells.Clear(); var b = Sys.Bodies[i]; var t = b.Land; long cells = Cells(b); var (fn, fu, fv) = Faces[f]; ulong h = Rng.Hash(Rng.Hash(Sys.Seed, (ulong)b.Seed), Rng.Hash((ulong)f, (ulong)x, (ulong)y)); var r = new Rng(h); Place? pl = null;
-        if (r.Unit() < PlaceShare)
+        bool crash = false; if (r.Unit() < PlaceShare) { crash = r.Unit() < CrashShare;
             for (int k = 0; k < 4 && pl == null; k++)
             {
                 double ca = -1 + 2 * (x + r.Range(0.12, 0.88)) / cells, cb = -1 + 2 * (y + r.Range(0.12, 0.88)) / cells; var n = (fn + fu * Math.Tan(ca * Math.PI / 4) + fv * Math.Tan(cb * Math.PI / 4)).Norm(); double yaw = r.Range(-Math.PI, Math.PI);
                 if (t.HasSea && t.Height(n, 50) < t.Sea + 6 || Math.Acos(Math.Clamp(t.Normal(n, 25, 2).Dot(n), -1, 1)) > 0.16) continue;   /* dry and fairly flat */
                 var id = GroundId(i, n, yaw); var g = Spot(id); if (g == null) break; var q = new Rng(Rng.Hash(h, "name"));
+                if (crash && Lying(g, StructureDef.WreckOf(id)) is { } lift) { id = Raised(id, lift); pl = new() { Id = id, Kind = "crash", Body = i, N = g.Origin.Norm(), Seed = h, Name = $"Derelict: {StarSystem.Lost[q.Int(0, StarSystem.Lost.Length - 1)]}" }; pl.Site = new() { Id = id, Name = pl.Name, Type = "Crash site", Def = "wreck", Body = i, Seed = h }; break; }
                 pl = new() { Id = id, Kind = "outcrop", Body = i, N = g.Origin.Norm(), Seed = h }; pl.Name = $"Outcrop {StarSystem.Word(ref q)}-{q.Int(100, 999)}"; pl.Site = new() { Id = id, Name = pl.Name, Type = "Outcrop", Def = pl.Kind, Body = i, Seed = h };
-            }
+            } }
         _cells[(i, f, x, y)] = pl; if (pl != null) _places[pl.Id] = pl; return pl;
     }
     /// <summary>The place a frame id names, or null if it names none.</summary>
@@ -58,7 +61,15 @@ public partial class World
         if (_places.Count > 20000) _places.Clear(); return _places[id] = hit;
     }
     /// <summary>What is laid out in a place's frame: its rocks and seams.</summary>
-    public StructureDef PlaceDef(Place p) => p.Def ??= Outcrop(p);
+    public StructureDef PlaceDef(Place p) => p.Def ??= p.Kind == "crash" ? StructureDef.WreckOf(p.Id) : Outcrop(p);
+    /// <summary>How near (m) people must come to a place to be in its frame.</summary>
+    public double ReachOf(Place p) => p.Kind == "crash" ? PlaceDef(p).Envelope.Size.Length / 2 + 30 : PlaceReach;
+    /// <summary>How high a wreck's own origin stands over a ground frame for its keel to lie half a metre into the lowest ground under it, or null if the ground under it is too uneven.</summary>
+    double? Lying(GroundSpot g, StructureDef d)
+    {
+        var e = d.Envelope; double lo = double.MaxValue, hi = double.MinValue; for (int a = 0; a < 3; a++) for (int c = 0; c < 3; c++) { double y = LocalGround(g, e.Min.X + e.Size.X * a / 2, e.Min.Z + e.Size.Z * c / 2); lo = Math.Min(lo, y); hi = Math.Max(hi, y); }
+        return hi - lo > CrashRough ? null : lo - 0.5 - e.Min.Y;
+    }
     /// <summary>The places near a point in space: on the body whose ground is under it, within reach (m).</summary>
     public List<Place> PlacesAround(D3 at, double reach) { int i = Over(at); if (i < 0) return new(); return PlacesNear(i, BodyRot(i, BodyAt).Inv() * (at - BodyNow[i]).Norm(), reach); }
 
@@ -100,9 +111,13 @@ public partial class World
         foreach (var s in Ships)
         {
             if (s.Destroyed || s.Dock != DockState.Free || !s.D("sensors").Powered) continue; int i = Over(s.Pos); if (i < 0) continue; var b = Sys.Bodies[i]; var w = s.Pos - BodyNow[i]; if (w.Length - b.R > ScanHigh) continue;
-            foreach (var pl in PlacesNear(i, BodyRot(i, Now).Inv() * w.Norm(), ScanReach)) { if (!Charted.Add(pl.Id)) continue; _targets = null; var o = Ores(pl.Id); Say(s, $"Sensors: {pl.Name}, " + string.Join(", ", o.Where(k => k.Value > 0).Select(k => $"{k.Value} {Items.Get(k.Key).Name.ToLower()}"))); }
+            foreach (var pl in PlacesNear(i, BodyRot(i, Now).Inv() * w.Norm(), ScanReach)) { if (!Charted.Add(pl.Id)) continue; _targets = null; if (pl.Kind == "crash") { Say(s, $"Sensors: a ship down on the ground, {pl.Name[10..]}"); continue; } var o = Ores(pl.Id); Say(s, $"Sensors: {pl.Name}, " + string.Join(", ", o.Where(k => k.Value > 0).Select(k => $"{k.Value} {Items.Get(k.Key).Name.ToLower()}"))); }
         }
+        // crash sites nobody has changed, with nobody near, are forgotten: they are the same when somebody comes back
+        Wrecks.RemoveAll(k => IsGround(k.Id) && Pristine(k) && !People.Any(p => p.Frame == k.Id) && !Ships.Any(s => !s.Destroyed && (s.Pos - FramePose(k.Id).pos).LengthSq < 8000.0 * 8000));
     }
+    /// <summary>Whether nobody has changed anything in a wreck yet.</summary>
+    bool Pristine(WreckState k) { if (k.Touched > 0 || k.Cut.Count > 0 || k.RecorderTaken || k.VaultOpen || k.VentedAt > 0) return false; var o = NewWreck(PlaceOf(k.Id)?.Site ?? new SiteDef { Id = k.Id }); return k.Loot.Sum(l => l.Value.Values.Sum()) == o.Loot.Sum(l => l.Value.Values.Sum()); }
     /// <summary>Charted places, as targets.</summary>
     IEnumerable<(string, string, string)> PlaceTargets() { foreach (var id in Charted) if (IsGround(id) && PlaceOf(id) is { } p) yield return (p.Id, p.Name, p.Site.Type); }
 }

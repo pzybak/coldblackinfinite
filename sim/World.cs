@@ -43,7 +43,7 @@ public partial class World
         foreach (var s in w.Sys.Sites.Where(s => s.Def == "wreck")) { w.Wrecks.Add(w.NewWreck(s)); w.Occupy(s); }
         return w;
     }
-    WreckState NewWreck(SiteDef s)
+    internal WreckState NewWreck(SiteDef s)
     {
         var r = new Rng(Rng.Hash(s.Seed, "loot")); var k = new WreckState { Id = s.Id }; var c = k.Computer; c.Name = "Vault control"; c.Device = "wreck"; c.Cpu = new(Tier.Basic); c.Wiring = new[] { "terminal", "", "", "vault" }; Ship.FlashStock(c, "latticeos.asm");
         Dictionary<string, int> L(params (string, int, int)[] e) { var d = new Dictionary<string, int>(); foreach (var (id, lo, hi) in e) { var n = (int)r.Int(lo, hi); if (n > 0) d[id] = n; } return d; }

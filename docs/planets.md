@@ -92,7 +92,8 @@ Asked for with a rule: it has to scale to a whole galaxy. So nothing on the grou
 - **On foot:** within `PlaceReach` (120 m) people are moved into the place's frame.
 - **Drawing:** `FieldView` with `Ground` set: the soil's colour, darker, and stains kept close to the seams.
 - **Trying it:** playtest "Ore on the ground" (`test outcrop`). Scenes `tools/shots.sh OUT pl-`. Tests "places: …".
-- **Not yet:** hulls do not collide with outcrop rocks (the autopilot keeps clear of them); places on worlds with air have not been looked at.
+- **Crash sites** (piece 2): `CrashShare` (22%) of places are a ship that came down: the hauler or the tanker derelict (the liner's decks need zero-g to climb), lying level with her keel half a metre into the lowest ground under her, only where that ground is even to within `CrashRough` (3.5 m). The frame's origin is raised to the wreck's own (a fifth number in the ground id, see `Raised`). Everything salvage does in space works there, with weight. Nobody lives in them. A crash site's `WreckState` is made the first time anybody asks (`WreckAt`) and dropped again once nobody within 8 km has changed anything (`Pristine`), so only wrecks people have worked on are saved.
+- **Not yet:** hulls do not collide with outcrop rocks or wrecks on the ground (the autopilot keeps clear of them); no trench or scattered debris round a crash; places on worlds with air have not been looked at.
 
 ### Stage 4: atmospheres
 - Scattering light (MIT Godot shaders exist to start from), drag and heating on the way in, clouds, weather from the body's physics, and sound that comes back when there is air.

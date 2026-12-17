@@ -23,9 +23,9 @@ public partial class World
 {
     static readonly (string item, string each)[] Stripped = { ("scrap", "steel"), ("wire", "wire"), ("polymer", "polymer"), ("electronics", "electronics") };
     const int Isolated = 16, Gone = 32;
-    public WreckState? WreckAt(string id) { foreach (var w in Wrecks) if (w.Id == id) return w; return null; }
+    public WreckState? WreckAt(string id) { foreach (var w in Wrecks) if (w.Id == id) return w; if (IsGround(id) && PlaceOf(id) is { Kind: "crash" } pl) { var k = NewWreck(pl.Site); Wrecks.Add(k); return k; } return null; }   /* a crash site's state is made the first time anybody asks, and is the same everywhere until somebody changes it */
     /// <summary>Pieces in a thing to strip: different in every wreck, the same each time you look.</summary>
-    public int StripMax(string site, Fixture f) => (f.Idx == StructureDef.Boards ? 1 : 3) + (int)(Rng.Hash(Site(site)!.Seed, f.Id) % (f.Idx == StructureDef.Boards ? 2UL : 4UL));
+    public int StripMax(string site, Fixture f) => (f.Idx == StructureDef.Boards ? 1 : 3) + (int)(Rng.Hash((Site(site) ?? PlaceOf(site)!.Site).Seed, f.Id) % (f.Idx == StructureDef.Boards ? 2UL : 4UL));
     public int StripLeft(string site, Fixture f) => Math.Max(0, StripMax(site, f) - (WreckAt(site)?.Cut.GetValueOrDefault(f.Id) ?? 0));
     public int PartBits(string site, int j) => WreckAt(site)?.Cut.GetValueOrDefault("part" + j) ?? 0;
     public bool PartGone(string site, int j) => (PartBits(site, j) & Gone) != 0; public bool ClampCut(string site, int j, int k) => (PartBits(site, j) & 1 << k) != 0; public bool IsolatorShut(string site, int j) => (PartBits(site, j) & Isolated) != 0;

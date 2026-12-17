@@ -11,7 +11,7 @@ public partial class StructureDef
     /// <summary>Two plastic sheets on a frame in the doorway, a pace apart: push through one, it falls shut behind, then the other.</summary>
     void Den_(int door, int[] rooms, params Box[] patches) { Den = rooms; Seal = door; Patches.AddRange(patches); var b = Doors[door].Box; Prop("seal", Fx.Seal, b, D3.Zero, "Soft airlock", rooms[0], 0, false); }
     public static StructureDef Wreck => WreckOf("wk0");
-    public static int WreckKind(string id) { var (slot, turn) = World.SlotOf(id); return (int.Parse(slot[2..]) + turn) % 3; }
+    public static int WreckKind(string id) { if (World.IsGround(id)) return Rng.Hash(7, World.Unraised(id)) % 2 == 0 ? 0 : 2;   /* the liner's decks are climbed in zero-g: lying on the ground with weight, only the hauler and the tanker can be walked through */ var (slot, turn) = World.SlotOf(id); return (int.Parse(slot[2..]) + turn) % 3; }
     public static StructureDef WreckOf(string id) { int k = WreckKind(id); return _wrecks[k] ??= k switch { 1 => MakeLiner(), 2 => MakeTanker(), _ => MakeHauler() }; }
     /// <summary>Everything between an outer box and an inner one, less the openings.</summary>
     void Skin(Box outer, Box inner, List<Box> cuts) { foreach (var b in outer.Minus(inner)) Cut(Solids, b, cuts, "rust"); }
