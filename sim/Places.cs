@@ -111,10 +111,21 @@ public partial class World
         foreach (var s in Ships)
         {
             if (s.Destroyed || s.Dock != DockState.Free || !s.D("sensors").Powered) continue; int i = Over(s.Pos); if (i < 0) continue; var b = Sys.Bodies[i]; var w = s.Pos - BodyNow[i]; if (w.Length - b.R > ScanHigh) continue;
-            foreach (var pl in PlacesNear(i, BodyRot(i, Now).Inv() * w.Norm(), ScanReach)) { if (!Charted.Add(pl.Id)) continue; _targets = null; if (pl.Kind == "crash") { Say(s, $"Sensors: a ship down on the ground, {pl.Name[10..]}"); continue; } var o = Ores(pl.Id); Say(s, $"Sensors: {pl.Name}, " + string.Join(", ", o.Where(k => k.Value > 0).Select(k => $"{k.Value} {Items.Get(k.Key).Name.ToLower()}"))); }
+            foreach (var pl in PlacesNear(i, BodyRot(i, Now).Inv() * w.Norm(), ScanReach)) { if (!Charted.Add(pl.Id)) continue; _targets = null; if (Who(s.Owner) is { } own) foreach (var c in own.Jobs) if (c.Kind == "survey" && c.Qty > 0 && c.Site == Sys.Ref(b)) { c.Qty--; Tell(own, c.Qty > 0 ? $"Survey of {b.Name}: {c.Qty} more to chart" : $"Survey of {b.Name} complete. Hand it in at {NameOf(c.To)}"); } if (pl.Kind == "crash") { Say(s, $"Sensors: a ship down on the ground, {pl.Name[10..]}"); continue; } var o = Ores(pl.Id); Say(s, $"Sensors: {pl.Name}, " + string.Join(", ", o.Where(k => k.Value > 0).Select(k => $"{k.Value} {Items.Get(k.Key).Name.ToLower()}"))); }
         }
         // crash sites nobody has changed, with nobody near, are forgotten: they are the same when somebody comes back
         Wrecks.RemoveAll(k => IsGround(k.Id) && Pristine(k) && !People.Any(p => p.Frame == k.Id) && !Ships.Any(s => !s.Destroyed && (s.Pos - FramePose(k.Id).pos).LengthSq < 8000.0 * 8000));
+    }
+    /// <summary>Work on the ground for a station's contract board: the recorder of a ship down on a body a bought ship can land on, or charting a body's ground. False if none was found.</summary>
+    bool GroundJob(SiteDef st, Rng r, Contract c)
+    {
+        var bodies = Sys.Bodies.Where(b => b.Landable && b.SurfaceG <= HullDef.Merlin.Lifts).ToList(); if (bodies.Count == 0) return false; var b = r.Pick(bodies); double heavy = b.SurfaceG > HullDef.Kestrel.Lifts ? 1.5 : 1;
+        if (r.Chance(55))
+        {
+            var dir = new D3(r.Range(-1, 1), r.Range(-1, 1), r.Range(-1, 1)).Norm(); if (PlacesNear(b.Id, dir, 90000).FirstOrDefault(x => x.Kind == "crash") is not { } pl) return false;
+            c.Kind = "salvage"; c.Site = pl.Id; c.To = st.Id; c.Pay = (int)(r.Int(40, 70) * 100 * heavy); c.Title = $"Recover the flight recorder from {pl.Name[10..]}, down on {b.Name}"; return true;
+        }
+        c.Kind = "survey"; c.Site = Sys.Ref(b); c.To = st.Id; c.Qty = (int)r.Int(4, 9); c.Pay = (int)((900 + c.Qty * r.Int(3, 5) * 100) * heavy); c.Title = $"Chart {c.Qty} places on the ground of {b.Name}"; return true;
     }
     /// <summary>Whether nobody has changed anything in a wreck yet.</summary>
     bool Pristine(WreckState k) { if (k.Touched > 0 || k.Cut.Count > 0 || k.RecorderTaken || k.VaultOpen || k.VentedAt > 0) return false; var o = NewWreck(PlaceOf(k.Id)?.Site ?? new SiteDef { Id = k.Id }); return k.Loot.Sum(l => l.Value.Values.Sum()) == o.Loot.Sum(l => l.Value.Values.Sum()); }

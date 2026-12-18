@@ -492,6 +492,17 @@ T("places: crash sites lie level on even ground, are walked into and stood in, g
     var other = cr[1]; Is(w.WreckAt(other.Id) != null, "asked about"); p.Frame = s.Id; p.Seated = true; p.Pos = new(0, 0, -7.35); Run(w, 2); Is(w.Wrecks.Any(k => k.Id == pl.Id) && w.Wrecks.All(k => k.Id != other.Id), $"kept the one changed, forgot the other: {string.Join(", ", w.Wrecks.Where(k => World.IsGround(k.Id)).Select(k => k.Id))}");
     var v = World.Load(w.Save()); Is(v.WreckAt(pl.Id)!.RecorderTaken, "saved");
 });
+T("places: stations post work on the ground: a recorder from a crash site, and charting a body, which flying low does", () =>
+{
+    var (w, p, s, _) = Docked(); p.Jobs.Clear(); int crash = 0, survey = 0; for (int k = 0; k < 40; k++) { w.Now += 3600 * 30; Run(w, 61); foreach (var st in w.Econ.Stations) foreach (var c in st.Board) { if (c.Kind == "salvage" && World.IsGround(c.Site)) crash++; if (c.Kind == "survey") survey++; } if (crash > 0 && survey > 0) break; }
+    Is(crash > 0 && survey > 0, $"{crash} recorders on the ground, {survey} surveys on the boards"); var here = w.Econ.St(s.DockedAt);
+    var sv = new Contract { Id = "x1", Kind = "survey", Site = w.Sys.Ref(w.FirstLanding()!), To = s.DockedAt, Qty = 3, Pay = 2000, Title = "survey", Expires = w.Now + 36000 }; here.Board.Add(sv); s.Target = ""; w.Submit("p1", new CTrade("accept", "x1")); w.Tick(); Is(p.Jobs.Contains(sv) && s.Target == sv.Site, $"accepted, course {s.Target}");
+    var b = w.FirstLanding()!; int i = b.Id; s.Dock = DockState.Free; s.DockedAt = ""; var dir = new D3(0.2, 0.9, 0.3).Norm(); double c0 = p.Credits; for (int k = 0; k < 40 && sv.Qty > 0; k++) { var d = w.BodyRot(i, w.Now) * new D3(dir.X + k * 0.01, dir.Y, dir.Z).Norm(); s.Pos = w.BodyNow[i] + d * (b.R + 8000); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now); Run(w, 1.1); }
+    Is(sv.Qty <= 0 && w.Done(p, sv) && w.Job(p)!.Contains("survey"), $"charted: {sv.Qty} left, {w.Job(p)}");
+    w.Submit("p1", new CCheat("dock st0")); Run(w, 0.5); w.Submit("p1", new CTrade("deliver", "x1")); w.Tick(); Is(!p.Jobs.Contains(sv) && p.Credits == c0 + 2000, $"paid {p.Credits - c0}");
+    var cr = w.Econ.Stations.SelectMany(x => x.Board).FirstOrDefault(c => c.Kind == "salvage" && World.IsGround(c.Site)) ?? throw new Exception("none left"); var on = w.Econ.Stations.First(x => x.Board.Contains(cr)); w.Submit("p1", new CCheat($"dock {StarSystem.Local(on.Id)}")); Run(w, 0.5);
+    w.Submit("p1", new CTrade("accept", cr.Id)); w.Tick(); Is(p.Jobs.Contains(cr) && w.Charted.Contains(cr.Site) && w.Targets().Any(x => x.id == cr.Site) && w.Job(p)!.Contains("Recover"), $"the crash site is charted and a target: {w.Job(p)}");
+});
 T("landing: a boulder under the hull is struck, and the set-down autopilot keeps clear of them", () =>
 {
     var w = Landed(out var s, out var b, out var p); var (r, _) = RockNear(w, s, b, p, 1.5, 4); Is(r.A > 0, "no boulder near"); int i = b.Id; var up = w.BodyRot(i, w.Now) * r.N; var n = w.BodyRot(i, w.Now) * b.Land.Normal(r.N, 10, 1);

@@ -158,8 +158,8 @@ public partial class Ui : Control
         else L(_body, $"{P.Jobs.Count} of 5 held, {Cr(P.Jobs.Sum(c => c.Pay))} on delivery", Dim, 15);
         foreach (var c in P.Jobs.OrderBy(c => c.Expires).ToList())
         {
-            Sep(); bool got = c.Kind == "salvage" ? W.Have(P, "recorder") > 0 : W.Have(P, c.Good) >= c.Qty; string next = c.Kind == "salvage" && !got ? c.Site : c.To; double left = c.Expires - W.Now, away = ship == null ? 0 : (W.SiteNow[next].pos - ship.Pos).Length;
-            string todo = got ? here == c.To ? "Hand in at the contracts desk here" : $"Take it to {W.Site(c.To)!.Name}" : c.Kind == "salvage" ? $"Recover the recorder from {W.Site(c.Site)!.Name}" : $"You have {W.Have(P, c.Good)} of {c.Qty}{(W.BestSeller(c.Good) is { } b ? $". {W.Site(b.id)!.Name} sells it at {b.price} cr" : "")}";
+            Sep(); bool got = W.Done(P, c); string next = c.Kind is "salvage" or "survey" && !got ? c.Site : c.To; double left = c.Expires - W.Now, away = ship == null ? 0 : (W.PosOf(next) - ship.Pos).Length;
+            string todo = got ? here == c.To ? "Hand in at the contracts desk here" : $"Take it to {W.Site(c.To)!.Name}" : c.Kind == "salvage" ? $"Recover the recorder from {W.NameOf(c.Site)}" : c.Kind == "survey" ? $"Chart {c.Qty} more places on {W.NameOf(c.Site)}: fly low over it" : $"You have {W.Have(P, c.Good)} of {c.Qty}{(W.BestSeller(c.Good) is { } b ? $". {W.Site(b.id)!.Name} sells it at {b.price} cr" : "")}";
             var r = Line(c, todo + (ship == null || here == next ? "" : $", {Far(away)} away"), got && here == c.To ? Green : null); Cells(r, World.Left(left), left < 7200, c.Pay);
             bool set = ship?.Target == next; Mid(B(r, set ? "Course set" : "Set course", () => M.Send(new CShip("target", 0, next)), reach && !set && here != next, 110));
             var (cost, back) = W.QuitCost(P, c); Mid(B(r, "Give up", () => Confirm("Give up this contract?", back ? $"The cargo goes back to {c.Client}. They charge {Cr(cost)}." : c.Kind == "haul" ? $"You pay {Cr(cost)} for the cargo and keep it. Back at {W.Site(c.From)!.Name} they would take it back for a small fee." : $"{c.Client} charges {Cr(cost)}.", () => { M.Send(new CTrade("quit", c.Id)); Contracts(); }, Contracts), true, 90));
@@ -170,12 +170,12 @@ public partial class Ui : Control
     {
         var ship = W.ShipAt(P); double used = ship?.CargoBulk() ?? 0, free = (ship?.HoldMax ?? 0) - used; var here = W.SiteNow[Sid].pos;
         if (ship != null) Draw_(_body, 1100, 26, x => { x.T(Type.Text, "Hold", 0, 18, 19, Dim); x.R(50, 8, 820, 8, new("1c2022")); x.R(50, 8, 820 * (float)Math.Min(1, used / ship!.HoldMax), 8, Amber); x.T(Type.Text, $"{free:0} of {ship.HoldMax:0} space free", 885, 18, 19, Dim); }); else Para(_body, "Your ship is not docked here, so haulage cannot be loaded.", Red, 14);
-        string Way(string id) => Far((W.SiteNow[id].pos - here).Length);
+        string Way(string id) => Far((W.PosOf(id) - here).Length);
         if (P.Jobs.Count > 0)
         {
             Head($"Yours, {P.Jobs.Count} of 5"); foreach (var c in P.Jobs.OrderBy(c => c.To != Sid).ThenBy(c => c.Expires).ToList())
             {
-                int have = c.Kind == "salvage" ? W.Have(P, "recorder") : W.Have(P, c.Good), want = c.Kind == "salvage" ? 1 : c.Qty; bool at = c.To == Sid; var r = Line(c, have >= want ? at ? "Ready to hand in" : c.Kind == "haul" ? $"Aboard, {Way(c.To)} to go" : $"Ready, hand in at {W.Site(c.To)!.Name}" : c.Kind == "salvage" ? "Recorder not recovered yet" : $"You have {have} of {want}", have >= want && at ? Green : null);
+                int have = c.Kind == "salvage" ? W.Have(P, "recorder") : c.Kind == "survey" ? (c.Qty <= 0 ? 1 : 0) : W.Have(P, c.Good), want = c.Kind is "salvage" or "survey" ? 1 : c.Qty; bool at = c.To == Sid; var r = Line(c, have >= want ? at ? "Ready to hand in" : c.Kind == "haul" ? $"Aboard, {Way(c.To)} to go" : $"Ready, hand in at {W.Site(c.To)!.Name}" : c.Kind == "salvage" ? "Recorder not recovered yet" : c.Kind == "survey" ? $"{c.Qty} more to chart" : $"You have {have} of {want}", have >= want && at ? Green : null);
                 Cells(r, World.Left(c.Expires - W.Now), c.Expires - W.Now < 7200, c.Pay); if (at) Mid(B(r, "Hand in", () => M.Send(new CTrade("deliver", c.Id)), have >= want, 90)); var (cost, back) = W.QuitCost(P, c); Mid(B(r, "Give up", () => Confirm("Give up this contract?", back ? $"The cargo goes back to {c.Client}. They charge {Cr(cost)}." : c.Kind == "haul" ? $"You pay {Cr(cost)} for the cargo and keep it. Back at {W.Site(c.From)!.Name} they would take it back for a small fee." : $"{c.Client} charges {Cr(cost)}.", () => { M.Send(new CTrade("quit", c.Id)); Board(); }, Board), true, 90));
             }
             Sep();
@@ -183,7 +183,7 @@ public partial class Ui : Control
         if (W.Refused(P)) { Para(_body, $"{P.Loan.Lender} has flagged your account: no new contracts until the arrears of {Cr(P.Loan.Arrears)} are paid at the credit office. You can still hand in work.", Red, 15); Done(); return; }
         Head("Open"); foreach (var c in W.Econ.St(Sid).Board.OrderBy(c => c.Kind switch { "haul" => 0, "supply" => 1, _ => 2 }).ThenByDescending(c => c.Pay).ToList())
         {
-            double size = c.Good == "" ? 0 : Items.Get(c.Good).Bulk * c.Qty; bool fits = c.Kind != "haul" || ship != null && size <= free + 1e-6; var r = Line(c, c.Kind switch { "haul" => $"{Way(c.To)} away. Takes {size:0} space{(ship != null && !fits ? ", which does not fit" : "")}{(c.Limit > 0 ? ". The clock starts at pickup" : "")}", "supply" => W.Econ.St(Sid).Target.ContainsKey(c.Good) ? $"Bring your own. Buying it here costs {Cr(W.Econ.St(Sid).Ask(c.Good) * c.Qty)}" : "Nobody here sells one. Strip one from a derelict, or bring one from another station", _ => $"{Way(c.Site)} away. Needs a suit" }, ship != null && !fits ? Red : null);
+            double size = c.Good == "" ? 0 : Items.Get(c.Good).Bulk * c.Qty; bool fits = c.Kind != "haul" || ship != null && size <= free + 1e-6; var r = Line(c, c.Kind switch { "haul" => $"{Way(c.To)} away. Takes {size:0} space{(ship != null && !fits ? ", which does not fit" : "")}{(c.Limit > 0 ? ". The clock starts at pickup" : "")}", "supply" => W.Econ.St(Sid).Target.ContainsKey(c.Good) ? $"Bring your own. Buying it here costs {Cr(W.Econ.St(Sid).Ask(c.Good) * c.Qty)}" : "Nobody here sells one. Strip one from a derelict, or bring one from another station", "survey" => $"{Way(c.Site)} away. Fly low over {W.NameOf(c.Site)} and let the sensors chart what they see", _ => $"{Way(c.Site)} away. Needs a suit{(World.IsGround(c.Site) ? $", and a ship that can land on {W.Sys.Bodies[W.PlaceOf(c.Site)!.Body].Name}" : "")}" }, ship != null && !fits ? Red : null);
             Cells(r, c.Limit > 0 ? World.Left(c.Limit) : World.Left(c.Expires - W.Now), c.Limit > 0, c.Pay); Mid(B(r, "Accept", () => M.Send(new CTrade("accept", c.Id)), P.Jobs.Count < 5 && fits, 90));
         }
         Done();

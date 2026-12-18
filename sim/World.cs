@@ -71,7 +71,7 @@ public partial class World
     void RunCpu(Computer_ c, bool power, IBus bus) { if (!power) { c.Running = false; return; } if (!c.Running) { c.Running = true; c.Cpu.Reset(); } c.Cpu.Bus = bus; c.Cpu.Clock = Now; c.Cpu.Run(Dt); }
     void Slow()
     {
-        while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); }
+        Econ.Ground ??= GroundJob; while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); }
         if (_scan % 30 == 0) Inspect(); if (_scan % 60 == 0) Brief();
         foreach (var p in People)
         {
@@ -141,12 +141,13 @@ public partial class World
                 {
                     var c = st.Board.FirstOrDefault(x => x.Id == t.Id); if (c == null) return; if (p.Jobs.Count >= 5) { Tell(p, "Five contracts is the limit"); return; }
                     if (c.Kind == "haul") { if (ship == null) { Tell(p, "Your ship has to be docked here to load cargo"); return; } if (ship.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty > ship.HoldMax) { Tell(p, "Not enough room in the hold"); return; } AddCargo(ship, c.Good, c.Qty); }
-                    st.Board.Remove(c); p.Jobs.Add(c); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); var go = c.Kind == "haul" ? c.To : c.Kind == "salvage" ? c.Site : ""; bool set = ship != null && go != "" && (ship.Target == "" || ship.Target == sid); if (set) { ship!.Target = go; ship.Cleared = false; } Tell(p, $"Accepted: {c.Title}{(set ? ". Course set" : "")}"); Tidy(); break;
+                    st.Board.Remove(c); p.Jobs.Add(c); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); if (IsGround(c.Site)) Charted.Add(c.Site); /* the client says where she came down */ var go = c.Kind == "haul" ? c.To : c.Kind is "salvage" or "survey" ? c.Site : ""; bool set = ship != null && go != "" && (ship.Target == "" || ship.Target == sid); if (set) { ship!.Target = go; ship.Cleared = false; } Tell(p, $"Accepted: {c.Title}{(set ? ". Course set" : "")}"); Tidy(); break;
                 }
             case "deliver":
                 {
                     var c = p.Jobs.FirstOrDefault(x => x.Id == t.Id); if (c == null || c.To != sid) return;
-                    if (c.Kind == "salvage") { if (p.Has("recorder")) p.Give("recorder", -1); else if (ship?.Cargo.GetValueOrDefault("recorder") > 0) AddCargo(ship, "recorder", -1); else { Tell(p, "You do not have the recorder"); return; } }
+                    if (c.Kind == "survey") { if (c.Qty > 0) { Tell(p, $"{c.Qty} more places to chart"); return; } }
+                    else if (c.Kind == "salvage") { if (p.Has("recorder")) p.Give("recorder", -1); else if (ship?.Cargo.GetValueOrDefault("recorder") > 0) AddCargo(ship, "recorder", -1); else { Tell(p, "You do not have the recorder"); return; } }
                     else { int hold = ship?.Cargo.GetValueOrDefault(c.Good) ?? 0, bag = p.Bag.GetValueOrDefault(c.Good); if (hold + bag < c.Qty) { Tell(p, $"{c.Qty - hold - bag} more {Items.Get(c.Good).Name} needed"); return; } int a = Math.Min(hold, c.Qty); if (a > 0) AddCargo(ship!, c.Good, -a); if (c.Qty > a) p.Give(c.Good, a - c.Qty); st.Stock[c.Good] = st.Stock.GetValueOrDefault(c.Good) + c.Qty; st.Target.TryAdd(c.Good, 20); }
                     p.Jobs.Remove(c); Untrack(p, c); p.Credits += c.Pay; Event("cash", p.Id, 1); Tell(p, $"Contract paid: {c.Pay} cr"); Showed(p, "job"); break;
                 }

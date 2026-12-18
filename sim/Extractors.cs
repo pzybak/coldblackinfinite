@@ -89,7 +89,7 @@ public partial class World
         foreach (var r in Rigs)
         {
             if (r.Warned || !Awake(r.Owner)) continue; var n = Read(r); if (n.State is not (RigState.Full or RigState.NoPower or RigState.WorkedOut) || n.State == RigState.NoPower && r.Power <= 0 && n.Ore == 0) continue;
-            Settle(r); r.Warned = true; if (Who(r.Owner) is { } o) Tell(o, $"Extractor at {Site(r.Site)!.Name} has stopped: {n.State switch { RigState.Full => "its rack is full", RigState.NoPower => "its power cell is flat", _ => "the seam is worked out" }}");
+            Settle(r); r.Warned = true; if (Who(r.Owner) is { } o) Tell(o, $"Extractor at {NameOf(r.Site)} has stopped: {n.State switch { RigState.Full => "its rack is full", RigState.NoPower => "its power cell is flat", _ => "the seam is worked out" }}");
         }
     }
 }

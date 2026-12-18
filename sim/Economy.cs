@@ -166,6 +166,8 @@ public class Economy
         foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600 || c.Kind == "supply" && c.Qty > 1 && s.Ratio(c.Good) >= 1);   /* a shortage the traders have made up is no longer worth posting */ while (s.Board.Count < 6) s.Board.Add(MakeContract(sys, s, now)); }
     }
 
+    /// <summary>Makes a contract for work on a body's ground, if one can be found: set by the world, which knows the ground.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public Func<SiteDef, Rng, Contract, bool>? Ground;
     Contract MakeContract(StarSystem sys, StationState s, double now)
     {
         var site = sys.Sites.First(x => x.Id == s.Id); var c = new Contract { Id = sys.Ref($"c{NextContract++}"), From = s.Id, Client = R.Pick(site.Companies), Expires = now + R.Int(20, 60) * 3600 }; int roll = (int)R.Int(0, 99);
@@ -178,6 +180,7 @@ public class Economy
         {
             c.Kind = "supply"; c.Good = R.Pick(big); c.To = s.Id; c.Qty = 1; c.Pay = (int)(Items.Get(c.Good).Price * 1.45 + R.Int(2, 6) * 100); c.Title = $"Salvage a {Items.Get(c.Good).Name.ToLower()} for {site.Name}";
         }
+        else if (roll >= 46 && roll < 60 && Ground != null && Ground(site, R, c)) { }   // work on the ground of a body
         else if (roll < 46)
         {
             var w = R.Pick(sys.Sites.Where(x => x.Def == "wreck").ToList()); c.Kind = "salvage"; c.Site = w.Id; c.To = s.Id; c.Pay = (int)R.Int(26, 44) * 100; c.Title = $"Recover the flight recorder from {w.Name[10..]}";
