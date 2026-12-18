@@ -29,5 +29,8 @@ Rule for new sounds: CC0, or CC-BY with a line here giving title, author, link a
 | `heater.ogg` | `machine_11.ogg` | [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | CC0 |
 | `pump.ogg` | `pump_01.ogg` | [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | CC0 |
 | `drive.ogg` | `loop.flac` | [Engine/Mechanic working sound](https://opengameart.org/content/enginemechanic-working-sound) | jwiese | dual CC-BY 3.0 / CC0; used under CC0 |
+| `squelch_0..2.ogg` | `scratch_001/004/005.ogg` (band-passed 300 Hz to 3 kHz) with `glitch_001/002/004.ogg` (low-passed) for the key | [Interface Sounds](https://kenney.nl/assets/interface-sounds) | Kenney | CC0 |
+| `crash_0..2.ogg` | `lowFrequency_explosion_001.ogg`, `explosionCrunch_000/002/004.ogg` (low-passed), `impactPlate_heavy_000/002/004.ogg`, `metal_falling_01/02.ogg` | [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds); [Impact Sounds](https://kenney.nl/assets/impact-sounds); [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | Kenney; rubberduck | CC0 |
+| `hiss.ogg` | the first half-second of `steam hisses - Marker #1..4.wav`, levelled and joined | [Steam release sounds](https://opengameart.org/content/steam-release-sounds) | bart | CC0 |
 
 Licences checked on each page on 16 December 2026. The Kenney packs carry a `License.txt` stating CC0.

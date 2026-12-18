@@ -14,7 +14,7 @@ public partial class Sfx : Node
     double N() => _r.NextDouble() * 2 - 1; Func<double, double> Low(double hz, int SR = SR) { double y = 0, a = 1 - Math.Exp(-2 * Math.PI * hz / SR); return x => y += a * (x - y); } static double Sin(double f, double t) => Math.Sin(2 * Math.PI * f * t); static double Ex(double t, double k) => Math.Exp(-t * k);
     public override void _Ready()
     {
-        int bus = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(bus, "World"); AudioServer.AddBusEffect(bus, _lp);
+        int bus = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(bus, "World"); AudioServer.AddBusEffect(bus, _lp); AudioServer.AddBusEffect(bus, _room);
         var l1 = Low(120); var l2 = Low(700); var l3 = Low(90); var l4 = Low(2600); var l5 = Low(300); var l6 = Low(500); var l7 = Low(900); var l8 = Low(160); var l9 = Low(1200); var l10 = Low(400);
         _w["hum"] = Make(6, (t, i) => Sin(50, t) * 0.08 + Sin(100, t) * 0.03 + l1(N()) * 0.6, true); _w["vent"] = Make(4, (t, i) => l2(N()) * 0.35, true); _w["engine"] = Make(4, (t, i) => l3(N()) * 2.2 + l5(N()) * 0.35 + Sin(38, t) * 0.25, true); _w["hiss"] = Make(3, (t, i) => (N() - l4(N())) * 0.16, true); _w["fire"] = Make(4, (t, i) => l6(N()) * 0.6 + (_r.NextDouble() > 0.9994 ? N() : 0), true); _w["warp"] = Make(4, (t, i) => Sin(62, t) * 0.2 + Sin(93.5, t) * 0.14 + Sin(124.25, t) * 0.1 * (1 + Sin(1.5, t)) + l8(N()) * 0.9, true); _w["station"] = Make(8, (t, i) => l5(N()) * 0.5 + l1(N()) * 0.3, true); _w["breath"] = Make(4, (t, i) => { double p = t % 4; double e = p < 1.4 ? Math.Sin(p / 1.4 * Math.PI) : p > 1.8 && p < 3.5 ? Math.Sin((p - 1.8) / 1.7 * Math.PI) * 0.7 : 0; return l9(N()) * e * 0.45; }, true); _w["drill"] = Make(1.6, (t, i) => Math.Sign(Sin(94, t)) * 0.16 + l10(N()) * 0.7 + Sin(188, t) * 0.12, true); { var t1 = Low(5200); double cr0 = 0; _w["torch"] = Make(2.4, (t, i) => { if (_r.NextDouble() > 0.9985) cr0 = 1; cr0 *= 0.994; return (N() - t1(N()) * 0.8) * 0.15 + l7(N()) * 0.35 + N() * cr0 * 0.35; }, true); }
         { var wa = Low(420); var wb = Low(420); var wc = Low(70); _w["wind"] = Make(9, (t, i) => { double x = wb(wa(N())); return (x - wc(x)) * 2.6 * (0.75 + 0.25 * Math.Sin(2 * Math.PI * t / 4.1) * Math.Sin(2 * Math.PI * t / 2.7)); }, true); }   /* low and soft: no hiss in it */
@@ -87,6 +87,8 @@ public partial class Sfx : Node
     // A shot is layers, as in recorded gun sounds: the crack at the front, the body, a low punch, and the mechanism. Each has three takes so no two shots are the same.
     // The tail is not baked in: the Guns bus has a reverb set from the room the listener is in, so a cabin rings short and bright, a station hall rolls on, and vacuum has none.
     readonly AudioEffectReverb _verb = new() { RoomSize = 0.3f, Damping = 0.3f, Wet = 0.3f, Dry = 1, Spread = 0.8f, Hipass = 0.15f, PredelayMsec = 10, PredelayFeedback = 0.2f };
+    /// <summary>The same room on everything else heard through the air: lighter than on the guns, which also pass through it, so a door or a dropped can sounds like the room it is in.</summary>
+    readonly AudioEffectReverb _room = new() { RoomSize = 0.3f, Damping = 0.4f, Wet = 0.08f, Dry = 1, Spread = 0.7f, Hipass = 0.2f, PredelayMsec = 8, PredelayFeedback = 0.15f };
     const int HR = 44100;
     void Guns()
     {
@@ -113,6 +115,7 @@ public partial class Sfx : Node
     {
         float size = Mathf.Clamp(Mathf.Log(Mathf.Max(volume, 4)) / Mathf.Log(10) / 3.7f, 0.12f, 0.95f), a = Mathf.Clamp(air * 1.4f, 0, 1); float k = 0.08f;
         _verb.RoomSize = Mathf.Lerp(_verb.RoomSize, size, k); _verb.Wet = Mathf.Lerp(_verb.Wet, a * (0.22f + 0.34f * size), k); _verb.Damping = Mathf.Lerp(_verb.Damping, 0.18f + 0.3f * size, k); _verb.PredelayMsec = Mathf.Lerp(_verb.PredelayMsec, Mathf.Clamp(Mathf.Pow(Mathf.Max(volume, 4), 1 / 3f) * 2.6f, 4, 60), k); _verb.PredelayFeedback = Mathf.Lerp(_verb.PredelayFeedback, size < 0.4f ? 0.32f : 0.12f, k);
+        _room.RoomSize = _verb.RoomSize; _room.Damping = Mathf.Min(0.9f, _verb.Damping + 0.15f); _room.Wet = _verb.Wet * 0.4f; _room.PredelayMsec = _verb.PredelayMsec; _room.PredelayFeedback = _verb.PredelayFeedback * 0.6f;
     }
     /// <summary>A shot: one's own, or somebody's at a distance. In vacuum one's own still comes through the hands and the suit.</summary>
     public void Gun(bool own, float dist, bool vacuum)

@@ -16,6 +16,8 @@ public static class SoundBank
         // the ship: loops, each at its machine
         ["alarm"] = new(F("alarm"), 0.45f, 1, 1, true, "alarm"), ["vent"] = new(F("vent"), 1, 1, 1, true, "vent"), ["fan"] = new(F("fan"), 1, 1, 1, true), ["reactor"] = new(F("reactor"), 1, 1, 1, true),
         ["grav"] = new(F("grav"), 1, 1, 1, true), ["recycler"] = new(F("recycler"), 1, 1, 1, true), ["heater"] = new(F("heater"), 1, 1, 1, true), ["drive"] = new(F("drive"), 1, 1, 1, true), ["pump"] = new(F("pump"), 1, 1, 1, true),
+        // air let go: a breach, the airlock; the radio's squelch at each end of a line; a ship hitting something
+        ["hiss"] = new(F("hiss"), 0.9f, 1, 1, true, "hiss"), ["squelch"] = new(V("squelch", 3), 0.5f, 0.95f, 1.05f, Synth: "squelch"), ["crash"] = new(V("crash", 3), 1, 0.85f, 1.05f, Synth: "crash"),
     };
     /// <summary>Loads a file: imported by Godot when it can be, straight from disk when the project has not been imported yet.</summary>
     public static AudioStream? Load(string name, bool loop)

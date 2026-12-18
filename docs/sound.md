@@ -23,7 +23,15 @@ Judged only by description, length and spectrum, so all of them need a listen. I
 8. `clunk` (heavy metal plate), `knock` and `creak` (the hull), `switch` (devices, plugs, the lamp), `click` (menu and terminal buttons: real switch clicks).
 9. `pump` (airlock), `recycler`, `heater`, `drive`, `vent` (room tone of air in the ducts).
 
-Still synthesised: wind (worlds with air), hum, engine, hiss (breach and airlock air, now at their places), fire, warp, station, drill, torch, jet, breath, murmur, squelch, charge, crash, boom, hurt, cash, msg, deny, pick, spray, repair, suit, key, trip/thud stand-ins, and the whole pistol.
+### Step 3, 17 December
+- `squelch` (three takes): band-limited static from Kenney's interface pack with the click of the key in front, at the end of each radio line. Quieter than the synthesised one (`SoundBank` 0.5).
+- `crash` (three takes): a ship meeting something: a low thump, buckling plate, a low-passed crunch and loose metal settling after it.
+- `hiss`: the steady start of four steam releases, levelled and joined into a 2 s loop; breaches, the airlock and wind on the hull.
+- **Rooms ring.** The reverb that followed the room on the Guns bus now has a lighter twin on the World bus, set from the same room volume and air, so doors, clunks and machines sound like the room they are in.
+- **Other ships are heard** (`client/src/ShipsHeard.cs`): an engine loop at each ship under thrust within 150 m, as loud as she burns (`ShipView.Burn`, from what clients already know of her thrust). Straight through the air you stand in (a bay, a world with air), faintly through the hull when you are aboard your own ship, not at all in vacuum. It is the synthesised `engine` until a recording is found.
+- Not done: a recorded pistol (step 6), a voice for the radio (the radio is text).
+
+Still synthesised: wind (worlds with air), hum, engine, fire, warp, station, drill, torch, jet, breath, murmur, charge, boom, hurt, cash, msg, deny, pick, spray, repair, suit, key, trip/thud stand-ins, and the whole pistol.
 
 ### Still to do
 - Recorded squelch for the radio, and the band-pass voice (step 3).
