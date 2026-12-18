@@ -69,7 +69,7 @@ public class Trader { public string Name = "", Company = "", From = "", To = "",
 /// <summary>A job. The station has it on its board, or a player has taken it.</summary>
 public class Contract
 {
-    public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires, Limit; /* rush jobs: seconds allowed from pickup */ public bool Loaded, Warned;
+    public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires, Limit; /* rush jobs: seconds allowed from pickup */ public bool Loaded, Warned; /* a haul out to a camp short of it */ public bool Camp;
 }
 /// <summary>The starting debt. Miss payments and enforcement steps up: fees, then refused service, then docking clamps.</summary>
 public class Loan
@@ -165,9 +165,19 @@ public class Economy
             if (good == null) { if (R.Chance(4)) { t.To = R.Pick(Stations).Id; t.Eta = now + R.Int(1800, 5400); t.Leaves = now + 300; } else t.Leaves = t.Eta = now + 300; t.Credits = Math.Max(t.Credits, 8000); continue; }
             t.Credits -= here.BuyCost(good, qty); here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; t.Eta = now + R.Int(2400, 6600); t.Leaves = now + Math.Min(2400, (t.Eta - now) * 0.42);
         }
-        foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600 || c.Kind == "supply" && c.Qty > 1 && s.Ratio(c.Good) >= 1);   /* a shortage the traders have made up is no longer worth posting */ while (s.Board.Count < 6) s.Board.Add(MakeContract(sys, s, now)); }
+        foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600 || c.Kind == "supply" && c.Qty > 1 && s.Ratio(c.Good) >= 1 || c.Kind == "haul" && c.Camp && St(c.To).Ratio(c.Good) >= 0.8);   /* a shortage the traders, or somebody, have made up is no longer worth posting */ while (s.Board.Count < 6) s.Board.Add(MakeContract(sys, s, now)); }
     }
 
+    /// <summary>What a camp cannot do without: a shortage of these is worth a run out to it.</summary>
+    public static readonly string[] CampNeeds = { "ration", "o2can", "medkit", "parts", "cell" };
+    /// <summary>A haul out to a camp short of something this station makes or holds plenty of: paid more than a haul between stations, for the landing at the end of it.</summary>
+    bool Provisions(StarSystem sys, StationState s, SiteDef site, Contract c)
+    {
+        var want = sys.Sites.Where(x => x.Type == "Outpost" && x.Id != s.Id).Select(x => (site: x, st: St(x.Id))).SelectMany(x => CampNeeds.Where(g => x.st.Used.ContainsKey(g) && x.st.Ratio(g) < 0.5 && (s.Made.ContainsKey(g) || s.Ratio(g) > 1.2)).Select(g => (x.site, g)))
+            .Where(x => !Stations.Any(o => o.Board.Any(b => b.Camp && b.To == x.site.Id && b.Good == x.g))).ToList();
+        if (want.Count == 0) return false; var (camp, good) = R.Pick(want); var it = Items.Get(good);
+        c.Kind = "haul"; c.Camp = true; c.Good = good; c.To = camp.Id; c.Qty = (int)Math.Min(R.Int(8, 20), HullDef.Kestrel.Hold / it.Bulk); c.Pay = (int)(1400 + c.Qty * (40 + it.Price * 0.35) + R.Int(0, 500)); c.Title = $"Provisions: {c.Qty}x {it.Name} to {camp.Name}"; return true;
+    }
     /// <summary>Makes a contract for work on a body's ground, if one can be found: set by the world, which knows the ground.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public Func<SiteDef, Rng, Contract, bool>? Ground;
     Contract MakeContract(StarSystem sys, StationState s, double now)
@@ -187,6 +197,7 @@ public class Economy
         {
             var w = R.Pick(sys.Sites.Where(x => x.Def == "wreck").ToList()); c.Kind = "salvage"; c.Site = w.Id; c.To = s.Id; c.Pay = (int)R.Int(26, 44) * 100; c.Title = $"Recover the flight recorder from {w.Name[10..]}";
         }
+        else if (roll >= 60 && roll < 72 && Provisions(sys, s, site, c)) { }   // a camp on a moon running short of what this place makes
         else
         {
             var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id).ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Freight).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), HullDef.Kestrel.Hold / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill a Kestrel's hold

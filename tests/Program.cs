@@ -938,6 +938,18 @@ T("a squatted wreck keeps air behind a soft airlock and plates over its windows;
     Is(w.WreckAt(site)!.VentedAt > 0, "the torch cut the airlock open"); Run(w, 0.5); Is(p.Wind.Length > 1, "the air pulls towards the cut " + p.Wind.Length);
     Run(w, 30); Is(p.Env < 0.01, "and is gone " + p.Env); var v = World.Load(w.Save()); Is(v.WreckAt(site)!.VentedAt == w.WreckAt(site)!.VentedAt, "saved");
 });
+T("a camp short of rations gets a provisions run posted at a station that has them; delivering it restocks the camp; the posting goes when the camp is restocked", () =>
+{
+    var w = World.Create(7, "T", false, true); var p = w.Players[0]; foreach (var l in new[] { "fix", "fill", "dock st0" }) { w.Submit("p1", new CCheat(l)); w.Tick(); } var s = w.Ships[0]; s.Cargo.Clear(); p.Credits = 5000; p.Jobs.Clear();
+    var camp = w.Sys.Sites.First(x => x.Type == "Outpost"); var cs = w.Econ.St(camp.Id); var here = w.Econ.St(p.Frame == s.Id ? s.DockedAt : w.StationOf(p)!); cs.Stock["ration"] = 0; here.Stock["ration"] = here.Target.GetValueOrDefault("ration", 20) * 3 + 60;
+    Contract? c = null; for (int i = 0; i < 80 && c == null; i++) { here.Board.Clear(); w.Econ.NextTick = w.Now; w.Tick(); cs.Stock["ration"] = 0; c = here.Board.FirstOrDefault(x => x.Camp && x.To == camp.Id && x.Good == "ration"); }
+    Is(c != null, "never posted"); Is(c!.Kind == "haul" && c.Title.StartsWith("Provisions") && c.Pay > 1400, c.Title + " " + c.Pay); Is(w.Econ.Stations.Sum(o => o.Board.Count(b => b.Camp && b.To == camp.Id && b.Good == "ration")) == 1, "posted twice");
+    w.Submit("p1", new CTrade("accept", c.Id)); w.Tick(); Is(p.Jobs.Contains(c) && s.Cargo.GetValueOrDefault("ration") >= c.Qty, "not loaded");
+    w.Submit("p1", new CCheat("dock " + camp.Name)); for (int i = 0; i < 5; i++) w.Tick(); Is(s.DockedAt == camp.Id, $"not docked at the camp: {s.DockedAt}"); int cr = p.Credits; w.Submit("p1", new CTrade("deliver", c.Id)); w.Tick();
+    Is(!p.Jobs.Contains(c) && p.Credits == cr + c.Pay && cs.Stock.GetValueOrDefault("ration") >= c.Qty, $"not delivered: {cs.Stock.GetValueOrDefault("ration")}");
+    cs.Stock["ration"] = 0; for (int i = 0; i < 80 && !here.Board.Any(x => x.Camp); i++) { here.Board.Clear(); w.Econ.NextTick = w.Now; w.Tick(); cs.Stock["ration"] = 0; } Is(here.Board.Any(x => x.Camp), "no second posting");
+    cs.Stock["ration"] = 500; w.Econ.NextTick = w.Now; w.Tick(); Is(!w.Econ.Stations.Any(o => o.Board.Any(b => b.Camp && b.Good == "ration" && b.To == camp.Id)), "still posted after the camp was restocked");
+});
 T("the people in a wreck came on a boat: made when a ship comes near, locked while they live, the first aboard has her after", () =>
 {
     var w = New(); Quiet(w); var site = w.Sys.Sites.First(s => s.Def == "wreck" && w.Raiders.Any(r => r.Site == s.Id)); var p = w.Players[0]; var mine = w.Ships.First(s => s.Owner == p.Id); Run(w, 2); Is(!w.Ships.Any(World.Unclaimed), "made before anybody came");
