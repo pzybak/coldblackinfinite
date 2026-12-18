@@ -138,55 +138,85 @@ def lift(s, x0, x1, z0, z1, n):
         s.lathe((xc, -0.5, zc), (0, -1, 0), [(0, min(x1 - x0, zb - za) * 0.42), (0.05, min(x1 - x0, zb - za) * 0.4), (0.16, min(x1 - x0, zb - za) * 0.46), (0.18, min(x1 - x0, zb - za) * 0.44)], "nozzle", 28); s.lathe((xc, -0.56, zc), (0, -1, 0), [(0, min(x1 - x0, zb - za) * 0.2), (0.01, min(x1 - x0, zb - za) * 0.19)], "glow_water", 20)
         [s.box(x0 + 0.02, x1 - 0.02, -0.64, -0.62, zz - 0.012, zz + 0.012, "steel", 0.003) for zz in (za + 0.05, zb - 0.05)]
 
+# ---------------------------------------------------------------- hulls: sections with their long edges chamfered, joined by tapering rings instead of flat steps
+def octo(w, y0, y1, c, cb):
+    """A hull section's outline: w half-width, c the chamfer on the roof edges, cb on the belly edges. Anticlockwise from the belly's left."""
+    return [(-w + cb, y0), (w - cb, y0), (w, y0 + cb), (w, y1 - c), (w - c, y1), (-w + c, y1), (-w, y1 - c), (-w, y0 + cb)]
+def ring_loft(s, z0, sec0, z1, sec1, mat="hull_a", bevel=0.02):
+    """The tapering skin from one section to the next, open at both ends so nothing shows inside the rooms."""
+    bm = bmesh.new(); a = [bm.verts.new((x, y, z0)) for x, y in octo(*sec0)]; b = [bm.verts.new((x, y, z1)) for x, y in octo(*sec1)]; yc = (sec0[1] + sec0[2]) / 2
+    for i in range(8):
+        j = (i + 1) % 8; f = bm.faces.new((a[i], a[j], b[j], b[i])); f.normal_update(); c = f.calc_center_median()
+        if f.normal.dot(V((c.x, c.y - yc, 0))) < 0: f.normal_flip()
+    return s.add(bm, mat, bevel)
+def chamfers(s, w, z0, z1, y0, y1, c, cb, mats):
+    """Plating on the four slanted strips along a section's long edges."""
+    for q in (-1, 1):
+        for top, cc in ((True, c), (False, cb)):
+            if cc < 0.05: continue
+            p0 = V((q * w, y1 - cc if top else y0 + cc, 0)); d = V((-q, 1 if top else -1, 0)).normalized(); n = V((q, 1 if top else -1, 0)).normalized(); u = d.cross(n)
+            s.at = frame(p0, u, n); sg = 1 if u.z > 0 else -1; a, b = sorted((sg * z0, sg * z1)); H.plating(s, a, b, 0, cc * math.sqrt(2), (), (), 1.6, 0.5, mats); s.at = I
+def section(s, w, z0, z1, y0, y1, c, cb, cuts=None, roof=PAINT, belly=DARK, big=1.6):
+    """One straight length of hull: flanks (cuts per side, +1 or -1: (a, b, y0, y1) in the flank's own along-coordinates), roof, belly and the chamfers between them."""
+    for q in (-1, 1): s.at = frame((q * w, 0, 0), (0, 0, -q), (q, 0, 0)); a, b = sorted((-q * z0, -q * z1)); H.plating(s, a, b, y0 + cb, y1 - c, (cuts or {}).get(q, []), (), big, 0.45, PAINT); s.at = I
+    flat(s, -w + c, w - c, z0, z1, y1, True, roof); flat(s, -w + cb, w - cb, z0, z1, y0, False, belly); chamfers(s, w, z0, z1, y0, y1, c, cb, PAINT)
+def cap(s, w, z, y0, y1, c, cb, front, mats, cuts=()):
+    """A section's end: the plated middle band, and the two trapezoids the chamfers leave above and below it."""
+    ends(s, -w, w, y0 + cb, y1 - c, z, front, mats, cuts); t = 0.04 if not front else -0.04
+    for lo, hi, ins in ((y1 - c, y1, c), (y0, y0 + cb, cb)):
+        if ins < 0.05: continue
+        top = lo == y1 - c; poly = [(-w, lo), (w, lo), (w - ins, hi), (-w + ins, hi)] if top else [(-w + ins, lo), (w - ins, lo), (w, hi), (-w, hi)]; s.prism(poly, min(z, z + t), max(z, z + t), mats[0], 0.01)
+
 def merlin_hull():
-    """Slim and short: a cabin spine, the engine room flared out behind it, a sensor mast and ore clamps on the belly."""
-    s = Set("merlin_hull", 131); s.limit, s.round = 0.9, 1
+    """Slim and short: a cabin spine that swells round life support and the airlock, narrows over the engine room and again over the hold, every edge chamfered; a sensor mast and ore clamps on the belly."""
+    s = Set("merlin_hull", 131); s.limit, s.round = 0.9, 1; Y0, Y1, C, CB = -0.5, 2.9, 0.55, 0.3
     collar(s, -4.36)
-    # the spine round the cabin, wider where life support and the airlock bulge out, then the engine room, then the hold
-    sides(s, 1.72, -4.0, -1.1, -0.5, 2.9, PAINT); flat(s, -1.72, 1.72, -4.0, -1.1, 2.9, True, PAINT); flat(s, -1.72, 1.72, -4.0, -1.1, -0.5, False, DARK)
-    for q in (-1, 1): s.at = frame((q * 3.4, 0, 0), (0, 0, -q), (q, 0, 0)); a, b = sorted((q * 1.1, -q * 3.1)); H.plating(s, a, b, -0.5, 2.9, [(-0.7, 0.5, -0.1, 2.2)] if q > 0 else [], (), 1.5, 0.45, PAINT); s.at = I
-    flat(s, -3.4, 3.4, -1.1, 3.1, 2.9, True, PAINT); flat(s, -3.4, 3.4, -1.1, 3.1, -0.5, False, DARK); ends(s, -3.4, 3.4, -0.5, 2.9, -1.1, True, PAINT, [(-1.72, 1.72, -0.5, 2.9)])
-    sides(s, 2.9, 3.1, 7.1, -0.5, 2.9, PAINT); flat(s, -2.9, 2.9, 3.1, 7.1, 2.9, True, PAINT); flat(s, -2.9, 2.9, 3.1, 7.1, -0.5, False, DARK); ends(s, -3.4, 3.4, -0.5, 2.9, 3.1, False, BAND, [(-2.9, 2.9, -0.5, 2.9)])
-    sides(s, 2.3, 7.1, 11.0, -0.5, 2.9, PAINT); flat(s, -2.3, 2.3, 7.1, 11.0, 2.9, True, PAINT); flat(s, -2.3, 2.3, 7.1, 11.0, -0.5, False, DARK); ends(s, -2.9, 2.9, -0.5, 2.9, 7.1, False, BAND, [(-2.3, 2.3, -0.5, 2.9)]); ends(s, -2.3, 2.3, -0.5, 2.9, 11.0, False, DARK, [(-1.1, 1.1, 0.0, 2.1)])
+    # the spine, the swell round life support and the airlock, the engine room, the hold; tapering rings where they meet
+    section(s, 1.72, -4.0, -2.5, Y0, Y1, 0.4, 0.25); ring_loft(s, -2.5, (1.72, Y0, Y1, 0.4, 0.25), -1.1, (3.4, Y0, Y1, C, CB))
+    section(s, 3.4, -1.1, 3.1, Y0, Y1, C, CB, {1: [(-0.7, 0.5, -0.1, 2.2)]}); ring_loft(s, 3.1, (3.4, Y0, Y1, C, CB), 3.6, (2.9, Y0, Y1, C, CB))
+    section(s, 2.9, 3.6, 7.1, Y0, Y1, C, CB); ring_loft(s, 7.1, (2.9, Y0, Y1, C, CB), 7.8, (2.3, Y0, Y1, C, CB))
+    section(s, 2.3, 7.8, 11.0, Y0, Y1, C, CB); cap(s, 2.3, 11.0, Y0, Y1, C, CB, False, DARK, [(-1.1, 1.1, 0.0, 2.1)])
+    # a chin under the canopy, sloping back into the spine's belly
+    s.prism([(-1.5, -0.5), (1.5, -0.5), (1.2, -0.85), (-1.2, -0.85)], -4.3, -2.6, "hull_b", 0.04); s.at = frame((0, -0.5, -4.3), (1, 0, 0), (0, -0.6, -1)); s.box(-1.4, 1.4, -0.32, 0.0, -0.03, 0.0, "hull_d", 0.01); s.at = I
     airlock_mouth(s, 3.4)
-    # main engines: two bells under the hold, a third high
-    for x, y in ((-1.2, 0.5), (1.2, 0.5), (0, 2.1)): s.box(x - 0.55, x + 0.55, y - 0.55, y + 0.55, 10.9, 11.25, "hull_d", 0.04); nozzle(s, (x, y, 11.2), 0.5 if y < 1 else 0.42, 1.1)
+    # main engines: two bells under the hold, a third high, each in a tapering cowl
+    for x, y in ((-1.2, 0.5), (1.2, 0.5), (0, 2.1)):
+        r = 0.5 if y < 1 else 0.42; s.lathe((x, y, 10.6), (0, 0, 1), [(0, r + 0.32), (0.4, r + 0.3), (0.62, r + 0.12), (0.64, r + 0.06)], "hull_b", 28); nozzle(s, (x, y, 11.2), r, 1.1)
     # radiators on the engine room's flanks, a sensor mast on the spine, ore clamps under the belly
     for q in (-1, 1):
-        x0, x1 = sorted((q * 2.95, q * 3.05)); s.box(x0, x1, 0.4, 2.2, 3.5, 6.7, "hull_d", 0.01); [s.box(x0 - q * 0.0 - 0.01, x1 + 0.01, 0.45, 2.15, z, z + 0.04, "steel", 0.004) for z in [3.6 + k * 0.12 for k in range(26)]]
-        H.thruster(s, (q * 1.75, 1.6, -3.4), (q, 0.1, -0.3)); H.thruster(s, (q * 2.35, 2.4, 10.5), (q, 0.3, 0.2)); s.at = I
+        x0, x1 = sorted((q * 2.95, q * 3.05)); s.box(x0, x1, 0.4, 2.2, 3.9, 6.7, "hull_d", 0.01); [s.box(x0 - 0.01, x1 + 0.01, 0.45, 2.15, z, z + 0.04, "steel", 0.004) for z in [4.0 + k * 0.12 for k in range(23)]]
+        H.thruster(s, (q * 1.75, 1.4, -3.4), (q, 0.1, -0.3)); H.thruster(s, (q * 2.35, 1.9, 10.5), (q, 0.3, 0.2)); s.at = I
     s.lathe((0, 2.9, -0.4), (0, 1, 0), [(0, 0.22), (0.06, 0.2), (0.1, 0.08), (1.1, 0.05), (1.14, 0.09), (1.3, 0.09)], "hull_b", 16); s.lathe((0, 4.2, -0.4), (0, 1, 0), [(0, 0.16), (0.05, 0.18), (0.12, 0.05)], "glow_amber", 14)
     s.box(-1.0, 1.0, 2.9, 3.05, 4.0, 6.4, "hull_d", 0.03); s.at = facing((0, 3.05, 5.2), (0, 1, 0), (0, 0, -1)); s.louvres(-0.85, 0.85, -1.05, 1.05, 0.0, "hull_d", 0.08, 0.05, 0.04); s.at = I
     for z in (0.5, 5.6):
         for q in (-1, 1): s.box(*sorted((q * 0.6, q * 1.1)), -0.75, -0.5, z - 0.5, z + 0.5, "hull_c", 0.03); s.box(*sorted((q * 0.95, q * 1.15)), -1.0, -0.75, z - 0.45, z + 0.45, "hazard", 0.02)
-    lift(s, -1.0, 1.0, -3.6, -1.6, 2); lift(s, -2.4, -1.4, 7.4, 10.6, 2); lift(s, 1.4, 2.4, 7.4, 10.6, 2)
+    lift(s, -1.0, 1.0, -3.6, -1.6, 2); lift(s, -1.95, -1.15, 8.0, 10.6, 2); lift(s, 1.15, 1.95, 8.0, 10.6, 2)
     return s
 
 def pelican_hull():
-    """Broad and boxy, built round its hold: a narrow crew deck forward, a wide body, banks of belly thrusters, four heavy legs."""
-    s = Set("pelican_hull", 137); s.limit, s.round = 1.2, 1
+    """Broad and built round its hold: a narrow crew deck forward flaring into the wide body, the roof edges chamfered, the belly flat for the legs; banks of belly thrusters, engines in nacelles."""
+    s = Set("pelican_hull", 137); s.limit, s.round = 1.2, 1; Y0, Y1, C = -0.5, 2.9, 0.6
     collar(s, -8.86)
-    sides(s, 2.9, -8.5, -3.3, -0.5, 2.9, PAINT, [(-6.0, -4.4, 1.2, 1.7)]); flat(s, -2.9, 2.9, -8.5, -3.3, 2.9, True, PAINT); flat(s, -2.9, 2.9, -8.5, -3.3, -0.5, False, DARK); ends(s, -2.9, 2.9, -0.5, 2.9, -8.5, True, BAND, [(-1.92, 1.92, -0.5, 2.9)])
+    section(s, 2.9, -8.5, -4.3, Y0, Y1, 0.45, 0, {q: [tuple(sorted((-q * -6.0, -q * -4.4))) + (1.2, 1.7)] for q in (-1, 1)}); cap(s, 2.9, -8.5, Y0, Y1, 0.45, 0, True, BAND, [(-1.92, 1.92, -0.5, 2.9)])
     for q in (-1, 1): s.at = frame((q * 2.9, 0, 0), (0, 0, -q), (q, 0, 0)); a, b = sorted((q * 6.0, q * 4.4)); ring(s, a, b, 1.2, 1.7, 0.06, -0.03, 0.05, "hull_d", 0.02); s.box(a, b, 1.2, 1.7, -0.06, -0.04, "port", 0); s.at = I
-    for q in (-1, 1): s.at = frame((q * 4.1, 0, 0), (0, 0, -q), (q, 0, 0)); a, b = sorted((q * 3.3, -q * 14.8)); H.plating(s, a, b, -0.5, 2.9, [(-0.7, 0.5, -0.1, 2.2)] if q > 0 else [], ((a + 1.0, a + 6.0, 1.9, 2.7),) if q < 0 else (), 1.6, 0.5, PAINT); s.at = I
-    flat(s, -4.1, 4.1, -3.3, 14.8, 2.9, True, PAINT, 2.0); flat(s, -4.1, 4.1, -3.3, 14.8, -0.5, False, DARK, 2.0); ends(s, -4.1, 4.1, -0.5, 2.9, -3.3, True, PAINT, [(-2.9, 2.9, -0.5, 2.9)])
-    ends(s, -4.1, 4.1, -0.5, 2.9, 14.8, False, DARK, [(-3.0, 3.0, -0.4, 2.4)])
+    ring_loft(s, -4.3, (2.9, Y0, Y1, 0.45, 0), -2.6, (4.1, Y0, Y1, C, 0))
+    section(s, 4.1, -2.6, 14.8, Y0, Y1, C, 0, {1: [(-0.7, 0.5, -0.1, 2.2)]}, PAINT, DARK, 1.6)
+    cap(s, 4.1, 14.8, Y0, Y1, C, 0, False, DARK, [(-3.0, 3.0, -0.4, 2.4)])
     # the cargo ramp: a hinged plate across the stern
-    s.at = frame((0, 0, 14.8), (1, 0, 0), (0, 0, 1)); s.plate(-2.98, 2.98, -0.38, 2.38, -0.05, 0.04, "hull_c", 0.06, 0.012, (12, 6), 0.05, 0.012); [s.box(-2.9, 2.9, y - 0.03, y + 0.03, 0.04, 0.06, "hull_d", 0.008) for y in (0.3, 0.9, 1.5, 2.1)]; s.box(-3.0, 3.0, -0.44, -0.36, -0.04, 0.12, "steel", 0.02); s.at = I
-    for q in (-1, 1): s.cyl((q * 3.05, -0.4, 14.9), (q * 3.05, 2.4, 14.9), 0.08, "steel", 12); s.box(*sorted((q * 3.0, q * 3.4)), 2.0, 2.6, 14.6, 15.0, "hazard", 0.02)
+    s.at = frame((0, 0, 14.8), (1, 0, 0), (0, 0, 1)); s.plate(-2.98, 2.98, -0.38, 2.28, -0.05, 0.04, "hull_c", 0.06, 0.012, (12, 6), 0.05, 0.012); [s.box(-2.9, 2.9, y - 0.03, y + 0.03, 0.04, 0.06, "hull_d", 0.008) for y in (0.3, 0.9, 1.5, 2.1)]; s.box(-3.0, 3.0, -0.44, -0.36, -0.04, 0.12, "steel", 0.02); s.at = I
+    for q in (-1, 1): s.cyl((q * 3.05, -0.4, 14.9), (q * 3.05, 2.3, 14.9), 0.08, "steel", 12); s.box(*sorted((q * 3.0, q * 3.4)), 1.9, 2.3, 14.6, 15.0, "hazard", 0.02)
     airlock_mouth(s, 4.1)
-    # four engines in two nacelles on the shoulders
+    # four engines in two nacelles on the shoulders, faired into the flank with a tapering pylon
     for q in (-1, 1):
-        s.box(*sorted((q * 4.1, q * 4.4)), 1.2, 2.6, 9.0, 13.6, "hull_d", 0.04)
-        for y in (1.4, 2.5): c = V((q * 5.2, y, 0)); s.lathe(c + V((0, 0, 8.2)), (0, 0, 1), [(0, 0.3), (0.3, 0.56), (4.6, 0.56), (5.3, 0.5)], "hull_b", 28); [s.lathe(c + V((0, 0, z)), (0, 0, 1), [(0, 0.57), (0.01, 0.6), (0.1, 0.6), (0.11, 0.57)], "hull_c", 28) for z in (9.0, 11.2)]; nozzle(s, c + V((0, 0, 13.5)), 0.48, 0.9)
-        s.box(*sorted((q * 4.4, q * 5.0)), 1.6, 2.3, 9.4, 12.8, "hull_c", 0.04)
-        for z in (-2.8, 14.2): H.thruster(s, (q * 4.15, 2.5, z), (q, 0.2, 0))
+        s.prism([(q * 4.1, 1.1), (q * 4.1, 2.7), (q * 4.75, 2.45), (q * 4.75, 1.35)], 8.4, 13.4, "hull_d", 0.04)
+        for y in (1.4, 2.5): c = V((q * 5.2, y, 0)); s.lathe(c + V((0, 0, 7.4)), (0, 0, 1), [(0, 0.05), (0.5, 0.42), (1.0, 0.55), (5.4, 0.56), (6.1, 0.5)], "hull_b", 28); [s.lathe(c + V((0, 0, z)), (0, 0, 1), [(0, 0.57), (0.01, 0.6), (0.1, 0.6), (0.11, 0.57)], "hull_c", 28) for z in (9.0, 11.2)]; nozzle(s, c + V((0, 0, 13.5)), 0.48, 0.9)
+        for z in (-1.8, 14.2): H.thruster(s, (q * 4.15, 2.0, z), (q, 0.2, 0))
     # belly: three banks of lift thrusters, and the hold's floor beams showing between them
-    lift(s, -3.6, -1.6, -2.6, 2.6, 3); lift(s, 1.6, 3.6, -2.6, 2.6, 3); lift(s, -3.6, -1.6, 6.0, 12.6, 4); lift(s, 1.6, 3.6, 6.0, 12.6, 4); lift(s, -1.2, 1.2, -7.8, -4.0, 2)
-    for z in (-3.3, 3.1, 7.1, 14.7): s.box(-4.15, 4.15, -0.62, -0.5, z - 0.12, z + 0.12, "hull_c", 0.02)
+    lift(s, -3.6, -1.6, -2.0, 2.6, 3); lift(s, 1.6, 3.6, -2.0, 2.6, 3); lift(s, -3.6, -1.6, 6.0, 12.6, 4); lift(s, 1.6, 3.6, 6.0, 12.6, 4); lift(s, -1.2, 1.2, -7.8, -4.4, 2)
+    for z in (3.1, 7.1, 14.7): s.box(-4.15, 4.15, -0.62, -0.5, z - 0.12, z + 0.12, "hull_c", 0.02)
     # roof: a long radiator, the antenna farm, a crane rail over the hold
     s.at = facing((0, 2.9, 4.0), (0, 1, 0), (0, 0, -1)); s.louvres(-1.8, 1.8, -3.4, 3.4, 0.03, "hull_d", 0.09, 0.05, 0.05); s.at = I
-    for x in (-3.4, 3.4): s.tube([(x, 2.9, 7.4), (x, 3.25, 7.4), (x, 3.25, 14.4), (x, 2.9, 14.4)], 0.09, "hazard", 12, 0.2)
+    for x in (-3.0, 3.0): s.tube([(x, 2.9, 7.4), (x, 3.25, 7.4), (x, 3.25, 14.4), (x, 2.9, 14.4)], 0.09, "hazard", 12, 0.2)
     for k, (x, z, hgt) in enumerate(((-1.6, -6.4, 1.4), (-1.1, -6.0, 0.9), (1.4, -6.8, 1.1))): s.cyl((x, 2.9, z), (x, 2.9 + hgt, z), 0.03, "steel", 8)
     s.lathe((1.2, 2.9, -4.6), (0, 1, 0), [(0, 0.7), (0.06, 0.66), (0.14, 0.4), (0.16, 0.05)], "hull_b", 36)
     return s

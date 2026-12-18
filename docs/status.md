@@ -111,7 +111,7 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 ## Still open
 - **See-through wall while lowering** into a Warren bay (16 December evening playtest): not reproduced in renders of the cockpit during the descent. Needs a picture of where it shows.
 - **Sound, not yet heard by the user:** door, fan, reactor, gravity hum, breakers, alarm; since 17 December the recorded hiss, radio squelch and crash, the room reverb on everything, and other ships' engines in a bay or through the hull. Still synthesised: boom, pistol, engines, station ambience.
-- **Ship exteriors** of the Merlin and Pelican are boxy; their cockpit, life support, airlock, workshop and engine room are the Kestrel's own modules, so they look alike inside.
+- **Ship interiors:** the Merlin's and Pelican's cockpit, life support, airlock, workshop and engine room are the Kestrel's own modules, so they look alike inside. (Their outsides were reshaped on 17 December: chamfered edges and tapering joins.)
 - **Visual pass.** The Kestrel, all five stations, the three derelicts and the people are done. Asteroid fields and the hand drill are done too. So are extractors, salvage and the 41 items (`art/items.py`); each inventory icon is a photograph of the item's own model.
 - **Balance.** Numbers are checked by tests for sanity, not tuned by people playing.
 - **Determinism.** Generation mixes integer hashing with floating-point math, so identical results across different CPUs are likely but not guaranteed as the document asks.
@@ -120,6 +120,6 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 In rough order; the user decides.
 1. Read the user's next playtest notes (F8 notes in the game's user data folder, `playtest/notes.md` with PNG and JSON world snapshots beside it) and fix what they raise.
 2. Sound step 4 onward in `docs/sound.md`: flight (thrusters felt through the frame, clamps, the bay lift), then stations; a recorded pistol.
-3. Ship polish: less boxy exteriors, more of each hull's own interior.
+3. Ship polish: an engine room and flight deck of each hull's own, so the Merlin and Pelican do not look like the Kestrel inside.
 4. Outposts, next steps in `docs/planets.md`: a rover, or outcrops placed within walking distance of camps.
 

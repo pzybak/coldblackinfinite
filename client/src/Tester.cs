@@ -197,6 +197,8 @@ public partial class Tester : Node
         await Shot("merlin-cabin", (w, p, s) => { s = Swap(w, s, "merlin"); Stand(p, 0.2, 2.6); Aim2(p, new(-0.1, 1.1, -3.8)); });
         await Shot("merlin-cabin2", (w, p, s) => { s = Swap(w, s, "merlin"); Stand(p, 0.4, -3.3); Aim2(p, new(-0.3, 0.9, 3)); });
         await Shot("merlin-hold", (w, p, s) => { s = Swap(w, s, "merlin"); s.DoorOpen[5] = true; Stand(p, 0, 7.5); Aim2(p, new(0, 0.9, 10.6)); });
+        foreach (var (hull, n, at, look) in new (string, string, D3, D3)[] { ("merlin", "front", new(9, 5, -16), new(0, 1, 1)), ("merlin", "rear", new(-10, 6, 22), new(0, 1, 3)), ("merlin", "low", new(12, -4, 4), new(0, 1, 3)), ("pelican", "front", new(14, 7, -22), new(0, 1, 2)), ("pelican", "rear", new(-14, 8, 30), new(0, 1, 6)), ("pelican", "low", new(16, -5, 4), new(0, 1, 4)) })
+            await Shot($"{hull}-{n}", (w, p, s) => { s = Swap(w, s, hull); s.Dock = DockState.Free; s.DockedAt = ""; Float(p, w, s.Id, at, look); Lit(w, s, new(0.6, 0.5, -0.7)); });
         await Shot("pelican-quarters", (w, p, s) => { s = Swap(w, s, "pelican"); Stand(p, 0, -3.8); Aim2(p, new(0, 1, -8.5)); });
         await Shot("pelican-mess", (w, p, s) => { s = Swap(w, s, "pelican"); Stand(p, 0.9, -2.8); Aim2(p, new(-0.6, 0.8, 2.5)); });
         await Shot("pelican-hold", (w, p, s) => { s = Swap(w, s, "pelican"); Stand(p, 1.5, 7.6); Aim2(p, new(-2, 0.8, 14)); });

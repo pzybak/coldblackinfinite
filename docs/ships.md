@@ -28,6 +28,8 @@ The hulls share modules. The flight deck, life support, the airlock, the worksho
 
 Some code limits all hulls to 8 rooms and 8 doors: the ship computer's bus registers, the door PLC and `Ship.Flow`. The stock OS asks the bus how many rooms a hull has and what they are called (life port 8, and 128 + 16 × room for the names).
 
+**Outsides (17 December):** the Merlin and Pelican hulls are built from `section`s in `art/fleet.py`: plated flanks, roof and belly with the long edges chamfered (`chamfers`), and open tapering rings (`ring_loft`) where one section meets a wider or narrower one, instead of flat steps. `cap` closes an end round its chamfers. The Merlin has a chin under the canopy and cowls round its bells; the Pelican's nacelles sit on faired pylons and its belly stays flat for the legs. Collision is still the boxes in `sim/HullPlans.cs`: the skin only takes volume away at the edges. Shots `merlin-front/rear/low`, `pelican-front/rear/low`.
+
 ## Adding a hull
 
 1. **Sim:** in `sim/HullPlans.cs`, write `MakeX()`. Call `Plan(id, envelope, rooms…)`, giving each room as a Kestrel module `(name, kestrelRoom, offset, default)` or a new room `(name, -1, default, box)`. Add the doors. The inner and outer airlock doors must be named `"Inner airlock"` and `"Outer airlock"`. The outer door must sit on the starboard side between z −1.5 and 1.5, so that a docking tube can reach it. Add the new rooms' fixtures: every `ShipDevices` fixture must exist somewhere (`bunk`, `galley`, `term0`, `plc1`, `hold`, `slot0`, `slot1`, plus whatever the modules bring). Then add hull plating and call `Finish(plating, windows, hubRoom, holdRoom)`, and set `Beds` (where a medical bay in each slot lays somebody down).

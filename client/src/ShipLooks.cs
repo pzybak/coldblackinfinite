@@ -27,9 +27,9 @@ public sealed class ShipLook
         Hull = "merlin_hull", Gear = "merlin_gear", Rooms = { [1] = "merlin_cabin", [5] = "merlin_hold" },
         Lamps = new[] { (1, new Vector3(0, H, -2.9f), 1.0f, true, 1.5f, 4.5f), (1, new Vector3(0, H, -0.3f), 1.0f, true, 1.4f, 4.5f), (1, new Vector3(0, H, 2.1f), 1.0f, true, 1.3f, 4f), (5, new Vector3(0, H, 8.2f), 1.2f, true, 1.49f, 5f), (5, new Vector3(0, H, 9.8f), 1.0f, true, 1.22f, 4.5f) },
         Hangs = new (int, Func<Texture2D>, Vector3, float, float, float)[] { (1, () => Art.Poster(7), new(1.174f, 1.45f, 1.9f), -Pi / 2, 0.55f, 0.825f), (5, () => Art.Logo("Orecore Extraction"), new(0, 2.275f, 10.584f), Pi, 0.86f, 0.205f), (5, () => Art.Poster(2), new(1.742f, 1.35f, 9.3f), -Pi / 2, 0.6f, 0.9f) },
-        Nav = new[] { new Vector3(-3.45f, 2.6f, 1.0f), new Vector3(3.45f, 2.6f, 1.0f) },
+        Nav = new[] { new Vector3(-3.45f, 2.1f, 1.4f), new Vector3(3.45f, 2.1f, 1.4f) },
         Burners = new[] { (new Vector3(-1.2f, 0.5f, 12.3f), 0.45f), (new Vector3(1.2f, 0.5f, 12.3f), 0.45f), (new Vector3(0, 2.1f, 12.3f), 0.38f) },
-        NameX = 2.335f, NameY = 1.35f, NameZs = 9.05f, NameZp = 9.05f, NameW = 3.1f, Mark = new(3.435f, 1.5f, 2.1f),
+        NameX = 2.335f, NameY = 1.25f, NameZs = 9.35f, NameZp = 9.35f, NameW = 2.8f, Mark = new(3.435f, 1.5f, 2.1f),
     };
     public static readonly ShipLook Pelican = new()
     {
