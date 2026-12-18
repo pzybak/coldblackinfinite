@@ -115,12 +115,21 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 - **Sound, not yet heard by the user:** door, fan, reactor, gravity hum, breakers, alarm; since 17 December the recorded hiss, radio squelch and crash, the room reverb on everything, and other ships' engines in a bay or through the hull. Still synthesised: boom, pistol, engines, station ambience.
 - **Ship interiors:** the Merlin's and Pelican's cockpit, life support, airlock, workshop and engine room are the Kestrel's own modules, so they look alike inside. (Their outsides were reshaped on 17 December: chamfered edges and tapering joins.)
 - **Visual pass.** The Kestrel, all five stations, the three derelicts and the people are done. Asteroid fields and the hand drill are done too. So are extractors, salvage and the 41 items (`art/items.py`); each inventory icon is a photograph of the item's own model.
+- **Known issues left by the 18 December fixes** (all built into release `playtest-2026-12-18`, commit ecfa2b8, protocol 9; none played yet):
+  - *Water* (`client/src/GroundWater.cs`, `client/shaders/sea.gdshader`): only chunks up to 4.2 km wide (`SeaNear`) get the separate sea surface; further off the sea is still the ground painted as water, so a faint seam may show where they meet. Frozen seas keep the old way. With the eye under the surface nothing is drawn as underwater. The shoreline foam hardly shows. Checked only in the scenes `air-sea-wade`, `-shallows`, `-shore`, `-water`.
+  - *Moon shadow* (`SpaceView.SunSeen`, `EyeSun`): the soft edge is about a degree wide on purpose, wider than the sun's disc, to make crossing the terminator less abrupt. Lit objects far from the eye (another ship, a camp across the terminator) take the eye's sunlight, not their own; only the ground and boulders put it back.
+  - *Ship airlock on a world*: rooms carry `Foul`, the share of their gas that is unbreathable outside air; above 0.15 the room cannot be breathed. Docked, the lock still pumps right down to vacuum as before.
+  - *Rounds*: markets keep at least 160 (`Economy.Least`); in an old save they climb there slowly, over several in-game hours.
+  - *Ground pay on air worlds* (`World.GroundPay`): 3.5 to 5 times, with 1.4 times more where only a Pelican lifts off. A first guess: the user asked that going down through air be clearly worth it. The user had earlier said to leave ordinary contract pay and the loan alone.
+  - *Merlin cabin*: the stool has no collision on purpose (people jumped on it); `art/build.sh` warns about it.
+  - *The suit visor's lens bends the horizon* into a bowl on foot. It is the visor effect, not the ground; mention it if the user reports curved horizons.
+  - *Builds*: only the Linux game and the Linux x64 server were started; the Windows and ARM packages were built but not run.
 - **Balance.** Numbers are checked by tests for sanity, not tuned by people playing.
 - **Determinism.** Generation mixes integer hashing with floating-point math, so identical results across different CPUs are likely but not guaranteed as the document asks.
 
 ## Next up
 In rough order; the user decides.
-1. Read the user's next playtest notes (F8 notes in the game's user data folder, `playtest/notes.md` with PNG and JSON world snapshots beside it) and fix what they raise.
+1. Ask how the 18 December release (`playtest-2026-12-18` on GitHub) played, then read the user's next playtest notes (F8 notes in the game's user data folder, `playtest/notes.md` with PNG and JSON world snapshots beside it) and fix what they raise.
 2. Sound step 4 onward in `docs/sound.md`: flight (thrusters felt through the frame, clamps, the bay lift), then stations; a recorded pistol.
 3. Ship polish: an engine room and flight deck of each hull's own, so the Merlin and Pelican do not look like the Kestrel inside.
 4. Outposts, next steps in `docs/planets.md`: a rover, or outcrops placed within walking distance of camps.
