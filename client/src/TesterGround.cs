@@ -39,6 +39,8 @@ public partial class Tester
         await Shot("op-out", (w, p, s) => Fly(w, p, s, new(150, 90, 110), new(0, 4, 0)), 40); await Shot("op-pads", (w, p, s) => Fly(w, p, s, new(60, 80, -70), new(-8, 14, -10)), 40); await Shot("op-hab", (w, p, s) => Fly(w, p, s, new(70, 45, -50), new(22, 0, -4)), 40);
         foreach (var (n, at, look) in new (string, D3, D3)[] { ("op-ready", new(12, 0.02, -9), new(14.5, 1.4, 6)), ("op-lockers", new(11, 0.02, 24), new(16, 1.4, 28)), ("op-mess", new(17.6, 0.02, -6), new(29, 1.4, 2)), ("op-store", new(24.2, 0.02, -4.5), new(29.5, 1.5, -6.5)), ("op-bunk", new(20, 0.02, 12), new(17, 1.0, 18)), ("op-sick", new(20, 0.02, -10.4), new(23, 0.8, -15.5)) })
             await Shot(n, (w, p, s) => At(w, p, s, at, look), 60);
+        await Shot("op-lock", (w, p, s) => { At(w, p, s, new(12, 0.02, -34.9), new(12, 1.2, -37.6)); var l = w.Econ.St(Op(w).Id).Lock; l.Out = true; l.In = false; l.P = 0; p.SuitOn = true; }, 60);
+        await Shot("op-porch", (w, p, s) => { At(w, p, s, new(12, 0.02, -30), new(12, 1, -40)); Noon(w, p); p.Frame = Op(w).Ground; p.Pos = new(16, 0.3, -50); p.SuitOn = true; Aim2(p, new(12, 1.4, -37)); }, 90);
         await Shot("op-plan", (w, p, s) => At(w, p, s, new(24.2, 0.02, -4.5), new(29.5, 1.5, -6.5)), 20, 7, () => M.Ui.Plan());
         await Shot("op-bay", (w, p, s) => { At(w, p, s, new(0, 0, 0), new(1, 0, 0)); InBay(w, s, p, 13, -9.5, new(-2, 3.4, -2)); }, 60);
     }

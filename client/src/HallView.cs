@@ -29,12 +29,15 @@ public abstract partial class HallView : StationView
             var b = D.Rooms[i].Box; var (tint, e, at) = Bounce(i); var c = b.Center.V(); var p = new ReflectionProbe { Position = c, Size = b.Size.V() + new Vector3(0.5f, 0.3f, 0.5f), OriginOffset = at - c, Interior = true, BoxProjection = true, UpdateMode = ReflectionProbe.UpdateModeEnum.Once, AmbientMode = ReflectionProbe.AmbientModeEnum.Color, AmbientColor = new(tint), AmbientColorEnergy = e, MaxDistance = 60 }; Reflect(i, p); _room[i].AddChild(p); _probe[i] = p;
         }
     }
+    readonly List<int> _idx = new();
+    /// <summary>How open a door is made to stand by something other than people coming near it (an airlock's own state), or null to open for whoever comes.</summary>
+    protected virtual float? Held(int door) => null;
     protected override Node3D Home(int room) => room < _room.Length ? _room[room] : base.Home(room);
     /// <summary>Two leaves that part when somebody comes near. index is the door's place in the layout; a and b are the rooms it joins.</summary>
     protected void Door(int index, string leaf)
     {
         var d = D.Doors[index]; var b = d.Box; bool x = b.Size.X > b.Size.Z; float w = (float)Math.Max(b.Size.X, b.Size.Z) / 2; var n = new Node3D { Position = new((float)b.Center.X, (float)b.Min.Y, (float)b.Center.Z), Rotation = new(0, x ? 0 : Pi / 2, 0) }; _in.AddChild(n);
-        var l = Models.Make(leaf, n); var r = Models.Make(leaf, n); r.Rotation = new(0, Pi, 0); _doors.Add((l, r, n.Position, d.A, d.B, w)); _open.Add(0); Leaves(_doors.Count - 1, 0);
+        var l = Models.Make(leaf, n); var r = Models.Make(leaf, n); r.Rotation = new(0, Pi, 0); _doors.Add((l, r, n.Position, d.A, d.B, w)); _idx.Add(index); _open.Add(0); Leaves(_doors.Count - 1, 0);
     }
     void Leaves(int i, float o) { var (l, r, _, _, _, w) = _doors[i]; l.Position = new(-w / 2 - o * w * 0.97f, 0, 0); r.Position = new(w / 2 + o * w * 0.97f, 0, 0); }
     /// <summary>A camera on an arm. At yaw 0 it looks along -z, so the wall it hangs from is behind it at +z.</summary>
@@ -42,13 +45,13 @@ public abstract partial class HallView : StationView
     void Look(Vector3 e)
     {
         int n = _room.Length, at = D.RoomAt(new(e.X, e.Y, e.Z)); var see = new bool[n]; if (at >= 0 && at < n) see[at] = true; See(e, at, see);
-        for (int i = 0; i < _doors.Count; i++) if (_open[i] > 0.001f) { var d = _doors[i]; if (see[d.a]) see[d.b] = true; else if (at == d.b) see[d.a] = true; }
+        for (int i = 0; i < _doors.Count; i++) if (_open[i] > 0.001f) { var d = _doors[i]; if (d.a < 0 || d.b < 0 || d.a >= n || d.b >= n) continue; if (see[d.a]) see[d.b] = true; else if (at == d.b) see[d.a] = true; }
         for (int i = 0; i < n; i++) { if (_seen[i] != see[i]) { _seen[i] = see[i]; _room[i].Visible = see[i]; } if (see[i] && _settle[i] < 3 && ++_settle[i] == 3) _probe[i].OriginOffset += new Vector3(0, 0.001f, 0); }
     }
     protected override void Busy(float dt, Player p, bool near)
     {
         if (!_in.Visible) return; _who = p.Name; var eye = Eye_; Look(eye);
-        for (int i = 0; i < _doors.Count; i++) { var d = eye - new Vector3(0, 1.6f, 0) - _doors[i].at; float want = near && Mathf.Abs(d.Y) < 1.5f && new Vector2(d.X, d.Z).Length() < 2.9f ? 1 : 0, o = Mathf.MoveToward(_open[i], want, dt * 2.6f); if (o != _open[i]) { if (_open[i] == 0) Sound?.Invoke("door", 0.5f); _open[i] = o; Leaves(i, Mathf.SmoothStep(0, 1, o)); } }
+        for (int i = 0; i < _doors.Count; i++) { var d = eye - new Vector3(0, 1.6f, 0) - _doors[i].at; float want = Held(_idx[i]) ?? (near && Mathf.Abs(d.Y) < 1.5f && new Vector2(d.X, d.Z).Length() < 2.9f ? 1 : 0), o = Mathf.MoveToward(_open[i], want, dt * 2.6f); if (o != _open[i]) { if (_open[i] == 0) Sound?.Invoke("door", 0.5f); _open[i] = o; Leaves(i, Mathf.SmoothStep(0, 1, o)); } }
         // every camera in the room turns to follow whoever is in it, as far as its arm allows
         if (near) foreach (var (head, led, fwd, room) in _cams) if (_seen[room])
         {

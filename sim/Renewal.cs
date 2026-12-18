@@ -22,7 +22,7 @@ public partial class World
         _targets = null;
     }
     bool Spent(SiteDef s) { if (s.Def == "wreck") return WreckAt(s.Id) is { } w && Picked(w); double all = 0, left = 0; foreach (var f in DefOf(s).Fixtures) if (f.Kind == Fx.Ore) { all += OreMax(f); left += TopLeft(s.Id, f); } return left < all * 0.12; }
-    bool InUse(SiteDef s) { if (RigsAt(s.Id).Count > 0 || Players.Any(p => p.Jobs.Any(c => c.Site == s.Id))) return true; var at = SiteNow[s.Id].pos; return People.Any(p => p.Frame == s.Id) || Ships.Any(x => !x.Destroyed && (x.Dock == DockState.Free && (x.Pos - at).Length < Nearby)); }
+    bool InUse(SiteDef s) { if (RigsAt(s.Id).Count > 0 || Players.Any(p => p.Jobs.Any(c => c.Site == s.Id))) return true; var at = SiteNow[s.Id].pos; return People.Any(p => p.Frame == s.Id) || Ships.Any(x => !x.Destroyed && !Unclaimed(x) && (x.Dock == DockState.Free && (x.Pos - at).Length < Nearby)); }
     void Renew()
     {
         if (Now < _nextRenew) return; _nextRenew = Now + 60; int want = SlotsWanted;
@@ -37,7 +37,7 @@ public partial class World
     void Turn(SiteDef old)
     {
         var (slot, turn) = SlotOf(old.Id); int i = Sys.Sites.IndexOf(old); Turns[slot] = turn + 1; var s = Sys.Wander(slot[..2], int.Parse(slot[2..]), turn + 1, LocalId(slot, turn + 1)); Sys.Sites[i] = s;
-        foreach (var k in Mined.Keys.Where(k => k.StartsWith(old.Id + "ore")).ToList()) Mined.Remove(k); Wrecks.RemoveAll(w => w.Id == old.Id); Raiders.RemoveAll(r => r.Site == old.Id); Drops.RemoveAll(d => d.Frame == old.Id); _nDrops = -1; Charted.Remove(old.Id); Fields.Remove(old.Id); SiteNow.Remove(old.Id);
+        foreach (var k in Mined.Keys.Where(k => k.StartsWith(old.Id + "ore")).ToList()) Mined.Remove(k); Wrecks.RemoveAll(w => w.Id == old.Id); Raiders.RemoveAll(r => r.Site == old.Id); Ships.RemoveAll(x => x.Owner == Squat + old.Id); Drops.RemoveAll(d => d.Frame == old.Id); _nDrops = -1; Charted.Remove(old.Id); Fields.Remove(old.Id); SiteNow.Remove(old.Id);
         foreach (var x in Ships) if (x.Target == old.Id) { x.Target = ""; if (x.Autopilot > 0) { x.Autopilot = 0; x.Throttle = 0; } } foreach (var st in Econ.Stations) st.Board.RemoveAll(c => c.Site == old.Id); Open(s);
     }
 }

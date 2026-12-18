@@ -101,7 +101,9 @@ public partial class World
     }
     Aim Door(Player p, string key, string frame, int i)
     {
-        var d = FrameDef(frame).Doors[i]; bool open = DoorIsOpen(frame, i); if (Ship_(frame) is not { } s) return BayOf(frame, d.B) is { } bay ? (FrameDef(frame).Tubes ? new(key, $"{d.Name} door  {(InBay(frame, bay) is { Tube: >= 1 } ? $"tube at {TubeAir(frame, bay):0.00} atm" : "no tube out, vacuum beyond")}", "", 0, "opens when a tube is sealed and full") : new Aim(key, $"{d.Name} door  {BayAir(frame, bay):0.00} atm inside", "", 0, "opens when the bay is at pressure")) : new(key, $"{d.Name} door", "", 0, "sealed by the bridge computer"); double dp = Math.Abs(s.P(d.A) - s.P(d.B)); string warn = "";   /* the gauge over the door panel shows the pressures */
+        var d = FrameDef(frame).Doors[i]; bool open = DoorIsOpen(frame, i);
+        if (LockDoor(frame, i) != null && LockOf(frame) is { } lk) { bool outer = i == FrameDef(frame).OutOut; return new(key, $"Airlock  {lk.P * 100:0}% atm{(lk.Goal < 0 ? ", pumping out" : lk.Goal > 0 ? ", filling" : "")}", open || lk.Goal != 0 ? "" : outer ? "pump out and open" : "fill and open", 0, outer && !open && !SuitWorks(p) ? "vacuum outside: you have no suit on" : ""); }
+        if (Ship_(frame) is not { } s) return BayOf(frame, d.B) is { } bay ? (FrameDef(frame).Tubes ? new(key, $"{d.Name} door  {(InBay(frame, bay) is { Tube: >= 1 } ? $"tube at {TubeAir(frame, bay):0.00} atm" : "no tube out, vacuum beyond")}", "", 0, "opens when a tube is sealed and full") : new Aim(key, $"{d.Name} door  {BayAir(frame, bay):0.00} atm inside", "", 0, "opens when the bay is at pressure")) : new(key, $"{d.Name} door", "", 0, "sealed by the bridge computer"); double dp = Math.Abs(s.P(d.A) - s.P(d.B)); string warn = "";   /* the gauge over the door panel shows the pressures */
         if (Cycles(p, s, i, dp)) return s.LockCycle ? new(key, $"{d.Name} door  pumping out", "", 0, "opens when empty") : new(key, $"{d.Name} door{warn}", "cycle airlock");
         if (!open && dp > 0.25) return new(key, $"{d.Name} door{warn}", "force open", 2.5); return new(key, $"{d.Name} door{warn}", open ? "close" : "open", s.D("doors").Powered ? 0 : 1.6, s.D("doors").Powered ? "" : "no power, cranking by hand");
     }
@@ -140,7 +142,7 @@ public partial class World
         if (key.StartsWith("fire")) { var r = s!.Rooms[int.Parse(key[4..])]; r.Fire = Math.Max(0, r.Fire - 0.5); if (r.Fire == 0) s.Note(Now, "Fire out"); Event("extinguish", p.Id, 1); return; }
         if (key.StartsWith("fault")) { var f = s!.Faults.First(x => "fault" + x.Id == key); if (!p.Has(f.Need)) return; p.Give(f.Need, -1); s.Repair(f); s.Note(Now, $"Repaired: {f.Label}"); Event("repair", p.Id, 1); return; }
         var fx = key.StartsWith("leaf") ? null : FrameDef(frame).Fix(key); int i = fx?.Idx ?? int.Parse(key[4..]);
-        if (fx == null || fx.Kind == Fx.DoorPanel) { if (s == null) return; double dp = Math.Abs(s.P(s.Def.Doors[i].A) - s.P(s.Def.Doors[i].B));
+        if (fx == null || fx.Kind == Fx.DoorPanel) { if (s == null) { if (LockDoor(frame, i) != null) AskLock(frame, i); return; } double dp = Math.Abs(s.P(s.Def.Doors[i].A) - s.P(s.Def.Doors[i].B));
             if (Cycles(p, s, i, dp)) { if (s.DoorOpen[s.Def.LockIn]) { s.DoorOpen[s.Def.LockIn] = false; Event("door", frame, 0); } s.AirlockPump = -1; s.LockCycle = true; Event("pump", frame, 1); return; }
             s.DoorOpen[i] = !s.DoorOpen[i]; s.ForcedDoor = -1; s.ForcedT = 0; if (s.DoorOpen[i] && dp > 0.25) { s.ForcedDoor = i; s.ForcedT = Ship.ForcedHold; } Event("door", frame, s.DoorOpen[i] ? 1 : 0); if ((i == s.Def.LockIn || i == s.Def.LockOut) && s.DoorOpen[i]) s.AirlockPump = 0; return; }
         switch (fx.Kind)

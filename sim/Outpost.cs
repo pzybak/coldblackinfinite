@@ -7,10 +7,12 @@ public partial class StructureDef
     public static StructureDef Outpost => _outpost ??= MakeOutpost();
     /// <summary>The ready room's x, the mess hall's far wall, half the length of the block, and how high the hab's rooms are.</summary>
     public const double OpReady = 8, OpMess = 30, OpZ = 34, OpH = 3.6;
+    /// <summary>Where the airlock onto the ground stands across the ready room's south end, and how long it is.</summary>
+    public const double OpLockX = 12, OpLockLen = 3.2;
     static StructureDef MakeOutpost()
     {
         const double R = OpReady, M = OpMess, Z = OpZ, H = OpH;
-        var d = new StructureDef { Id = "outpost", Gravity = true, Air = true, Envelope = Box.Of(-20.6, M + 0.2, -0.2, 11.6, -Z - 0.2, Z + 0.2), Clinic = new(19.6, 0.05, -13.2), ClinicYaw = Math.PI / 2 };
+        var d = new StructureDef { Id = "outpost", Gravity = true, Air = true, Envelope = Box.Of(-20.6, M + 0.2, -0.2, 11.6, -Z - OpLockLen - 0.6, Z + 0.2), Clinic = new(19.6, 0.05, -13.2), ClinicYaw = Math.PI / 2 };
         d.Room("Ready room", R, R + 8, 0, 4.2, -Z, Z);
         d.Room("Mess hall", R + 8.4, M, 0, H, -9, 9);
         d.Room("Bunkroom", R + 8.4, M - 4, 0, 2.8, 9.4, 19);
@@ -19,6 +21,10 @@ public partial class StructureDef
         Way("Mess hall", 0, 1, Box.Of(R + 8, R + 8.4, 0, 2.6, -1.6, 1.6)); Way("Bunkroom", 1, 2, Box.Of(19.2, 20.6, 0, 2.2, 9, 9.4)); Way("Sick bay", 1, 3, Box.Of(19.2, 20.6, 0, 2.2, -9.4, -9));
         // two bays west of the ready room, doors onto it, the shafts up through the roof to the pads
         foreach (var q in new[] { -1, 1 }) d.AddBay(new(R - 16.4, 0, q * 16.8), 0, 0);
+        // the airlock out onto the ground, off the south end of the ready room: room 6, doors 5 (inner) and 6 (outer)
+        d.OutLock = d.Rooms.Count; d.Room("Airlock", OpLockX - 1.6, OpLockX + 1.6, 0, 2.6, -Z - 0.4 - OpLockLen, -Z - 0.4);
+        d.OutIn = d.Doors.Count; d.Doors.Add(new("Inner airlock", 0, d.OutLock, Box.Of(OpLockX - 0.8, OpLockX + 0.8, 0, 2.2, -Z - 0.4, -Z)));
+        d.OutOut = d.Doors.Count; d.Doors.Add(new("Outer airlock", d.OutLock, -1, Box.Of(OpLockX - 0.8, OpLockX + 0.8, 0, 2.2, -Z - OpLockLen - 0.6, -Z - OpLockLen - 0.4)));
         // a window from the mess over the ground outside
         Box view = Box.Of(M, M + 0.4, 1.0, 2.4, -6, 6);
         d.Shell(0.2, d.Doors.Select(x => x.Box).Concat(d.BayCuts()).Append(view).ToList(), "station"); d.FitBays(); d.Glass.Add(new(Box.Of(M + 0.18, M + 0.22, 1.0, 2.4, -6, 6), "glass"));
@@ -47,6 +53,7 @@ public partial class StructureDef
         // ---- outside: the hangar over both bays with the pads on its roof, the hab sunk to its shoulders, tanks and a mast
         void Ext(double x0, double x1, double y0, double y1, double z0, double z1) => d.Exterior.Add(new(Box.Of(x0, x1, y0, y1, z0, z1), "station_hull"));
         Ext(-21.4, R + 0.2, -4, 14.9, -Z - 0.6, Z + 0.6); Ext(R, M + 0.6, -4, 5.0, -Z, Z); foreach (var b in d.Berths) d.Exterior.Add(new(b.Place(Box.Of(-13, 13, 14.9, 15, -15, 17)), "station_hull"));
+        { double x = OpLockX, z0 = -Z - OpLockLen - 0.6; Ext(x - 1.8, x - 0.8, -4, 2.8, z0, -Z); Ext(x + 0.8, x + 1.8, -4, 2.8, z0, -Z); Ext(x - 0.8, x + 0.8, 2.2, 2.8, z0, -Z); Ext(x - 1.2, x + 1.2, -0.6, 0, z0 - 1.4, z0); S(x - 1.2, x + 1.2, -0.6, 0, z0 - 1.4, z0, "floor"); }   // the lock's walls from outside, leaving the door, and a concrete apron to step out onto
         foreach (var z in OpTanks) Ext(M + 3, M + 9, 0, 6, z - 3, z + 3); Ext(R + 18, R + 19, 5, OpMast, 22, 23);
         return d;
     }

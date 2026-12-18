@@ -46,7 +46,7 @@ public partial class World
     {
         var q = p.Pos + p.Up * (p.Walking ? 0.6 : 0); if (Ship_(p.Frame) is { } s) return (s, s.Def.RoomAt(q)); if (Beside(p) is { } b && b.Def.RoomAt(BayOf(b).In(q)) is >= 0 and var r) return (b, r); return (null, -1);
     }
-    public bool DoorIsOpen(string frame, int i) => Ship_(frame) is { } s ? s.DoorOpen[i] : FrameDef(frame).Doors[i] is var d && (d.Hole || BayOf(frame, d.B) is { } bay && (FrameDef(frame).Tubes ? TubeAir(frame, bay) : BayAir(frame, bay)) >= 0.98) || Wrecks.FirstOrDefault(w => w.Id == frame) is { VaultOpen: true };
+    public bool DoorIsOpen(string frame, int i) => Ship_(frame) is { } s ? s.DoorOpen[i] : LockDoor(frame, i) is { } ld ? ld : FrameDef(frame).Doors[i] is var d && (d.Hole || BayOf(frame, d.B) is { } bay && (FrameDef(frame).Tubes ? TubeAir(frame, bay) : BayAir(frame, bay)) >= 0.98) || Wrecks.FirstOrDefault(w => w.Id == frame) is { VaultOpen: true };
     /// <summary>Which berth of a station a room is, if it is one.</summary>
     public int? BayOf(string frame, int room) { if (Site(frame)?.Def != "station") return null; var bs = DefOf(Site(frame)!).Berths; for (int k = 0; k < bs.Count; k++) if (bs[k].Room == room) return k; return null; }
 
@@ -66,7 +66,7 @@ public partial class World
     }
     /// <summary>Whether somebody is already inside a box, so it can be put down on them without holding them fast.</summary>
     bool Underfoot(string frame, Box b, BerthDef? via) { foreach (var p in People) { if (p.Frame != frame && (via == null || Beside(p)?.Id != frame)) continue; var m = p.Walking ? Body(p.Pos, p.Up, 1.75) : Box.At(p.Pos, 0.7, 0.7, 0.7); if ((p.Frame == frame ? m : via!.In(m)).Grow(-1e-4).Hits(b)) return true; } return false; }
-    void GatherAt(string frame, D3 at, double r) { Gather(frame, at, r, null, true); if (Beside(frame, at) is { } s) Gather(s.Id, at, r, BayOf(s), false); else if (Site(frame) is { Def: "station" } st) Guests(st, at, r); }
+    void GatherAt(string frame, D3 at, double r) { Gather(frame, at, r, null, true); if (IsGround(frame)) OutpostWalls(frame, at, r); if (Beside(frame, at) is { } s) Gather(s.Id, at, r, BayOf(s), false); else if (Site(frame) is { Def: "station" } st) Guests(st, at, r); }
     /// <summary>Traders' ships are shut to visitors: just their outlines, on their landing legs.</summary>
     void Guests(SiteDef st, D3 at, double r) { var q = Box.At(at, r * 2, r * 2, r * 2); foreach (var t in Econ.Traders) if (t.Port == st.Id && t.Call == Visit.Berthed && DefOf(st).Berths[t.Bay] is var b && (b.Ship - at).Length < 20) foreach (var x in StructureDef.Outline[t.Hull]) if (b.Out(x) is var o && o.Hits(q)) _near.Add(o); }
     void GatherAll(Player p, double r) { GatherAt(p.Frame, p.Pos, r); foreach (var b in Pinching(p)) _near.Remove(b); }
@@ -107,6 +107,7 @@ public partial class World
     {
         var (s, room) = RoomOf(p); if (s != null && room >= 0) { pressure = s.P(room); temp = s.Rooms[room].Temp; return pressure > 0.45; }
         if (DenAirAt(p) is >= 0 and var den) { pressure = den; temp = 14; return den > 0.45; }
+        if (OutpostAir(p) is { } oa) { pressure = oa; temp = oa > 0.5 ? 18 : OutsideTemp(p); return pressure > 0.45; }
         if (InStation(p)) { pressure = BayOf(p.Frame, DefOf(Site(p.Frame)!).RoomAt(p.Pos)) is { } bay ? DefOf(Site(p.Frame)!) is { Tubes: true } td && td.Berths[bay].Place(InBay(p.Frame, bay)?.Def.TubeTo ?? StructureDef.TubeIn).Has(p.Pos) ? TubeAir(p.Frame, bay) : BayAir(p.Frame, bay) : 1; temp = 19 - 60 * (1 - pressure); return pressure > 0.45; }   // a bay is only as full as its pumps have made it
         temp = OutsideTemp(p); if (GroundBody(p.Frame) is >= 0 and var gb) { pressure = Sys.Bodies[gb].SurfaceP / 101325; return Air.Fit(Sys.Bodies[gb]); } pressure = 0; return false;
     }
@@ -129,7 +130,7 @@ public partial class World
         if (pull > (p.Boots && p.SuitOn ? 30 : 7)) { p.Swept = 0.5; p.AtTerminal = false; }  // a person can brace against a little; magnetic boots hold against an airlock, not against a whole ship
         p.Thrusting = false; var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
         var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.Heavy(room) : InStation(p); int gb = GroundBody(p.Frame); if (gb >= 0) grav = true;   /* on a body's ground, in a landed ship or out of it, there is weight everywhere */
-        if (gb < 0 && Site(p.Frame) is { Ground: not "" } gst) gb = GroundOf(gst); double gee = gb < 0 || ship != null && room >= 0 && ship.GravityOn ? 9.81 : GroundG(gb);
+        if (gb < 0 && Site(p.Frame) is { Ground: not "" } gst) { gb = GroundOf(gst); grav = true; } double gee = gb < 0 || ship != null && room >= 0 && ship.GravityOn ? 9.81 : GroundG(gb);
         if (p.Seated)
         {
             p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.2, 1.2); p.Walking = true; return;
@@ -211,7 +212,7 @@ public partial class World
     /// <summary>Keep the player attached to whichever structure they are nearest, carrying velocity across.</summary>
     void Reframe(Player p)
     {   // a copy leaves close calls to the server: it does not know exactly where far ships are
-        if (GroundFrames(p)) return;
+        if (GroundFrames(p) || OutOfOutpost(p)) return;
         if (Ship_(p.Frame) is { Dock: not DockState.Free } sh) { if (sh.Dock == DockState.Docked && !InShipEnvelope(p)) ToStationFrame(p, sh); return; }
         if (InStation(p)) return;
         if (Ship_(p.Frame) != null && InShipEnvelope(p)) return; var (fp, fv, fr, fa) = FramePose(p.Frame); var wp = fp + fr * p.Pos; string best = p.Frame; double cur = Gap(p.Frame, wp) * (Mirror ? 0.4 : 0.8) - 2, bd = cur;

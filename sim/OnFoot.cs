@@ -52,7 +52,7 @@ public partial class World
     {
         if (IsGround(p.Frame))
         {
-            var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * (p.Pos + p.Up * (p.Walking ? 0.9 : 0));
+            var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * (p.Pos + p.Up * (p.Walking ? 0.9 : 0)); if (IntoOutpost(p, wp)) return true;
             foreach (var s in Ships) if (s.Landed && !s.Destroyed && (s.Pos - wp).LengthSq < 90 * 90 && EnvGap(s, wp) < ShipReach) { Carry(p, s.Id); return true; }
             if ((long)Math.Round(Now / Dt) % 30 == 7 && Spot(p.Frame) is { } pg) { var inv = BodyRot(pg.Body, BodyAt).Inv(); var n = inv * (wp - BodyNow[pg.Body]).Norm(); foreach (var pl in PlacesNear(pg.Body, n, 400)) { if ((pl.N - n).Length * Sys.Bodies[pg.Body].R > ReachOf(pl)) continue; if (pl.Id != p.Frame) Carry(p, pl.Id); return true; } }   /* near a place, in its frame, so its seams and machines are there to use */
             if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward))); }   /* a fresh frame where they are, so numbers stay small */

@@ -66,7 +66,7 @@ public partial class World
         BodyNow = BodyNext; SiteNow = SiteNext; BodyAt = Now + Dt;
         foreach (var k in Wrecks) if (People.Any(p => p.Frame == k.Id)) RunCpu(k.Computer, true, new WreckBus(k, k.Computer));
         foreach (var p in People) { Interact(p, Dt); Arms(p, Dt); Move(p, Dt); ClearPlate(p); Live(p, Dt); if (!p.Pos.Finite) { p.Pos = new(0, 1, 2); p.Vel = D3.Zero; } }
-        Squatters(Dt); Now += Dt; Slow(); Scan(); Warn(); Traffic(); if (_scan % 60 == 0) Harbour(); if (_scan % 6 == 0) Tidy(); Rounds(); Renew(); if (People.Any() && People.All(p => p.Asleep)) SkipNight();
+        Squatters(Dt); Locks(Dt); Now += Dt; Slow(); Scan(); Warn(); Traffic(); if (_scan % 60 == 0) { Harbour(); Boats(); } if (_scan % 6 == 0) Tidy(); Rounds(); Renew(); if (People.Any() && People.All(p => p.Asleep)) SkipNight();
     }
     void RunCpu(Computer_ c, bool power, IBus bus) { if (!power) { c.Running = false; return; } if (!c.Running) { c.Running = true; c.Cpu.Reset(); } c.Cpu.Bus = bus; c.Cpu.Clock = Now; c.Cpu.Run(Dt); }
     void Slow()

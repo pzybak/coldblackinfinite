@@ -2,6 +2,7 @@
 from station import *
 import harbour as B
 R, M, Z, H = 8.0, 30.0, 34.0, 3.6
+OX, LL = 12.0, 3.2; L1 = -Z - 0.4; L0 = L1 - LL   # the airlock onto the ground: across the ready room's south end, room z L0..L1, the outer door just past L0
 LOCKERS = (-30, -26.8, -19, -15.8, 15.8, 19, 26.8, 30); TANKS = (-16, -9.5, 9.5, 16); MAST = 38.0; BUNKS = ((10.4, 0), (10.4, 2), (18.0, 0), (18.0, 1), (18.0, 2))
 PAL = dict(deck="deck_steel", plate="dplate", low="concrete_cool", high="corr_cool", belt="paint_signal", line="iron", dark="plate", pier="paint_slate", crane="paint_ochre", frame="plate")
 def new(name, seed, limit=1.3, reach=1.0): s = Set(name, seed); s.limit, s.reach = limit, reach; return s
@@ -66,7 +67,7 @@ def shelving(s, x0, x1, z0, z1, h, fill=True):
 # ---------------------------------------------------------------- rooms
 def ready():
     s = new("op_ready", 101); bays = [(z - 2, z + 2, 0, 3.2) for z in (-16.8, 16.8)]; wins = [(a, b, 0.95, 3.1) for z in (-16.8, 16.8) for a, b in ((z + 3.75, z + 8.15), (z - 8.15, z - 3.75))]
-    shell(s, R, R + 8, -Z, Z, 4.2, dict(l=bays + wins, r=[(-1.6, 1.6, 0, 2.6)]), "paint_slate", "wall_grey", "rubber_floor", 1.2, "paint_cream")
+    shell(s, R, R + 8, -Z, Z, 4.2, dict(l=bays + wins, r=[(-1.6, 1.6, 0, 2.6)], f=[(OX - 0.8, OX + 0.8, 0, 2.2)]), "paint_slate", "wall_grey", "rubber_floor", 1.2, "paint_cream")
     for z in LOCKERS: locker(s, R + 8, z, open_=z in (-19, 26.8))
     for z in (-24.0, -10.0, 10.0, 24.0): steelbench(s, R + 5.6, R + 6.2, z - 1.4, z + 1.4)
     desk(s, R + 5.6, R + 6.4, 3.2, 6.2); desk(s, R + 5.6, R + 6.4, -6.4, -3.4, face="paint_signal")
@@ -80,6 +81,19 @@ def ready():
     s.at = frame((R, 0, 0), (0, 0, -1), (1, 0, 0))
     for z in (-2.2, 9.0, 29.5): s.box(-z - 0.2, -z + 0.2, 1.2, 1.75, 0.02, 0.2, "paint_orange", 0.02); s.cyl((-z, 1.25, 0.11), (-z, 1.68, 0.11), 0.07, "red", 14)
     off(s); s.at = frame((R + 8, 0, 0), (0, 0, 1), (-1, 0, 0)); s.box(-1.2, 1.2, 1.1, 2.4, 0.02, 0.05, "plastic_white", 0.01); [s.box(-1.1 + i * 0.36, -0.82 + i * 0.36, 1.2, 2.3, 0.05, 0.055, "label", 0) for i in range(6)]; off(s)
+    return s
+def lock():
+    """The airlock out onto the moon: a steel box with a grating floor, benches to sit on while it cycles, a lamp over each door and the gauge between them."""
+    s = new("op_lock", 110); hole = [(OX - 0.8, OX + 0.8, 0, 2.2)]
+    shell(s, OX - 1.6, OX + 1.6, L0, L1, 2.6, dict(f=hole, b=hole), "paint_slate", "dplate", "grate", 1.0, "dplate")
+    for x0, x1 in ((OX - 1.6, OX - 1.15), (OX + 1.15, OX + 1.6)): s.box(x0, x1, 0.42, 0.48, L0 + 0.5, L1 - 0.5, "steel", 0.004); [s.box(x0 + 0.05, x1 - 0.05, 0, 0.42, z - 0.04, z + 0.04, "iron", 0.004) for z in (L0 + 0.7, L1 - 0.7)]
+    for z, m in ((L0 + 0.02, "glow_red"), (L1 - 0.02, "glow_green")): s.box(OX - 0.12, OX + 0.12, 2.32, 2.44, z - 0.02, z + 0.02, m, 0.01)
+    for z in (L0 + 0.05, L1 - 0.05): ring_(s, OX - 0.95, OX + 0.95, z - 0.35 if z > L0 + 1 else z, z if z > L0 + 1 else z + 0.35, 0.08, 0, 0.012, "hazard", 0.002)
+    # the gauge and the pump's grille on the east wall, hooks for helmets on the west
+    s.box(OX + 1.56, OX + 1.6, 1.3, 1.9, -Z - 2.3, -Z - 1.7, "paint_dark", 0.01); s.lathe((OX + 1.55, 1.6, -Z - 2.0), (-1, 0, 0), [(0, 0.07), (0.01, 0.075), (0.02, 0.07)], "label", 20); s.box(OX + 1.54, OX + 1.56, 1.58, 1.62, -Z - 2.08, -Z - 2.0, "red", 0)
+    s.box(OX + 1.56, OX + 1.6, 0.2, 0.8, -Z - 3.2, -Z - 2.6, "iron", 0.004)
+    for z in (-Z - 1.6, -Z - 2.4, -Z - 3.2): s.cyl((OX - 1.6, 1.7, z), (OX - 1.45, 1.75, z), 0.02, "steel", 8)
+    fitting(s, OX - 0.5, OX + 0.5, (L0 + L1) / 2, 2.58)
     return s
 def mess():
     s = new("op_mess", 102); shell(s, R + 8.4, M, -9, 9, H, dict(l=[(-1.6, 1.6, 0, 2.6)], b=[(19.2, 20.6, 0, 2.2)], f=[(19.2, 20.6, 0, 2.2)], r=[(-6, 6, 1.0, 2.4)]), "paint_cool", "plaster_warm", "floor_grey", 1.0, "paint_cream")
@@ -130,10 +144,11 @@ OUT = {"l": "r", "r": "l", "f": "b", "b": "f"}   # a wall seen from outside
 def berm(s, side, at, a, b, h, out):
     """Regolith pushed up against a wall: a bank sloping away from it, rough on top."""
     u0, u1 = on(s, OUT[side], at, a, b); s.bar([(0, h), (0.5, h - 0.15), (out, -0.3), (out, -0.8), (0, -0.8)], u0, u1, "rock", 0.05, wear=0.9); off(s)
-def walls_out(s, x0, x1, z0, z1, y1, mat="corr_cool", bay=4.0):
+def walls_out(s, x0, x1, z0, z1, y1, mat="corr_cool", bay=4.0, holes=None, sides="lrfb"):
     for side, at, a, b in (("l", x0, z0, z1), ("r", x1, z0, z1), ("f", z0, x0, x1), ("b", z1, x0, x1)):
+        if side not in sides: continue
         u0, u1 = on(s, OUT[side], at, a, b)
-        clad(s, u0, u1, -0.5, y1, mat, bay, y1 + 0.5, (), 0.02, 0.06, 0.01, wear=0.8)
+        clad(s, u0, u1, -0.5, y1, mat, bay, y1 + 0.5, hol(OUT[side], *(holes or {}).get(side, [])), 0.02, 0.06, 0.01, wear=0.8)
         n = max(1, round((u1 - u0) / bay)); [s.box(u0 + (u1 - u0) * i / n - 0.15, u0 + (u1 - u0) * i / n + 0.15, -0.5, y1, 0.06, 0.32, "hull_steel", 0.02, wear=0.5) for i in range(n + 1)]
         s.box(u0, u1, y1 - 0.4, y1, 0.06, 0.4, "hull_steel", 0.02); off(s)
 def outer():
@@ -146,10 +161,15 @@ def outer():
         for x, z in ((a + 0.6, c + 0.6), (b - 0.6, c + 0.6), (a + 0.6, d - 0.6), (b - 0.6, d - 0.6)): s.box(x - 0.2, x + 0.2, 15, 18.6, z - 0.2, z + 0.2, "hull_steel", 0.02); s.box(x - 0.45, x + 0.45, 18.6, 19.0, z - 0.4, z + 0.4, "hull_trim", 0.04); s.box(x - 0.36, x + 0.36, 18.56, 18.61, z - 0.3, z + 0.3, "glow_panel", 0)
     for z in (-Z - 0.6, -0.15, Z + 0.45): s.box(-21.4, R + 0.2, 14.9, 15.3, z, z + 0.15, "hull_trim", 0.01)
     # the ready room and the hab: low, half buried, the bank of regolith over their shoulders
-    walls_out(s, R, R + 8.8, -Z - 0.6, Z + 0.6, 4.8, "corr_cool", 3.5); s.box(R, R + 8.8, 4.6, 4.8, -Z - 0.6, Z + 0.6, "hull_steel", 0.02)
+    walls_out(s, R, R + 8.8, -Z - 0.6, Z + 0.6, 4.8, "corr_cool", 3.5, dict(f=[(OX - 1.8, OX + 1.8, -0.5, 2.8)])); s.box(R, R + 8.8, 4.6, 4.8, -Z - 0.6, Z + 0.6, "hull_steel", 0.02)
     walls_out(s, R + 8.4, M + 0.6, -17.6, 19.6, 4.2, "corr_cool", 3.0); s.box(R + 8.4, M + 0.6, 4.0, 4.2, -17.6, 19.6, "hull_steel", 0.02)
-    for side, at, a, b, h in (("l", R, -Z - 0.6, -18.8 - 0.4, 3.0), ("r", M + 0.6, -17.6, -6.8, 3.2), ("r", M + 0.6, 6.8, 19.6, 3.2), ("f", -17.6, R + 8.8, M + 0.6, 3.2), ("b", 19.6, R + 8.8, M + 0.6, 3.2), ("f", -Z - 0.6, R, R + 8.8, 3.6), ("b", Z + 0.6, R, R + 8.8, 3.6)):
+    for side, at, a, b, h in (("l", R, -Z - 0.6, -18.8 - 0.4, 3.0), ("r", M + 0.6, -17.6, -6.8, 3.2), ("r", M + 0.6, 6.8, 19.6, 3.2), ("f", -17.6, R + 8.8, M + 0.6, 3.2), ("b", 19.6, R + 8.8, M + 0.6, 3.2), ("f", -Z - 0.6, R, OX - 1.8, 3.6), ("f", -Z - 0.6, OX + 1.8, R + 8.8, 3.6), ("b", Z + 0.6, R, R + 8.8, 3.6)):
         berm(s, side, at, a, b, h, 4.5)
+    # the airlock's porch out of the bank: corrugated sides, a lamp over the door, a concrete apron to stamp the dust off on
+    z0 = L0 - 0.2; walls_out(s, OX - 1.8, OX + 1.8, z0, -Z - 0.6, 2.8, "corr_cool", 1.8, dict(f=[(OX - 0.8, OX + 0.8, 0, 2.2)]), "lrf"); s.box(OX - 1.9, OX + 1.9, 2.8, 3.0, z0 - 0.1, -Z - 0.6, "hull_steel", 0.02)
+    for x0, x1, y0, y1 in ((OX - 0.95, OX - 0.8, 0, 2.35), (OX + 0.8, OX + 0.95, 0, 2.35), (OX - 0.95, OX + 0.95, 2.2, 2.35)): s.box(x0, x1, y0, y1, z0 - 0.08, z0 + 0.02, "paint_signal", 0.006)
+    s.box(OX - 0.2, OX + 0.2, 2.45, 2.6, z0 - 0.2, z0 - 0.02, "glow_lamp_cold", 0.01); s.box(OX - 1.2, OX + 1.2, -0.6, 0.0, z0 - 1.4, z0, "concrete_cool", 0.02); ring_(s, OX - 1.2, OX + 1.2, z0 - 1.4, z0, 0.12, 0, 0.012, "hazard", 0.002)
+    for side, at in (("l", OX - 1.8), ("r", OX + 1.8)): berm(s, side, at, z0, -Z - 0.6, 2.0, 2.6)
     # where the window looks out: a cut in the bank, sandbagged
     s.box(M + 0.6, M + 1.2, -0.5, 0.9, -6.8, 6.8, "sacking", 0.08)
     # tanks on their skirts, piped to the hab
@@ -175,6 +195,7 @@ def outer():
             s.cyl((xc, 0, zc), (xc, 1.6, zc), 0.08, "hull_steel", 8)
     return s
 
-ALL = {"op_ready": ready, "op_mess": mess, "op_bunk": bunk, "op_sick": sick, "op_out": outer, "op_bay": lambda: B.bay("op_bay", 105, PAL), "op_shutter": lambda: B.shutter("op_shutter", "paint_signal"),
-       "op_leaf": lambda: leaf("op_leaf", 1.6, 2.6, "paint_slate", "glass_frost", "dplate"), "op_leaf_s": lambda: leaf("op_leaf_s", 0.7, 2.2, "paint_slate", "glass_frost", "dplate")}
-ROOMS = ["op_ready", "op_mess", "op_bunk", "op_sick"]
+ALL = {"op_lock": lock, "op_ready": ready, "op_mess": mess, "op_bunk": bunk, "op_sick": sick, "op_out": outer, "op_bay": lambda: B.bay("op_bay", 105, PAL), "op_shutter": lambda: B.shutter("op_shutter", "paint_signal"),
+       "op_leaf": lambda: leaf("op_leaf", 1.6, 2.6, "paint_slate", "glass_frost", "dplate"), "op_leaf_s": lambda: leaf("op_leaf_s", 0.7, 2.2, "paint_slate", "glass_frost", "dplate"),
+       "op_leaf_l": lambda: leaf("op_leaf_l", 0.8, 2.2, "paint_signal", "glass_frost", "dplate")}
+ROOMS = ["op_ready", "op_mess", "op_bunk", "op_sick", "op_lock"]

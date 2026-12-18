@@ -13,13 +13,14 @@ public partial class OutpostView : HallView
     protected override void Furnish()
     {
         (Night, Bar_, Row_, Rule, Cream, Amber) = (new("0a0d10"), new("3a2a14"), new("151a1f"), new("d8b48a"), new("efe6d6"), new("ffb347")); (Frame_, Edge, NumberInk) = ("paint_slate", "paint_signal", "ffd08a");
-        Door(0, "op_leaf"); Door(1, "op_leaf_s"); Door(2, "op_leaf_s"); Lights(); Boards(); Signs();
+        Door(0, "op_leaf"); Door(1, "op_leaf_s"); Door(2, "op_leaf_s"); Door(D.OutIn, "op_leaf_l"); Door(D.OutOut, "op_leaf_l"); Models.Make("op_lock", Home(Ready)); Lights(); Boards(); Signs();
     }
     void Lights()
     {
         for (float z = -30; z <= 30; z += 6) Omni(Ready, R + 4.1f, 3.9f, z, Work, 2.0f, 8.5f, z == 0 || z == 18 || z == -18);
         foreach (var z in new[] { -6f, 0, 6 }) Omni(Mess, 23, 3.3f, z, Warm, 1.9f, 7.5f, z == 0); Omni(Mess, 25.7f, 1.7f, 8.4f, "ffc890", 1.0f, 3); Omni(Mess, M - 1.2f, 2.6f, -5.8f, Warm, 1.4f, 4.5f);
         foreach (var x in new[] { 19f, 23 }) Omni(Bunk, x, 2.5f, 14.2f, "ffe0b8", 0.9f, 5.5f, x == 19); Omni(Bunk, 18.1f, 1.1f, 17.6f, "ffb070", 0.35f, 1.6f);
+        Omni(Ready, (float)StructureDef.OpLockX, 2.3f, -Z - 2.0f, Work, 1.1f, 3.6f, true);   // the airlock's lamp
         foreach (var x in new[] { 19.5f, 22.5f }) Omni(Sick, x, 2.5f, -13.2f, Clinic, 1.6f, 5, x == 19.5f); Omni(Sick, 17.6f, 1.2f, -16, "8fd8ff", 0.5f, 2);
     }
     void Boards()
@@ -39,6 +40,14 @@ public partial class OutpostView : HallView
         Set(Mess, Poster(1), 26.5f, 1.8f, 8.97f, b, 0.8f, 1.2f, 0.5f); Set(Bunk, Poster(3), 17.0f, 1.9f, 18.97f, b, 0.6f, 0.9f, 0.6f); Set(Sick, Art.Plate("SICK BAY", "e6f0ea", "14406a", "med", 512), 19.9f, 2.45f, -9.43f, b, 1.4f, 0.24f, 0.1f, 0.4f);
         Set(Mess, Art.Plate("BUNKS", "3a2a14", "efe6d6", "bed", 512), 19.9f, 2.45f, 8.97f, b, 1.2f, 0.21f, 0.1f, 0.4f); Set(Mess, Art.Plate("SICK BAY", "3a2a14", "efe6d6", "med", 512), 19.9f, 2.45f, -8.97f, f, 1.2f, 0.21f, 0.1f, 0.4f);
     }
+    protected override float? Held(int door) => door == D.OutIn || door == D.OutOut ? (W.DoorIsOpen(Site.Id, door) ? 1 : 0) : null;
+    Node3D? _outL, _outR; float _outO = -1;
+    /// <summary>The outer airlock door seen from the ground: the leaves follow the lock, as the ones inside do.</summary>
+    public override void _Process(double dt)
+    {
+        base._Process(dt); if (_outL == null || W == null) return; float want = W.DoorIsOpen(Site.Id, D.OutOut) ? 1 : 0; if (want == _outO) return; _outO = _outO < 0 ? want : Mathf.MoveToward(_outO, want, (float)dt * 2.6f);
+        float o = Mathf.SmoothStep(0, 1, _outO); _outL.Position = new(-0.4f - o * 0.8f * 0.97f, 0, 0); _outR!.Position = new(0.4f + o * 0.8f * 0.97f, 0, 0);
+    }
     protected override void See(Vector3 e, int at, bool[] see) { for (int i = 0; i < see.Length; i++) see[i] = true; }
     protected override DockStyle Docks() => new("op_bay", "e6eeff", "8a9098", 0.7f, "op_shutter", Signs: b =>
     {
@@ -48,7 +57,7 @@ public partial class OutpostView : HallView
     });
     protected override void Outside()
     {
-        Models.Make("op_out", _out);
+        Models.Make("op_out", _out); { var b = D.Doors[D.OutOut].Box; var n = new Node3D { Position = new((float)b.Center.X, (float)b.Min.Y, (float)b.Center.Z) }; _out.AddChild(n); _outL = Models.Make("op_leaf_l", n); _outR = Models.Make("op_leaf_l", n); _outR.Rotation = new(0, Pi, 0); }
         // the banks are the moon's own dust pushed up: the colour of the ground they came off
         if (W.Spot(Site.Ground) is { } g) { var bd = W.Sys.Bodies[g.Body]; var n = g.Origin.Norm(); var m = (ShaderMaterial)Models.Mat("rock").Duplicate(); m.SetShaderParameter("tint", GroundView.Paint(bd.Land.At(n), 0, 0, bd.Land, n)); m.SetShaderParameter("dirt", 0.2f); void Walk(Node x) { if (x is MeshInstance3D { Mesh: { } me } mi) for (int i = 0; i < me.GetSurfaceCount(); i++) if (me.SurfaceGetMaterial(i)?.ResourceName == "rock") mi.SetSurfaceOverrideMaterial(i, m); foreach (var c in x.GetChildren()) Walk(c); } Walk(_out); }
         foreach (var bth in D.Berths) { Art.Put(_out, Art.Bay($"{D.Berths.IndexOf(bth) + 1:00}", Tint), bth.Place(new D3(13.4 + 0.9, 17.4, 1)).V(), -Pi / 2 + bth.Turn * Pi / 2, 3.4f, 2.19f, 0.2f, 1.2f); foreach (var (x, z) in new[] { (-12.4, -14.4), (12.4, -14.4), (-12.4, 16.4), (12.4, 16.4) }) Beacons((bth.Place(new D3(x, 19.2, z)).V(), "ffb040")); }

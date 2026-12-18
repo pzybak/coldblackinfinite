@@ -770,6 +770,23 @@ T("outposts: camps stand on solid ground in every system, never on a giant, leve
         w.Submit(p.Id, new CShip("sit")); w.Launch(s); double hy = 0; for (int i = 0; i < 60; i++) { Run(w, 1); hy = (r.Inv() * (s.Pos - w.SiteNow[op.Id].pos)).Y; } Is(s.Dock == DockState.Free && !s.Destroyed && s.Hull == 100 && hy > 16.5, $"launched: {s.Dock} hull {s.Hull} {hy:0} m up"); Console.WriteLine($"        a minute after launch: {hy:0} m over the outpost");
     }
 });
+T("outposts: out through the airlock onto the moon in a suit, a walk, and back in; a shut outer door opens for somebody outside it", () =>
+{
+    var w = New(); Quiet(w); var op = w.Sys.Sites.First(x => x.Type == "Outpost"); var p = w.Players[0]; var d = StructureDef.Outpost; var l = w.Econ.St(op.Id).Lock; double X = StructureDef.OpLockX;
+    p.Seated = false; p.Frame = op.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(X, 0.02, -30); p.Vel = D3.Zero; p.SuitOn = true; p.SuitO2 = p.SuitBattery = p.SuitHull = 100; Run(w, 0.5);
+    void Ask(int door) { FaceTo(w, p, d.Doors[door].Box.Center); Is(w.Look(p)?.Key == "leaf" + door, $"aimed at door {door} from {p.Pos}, saw {w.Look(p)?.Key}"); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.05); }
+    bool Air() => w.Breathable(p, out _, out _);
+    Is(Walk(w, p, X, -36), $"into the lock: stuck at {p.Pos}"); Is(Air(), "air in the lock");
+    Ask(d.OutOut); Run(w, World.LockTime + 1); Is(l.Out && !l.In && l.P == 0 && !Air(), $"pumped out: in {l.In} out {l.Out} {l.P:0.00} atm");
+    Is(Walk(w, p, X, -40), $"out of the door: stuck at {p.Pos} in {p.Frame}"); Is(p.Frame == op.Ground, "on the ground's frame: " + p.Frame);
+    Is(Walk(w, p, X + 20, -70, 25), $"across the ground: stuck at {p.Pos}"); Run(w, 1); Is(Math.Abs(p.Pos.Y) < 0.4 && Math.Abs(p.Vel.Y) < 0.05 && !p.Dead, $"standing on the moon at {p.Pos}, {p.Vel}");
+    Is(!Walk(w, p, X - 20, -20, 12) && p.Pos.Z < -34, $"the hab's wall stops a walk through it: {p.Pos}");
+    Is(Walk(w, p, X, -45, 20) && Walk(w, p, X, -36.4), $"back to the lock: stuck at {p.Pos} in {p.Frame}"); Is(p.Frame == op.Id, "in the outpost's frame: " + p.Frame);
+    Is(Walk(w, p, X, -35.4), $"across the lock: {p.Pos}"); Ask(d.OutIn); Run(w, World.LockTime + 1); Is(l.In && !l.Out && l.P == 1 && Air(), $"filled: in {l.In} out {l.Out} {l.P:0.00} atm"); Is(Walk(w, p, X, -30), $"into the ready room: stuck at {p.Pos}");
+    // somebody outside a shut outer door: the lock pumps out and opens for them
+    p.Frame = op.Ground; p.Pos = new(X, 0.3, -44); p.Vel = D3.Zero; Run(w, 1); Is(!Walk(w, p, X, -37.5, 4) && p.Pos.Z < -38.0, $"the shut outer door stops them: {p.Pos}"); Run(w, World.LockTime + 1); Is(l.Out, "it opened for them");
+    Is(Walk(w, p, X, -36.4) && p.Frame == op.Id, $"in: {p.Pos} in {p.Frame}");
+});
 T("outposts: the autopilot takes a ship from a station across the system, down to an outpost and into a bay", () => {
     var w = New(); Quiet(w); Empty(w); var s = w.Ships[0]; var op = w.Sys.Sites.First(x => x.Type == "Outpost"); foreach (var f in s.Faults.ToList()) s.Repair(f); s.Fuel = s.FuelMax; w.Launch(s); Run(w, 20); s.Target = op.Id; w.SetAutopilot(s, 2); double t = 0; string last = "";
     while (s.Dock != DockState.Docked && t < 3600 && !s.Destroyed) { Run(w, 1); t++; if (s.ApNote != last && (int)t % 1 == 0) { Console.WriteLine($"        {t,5:0} s  {s.ApNote}  {(s.Pos - w.SiteNow[op.Id].pos).Length / 1000:0.0} km  {s.Super}"); last = s.ApNote; } }
@@ -920,6 +937,16 @@ T("a squatted wreck keeps air behind a soft airlock and plates over its windows;
     p.Give("torch"); w.Ready(p, "torch"); FaceTo(w, p, c); for (int i = 0; i < 60 * 6 && w.WreckAt(site)!.VentedAt == 0; i++) { w.Submit(p.Id, new CInput(new() { Fire = true })); w.Tick(); } w.Submit(p.Id, new CInput(default)); w.Tick();
     Is(w.WreckAt(site)!.VentedAt > 0, "the torch cut the airlock open"); Run(w, 0.5); Is(p.Wind.Length > 1, "the air pulls towards the cut " + p.Wind.Length);
     Run(w, 30); Is(p.Env < 0.01, "and is gone " + p.Env); var v = World.Load(w.Save()); Is(v.WreckAt(site)!.VentedAt == w.WreckAt(site)!.VentedAt, "saved");
+});
+T("the people in a wreck came on a boat: made when a ship comes near, locked while they live, the first aboard has her after", () =>
+{
+    var w = New(); Quiet(w); var site = w.Sys.Sites.First(s => s.Def == "wreck" && w.Raiders.Any(r => r.Site == s.Id)); var p = w.Players[0]; var mine = w.Ships.First(s => s.Owner == p.Id); Run(w, 2); Is(!w.Ships.Any(World.Unclaimed), "made before anybody came");
+    mine.Dock = DockState.Free; mine.DockedAt = ""; mine.Pos = w.SiteNow[site.Id].pos + new D3(3000, 0, 0); mine.Vel = mine.RefVel = w.SiteNow[site.Id].vel; p.Frame = mine.Id; p.Pos = new(0, 0, -7.35); p.Seated = true; Run(w, 2);
+    var b = w.Ships.FirstOrDefault(World.Unclaimed); Is(b != null && b.Model == "merlin" && w.WreckAt(site.Id)!.Boat == b.Id, "no boat"); var at = b!.Pos - w.SiteNow[site.Id].pos; Is(at.Length > 20 && at.Length < 200, $"moored {at.Length:F0} m off");
+    Is(w.Manned(b) && !w.May(p, b.Owner), "open while they live"); Run(w, 5); Is((b.Pos - w.SiteNow[site.Id].pos - at).Length < 1, "drifted off"); int n = w.Ships.Count; Run(w, 3); Is(w.Ships.Count == n, "a second boat");
+    foreach (var r in w.Raiders.Where(r => r.Site == site.Id)) { r.B.Dead = true; } Run(w, 1); Is(!w.Manned(b) && w.May(p, b.Owner) && World.Unclaimed(b), "theirs once they are dead");
+    p.Seated = false; p.Walking = true; p.Frame = b.Id; p.Pos = b.Def.Rooms[0].Box.Center with { Y = b.Def.Rooms[0].Box.Min.Y + 0.05 }; p.Up = D3.Up; p.Vel = D3.Zero; Run(w, 2); Is(b.Owner == p.Id, $"not taken: {b.Owner}");
+    var v = World.Load(w.Save()); Is(v.Ships.Any(s => s.Id == b.Id && s.Owner == p.Id) && v.WreckAt(site.Id)!.Boat == b.Id, "saved");
 });
 T("saves keep the people in wrecks; a save from before them finds them there", () =>
 {

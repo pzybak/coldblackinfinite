@@ -40,7 +40,7 @@ public static class Items
     };
 }
 
-public class StationState
+public partial class StationState
 {
     public string Id = ""; public Dictionary<string, double> Stock = new(), Target = new(), Made = new(), Used = new();
     public List<Contract> Board = new();
