@@ -591,7 +591,10 @@ T("air: outside, pressure and breath are the world's own, and good air comes in 
     {
         var w = Airy(out var s, out _, 500, sd, good ? BodyKind.Ocean : BodyKind.Ice); int i = good ? fit!.Id : w.Over(s.Pos); var b = w.Sys.Bodies[i]; var (up, along) = w.LowSun(b); Is(w.PutDown(s, i, up, along), "not down"); Run(w, 1); var p = w.Players[0]; p.SuitOn = !good; p.Seated = false; p.Walking = true; p.Up = D3.Up; p.Frame = s.LandedAt; p.Pos = new(25, 0, 0); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); double o2 = p.SuitO2; Run(w, 60);
         bool ok = w.Breathable(p, out var pr, out var temp); Console.WriteLine($"        {b.Name}: {pr:0.00} atm outside, {temp:0} °C, {(ok ? "fit to breathe" : "not fit to breathe")}"); Is(ok == good && Math.Abs(pr - b.SurfaceP / 101325) < 1e-6, $"{ok} {pr}"); Is(!p.Dead && p.Oxygen > 99 && (good ? p.SuitO2 == o2 : p.SuitO2 < o2 - 2), $"oxygen {p.Oxygen:0}, suit {o2:0} to {p.SuitO2:0}");
-        s.DoorOpen[s.Def.LockIn] = false; s.DoorOpen[s.Def.LockOut] = true; s.ForcedDoor = s.Def.LockOut; s.ForcedT = 4; Run(w, 3); Is(good ? s.P(s.Def.Airlock) > 0.45 : s.P(s.Def.Airlock) < 0.1, $"airlock at {s.P(s.Def.Airlock):0.00}");
+        s.DoorOpen[s.Def.LockIn] = false; s.DoorOpen[s.Def.LockOut] = true; s.ForcedDoor = s.Def.LockOut; s.ForcedT = 4; Run(w, 3); int lk = s.Def.Airlock; Is(Math.Abs(s.P(lk) - b.SurfaceP / 101325) < 0.05 && (good ? s.Good(lk) > 0.45 : s.Good(lk) < 0.1), $"airlock at {s.P(lk):0.00} atm, {s.Good(lk):0.00} of it breathable, outside {b.SurfaceP / 101325:0.00}");
+        if (good) continue;   // foul air: the lock is purged before it is filled, and pumps down to the air outside, not to nothing
+        s.DoorOpen[s.Def.LockOut] = false; s.ForcedDoor = -1; s.AirlockPump = 1; Run(w, 40); Is(s.AirlockPump == 0 && s.P(lk) > 0.95 && s.Rooms[lk].Foul < 0.01 && s.Good(lk) > 0.9, $"purged and filled: {s.P(lk):0.00} atm, foul {s.Rooms[lk].Foul:0.00}");
+        s.AirlockPump = -1; Run(w, 40); Is(s.AirlockPump == 0 && Math.Abs(s.P(lk) - s.ExtP) < 0.03, $"pumped to the outside's {s.ExtP:0.00} atm, not to nothing: {s.P(lk):0.00}");
     }
 });
 Console.WriteLine("economy");
@@ -777,20 +780,31 @@ T("outposts: out through the airlock onto the moon in a suit, a walk, and back i
     void Ask(int door) { FaceTo(w, p, d.Doors[door].Box.Center); Is(w.Look(p)?.Key == "leaf" + door, $"aimed at door {door} from {p.Pos}, saw {w.Look(p)?.Key}"); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.05); }
     bool Air() => w.Breathable(p, out _, out _);
     Is(Walk(w, p, X, -36), $"into the lock: stuck at {p.Pos}"); Is(Air(), "air in the lock");
-    Ask(d.OutOut); Run(w, World.LockTime + 1); Is(l.Out && !l.In && l.P == 0 && !Air(), $"pumped out: in {l.In} out {l.Out} {l.P:0.00} atm");
+    Ask(d.OutOut); Run(w, 1); Is(l.Goal == 0 && l.In, "the door itself worked the lock"); Use(w, p, "lockpanel", op.Id); Run(w, World.LockTime + 1); Is(l.Out && !l.In && l.P == 0 && !Air(), $"pumped out: in {l.In} out {l.Out} {l.P:0.00} atm");
     Is(Walk(w, p, X, -40), $"out of the door: stuck at {p.Pos} in {p.Frame}"); Is(p.Frame == op.Ground, "on the ground's frame: " + p.Frame);
     Is(Walk(w, p, X + 20, -70, 25), $"across the ground: stuck at {p.Pos}"); Run(w, 1); Is(Math.Abs(p.Pos.Y) < 0.4 && Math.Abs(p.Vel.Y) < 0.05 && !p.Dead, $"standing on the moon at {p.Pos}, {p.Vel}");
     Is(!Walk(w, p, X - 20, -20, 12) && p.Pos.Z < -34, $"the hab's wall stops a walk through it: {p.Pos}");
     Is(Walk(w, p, X, -45, 20) && Walk(w, p, X, -36.4), $"back to the lock: stuck at {p.Pos} in {p.Frame}"); Is(p.Frame == op.Id, "in the outpost's frame: " + p.Frame);
-    Is(Walk(w, p, X, -35.4), $"across the lock: {p.Pos}"); Ask(d.OutIn); Run(w, World.LockTime + 1); Is(l.In && !l.Out && l.P == 1 && Air(), $"filled: in {l.In} out {l.Out} {l.P:0.00} atm"); Is(Walk(w, p, X, -30), $"into the ready room: stuck at {p.Pos}");
+    Is(Walk(w, p, X, -35.4), $"across the lock: {p.Pos}"); Use(w, p, "lockpanel", op.Id); Run(w, World.LockTime + 1); Is(l.In && !l.Out && l.P == 1 && Air(), $"filled: in {l.In} out {l.Out} {l.P:0.00} atm"); Is(Walk(w, p, X, -30), $"into the ready room: stuck at {p.Pos}");
     // somebody outside a shut outer door: the lock pumps out and opens for them
     p.Frame = op.Ground; p.Pos = new(X, 0.3, -44); p.Vel = D3.Zero; Run(w, 1); Is(!Walk(w, p, X, -37.5, 4) && p.Pos.Z < -38.0, $"the shut outer door stops them: {p.Pos}"); Run(w, World.LockTime + 1); Is(l.Out, "it opened for them");
     Is(Walk(w, p, X, -36.4) && p.Frame == op.Id, $"in: {p.Pos} in {p.Frame}");
+    // the panel beside the inner door brings the lock back to the inside
+    p.Pos = new(X + 1.5, 0.02, -32.6); p.Vel = D3.Zero; Run(w, 0.3); Use(w, p, "lockcall", op.Id); Run(w, World.LockTime + 1); Is(l.In && !l.Out && l.P == 1, $"called in: in {l.In} out {l.Out} {l.P:0.00}");
 });
 T("outposts: the autopilot takes a ship from a station across the system, down to an outpost and into a bay", () => {
     var w = New(); Quiet(w); Empty(w); var s = w.Ships[0]; var op = w.Sys.Sites.First(x => x.Type == "Outpost"); foreach (var f in s.Faults.ToList()) s.Repair(f); s.Fuel = s.FuelMax; w.Launch(s); Run(w, 20); s.Target = op.Id; w.SetAutopilot(s, 2); double t = 0; string last = "";
     while (s.Dock != DockState.Docked && t < 3600 && !s.Destroyed) { Run(w, 1); t++; if (s.ApNote != last && (int)t % 1 == 0) { Console.WriteLine($"        {t,5:0} s  {s.ApNote}  {(s.Pos - w.SiteNow[op.Id].pos).Length / 1000:0.0} km  {s.Super}"); last = s.ApNote; } }
     Is(s.Dock == DockState.Docked && s.Hull == 100, $"{s.Dock} {s.ApNote} hull {s.Hull} after {t} s, {(s.Pos - w.SiteNow[op.Id].pos).Length:0} m off"); Console.WriteLine($"        docked at {op.Name} in {t / 60:0} min");
+});
+T("outposts: landed a few kilometres from a camp, the autopilot lifts off without touching the ground again and docks there", () => {
+    var w = New(); Quiet(w); Empty(w); var s = w.Ships[0]; var op = w.Sys.Sites.First(x => x.Type == "Outpost"); foreach (var f in s.Faults.ToList()) s.Repair(f); s.Fuel = s.FuelMax;
+    int b = op.Body; var u = (w.SiteNow[op.Id].pos - w.BodyNow[b]).Norm(); var e = u.Perp(); var up = (u * w.Sys.Bodies[b].R + e * 3500).Norm(); Is(w.PutDown(s, b, up, e.Cross(u).Norm()), "not down"); Run(w, 3); Is(s.Landed, "not landed");
+    s.Target = op.Id; w.SetAutopilot(s, 2); double t = 0, low = 1e9; bool lifted = false; while (s.Dock != DockState.Docked && t < 900 && !s.Destroyed) { Run(w, 0.5); t += 0.5; if (!s.Landed) lifted = true; if (lifted && s.Landed) break; }
+    Is(lifted && !s.Landed && s.Dock == DockState.Docked && s.Hull == 100, $"{s.Dock} landed {s.Landed} {s.ApNote} hull {s.Hull} after {t} s, {(s.Pos - w.SiteNow[op.Id].pos).Length:0} m off"); Console.WriteLine($"        docked in {t:0} s");
+    // and out again: once the clamps let go she holds herself up, and does not sink back onto the pad
+    w.Launch(s); t = 0; while (s.Dock != DockState.Free && t < 60) { Run(w, 0.1); t += 0.1; } Is(s.Dock == DockState.Free, $"not released: {s.Dock}"); double Alt() => (s.Pos - w.BodyNow[b]).Length - (w.SiteNow[op.Id].pos - w.BodyNow[b]).Length;
+    double a0 = Alt(); low = a0; for (int k = 0; k < 80; k++) { Run(w, 0.1); low = Math.Min(low, Alt()); } Console.WriteLine($"        released {a0:0.0} m over the pad's frame, lowest {low:0.0} m, {Alt():0.0} m after 8 s"); Is(low > a0 - 0.5 && s.Hull == 100, $"sank from {a0:0.0} to {low:0.0} m, hull {s.Hull}");
 });
 T("a ship's computer sits its user on the stool in front of it, facing the screen, docked or flying", () =>
 {
@@ -799,6 +813,7 @@ T("a ship's computer sits its user on the stool in front of it, facing the scree
         var (w, p, s, _) = Docked(); if (!docked) { w.Launch(s); Run(w, 40); } p.Seated = false; p.Walking = true; p.Frame = s.Id; p.Pos = new(0.6, 0.05, -2.2); p.Vel = D3.Zero; if (docked) { p.Frame = s.DockedAt; p.Pos = w.BayOf(s).Out(p.Pos); }
         Use(w, p, "term0", s.Id); var at = p.Frame == s.Id ? p.Pos : w.BayOf(s).In(p.Pos); var face = p.Frame == s.Id ? p.Rot * D3.Forward : w.BayOf(s).InDir(p.Rot * D3.Forward);
         Is(p.AtTerminal && (at - new D3(1.46, 0, -3.0)).Length < 0.1 && face.X > 0.95, $"docked {docked}: at {at}, facing {face}, at terminal {p.AtTerminal}");
+        w.Submit("p1", new CLeaveTerminal()); w.Tick(); var before = p.Pos; for (int i = 0; i < 40; i++) { w.Submit(p.Id, new CInput(new() { Z = 1 })); w.Tick(); } w.Submit(p.Id, new CInput(default)); w.Tick(); Is(!p.AtTerminal && (p.Pos - before).Length > 0.3, $"docked {docked}: stuck after getting up, moved {(p.Pos - before).Length:F2} m");
     }
 });
 T("the docks: every bay is reached on foot from customs, and every seat, desk and window stands clear", () => {

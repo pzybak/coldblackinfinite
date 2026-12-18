@@ -16,7 +16,7 @@ def merlin_cabin():
     end(s, wf(-3.8)); wall(s, 0.7, 1.2, 2, "flat"); wall(s, -1.2, -0.7, 1, "flat")
     end(s, wb(3)); wall(s, -1.2, -0.7, 0, "flat"); wall(s, 0.7, 1.2, 2, "flat")
     # port: the bunk forward, padding, the door to life support, the interlock aft
-    bunk(s, T(1.2, 0, 2.22)); s.at = wl(-1.2); back(s, 1.68, 3.8); wall(s, -0.442, 1.68, 1, "pads"); door_side(s, wl(-1.2, 1.0)); s.at = wl(-1.2); wall(s, -3.0, -1.7, 2, "flat"); strip(s, -1.7, -1.558)
+    bunk(s, T(-1.2, 0, 0) @ Matrix.Diagonal((0.78, 1, 1, 1)) @ T(1.2, 0, 0) @ T(1.2, 0, 2.22)); s.at = wl(-1.2); back(s, 1.68, 3.8); wall(s, -0.442, 1.68, 1, "pads"); door_side(s, wl(-1.2, 1.0)); s.at = wl(-1.2); wall(s, -3.0, -1.7, 2, "flat"); strip(s, -1.7, -1.558)   # the bunk narrowed to clear the cockpit doorway
     plc(s, T(1.2, 0, 4.6))
     # starboard: galley, the ship computer, the airlock door
     galley(s, T(-1.2, 0, 2.22)); s.at = wr(1.2); back(s, -3.8, -2.22); wall(s, -2.22, -1.74, 0, "flat"); terminal(s, T(-1.2, 0, 1.9)); s.at = wr(1.2); back(s, -1.74, -0.46)
@@ -75,14 +75,14 @@ def pelican_mess():
     s.at = wl(-1.9); s.plate(-0.1, 1.5, 1.05, 1.85, 0.02, 0.045, "cardboard", 0.02, 0.006); ring(s, -0.12, 1.52, 1.03, 1.87, 0.03, 0.02, 0.06, "paint_dark", 0.008)
     # starboard: the airlock and the workshop
     door_side(s, wr(1.9, 0.1)); door_side(s, wr(1.9, 2.2)); s.at = wr(1.9); wall(s, -3.2, -0.458, 0, "pads"); wall(s, 0.8, 1.642, 1); strip(s, 2.758, 3.0)
-    # the table: steel top on two pedestals, a bench each side bolted to the deck
-    s.at = I; s.box(-0.45, 0.45, 0.72, 0.76, -1.6, 0.4, "steel", 0.012); s.box(-0.47, 0.47, 0.7, 0.72, -1.62, 0.42, "paint_dark", 0.008)
+    # the table along the port wall, clear of the way between the doors fore and aft: steel top on two pedestals, a bench each side bolted to the deck
+    s.at = T(-1.15, 0, -0.3); s.box(-0.35, 0.35, 0.72, 0.76, -1.6, 0.4, "steel", 0.012); s.box(-0.37, 0.37, 0.7, 0.72, -1.62, 0.42, "paint_dark", 0.008)
     for z in (-1.1, -0.1): s.lathe((0, 0, z), (0, 1, 0), [(0, 0.2), (0.03, 0.2), (0.05, 0.06), (0.68, 0.05), (0.7, 0.12)], "paint_dark", 20)
     for q in (-1, 1):
-        a, b = sorted((q * 0.62, q * 0.9)); s.box(a, b, 0.4, 0.45, -1.5, 0.3, "paint_dark", 0.01); s.soft(a + 0.01, b - 0.01, 0.44, 0.5, -1.48, 0.28, "vinyl", 0.02, 0.01, 10, 0.004)
+        a, b = sorted((q * 0.48, q * 0.72)); s.box(a, b, 0.4, 0.45, -1.5, 0.3, "paint_dark", 0.01); s.soft(a + 0.01, b - 0.01, 0.44, 0.5, -1.48, 0.28, "vinyl", 0.02, 0.01, 10, 0.004)
         for z in (-1.3, 0.1): s.cyl(((a + b) / 2, 0, z), ((a + b) / 2, 0.4, z), 0.03, "steel", 10)
     for k, (x, z, m) in enumerate(((-0.2, -1.2, "white"), (0.15, -0.9, "red"), (-0.05, 0.1, "white"))): s.lathe((x, 0.76, z), (0, 1, 0), [(0, 0.03), (0.004, 0.038), (0.09, 0.04), (0.092, 0.034), (0.015, 0.032)], m, 18)
-    s.box(-0.12, 0.12, 0.76, 0.9, -0.55, -0.45, "steel", 0.006)
+    s.box(-0.12, 0.12, 0.76, 0.9, -0.55, -0.45, "steel", 0.006); s.at = I
     for q, m in ((1, wl(-1.9)), (0, wr(1.9))): s.at = m; soffit(s, -3.0 if q else -3.2, 3.2 if q else 3.0, q)
     ceiling(s, -1.67, 1.67, -3.2, 3, (-1.9, -0.2, 1.4, 2.85), ((0, -2.3, 1.2), (0, -0.6, 1.2), (0, 2.0, 0.9)), ((0.9, 0.7, 0.5, 0.6), (-0.9, -2.7, 0.5, 0.6))); s.at = I
     deck(s, -1.9, 1.9, -3.2, 3, 3, 6, "dplate")

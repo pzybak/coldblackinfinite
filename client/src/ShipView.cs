@@ -110,7 +110,7 @@ public partial class ShipView : Node3D
         p.T(Type.Text, "THIS SIDE", 16, 80, 22, dim, -1, 1); p.T(Type.Bold, $"{here:0.00} atm", p.W - 16, 80, 30, ink, 1);
         p.T(Type.Text, "BEYOND", 16, 118, 22, dim, -1, 1); p.T(Type.Bold, $"{there:0.00} atm", p.W - 16, 118, 30, ink, 1);
         bool pump = S.AirlockPump != 0 && (room == D.Airlock || other == D.Airlock); bool risk = Math.Abs(here - there) > 0.15; bool blink = (int)(Time.GetTicksMsec() / 400) % 2 == 0;
-        var (st, c) = pump ? (S.AirlockPump > 0 ? "FILLING" : "EMPTYING", new Color("ffae3d")) : risk ? ("DO NOT OPEN", new Color("ff4a2c")) : ("EQUAL", new Color("6fe39a"));
+        var (st, c) = pump ? (S.AirlockPump > 0 ? (S.Rooms[D.Airlock].Foul > 0.02 ? "PURGING" : "FILLING") : S.LockTo < 0.05 ? "EMPTYING" : "EQUALISING", new Color("ffae3d")) : risk ? ("DO NOT OPEN", new Color("ff4a2c")) : there > 0.05 && S.Good(other) < 0.45 ? ("EQUAL  UNFIT AIR", new Color("ffae3d")) : ("EQUAL", new Color("6fe39a"));
         p.R(10, 140, p.W - 20, 50, new Color(c, risk && !pump && blink ? 0.9f : 0.2f)); p.T(Type.Bold, st, p.W / 2, 177, 30, risk && !pump && blink ? new("0a0c0e") : c, 0, 2);
     }
     MeshInstance3D Led(Node3D home, Vector3 p, float s, float w = 0) { var m = new MeshInstance3D { Mesh = new BoxMesh { Size = new(w > 0 ? 0.004f : s, s, w > 0 ? w : s) }, Position = p, MaterialOverride = Mats.Glow("58e08a", 2.5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; home.AddChild(m); return m; }

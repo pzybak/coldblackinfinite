@@ -80,7 +80,9 @@ def ready():
     # a suit charging rack, an extinguisher, the board of who is outside
     s.at = frame((R, 0, 0), (0, 0, -1), (1, 0, 0))
     for z in (-2.2, 9.0, 29.5): s.box(-z - 0.2, -z + 0.2, 1.2, 1.75, 0.02, 0.2, "paint_orange", 0.02); s.cyl((-z, 1.25, 0.11), (-z, 1.68, 0.11), 0.07, "red", 14)
-    off(s); s.at = frame((R + 8, 0, 0), (0, 0, 1), (-1, 0, 0)); s.box(-1.2, 1.2, 1.1, 2.4, 0.02, 0.05, "plastic_white", 0.01); [s.box(-1.1 + i * 0.36, -0.82 + i * 0.36, 1.2, 2.3, 0.05, 0.055, "label", 0) for i in range(6)]; off(s)
+    off(s); s.at = frame((R + 8, 0, 0), (0, 0, 1), (-1, 0, 0)); s.box(7.0, 9.4, 1.1, 2.4, 0.02, 0.05, "plastic_white", 0.01); [s.box(7.1 + i * 0.36, 7.38 + i * 0.36, 1.2, 2.3, 0.05, 0.055, "label", 0) for i in range(6)]; off(s)   # beside the door to the hab, not across it
+    # the airlock's control beside its inner door: a steel box, a gauge, a lamp
+    s.box(OX + 1.3, OX + 1.7, 1.15, 1.65, -Z, -Z + 0.05, "paint_dark", 0.01); s.lathe((OX + 1.5, 1.45, -Z + 0.05), (0, 0, 1), [(0, 0.08), (0.01, 0.085), (0.02, 0.08)], "label", 20); s.box(OX + 1.42, OX + 1.58, 1.22, 1.28, -Z + 0.05, -Z + 0.06, "glow_green", 0)
     return s
 def lock():
     """The airlock out onto the moon: a steel box with a grating floor, benches to sit on while it cycles, a lamp over each door and the gauge between them."""
@@ -197,5 +199,5 @@ def outer():
 
 ALL = {"op_lock": lock, "op_ready": ready, "op_mess": mess, "op_bunk": bunk, "op_sick": sick, "op_out": outer, "op_bay": lambda: B.bay("op_bay", 105, PAL), "op_shutter": lambda: B.shutter("op_shutter", "paint_signal"),
        "op_leaf": lambda: leaf("op_leaf", 1.6, 2.6, "paint_slate", "glass_frost", "dplate"), "op_leaf_s": lambda: leaf("op_leaf_s", 0.7, 2.2, "paint_slate", "glass_frost", "dplate"),
-       "op_leaf_l": lambda: leaf("op_leaf_l", 0.8, 2.2, "paint_signal", "glass_frost", "dplate")}
+       "op_leaf_l": lambda: leaf("op_leaf_l", 0.8, 2.2, "paint_signal", "dplate", "dplate")}
 ROOMS = ["op_ready", "op_mess", "op_bunk", "op_sick", "op_lock"]

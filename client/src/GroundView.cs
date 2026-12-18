@@ -36,14 +36,14 @@ public partial class GroundView : Node3D
 
     sealed class Patch { public int Face, Level; public long X, Y; public Patch[]? Kids; public D3 Mid; public double Size; public Chunk? Mesh; public Job? Job; public ulong Seen, Wanted, Split; public D3 Sun; public D3 Origin; }
     sealed class Chunk { public MeshInstance3D M = null!; public ArrayMesh A = null!; public float K = -1; }
-    sealed class Job { public Patch P = null!; public D3 Sun; public volatile bool Cancel; public Vector3[] V = null!, N = null!; public Color[] C = null!; public Vector2[] Uv = null!, Uv2 = null!; public D3 Origin; public double Ms; }
+    sealed class Job { public Patch P = null!; public D3 Sun; public volatile bool Cancel; public Vector3[] V = null!, N = null!; public Color[] C = null!; public Vector2[] Uv = null!, Uv2 = null!; public Vector3[]? WV, WN; public Vector2[]? WUv, WUv2; public D3 Origin; public double Ms; }
 
     /// <summary>How far distances past Near are squeezed now, for the air that is drawn over the ground.</summary>
     public double Squeeze = 1;
     /// <summary>The light the air gives the ground: the sky's own, and the cloud shadow already taken off the sun at the eye, which the ground puts back to lay its own.</summary>
     public void Light(Body? b, Vector3 sky, float shade, D3 sun, float hours)
     {
-        _rocks.Light(sky); if (_body < 0 || _mat == null) return; bool mine = b?.Id == _body; _mat.SetShaderParameter("sky_light", mine ? sky : Vector3.Zero); _mat.SetShaderParameter("eye_shade", mine ? shade : 1); _mat.SetShaderParameter("sun_body", sun.V()); _mat.SetShaderParameter("hours", hours); _mat.SetShaderParameter("secs", (float)(_w.Now % 3600));
+        _rocks.Light(sky); if (_body < 0 || _mat == null) return; bool mine = b?.Id == _body; if (_seas.TryGetValue(_body, out var sm)) { sm.SetShaderParameter("sky_light", mine ? sky : Vector3.Zero); sm.SetShaderParameter("eye_shade", mine ? shade : 1); sm.SetShaderParameter("sun_body", sun.V()); sm.SetShaderParameter("hours", hours); sm.SetShaderParameter("secs", (float)(_w.Now % 3600)); } _mat.SetShaderParameter("sky_light", mine ? sky : Vector3.Zero); _mat.SetShaderParameter("eye_shade", mine ? shade : 1); _mat.SetShaderParameter("sun_body", sun.V()); _mat.SetShaderParameter("hours", hours); _mat.SetShaderParameter("secs", (float)(_w.Now % 3600));
     }
     readonly RockView _rocks = new();
     public void Setup(World w, SpaceView space) { _w = w; _space = space; AddChild(_rocks); }
@@ -72,7 +72,7 @@ public partial class GroundView : Node3D
         for (int k = 0; k < ApplyPerFrame && _done.TryDequeue(out var j); k++) Apply(j);
         // scale: the far ground is pulled in toward the eye so that it ends inside the depth range, and everything else in the sky is pushed out behind it
         double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, Math.Pow(body.R + _t.Relief, 2) - rin * rin)); double squeeze = far > FarFit ? (FarFit - Near) / (far - Near) : 1; Squeeze = squeeze;
-        _space.Behind = ready ? (float)Behind : 0; var cpd = new D3(cp.X, cp.Y, cp.Z); Shown = 0; _mat.SetShaderParameter("near", (float)Near); _mat.SetShaderParameter("squeeze", (float)squeeze);
+        _space.Behind = ready ? (float)Behind : 0; var cpd = new D3(cp.X, cp.Y, cp.Z); Shown = 0; _mat.SetShaderParameter("near", (float)Near); _mat.SetShaderParameter("squeeze", (float)squeeze); _mat.SetShaderParameter("eye_sun", SpaceView.EyeSun); if (_seas.TryGetValue(_body, out var sea)) { sea.SetShaderParameter("near", (float)Near); sea.SetShaderParameter("squeeze", (float)squeeze); sea.SetShaderParameter("eye_sun", SpaceView.EyeSun); }
         foreach (var p in _live) if (p.Mesh != null && p.Mesh.M.Visible)
         {   /* each chunk placed by its own factor, from its far edge, and the shader moves each vertex to the same squeeze: true size within Near, so things standing on the ground are not hidden behind ground drawn nearer than it is */
             Shown++; var at = rel + rot * p.Origin; double dmax = (at - cpd).Length + p.Size * 0.75, k2 = dmax <= Near || squeeze >= 1 ? 1 : (Near + (dmax - Near) * squeeze) / dmax; var dp = cpd + (at - cpd) * k2;
@@ -82,7 +82,7 @@ public partial class GroundView : Node3D
         if (_frame % 30 == 0) foreach (var p in _live.Where(p => _frame - p.Seen > 120).ToList()) { if (p.Job != null) { p.Job.Cancel = true; p.Job = null; } p.Mesh!.M.Visible = false; _pool.Push(p.Mesh); p.Mesh = null; _live.Remove(p); }
     }
 
-    ShaderMaterial Mat(int id) { if (!_mats.TryGetValue(id, out var m)) { m = new ShaderMaterial { Shader = Mats.Sh("ground") }; var b = _w.Sys.Bodies[id]; double texel = b.R * Math.PI / MapH; m.SetShaderParameter("map_from", (float)(texel * Seg * SplitK * 0.7)); m.SetShaderParameter("map_full", (float)(texel * Seg * SplitK * 1.6)); _mats[id] = m; if (b.SurfaceP > 0) { var o = AirView.Of(b); m.SetShaderParameter("worn", 1f); m.SetShaderParameter("sand", b.Kind == BodyKind.Desert ? 1f : 0f); m.SetShaderParameter("sea", b.Land.HasSea); m.SetShaderParameter("cover", (float)o.Cover); m.SetShaderParameter("cloud_h", (float)o.CloudH); m.SetShaderParameter("radius", (float)(b.R / 1000)); m.SetShaderParameter("seed", b.Seed % 1000 * 0.37f); } } return m; }
+    ShaderMaterial Mat(int id) { if (!_mats.TryGetValue(id, out var m)) { m = new ShaderMaterial { Shader = Mats.Sh("ground") }; var b = _w.Sys.Bodies[id]; double texel = b.R * Math.PI / MapH; m.SetShaderParameter("map_from", (float)(texel * Seg * SplitK * 0.7)); m.SetShaderParameter("map_full", (float)(texel * Seg * SplitK * 1.6)); _mats[id] = m; if (b.Land.HasSea) _seas[id] = SeaMat(b); if (b.SurfaceP > 0) { var o = AirView.Of(b); m.SetShaderParameter("worn", 1f); m.SetShaderParameter("sand", b.Kind == BodyKind.Desert ? 1f : 0f); m.SetShaderParameter("sea", b.Land.HasSea); m.SetShaderParameter("cover", (float)o.Cover); m.SetShaderParameter("cloud_h", (float)o.CloudH); m.SetShaderParameter("radius", (float)(b.R / 1000)); m.SetShaderParameter("seed", b.Seed % 1000 * 0.37f); } } return m; }
 
     void Switch(int body)
     {
@@ -119,7 +119,7 @@ public partial class GroundView : Node3D
         _running--; var p = j.P; if (p.Job != j) return; p.Job = null; if (j.Cancel || j.V == null) return; BuildMs += j.Ms; LastBuildMs = j.Ms; Built++;
         var c = p.Mesh ?? (_pool.Count > 0 ? _pool.Pop() : null); if (c == null) { c = new Chunk { A = new ArrayMesh() }; c.M = new MeshInstance3D { Mesh = c.A, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; AddChild(c.M); }
         c.A.ClearSurfaces(); var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = j.V; arr[(int)Mesh.ArrayType.Normal] = j.N; arr[(int)Mesh.ArrayType.Color] = j.C; arr[(int)Mesh.ArrayType.TexUV] = j.Uv; arr[(int)Mesh.ArrayType.TexUV2] = j.Uv2; arr[(int)Mesh.ArrayType.Index] = Index;
-        c.A.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); c.A.SurfaceSetMaterial(0, _mat); c.M.Visible = false; if (p.Mesh == null) _live.Add(p); p.Mesh = c; p.Sun = j.Sun; p.Origin = j.Origin; static float M(double q) => (float)(q - Math.Floor(q / 64) * 64); c.M.SetInstanceShaderParameter("base", new Vector3(M(j.Origin.X), M(j.Origin.Y), M(j.Origin.Z)));
+        c.A.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); c.A.SurfaceSetMaterial(0, _mat); AddSea(c, j); c.M.Visible = false; if (p.Mesh == null) _live.Add(p); p.Mesh = c; p.Sun = j.Sun; p.Origin = j.Origin; static float M(double q) => (float)(q - Math.Floor(q / 64) * 64); c.M.SetInstanceShaderParameter("base", new Vector3(M(j.Origin.X), M(j.Origin.Y), M(j.Origin.Z)));
     }
 
     // ------------------------------------------------------------------ building a chunk, on a worker thread
@@ -141,17 +141,19 @@ public partial class GroundView : Node3D
     static void Build(Job j, Terrain t, int f, int level, long x, long y, double size)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew(); double n = 1L << level, a0 = -1 + 2 * x / n, b0 = -1 + 2 * y / n, ext = 2 / n, sp = size / Seg; int W = Seg + 3; var pos = new D3[W * W]; var dir = new D3[W * W]; var spot = new Terrain.Spot[W * W];
-        for (int i = 0; i < W; i++) for (int k = 0; k < W; k++) { if (j.Cancel) return; var d = Dir(f, a0 + ext * (i - 1) / Seg, b0 + ext * (k - 1) / Seg); var s = t.At(d, sp); int q = i * W + k; dir[q] = d; spot[q] = s; pos[q] = d * (t.R + Math.Max(s.H, t.Sea)); }
+        for (int i = 0; i < W; i++) for (int k = 0; k < W; k++) { if (j.Cancel) return; var d = Dir(f, a0 + ext * (i - 1) / Seg, b0 + ext * (k - 1) / Seg); var s = t.At(d, sp); int q = i * W + k; dir[q] = d; spot[q] = s; }
+        bool water = Wet(t, spot, dir, size);   /* near water: the sea bed at its own depth, and the sea a surface of its own over it */
+        for (int q = 0; q < W * W; q++) pos[q] = dir[q] * (t.R + (water ? spot[q].H : Math.Max(spot[q].H, t.Sea)) - (t.Flats.Count > 0 ? t.Sink(dir[q]) : 0));
         var origin = pos[(Seg / 2 + 1) * W + Seg / 2 + 1]; j.Origin = origin; int nv = G * G + Rim; var V = new Vector3[nv]; var N = new Vector3[nv]; var C = new Color[nv]; var U = new Vector2[nv]; var U2 = new Vector2[nv];
         for (int i = 0; i < G; i++) for (int k = 0; k < G; k++)
         {
             if (j.Cancel) return; int q = (i + 1) * W + k + 1, v = i * G + k; var d = dir[q]; var nn = (pos[q + W] - pos[q - W]).Cross(pos[q + 1] - pos[q - 1]).Norm(); if (nn.Dot(d) < 0) nn = -nn;
-            V[v] = (pos[q] - origin).V(); N[v] = nn.V(); C[v] = Paint(spot[q], 1 - nn.Dot(d), t.Tone(d, sp), t, d); U[v] = new((float)d.X, (float)d.Y); U2[v] = new((float)d.Z, i % 2 == 0 && k % 2 == 0 ? Shade(t, pos[q], d, nn, j.Sun, sp, size) : 0);
+            V[v] = (pos[q] - origin).V(); N[v] = nn.V(); C[v] = Paint(spot[q], 1 - nn.Dot(d), t.Tone(d, sp), t, d); if (water) C[v] = SeaBed(C[v], spot[q].H - t.Sea); U[v] = new((float)d.X, (float)d.Y); U2[v] = new((float)d.Z, i % 2 == 0 && k % 2 == 0 ? Shade(t, pos[q], d, nn, j.Sun, sp, size) : 0);
         }
         // shadows were worked out at every other vertex; the rest take the mean of their worked-out neighbours
         for (int i = 0; i < G; i++) for (int k = 0; k < G; k++) { if (i % 2 == 0 && k % 2 == 0) continue; float a = 0; int c = 0; for (int di = -1; di <= 1; di++) for (int dk = -1; dk <= 1; dk++) { int ii = i + di, kk = k + dk; if (ii < 0 || kk < 0 || ii >= G || kk >= G || ii % 2 != 0 || kk % 2 != 0) continue; a += U2[ii * G + kk].Y; c++; } U2[i * G + k].Y = c > 0 ? a / c : 1; }
         double skirt = sp * 4 + 2; for (int k = 0; k < Rim; k++) { int e = RingIdx[k], v = G * G + k; var d = new D3(U[e].X, U[e].Y, U2[e].X); V[v] = V[e] - (d * skirt).V(); N[v] = N[e]; C[v] = C[e]; U[v] = U[e]; U2[v] = U2[e]; }
-        j.V = V; j.N = N; j.C = C; j.Uv = U; j.Uv2 = U2; j.Ms = sw.Elapsed.TotalMilliseconds;
+        if (water) SeaSurface(j, t, dir, W, origin); j.V = V; j.N = N; j.C = C; j.Uv = U; j.Uv2 = U2; j.Ms = sw.Elapsed.TotalMilliseconds;
     }
     /// <summary>How much of the sun a point of ground sees, 0 to 1: steps toward the sun in growing strides, each against coarser ground, keeping the lowest angle above it. The sun is half a degree wide, so the edge is that soft.</summary>
     public static float Shade(Terrain t, D3 p, D3 up, D3 n, D3 sun, double sp, double size)

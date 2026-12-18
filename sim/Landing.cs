@@ -104,13 +104,13 @@ public partial class World
         // settle: turn her square to the ground under the feet, and set the feet on it
         var q = (Quat.FromTo(sup, nrm) * s.Rot).Norm(); D3 fc = D3.Zero, pc = D3.Zero; for (int k = 0; k < feet.Length; k++) { fc += feet[k]; pc += pts[k]; } fc /= feet.Length; pc /= feet.Length; var pos = s.Pos - nrm * nrm.Dot(s.Pos + q * fc - pc);
         var id = GroundId(i, inv * (pos - c), inv * (q * D3.Forward)); var g = Spot(id)!; var fr = (rot * g.Rot).Norm(); var fp = c + rot * g.Origin;
-        s.LandedAt = id; s.LandPos = fr.Inv() * (pos - fp); s.LandRot = (fr.Inv() * q).Norm(); s.Landed = true; s.LandT = 0; s.Push = 0; s.Open = Air.Fit(b) ? Math.Min(1, b.SurfaceP / 101325) : 0; s.Gear = true; s.GearT = 1; s.Autopilot = 0; s.CpuControl = false; s.Throttle = 0; s.Strafe = s.Rates = s.AngVel = D3.Zero; s.Super = Sc.Off; s.ScCharge = 0;
+        s.LandedAt = id; s.LandPos = fr.Inv() * (pos - fp); s.LandRot = (fr.Inv() * q).Norm(); s.Landed = true; s.LandT = 0; s.Push = 0; s.Open = b.SurfaceP / 101325; s.OutFoul = !Air.Fit(b); s.Gear = true; s.GearT = 1; s.Autopilot = 0; s.CpuControl = false; s.Throttle = 0; s.Strafe = s.Rates = s.AngVel = D3.Zero; s.Super = Sc.Off; s.ScCharge = 0;
         Sit(s, 0); Event("land", s.Id, Math.Clamp(sink / LandSink, 0.1, 1)); Say(s, $"Down on {b.Name}"); return true;
     }
     /// <summary>A landed ship's pose for the end of this tick, from where she stands in her ground frame. She costs nothing more to keep.</summary>
     void Sit(Ship s, double dt)
     {
-        if (Spot(s.LandedAt) is not { } g) { s.Landed = false; return; } { var gb = Sys.Bodies[g.Body]; s.Open = Air.Fit(gb) ? Math.Min(1, gb.SurfaceP / 101325) : 0; s.OutT = gb.SurfaceP > 0 ? gb.SurfaceT - 273.15 : -90; s.Skin += (gb.SurfaceT - s.Skin) * Math.Min(1, dt / 60); } var (fp, fv, fr, _) = GroundPose(g, true); s.LandT += dt;
+        if (Spot(s.LandedAt) is not { } g) { s.Landed = false; return; } { var gb = Sys.Bodies[g.Body]; s.Open = gb.SurfaceP / 101325; s.OutFoul = !Air.Fit(gb); s.OutT = gb.SurfaceP > 0 ? gb.SurfaceT - 273.15 : -90; s.Skin += (gb.SurfaceT - s.Skin) * Math.Min(1, dt / 60); } var (fp, fv, fr, _) = GroundPose(g, true); s.LandT += dt;
         s.Pos = fp + fr * (s.LandPos - s.LandRot * D3.Up * Sag(s)); s.Rot = (fr * s.LandRot).Norm(); s.Vel = s.RefVel = fv; s.AngVel = s.Felt = D3.Zero; s.Warn = null; s.Ref = Sys.Bodies[g.Body].Name; s.D("flight").Work = 0; _grav.Remove(s.Id);
     }
     /// <summary>A tick standing on the ground: she stays put unless the pilot lifts her (thrust up, the launch key, or an autopilot other than setting down).</summary>

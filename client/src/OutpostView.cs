@@ -57,7 +57,7 @@ public partial class OutpostView : HallView
     });
     protected override void Outside()
     {
-        Models.Make("op_out", _out); { var b = D.Doors[D.OutOut].Box; var n = new Node3D { Position = new((float)b.Center.X, (float)b.Min.Y, (float)b.Center.Z) }; _out.AddChild(n); _outL = Models.Make("op_leaf_l", n); _outR = Models.Make("op_leaf_l", n); _outR.Rotation = new(0, Pi, 0); }
+        Models.Make("op_out", _out); Models.Make("op_lock", _out);   /* seen through the open outer door from outside */ { var b = D.Doors[D.OutOut].Box; var n = new Node3D { Position = new((float)b.Center.X, (float)b.Min.Y, (float)b.Center.Z) }; _out.AddChild(n); _outL = Models.Make("op_leaf_l", n); _outR = Models.Make("op_leaf_l", n); _outR.Rotation = new(0, Pi, 0); }
         // the banks are the moon's own dust pushed up: the colour of the ground they came off
         if (W.Spot(Site.Ground) is { } g) { var bd = W.Sys.Bodies[g.Body]; var n = g.Origin.Norm(); var m = (ShaderMaterial)Models.Mat("rock").Duplicate(); m.SetShaderParameter("tint", GroundView.Paint(bd.Land.At(n), 0, 0, bd.Land, n)); m.SetShaderParameter("dirt", 0.2f); void Walk(Node x) { if (x is MeshInstance3D { Mesh: { } me } mi) for (int i = 0; i < me.GetSurfaceCount(); i++) if (me.SurfaceGetMaterial(i)?.ResourceName == "rock") mi.SetSurfaceOverrideMaterial(i, m); foreach (var c in x.GetChildren()) Walk(c); } Walk(_out); }
         foreach (var bth in D.Berths) { Art.Put(_out, Art.Bay($"{D.Berths.IndexOf(bth) + 1:00}", Tint), bth.Place(new D3(13.4 + 0.9, 17.4, 1)).V(), -Pi / 2 + bth.Turn * Pi / 2, 3.4f, 2.19f, 0.2f, 1.2f); foreach (var (x, z) in new[] { (-12.4, -14.4), (12.4, -14.4), (-12.4, 16.4), (12.4, 16.4) }) Beacons((bth.Place(new D3(x, 19.2, z)).V(), "ffb040")); }

@@ -6,7 +6,7 @@ render_mode cull_disabled, ambient_light_disabled;
 #include "res://shaders/regolith.gdshaderinc"
 #include "res://shaders/clouds.gdshaderinc"
 // where there is air (client/src/AirView.cs): light from the whole sky, cloud shadow, and water (COLOR.a under a half: the sea, deeper toward nothing)
-uniform float worn = 0.0; uniform float sand = 0.0; uniform vec3 sky_light = vec3(0.0); uniform float cover = 0.0; uniform float cloud_h = 3.0; uniform float seed = 0.0; uniform float hours = 0.0; uniform float radius = 1000.0; uniform vec3 sun_body = vec3(0.0, 1.0, 0.0); uniform float eye_shade = 1.0; uniform bool sea = false; uniform float secs = 0.0;
+uniform float worn = 0.0; uniform float sand = 0.0; uniform vec3 sky_light = vec3(0.0); uniform float cover = 0.0; uniform float cloud_h = 3.0; uniform float seed = 0.0; uniform float hours = 0.0; uniform float radius = 1000.0; uniform vec3 sun_body = vec3(0.0, 1.0, 0.0); uniform float eye_shade = 1.0; uniform bool sea = false; uniform float secs = 0.0; uniform float eye_sun = 1.0;   // how much the sun light was dimmed for the eye being in this body's shadow: put back here, since the ground has its own
 varying float wet; varying float rough;
 instance uniform vec3 base = vec3(0.0);   // the chunk's origin in the body's axes, modulo REG_SPAN: where the fine grain is measured from
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap, repeat_enable;
@@ -45,7 +45,7 @@ void fragment() {
 		col = mix(col, water, wet); n = normalize(mix(n, wn, wet)); shine = sky_light * fr * 1.2 * wet;
 	}
 	if (cover > 0.0) { vec3 p = normalize(bdir); float ms = max(dot(p, sun_body), 0.06); sv *= (1.0 - 0.8 * cl_cover(normalize(p + (sun_body - p * ms) * cloud_h / (radius * ms)), seed, cover, hours, radius, max(d * 0.000002, 0.4))) / max(eye_shade, 0.1); }
-	sun_vis = sv; ALBEDO = col; NORMAL = n; ROUGHNESS = 1.0; METALLIC = 0.0; SPECULAR = 0.0; EMISSION = col * 0.0025 + col * sky_light * (0.55 + 0.45 * dot(n, up)) + shine;
+	sun_vis = sv / max(eye_sun, 0.002); ALBEDO = col; NORMAL = n; ROUGHNESS = 1.0; METALLIC = 0.0; SPECULAR = 0.0; EMISSION = col * 0.0025 + col * sky_light * (0.55 + 0.45 * dot(n, up)) + shine;
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT); if (nl > 0.0) { float nv = max(dot(NORMAL, VIEW), 0.0); float brdf = mix(nl, 2.0 * nl / (nl + nv + 1e-4), mix(0.6, 0.15, worn));

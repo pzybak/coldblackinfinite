@@ -32,7 +32,7 @@ public partial class World
     /// <summary>What flight assist adds, in the ship's axes, to hold the ship up against the body under it in the ground frame; nothing elsewhere.</summary>
     D3 Hold(Ship s)
     {
-        int i = Over(s.Pos); if (i < 0 || Nearest(s.Pos, 40000) != null) return D3.Zero; var d = s.Pos - BodyNow[i]; double l = d.Length, g = Sys.Bodies[i].Mu / (l * l); var up = d / l;
+        int i = Over(s.Pos); if (i < 0 || Nearest(s.Pos, 40000) is { Ground: "" }) return D3.Zero;   /* a station in space holds nothing up; one standing on the ground does not change the gravity */ var d = s.Pos - BodyNow[i]; double l = d.Length, g = Sys.Bodies[i].Mu / (l * l); var up = d / l;
         var v = s.Vel - Sys.BodyVel(i, Now); var vh = v - up * v.Dot(up); double carried = Math.Clamp(vh.LengthSq / l / g, 0, 1);   /* moving sideways round the body is part of an orbit: that much of gravity needs no holding up, and holding it anyway lifts her */
         return s.Rot.Inv() * (up * (g * (1 - carried)));
     }

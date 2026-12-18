@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 using ColdBlack.Sim.Computer;
 namespace ColdBlack.Sim;
 
-public class RoomState { public double Gas, Temp = 20, Valve = 1, Fire; }
+public class RoomState { public double Gas, Temp = 20, Valve = 1, Fire; /* how much of the gas is air from outside that nobody can breathe, 0 to 1 */ public double Foul; }
 public class Breaker { public double Rating, Heat, Load; public bool Closed = true, Bypass; }
 public class Dev { public int Circuit; public bool On = true, Cable = true, Powered; public double Health = 100, Load, Work; }
 /// <summary>A concrete thing that is broken, where it is, and what caused it. Nothing lands here at random.</summary>
@@ -81,12 +81,18 @@ public class Ship
     /// <summary>The reactor output one unit of fuel an hour is good for, give or take: a bigger reactor working as hard burns more.</summary>
     public const double FuelKw = 36;
     public Dev D(string id) => Devs[Array.FindIndex(Def.Devices, d => d.Id == id)];
+    /// <summary>Gas coming into a room, and how foul it is: the room's foulness becomes the mixture's.</summary>
+    static void Mix(RoomState r, double g, double foul) { if (g <= 0) return; double t = r.Gas + g; r.Foul = t > 1e-9 ? (r.Foul * Math.Max(0, r.Gas) + foul * g) / t : foul; r.Gas = t; }
+    /// <summary>How much of a room's air can be breathed, as a pressure in atm.</summary>
+    public double Good(int room) => room < 0 ? (OutFoul ? 0 : ExtP) : Rooms[room].Foul > 0.15 ? 0 : P(room) * (1 - Rooms[room].Foul);   /* past a little of it, the outside air poisons whatever good air is left */
+    /// <summary>What pumping the airlock out brings it to: docked, nothing, the old way; on a world, the pressure of its air.</summary>
+    [JsonIgnore] public double LockTo => Dock == DockState.Docked ? 0 : ExtP;
     public double P(int room) => room < 0 ? ExtP : Rooms[room].Gas / Def.Rooms[room].Box.Volume;
     /// <summary>The air in the bay it stands in, 0 to 1 atm: pumped down before the lift moves and up again after it, while docked or on the pad.</summary>
     public double BayP = 1; /* set when it has asked to leave: the bay is being pumped down under it */ public bool Venting; /* how far a docking tube has reached out to it, 0 to 1 */ public double Tube; [JsonIgnore, Net] public bool Held;
     [JsonIgnore] public double ExtP => Dock == DockState.Docked ? BayP : Open;
     /// <summary>On the ground of a world with air fit to breathe: that air, 0 to 1 atm, which comes in through an open airlock. Air nobody can breathe counts as none: the lock keeps it out as it does vacuum. And how warm it is out there, °C.</summary>
-    [JsonIgnore, Net] public double Open, OutT = -90;
+    [JsonIgnore, Net] public double Open, OutT = -90; /* whether the air outside, when there is any, cannot be breathed */ [JsonIgnore, Net] public bool OutFoul;
     /// <summary>How hot the skin is, K, and how hard the air pushes on the hull, Pa. Every copy works them out from how she flies.</summary>
     [JsonIgnore] public double Skin = 250, Push;
     /// <summary>What a hole in the hull lets in: the bay's air, but only a tube's air at the airlock, the rest of the hull still being in vacuum.</summary>
@@ -149,12 +155,13 @@ public class Ship
         if (D("o2gen").Powered && D("o2gen").Work > 0) { Air = Math.Min(AirMax, Air + 0.5 * dt); Water = Math.Max(0, Water - 0.006 * dt); }
         if (D("recycler").Powered) Water = Math.Min(WaterMax, Water + 0.0045 * dt);
         if (ForcedT > 0 && (ForcedT -= dt) <= 0) ForcedDoor = -1; if (AirlockPump >= 0) LockCycle = false;
-        int lk = Def.Airlock; if (AirlockPump < 0) LockVented = true; else if (AirlockPump > 0 || DoorOpen[Def.LockIn]) LockVented = false; bool lockShut = LockVented || DoorOpen[Def.LockOut] && ExtP < 0.5;
+        int lk = Def.Airlock; if (AirlockPump < 0) LockVented = true; else if (AirlockPump > 0 || DoorOpen[Def.LockIn]) LockVented = false; bool lockShut = LockVented || DoorOpen[Def.LockOut] || Rooms[lk].Foul > 0.02;   /* no air from the tanks into a lock open to the outside, nor into one still full of the outside's air */
         for (int i = 0; i < Rooms.Length; i++)
         {
             var r = Rooms[i]; double p = P(i); bool duct = !(i == lk && lockShut) && !Faults.Any(f => f.Kind == "duct" && f.Room == i);
-            if (duct && r.Valve > 0.02 && p < 0.998 && Air > 0) { var f = Math.Min(Math.Min(Air, 4 * r.Valve * dt), (1 - p) * V(i)); r.Gas += f; Air -= f; }
-            foreach (var f in Faults) if (f.Kind == "breach" && f.Room == i) r.Gas += (Around - p) * Math.Min(1.2 * f.Sev * dt, V(i) * 0.5);
+            if (duct && r.Valve > 0.02 && p < 0.998 && Air > 0) { var f = Math.Min(Math.Min(Air, 4 * r.Valve * dt), (1 - p) * V(i)); Mix(r, f, 0); Air -= f; }
+            if (duct && r.Foul > 0 && D("o2gen").Powered) { r.Foul *= Math.Exp(-dt / 90); if (r.Foul < 1e-4) r.Foul = 0; }   // the scrubbers take out what came in from outside
+            foreach (var f in Faults) if (f.Kind == "breach" && f.Room == i) { double g = (Around - p) * Math.Min(1.2 * f.Sev * dt, V(i) * 0.5); if (g > 0) Mix(r, g, OutFoul ? 1 : 0); else r.Gas += g; }
             if (D("heater").Powered && D("heater").Work > 0 && r.Valve > 0.02 && p > 0.2 && r.Temp < 22) r.Temp += 0.12 * dt;
             if (i == Def.Engine && Fuel > 0 && r.Temp < 24) r.Temp += 0.02 * dt;
             double amb = Dock == DockState.Docked ? 19 : OutT; r.Temp += (amb - r.Temp) * dt / (p < 0.1 ? 500 : 3600);
@@ -168,16 +175,21 @@ public class Ship
         for (int i = 0; i < DoorOpen.Length; i++)
         {
             Flow[i] = 0; if (!DoorOpen[i]) continue; var d = Def.Doors[i]; var a = Rooms[d.A]; double va = V(d.A);
-            if (d.B < 0) { double g = (ExtP * va - a.Gas) * (1 - Math.Exp(-4 * dt)); a.Gas += g; Flow[i] = -g / dt; continue; }
-            var b = Rooms[d.B]; double vb = V(d.B), eq = (a.Gas + b.Gas) / (va + vb), k = 1 - Math.Exp(-2.5 * dt); Flow[i] = (a.Gas - eq * va) * k / dt; a.Gas += (eq * va - a.Gas) * k; b.Gas += (eq * vb - b.Gas) * k;
+            if (d.B < 0) { double g = (ExtP * va - a.Gas) * (1 - Math.Exp(-4 * dt)); double of = Dock == DockState.Docked || !OutFoul ? 0 : 1; if (g > 0) Mix(a, g, of); else a.Gas += g; if (ExtP > 0.05) a.Foul += (of - a.Foul) * (1 - Math.Exp(-0.4 * dt)); Flow[i] = -g / dt; continue; }   // through an open door the air outside mixes in, not only what pressure pushes
+            var b = Rooms[d.B]; double vb = V(d.B), eq = (a.Gas + b.Gas) / (va + vb), k = 1 - Math.Exp(-2.5 * dt), m = (a.Gas - eq * va) * k; Flow[i] = m / dt; if (m > 0) { a.Gas -= m; Mix(b, m, a.Foul); } else { b.Gas += m; Mix(a, -m, b.Foul); } if (a.Foul != b.Foul && a.Gas + b.Gas > 1e-6) { double ef = (a.Foul * a.Gas + b.Foul * b.Gas) / (a.Gas + b.Gas), kf = 1 - Math.Exp(-0.3 * dt); a.Foul += (ef - a.Foul) * kf; b.Foul += (ef - b.Foul) * kf; }
             double t = (a.Temp * va + b.Temp * vb) / (va + vb), kt = 1 - Math.Exp(-0.25 * dt); a.Temp += (t - a.Temp) * kt; b.Temp += (t - b.Temp) * kt;
             if (a.Fire > 0.6 && b.Fire == 0 && P(d.B) > 0.4) b.Fire = 0.1; if (b.Fire > 0.6 && a.Fire == 0 && P(d.A) > 0.4) a.Fire = 0.1;
         }
         if (AirlockPump != 0)
         {
             var r = Rooms[lk]; double f = 3.2 * dt;
-            if (AirlockPump < 0) { f = Math.Min(f, r.Gas); r.Gas -= f; Air = Math.Min(AirMax, Air + f); if (r.Gas < 0.05) { r.Gas = 0; AirlockPump = 0; if (LockCycle) DoorOpen[Def.LockOut] = true; LockCycle = false; } }
-            else { f = Math.Min(Math.Min(f, Air), Math.Max(0, V(lk) - r.Gas)); r.Gas += f; Air -= f; if (P(lk) > 0.99 || Air <= 0) AirlockPump = 0; }
+            if (AirlockPump < 0)   // down to the pressure outside, whatever it is, then the outer door may open
+            {
+                double to = LockTo * V(lk); if (r.Gas < to) Mix(r, Math.Min(f, to - r.Gas), Dock == DockState.Docked || !OutFoul ? 0 : 1); else { f = Math.Min(f, r.Gas - to); r.Gas -= f; Air = Math.Min(AirMax, Air + f * (1 - r.Foul)); }   /* thicker air outside than in: its vent lets it in */
+                if (Math.Abs(r.Gas - to) <= 0.01 * V(lk)) { if (r.Gas < 0.05 * V(lk) && to < 0.05 * V(lk)) { r.Gas = 0; r.Foul = 0; } AirlockPump = 0; if (LockCycle) DoorOpen[Def.LockOut] = true; LockCycle = false; }
+            }
+            else if (r.Foul > 0.02 && r.Gas > 0.03 * V(lk)) { f = Math.Min(f, r.Gas); r.Gas -= f; Air = Math.Min(AirMax, Air + f * (1 - r.Foul)); if (r.Gas <= 0.03 * V(lk)) { r.Gas = 0; r.Foul = 0; } }   // purged of the outside air before it is filled
+            else { f = Math.Min(Math.Min(f, Air), Math.Max(0, V(lk) - r.Gas)); Mix(r, f, 0); Air -= f; if (P(lk) > 0.99 || Air <= 0) AirlockPump = 0; }
         }
         // --- modules
         for (int i = 0; i < 2; i++)

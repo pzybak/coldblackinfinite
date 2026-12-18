@@ -104,6 +104,8 @@ public sealed partial class Terrain
     /// <summary>Ground levelled by people: at unit direction n, flat at height h out to r metres, then easing back into the land by FlatEdge times r. No loose rock lies on it.</summary>
     public readonly List<(D3 n, double r, double h)> Flats = new(); public const double FlatEdge = 1.8;
     /// <summary>Whether unit direction n is on levelled ground or its edge.</summary>
+    /// <summary>How far to draw the ground below where it is under a levelled place, m: a few centimetres, so a floor laid on it does not flicker through it. Drawing only; the ground is solid where it was.</summary>
+    public double Sink(D3 n) { foreach (var (fn, fr, _) in Flats) { double d = (n - fn).Length * R; if (d < fr * 1.2) return d <= fr ? 0.05 : 0.05 * (1 - (d - fr) / (fr * 0.2)); } return 0; }
     public bool Levelled(D3 n) { foreach (var (fn, fr, _) in Flats) if ((n - fn).Length * R < fr * FlatEdge) return true; return false; }
     /// <summary>The ground that weather makes, on top of basins and hills: ranges of mountains cut by valleys, in belts; continents and sea floors; dunes on the low dry plains.</summary>
     double Weathered(D3 p, double detail, double mare)

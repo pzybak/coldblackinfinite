@@ -82,11 +82,14 @@ public partial class Ui
     string Age(Bulletin b) => b.Live ? "live" : (W.Now - b.At) / 60 is var m && m < 60 ? $"{m:0} min old" : $"{(W.Now - b.At) / 3600:0.0} h old";
     /// <summary>Text column of fixed width, right-aligned.</summary>
     void Num(Container r, string s, float w, Color? c = null, int z = 15) => L(r, s, c, z, false, w).HorizontalAlignment = HorizontalAlignment.Right;
+    ScrollContainer? _sideSc;
     public void Nav()
     {
         var vs = GetViewportRect().Size; Show("nav", $"{W.Sys.Name} system", vs.X - 60, vs.Y - 50, () =>
         {
-            var h = Row(); h.AddThemeConstantOverride("separation", 18); _map = new MapView { U = this, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new(400, vs.Y - 200) }; h.AddChild(_map); var side = new VBoxContainer { CustomMinimumSize = new(440, 0) }; side.AddThemeConstantOverride("separation", 5); h.AddChild(side); var ship = W.Ships.FirstOrDefault(s => s.Owner == P.Id && !s.Destroyed);
+            var h = Row(); h.AddThemeConstantOverride("separation", 18); float tall = vs.Y - 190; _map = new MapView { U = this, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new(400, tall) }; h.AddChild(_map);
+            int keep = _sideSc != null && GodotObject.IsInstanceValid(_sideSc) ? _sideSc.ScrollVertical : 0; var sc = _sideSc = new ScrollContainer { CustomMinimumSize = new(456, tall), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled }; h.AddChild(sc); Callable.From(() => sc.ScrollVertical = keep).CallDeferred();   /* the page fits the screen; only this list scrolls, and keeps its place as it refreshes */
+            var side = new VBoxContainer { CustomMinimumSize = new(440, 0) }; side.AddThemeConstantOverride("separation", 5); sc.AddChild(side); var ship = W.Ships.FirstOrDefault(s => s.Owner == P.Id && !s.Destroyed);
             // what to look for
             var g = new GridContainer { Columns = 10 }; g.AddThemeConstantOverride("h_separation", 3); g.AddThemeConstantOverride("v_separation", 3); L(side, "Show prices for", Dim, 14); side.AddChild(g); var goods = W.Prices.Values.SelectMany(b => b.P.Keys).Concat(new[] { "ferrite", "cuprite", "rareearth" }).Distinct().OrderBy(x => Array.FindIndex(Items.List, i => i.Id == x)).ToList();
             foreach (var id in goods) { var k = id; var b = new Button { Icon = ItemArt.Icon(id), ExpandIcon = true, CustomMinimumSize = new(41, 41), TooltipText = Name(id), FocusMode = FocusModeEnum.None }; foreach (var st in new[] { "normal", "hover", "pressed" }) { var sb = new StyleBoxFlat { BgColor = new(id == Good ? "4a3512" : "12171a"), BorderColor = new(id == Good ? "f2a33a" : P.Tracked.Contains(id) ? "8a6428" : "12171a") }; sb.SetBorderWidthAll(id == Good || st == "hover" ? 2 : 1); sb.SetContentMarginAll(2); b.AddThemeStyleboxOverride(st, sb); } b.Pressed += () => { Good = Good == k ? "" : k; if (Good != "") Sel = ""; M.Snd.Play("click", 0.4f, 1, true); CallDeferred(nameof(Again)); }; g.AddChild(b); }

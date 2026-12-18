@@ -103,6 +103,8 @@ public class Economy
     };
     static readonly string[] Stocked = { "ration", "water", "feast", "bandage", "splint", "medkit", "patch", "cable", "sealant", "parts", "o2can", "cell", "icell", "suit", "drill", "torch", "pistol", "rounds", "ferrite", "cuprite", "rareearth", "scrap", "steel", "wire", "polymer", "chem", "organics", "textile", "electronics", "machine", "spirits" };
 
+    /// <summary>The fewest a market keeps of things sold by the handful, where eight would be no use: rounds go a magazine at a time.</summary>
+    static readonly Dictionary<string, double> Least = new() { ["rounds"] = 160, ["bandage"] = 16, ["ration"] = 24, ["water"] = 24 };
     /// <summary>What each kind of station deals in besides: extractors, and machinery out of wrecks.</summary>
     static readonly string[] Parts = { "pump", "avionics", "capacitor", "thruster" };
     static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump" } };
@@ -126,8 +128,8 @@ public class Economy
             foreach (var (g, n) in Make[type]) st.Made.TryAdd(g, n); foreach (var (g, n) in Use[type]) st.Used.TryAdd(g, n);
             foreach (var g in Stocked.Concat(st.Made.Keys).Concat(st.Used.Keys).Concat(Deals[type]).Distinct())
             {
-                if (st.Target.ContainsKey(g)) continue;
-                double flow = Math.Max(st.Made.GetValueOrDefault(g), st.Used.GetValueOrDefault(g)); st.Target[g] = Math.Max(8, Math.Round(flow * 12));
+                if (st.Target.ContainsKey(g)) { if (st.Target[g] < Least.GetValueOrDefault(g)) st.Target[g] = Least[g]; continue; }
+                double flow = Math.Max(st.Made.GetValueOrDefault(g), st.Used.GetValueOrDefault(g)); st.Target[g] = Math.Max(Least.GetValueOrDefault(g, 8), Math.Round(flow * 12));
                 st.Stock[g] = Math.Round(st.Target[g] * (st.Made.ContainsKey(g) ? R.Int(120, 240) : R.Int(35, 90)) / 100.0);
             }
     }

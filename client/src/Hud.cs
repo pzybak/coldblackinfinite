@@ -99,7 +99,7 @@ public partial class Hud : Control
     void Seat(float W, float H)
     {
         var a = (float)Math.Clamp(12 - (_now - _seatAt), 0, 1) * 0.8f; if (a <= 0 || M.Ui.Open) return; static string L(string id) => Binds.Label(id);
-        var rows = Pad.On ? new[] { $"{L("stand")} leave seat    {L("map_s")} map    {L("clearance")} clearance    {L("launch")} launch", $"{L("approach")} autopilot    {L("assist")} assist    {L("cruise")} supercruise    {L("stop")} stop" } : new[] { $"{L("stand")} leave seat    {L("map_s")} map    {L("clearance")} clearance    {L("launch")} launch    {L("tow")} tow    {L("gear")} gear", $"{L("approach")} go    {L("dockauto")} dock    {L("holdauto")} hold    {L("landauto")} land    {L("assist")} assist    {L("cruise")} supercruise    {L("stop")} stop" };
+        var rows = Pad.On ? new[] { $"{L("stand")} leave seat    {L("map")} map    {L("clearance")} clearance    {L("launch")} launch", $"{L("approach")} autopilot    {L("assist")} assist    {L("cruise")} supercruise    {L("stop")} stop" } : new[] { $"{L("stand")} leave seat    {L("map")} map    {L("clearance")} clearance    {L("launch")} launch    {L("tow")} tow    {L("gear")} gear", $"{L("approach")} go    {L("dockauto")} dock    {L("holdauto")} hold    {L("landauto")} land    {L("assist")} assist    {L("cruise")} supercruise    {L("stop")} stop" };
         float bw = rows.Max(r => F.GetStringSize(Binds.Fill(r), HorizontalAlignment.Left, -1, Z(15)).X) + 40; DrawRect(new Rect2((W - bw) / 2, H - 96, bw, rows.Length * 26 + 16), new Color(0, 0, 0, 0.55f * a));
         for (int i = 0; i < rows.Length; i++) Mid(H - 74 + i * 26, rows[i], 15, new Color(Ink, a));
     }

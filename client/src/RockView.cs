@@ -15,7 +15,7 @@ public partial class RockView : Node3D
 
     sealed class Batch { public int Body = -1; public D3 Origin, Sun; public bool Busy; public readonly MultiMeshInstance3D[] M = new MultiMeshInstance3D[Sets]; }
     sealed class Found { public int Body; public D3 Origin, Sun; public float[][] Data = null!; }
-    ShaderMaterial _mat = null!; /* light from the sky, where there is air */ public void Light(Vector3 sky) => _mat.SetShaderParameter("sky_light", sky);
+    ShaderMaterial _mat = null!; /* light from the sky, where there is air */ public void Light(Vector3 sky) { _mat.SetShaderParameter("sky_light", sky); _mat.SetShaderParameter("eye_sun", SpaceView.EyeSun); }
     readonly Batch[] _b = new Batch[Terrain.RockClasses.Length]; readonly System.Collections.Concurrent.ConcurrentQueue<(int cls, Found? f)> _done = new(); static ArrayMesh[,]? _shapes;
     /// <summary>Classes being gathered, for pictures that wait for the ground; rocks drawn.</summary>
     public int Busy => _b.Count(b => b is { Busy: true }); public static int Count;

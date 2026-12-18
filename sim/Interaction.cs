@@ -73,7 +73,8 @@ public partial class World
             case Fx.Plug: { int c = ship!.Devs[x.Idx].Circuit; return p.CarriedPlug == x.Id ? new(key, $"{name} cable in hand", "put back") : new(key, $"{name}  on {StructureDef.Circuits[c]}  {ship.Devs[x.Idx].Load:0.0} kW", "pull its plug", 0, ship.Devs[x.Idx].On ? "{key:alt} switch off" : "{key:alt} switch on"); }
             case Fx.Socket: return p.CarriedPlug != "" ? new(key, name, $"connect {ship!.Def.Fix(p.CarriedPlug).Name}") : new(key, $"{name}  {ship!.Breakers[x.Idx].Load:0.0}/{ship.Breakers[x.Idx].Rating:0} kW", "");
             case Fx.Valve: return new(key, $"{name}  {ship!.Rooms[x.Idx].Valve * 100:0}% open  {ship.P(x.Idx) * 100:0}% atm", "hold to turn", 99, "", true);
-            case Fx.AirlockPanel: { bool open = ship!.DoorOpen[ship.Def.LockIn] || ship.DoorOpen[ship.Def.LockOut]; return new(key, $"Airlock  {ship.P(ship.Def.Airlock) * 100:0}% atm{(ship.AirlockPump < 0 ? ", pumping out" : ship.AirlockPump > 0 ? ", filling" : "")}", open ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, open ? "close both doors first" : ""); }
+            case Fx.AirlockPanel when ship == null: return LockPanel(p, key, frame, x.Idx);
+            case Fx.AirlockPanel: { bool open = ship!.DoorOpen[ship.Def.LockIn] || ship.DoorOpen[ship.Def.LockOut]; return new(key, $"Airlock  {ship.P(ship.Def.Airlock) * 100:0}% atm{(ship.Rooms[ship.Def.Airlock].Foul > 0.05 ? ", outside air" : "")}{(ship.AirlockPump < 0 ? ", pumping out" : ship.AirlockPump > 0 ? (ship.Rooms[ship.Def.Airlock].Foul > 0.02 ? ", purging" : ", filling") : "")}", open ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, open ? "close both doors first" : ""); }
             case Fx.Terminal: return frame.StartsWith("ship") && !ship!.D("computer").Powered ? new(key, name, "", 0, "no power") : new(key, name, "use");
             case Fx.Plc: return new(key, name, "", 0, "programmed from the ship computer (F2)");
             case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5, p.Jobs.Any(c => c.Expires < Now + 8 * 3600) ? "a contract will expire before you wake" : "");
@@ -102,15 +103,15 @@ public partial class World
     Aim Door(Player p, string key, string frame, int i)
     {
         var d = FrameDef(frame).Doors[i]; bool open = DoorIsOpen(frame, i);
-        if (LockDoor(frame, i) != null && LockOf(frame) is { } lk) { bool outer = i == FrameDef(frame).OutOut; return new(key, $"Airlock  {lk.P * 100:0}% atm{(lk.Goal < 0 ? ", pumping out" : lk.Goal > 0 ? ", filling" : "")}", open || lk.Goal != 0 ? "" : outer ? "pump out and open" : "fill and open", 0, outer && !open && !SuitWorks(p) ? "vacuum outside: you have no suit on" : ""); }
+        if (LockDoor(frame, i) != null && LockOf(frame) is { } lk) { bool outer = i == FrameDef(frame).OutOut; return new(key, $"{d.Name} door  {(open ? "open" : "shut")}, lock at {lk.P * 100:0}% atm{(lk.Goal < 0 ? ", pumping out" : lk.Goal > 0 ? ", filling" : "")}", "", 0, open ? "" : "worked from the airlock control panel"); }
         if (Ship_(frame) is not { } s) return BayOf(frame, d.B) is { } bay ? (FrameDef(frame).Tubes ? new(key, $"{d.Name} door  {(InBay(frame, bay) is { Tube: >= 1 } ? $"tube at {TubeAir(frame, bay):0.00} atm" : "no tube out, vacuum beyond")}", "", 0, "opens when a tube is sealed and full") : new Aim(key, $"{d.Name} door  {BayAir(frame, bay):0.00} atm inside", "", 0, "opens when the bay is at pressure")) : new(key, $"{d.Name} door", "", 0, "sealed by the bridge computer"); double dp = Math.Abs(s.P(d.A) - s.P(d.B)); string warn = "";   /* the gauge over the door panel shows the pressures */
         if (Cycles(p, s, i, dp)) return s.LockCycle ? new(key, $"{d.Name} door  pumping out", "", 0, "opens when empty") : new(key, $"{d.Name} door{warn}", "cycle airlock");
         if (!open && dp > 0.25) return new(key, $"{d.Name} door{warn}", "force open", 2.5); return new(key, $"{d.Name} door{warn}", open ? "close" : "open", s.D("doors").Powered ? 0 : 1.6, s.D("doors").Powered ? "" : "no power, cranking by hand");
     }
     /// <summary>What the airlock button does next: the opposite of what the pump is doing, or of how the room is now.</summary>
-    static bool PumpOut(Ship s) => s.AirlockPump != 0 ? s.AirlockPump > 0 : s.P(s.Def.Airlock) > 0.5;
+    static bool PumpOut(Ship s) { if (s.AirlockPump != 0) return s.AirlockPump > 0; double l = s.P(s.Def.Airlock); return Math.Abs(l - s.P(s.Def.Doors[s.Def.LockIn].A)) <= Math.Abs(l - s.LockTo) && s.Rooms[s.Def.Airlock].Foul < 0.02; }   // pump towards outside when the lock is nearer the cabin's air; otherwise fill it
     /// <summary>The outer door, used from outside with air behind it, runs the airlock instead of opening.</summary>
-    bool Cycles(Player p, Ship s, int i, double dp) => i == s.Def.LockOut && !s.DoorOpen[i] && dp > 0.1 && s.ExtP < 0.5 && RoomOf(p).room < 0;
+    bool Cycles(Player p, Ship s, int i, double dp) => i == s.Def.LockOut && !s.DoorOpen[i] && dp > 0.1 && Math.Abs(s.P(s.Def.Airlock) - s.LockTo) > 0.05 && RoomOf(p).room < 0;
     static bool Taken(Ship s) => s.LockerEmpty;
 
     void Interact(Player p, double dt)
@@ -142,7 +143,8 @@ public partial class World
         if (key.StartsWith("fire")) { var r = s!.Rooms[int.Parse(key[4..])]; r.Fire = Math.Max(0, r.Fire - 0.5); if (r.Fire == 0) s.Note(Now, "Fire out"); Event("extinguish", p.Id, 1); return; }
         if (key.StartsWith("fault")) { var f = s!.Faults.First(x => "fault" + x.Id == key); if (!p.Has(f.Need)) return; p.Give(f.Need, -1); s.Repair(f); s.Note(Now, $"Repaired: {f.Label}"); Event("repair", p.Id, 1); return; }
         var fx = key.StartsWith("leaf") ? null : FrameDef(frame).Fix(key); int i = fx?.Idx ?? int.Parse(key[4..]);
-        if (fx == null || fx.Kind == Fx.DoorPanel) { if (s == null) { if (LockDoor(frame, i) != null) AskLock(frame, i); return; } double dp = Math.Abs(s.P(s.Def.Doors[i].A) - s.P(s.Def.Doors[i].B));
+        if (fx?.Kind == Fx.AirlockPanel && s == null) { if (LockGoal(frame, fx.Idx) is { } g && FrameDef(frame) is var dd) AskLock(frame, g > 0 ? dd.OutIn : dd.OutOut); return; }
+        if (fx == null || fx.Kind == Fx.DoorPanel) { if (s == null) return; double dp = Math.Abs(s.P(s.Def.Doors[i].A) - s.P(s.Def.Doors[i].B));
             if (Cycles(p, s, i, dp)) { if (s.DoorOpen[s.Def.LockIn]) { s.DoorOpen[s.Def.LockIn] = false; Event("door", frame, 0); } s.AirlockPump = -1; s.LockCycle = true; Event("pump", frame, 1); return; }
             s.DoorOpen[i] = !s.DoorOpen[i]; s.ForcedDoor = -1; s.ForcedT = 0; if (s.DoorOpen[i] && dp > 0.25) { s.ForcedDoor = i; s.ForcedT = Ship.ForcedHold; } Event("door", frame, s.DoorOpen[i] ? 1 : 0); if ((i == s.Def.LockIn || i == s.Def.LockOut) && s.DoorOpen[i]) s.AirlockPump = 0; return; }
         switch (fx.Kind)

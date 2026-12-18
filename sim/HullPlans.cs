@@ -62,12 +62,12 @@ public partial class StructureDef
         d.Doors.Add(new("Engineering", 1, 4, Box.Of(-w, w, 0, h, 3, 3.2)));
         d.Doors.Add(new("Cargo hold", 4, 5, Box.Of(-w, w, 0, h, 7, 7.2)));
         // the cabin: bunk to port under a locker, galley and the ship computer to starboard, the interlock by the aft door
-        d.Prop("bunk", Fx.Bunk, Box.Of(-1.2, -0.3, 0, 0.6, -3.68, -1.66), PX, "Bunk", 1);
+        d.Prop("bunk", Fx.Bunk, Box.Of(-1.2, -0.5, 0, 0.6, -3.68, -1.66), PX, "Bunk", 1);
         d.Prop("galley", Fx.Galley, Box.Of(0.55, 1.2, 0, 1.3, -3.68, -2.28), NX, "Galley", 1);
         d.Prop("term0", Fx.Terminal, Box.Of(0.5, 1.2, 0, 1.5, -1.7, -0.5), NX, "Ship computer", 1, 0);
         d.Prop("plc1", Fx.Plc, Box.Of(-1.2, -1.05, 1.2, 1.6, 2.2, 2.7), PX, "Door interlock PLC", 1, 1);
-        d.Clutter.AddRange(new[] { Box.Of(-1.2, -0.3, 1.55, 2.05, -3.68, -2.18), Box.Of(0.85, 1.2, 1.4, 2.05, -3.68, -2.28) });
-        foreach (var b in new[] { Box.Of(-1.2, -0.8, 1.52, 2.06, -3.72, -2.1), Box.Of(-1.2, -0.3, 0, 1.5, -3.78, -3.71), Box.Of(0.85, 1.2, 1.42, 2.06, -3.72, -2.28), Box.Of(0.08, 0.44, 0, 0.49, -1.28, -0.92), Box.Of(-1.2, -0.95, 1.1, 1.25, -3.45, -3.3), Box.Of(-0.4, -0.3, 0.6, 2.06, -3.72, -3.25), Box.Of(-1.8, -1.62, 0.95, 1.6, 7.45, 8.15), Box.Of(1.38, 1.8, 0, 1.0, 7.3, 8.25), Box.Of(-1.2, -0.3, 0, 0.85, -1.72, -1.66) }) d.Solids.Add(new(b, "prop"));
+        d.Clutter.AddRange(new[] { Box.Of(-1.2, -0.5, 1.55, 2.05, -3.68, -2.18), Box.Of(0.85, 1.2, 1.4, 2.05, -3.68, -2.28) });
+        foreach (var b in new[] { Box.Of(-1.2, -0.8, 1.52, 2.06, -3.72, -2.1), Box.Of(-1.2, -0.5, 0, 1.5, -3.78, -3.71), Box.Of(0.85, 1.2, 1.42, 2.06, -3.72, -2.28), Box.Of(-1.2, -0.95, 1.1, 1.25, -3.45, -3.3), Box.Of(-0.58, -0.5, 0.6, 2.06, -3.72, -3.25), Box.Of(-1.8, -1.62, 0.95, 1.6, 7.45, 8.15), Box.Of(1.38, 1.8, 0, 1.0, 7.3, 8.25), Box.Of(-1.2, -0.5, 0, 0.85, -1.72, -1.66) }) d.Solids.Add(new(b, "prop"));
         // the hold: both module bays, one each side, and the stowage between them
         d.Stow = Box.Of(-0.75, 0.75, 0, 1.8, 9.2, 10.6);
         d.Prop("hold", Fx.Hold, Box.Of(-1.8, -1.6, 1.0, 1.6, 7.4, 8.2), PX, "Cargo manifest", 5, 0, false);
@@ -105,7 +105,7 @@ public partial class StructureDef
         d.Prop("galley", Fx.Galley, Box.Of(-2.4, -1.75, 0, 1.3, -8.4, -7.0), PX, "Galley", 1);
         d.Prop("term0", Fx.Terminal, Box.Of(1.7, 2.4, 0, 1.5, -8.2, -7.0), NX, "Ship computer", 1, 0);
         d.Prop("plc1", Fx.Plc, Box.Of(-1.9, -1.75, 1.2, 1.6, -2.9, -2.4), PX, "Door interlock PLC", 2, 1);
-        foreach (var b in new[] { Box.Of(-2.4, -2.0, 1.52, 2.06, -6.2, -4.58), Box.Of(2.0, 2.4, 1.52, 2.06, -5.8, -4.18), Box.Of(-2.4, -1.5, 0, 1.5, -6.26, -6.19), Box.Of(1.5, 2.4, 0, 1.5, -4.19, -4.12), Box.Of(-0.9, 0.9, 0, 0.76, -1.62, 0.42), Box.Of(-2.4, -2.05, 1.42, 2.06, -8.42, -6.98), Box.Of(1.28, 1.64, 0, 0.49, -7.78, -7.42), Box.Of(-1.45, -0.95, 0, 0.44, -4.06, -3.61), Box.Of(0.95, 1.45, 0, 0.44, -4.06, -3.61), Box.Of(-2.4, -2.15, 1.1, 1.25, -5.92, -5.8), Box.Of(-1.6, -1.5, 0.6, 2.06, -6.2, -5.74), Box.Of(2.15, 2.4, 1.1, 1.25, -4.58, -4.46), Box.Of(1.5, 1.6, 0.6, 2.06, -4.64, -4.18), Box.Of(-0.13, 0.13, 0.76, 0.92, -0.56, -0.44), Box.Of(-3.6, -3.42, 0.95, 1.6, 7.65, 8.35), Box.Of(-0.95, -0.85, 0, 1.8, 10.16, 14.4), Box.Of(-2.4, -1.5, 0, 0.85, -4.2, -4.14), Box.Of(1.5, 2.4, 0, 0.85, -6.24, -6.18) }) d.Solids.Add(new(b, "prop"));
+        foreach (var b in new[] { Box.Of(-2.4, -2.0, 1.52, 2.06, -6.2, -4.58), Box.Of(2.0, 2.4, 1.52, 2.06, -5.8, -4.18), Box.Of(-2.4, -1.5, 0, 1.5, -6.26, -6.19), Box.Of(1.5, 2.4, 0, 1.5, -4.19, -4.12), Box.Of(-1.9, -0.43, 0, 0.76, -1.92, 0.12), Box.Of(-2.4, -2.05, 1.42, 2.06, -8.42, -6.98), Box.Of(1.28, 1.64, 0, 0.49, -7.78, -7.42), Box.Of(-1.45, -0.95, 0, 0.44, -4.06, -3.61), Box.Of(0.95, 1.45, 0, 0.44, -4.06, -3.61), Box.Of(-2.4, -2.15, 1.1, 1.25, -5.92, -5.8), Box.Of(-1.6, -1.5, 0.6, 2.06, -6.2, -5.74), Box.Of(2.15, 2.4, 1.1, 1.25, -4.58, -4.46), Box.Of(1.5, 1.6, 0.6, 2.06, -4.64, -4.18), Box.Of(-0.13, 0.13, 0.76, 0.92, -0.56, -0.44), Box.Of(-3.6, -3.42, 0.95, 1.6, 7.65, 8.35), Box.Of(-0.95, -0.85, 0, 1.8, 10.16, 14.4), Box.Of(-2.4, -1.5, 0, 0.85, -4.2, -4.14), Box.Of(1.5, 2.4, 0, 0.85, -6.24, -6.18) }) d.Solids.Add(new(b, "prop"));
         d.Clutter.AddRange(new[] { Box.Of(-2.4, -1.5, 1.55, 2.05, -6.16, -4.66), Box.Of(1.5, 2.4, 1.55, 2.05, -5.72, -4.22) });
         // the hold: tie-down floor, the manifest by the door, module bay B on the starboard wall
         d.Stow = Box.Of(-3.4, -0.9, 0, 1.8, 10.2, 14.2);

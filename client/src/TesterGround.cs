@@ -27,6 +27,11 @@ public partial class Tester
         await Shot("gr-landed-walk", (w, p, s) => Afoot(w, p, s, new(-15, 0, -24), new(-60, -4, -50)), 40);
         await Shot("gr-landed-rock", (w, p, s) => { Afoot(w, p, s, new(-15, 0, -24), new(0, 0, 0)); ByRock(w, p); }, 40); GD.Print($"   {RockView.Count} rocks");
         await Shot("gr-landed-seat", (w, p, s) => { OnMoon(w, s); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.12; }, 40);
+        foreach (var (tn, past) in new[] { ("day", -0.02), ("edge", 0.004), ("dusk", 0.012), ("night", 0.03) }) await Shot($"gr-terminator-{tn}", (w, p, s) =>
+        {   /* flying low across the line between day and night on the first moon, looking back toward the sun: the ground still in the sun stays lit when the eye is in the dark */
+            var b = w.FirstLanding()!; int i = b.Id; var c = w.BodyNow[i]; var sun = (w.BodyNow[0] - c).Norm(); var side = sun.Cross(D3.Up).Norm(); var up = (side * Math.Cos(past) - sun * Math.Sin(past)).Norm(); double g = b.Land.Surf(w.BodyRot(i, w.Now).Inv() * up);
+            s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.Pos = c + up * (b.R + g + 1500); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now); var toSun = (sun - up * sun.Dot(up)).Norm(); s.Rot = Quat.Look(toSun * 0.99 - up * 0.12, up); s.Assist = true; s.Throttle = 0; s.AngVel = D3.Zero; p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = s.Def.Seat; p.Rot = Quat.Identity; p.Pitch = 0;
+        }, 40);
     }
     /// <summary>An outpost from its ship, and inside. `tools/shots.sh OUT op-`. Takes whichever outpost has the sun highest.</summary>
     async Task Outposts()
@@ -85,6 +90,15 @@ public partial class Tester
             }
             foreach (var (n, alt, pitch, el) in new[] { ("far", 30e6, 1.5, 0.6), ("8000km", 8000e3, 0.95, 0.5), ("400km", 400e3, 0.4, 0.5), ("40km", 40e3, 0.2, 0.5), ("4km", 4e3, 0.12, 0.5), ("300m", 300, 0.08, 0.5) }) await Shot($"air-{tag}-{n}", (w, p, s) => At(w, p, s, alt, pitch, el), 30, seed);
             if (tag == "sea") await Shot("air-sea-water", (w, p, s) => { At(w, p, s, 12, 0.1, 0.35); var b = B(w); int i = b.Id; var c = w.BodyNow[i]; var up0 = (s.Pos - c).Norm(); var sun = (w.BodyNow[0] - c).Norm(); for (double a = 0; a < 1; a += 0.0005) { var u = (up0 * Math.Cos(a) + up0.Cross(sun).Norm() * Math.Sin(a)).Norm(); if (b.Land.Height(w.BodyRot(i, w.Now).Inv() * u, 10) > -40) continue; s.Pos = c + u * (b.R + 12); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now); var l = (sun - u * sun.Dot(u)).Norm(); s.Rot = Quat.Look(l - u * 0.12, u); break; } }, 40, seed);
+            if (tag == "sea") foreach (var (wn, dz) in new[] { ("wade", 1.5), ("shallows", 0.6), ("shore", -0.4) }) await Shot($"air-sea-{wn}", (w, p, s) =>
+            {   /* knee deep off the nearest shore, looking out to sea, then back at the beach */
+                { var b0 = B(w); int i0 = b0.Id; var rot = w.BodyRot(i0, w.Now); var sun = (w.BodyNow[0] - w.BodyNow[i0]).Norm(); var n0 = rot.Inv() * w.Ashore(i0, (sun * Math.Sin(0.5) + sun.Cross(D3.Up).Norm() * Math.Cos(0.5)).Norm()); var ax = n0.Perp(); D3 land = n0; bool wet = false;
+                  for (int st = 1; st < 40000 && !wet; st++) { var n = (n0 * Math.Cos(st * 100 / b0.R) + ax * Math.Sin(st * 100 / b0.R)).Norm(); if (b0.Land.Height(n, 1) > b0.Land.Sea + 2) land = n; if (b0.Land.Height(n, 30) < b0.Land.Sea - 2) wet = true; }
+                  if (!wet) GD.PrintErr("FAIL  no sea found"); p.Seated = false; p.SuitOn = true; p.Frame = World.GroundId(i0, land, 0); p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; }
+                var b = B(w); int i = b.Id; var (fp, _, fr, _) = w.FramePose(p.Frame); var c = w.BodyNow[i]; var inv = w.BodyRot(i, w.Now).Inv(); double H(D3 q) => b.Land.Height(inv * (fp + fr * q - c).Norm(), 1);
+                for (int r = 20; r < 8000; r += 10) for (int k = 0; k < 48; k++) { double a = k * Math.Tau / 48; var q = new D3(Math.Cos(a) * r, 0, Math.Sin(a) * r); if (H(q) > b.Land.Sea - dz || H(q) < b.Land.Sea - dz - 0.6) continue; var o = new D3(Math.Cos(a), 0, Math.Sin(a)); p.Pos = q.With(1, w.Floor(p.Frame, q)); p.Vel = D3.Zero; Aim2(p, p.Pos + o * (wn == "shore" ? 25 : 60) + new D3(0, wn == "shallows" ? -14 : wn == "shore" ? -4 : 0.6, 0)); return; }
+                { var (fq, _, _, _) = w.FramePose(p.Frame); GD.PrintErr($"FAIL  no shore near: landed {(fq - w.BodyNow[i]).Length - b.R:0} m up, ground {H(D3.Zero):0}, at 2 km {H(new(2000, 0, 0)):0} {H(new(0, 0, 2000)):0} {H(new(-2000, 0, 0)):0} {H(new(0, 0, -2000)):0}"); }
+            }, 40, seed);
             await Shot($"air-{tag}-burn", (w, p, s) => { At(w, p, s, 45e3, 0.2, 0.5); s.Vel += s.Rot * D3.Forward * 3200; s.Skin = 1400; s.Assist = false; s.Safe = true; p.God = true; Float(p, w, s.Id, new(16, 8, -24), new(0, 1, 0)); }, 6, seed); await Shot($"air-{tag}-night", (w, p, s) => Down(w, p, s, -0.35, false, new(-17, 0, -26), new(0, 1, 1)), 40, seed);
             await Shot($"air-{tag}-out", (w, p, s) => Down(w, p, s, 0.6, false, new(-17, 0, -26), new(0, 1, 1)), 40, seed); await Shot($"air-{tag}-view", (w, p, s) => Down(w, p, s, 0.6, false, new(-17, 0, -26), new(-200, 8, -240)), 40, seed);
             await Shot($"air-{tag}-dusk", (w, p, s) => Down(w, p, s, 0.04, false, new(-17, 0, -26), D3.Zero, true), 40, seed); await Shot($"air-{tag}-seat", (w, p, s) => Down(w, p, s, 0.6, true, D3.Zero, D3.Zero), 40, seed);

@@ -79,7 +79,7 @@ public partial class World
     /// <summary>Two to five rocks of the body's bedrock standing out of the ground, with seams of ore on their sides within reach of somebody standing beside them. Which ores is set by the body.</summary>
     StructureDef Outcrop(Place pl)
     {
-        var d = new StructureDef { Id = "outcrop" }; var g = Spot(pl.Id)!; var r = new Rng(Rng.Hash(pl.Seed, "outcrop")); var mix = new Rng(Rng.Hash((ulong)Sys.Bodies[pl.Body].Seed, "ores")); double copper = mix.Range(0.2, 0.5), rare = mix.Range(0.06, 0.3); double ext = 0; int n = (int)r.Int(2, 5);
+        var d = new StructureDef { Id = "outcrop" }; var g = Spot(pl.Id)!; var r = new Rng(Rng.Hash(pl.Seed, "outcrop")); var mix = new Rng(Rng.Hash((ulong)Sys.Bodies[pl.Body].Seed, "ores")); bool air = Sys.Bodies[pl.Body].SurfaceP > 0; double copper = air ? mix.Range(0.2, 0.35) : mix.Range(0.2, 0.5), rare = air ? mix.Range(0.4, 0.7) : mix.Range(0.06, 0.3);   /* water and weather laid down richer ore where there is air: worth the long way down */ double ext = 0; int n = (int)r.Int(2, 5);
         for (int i = 0; i < n; i++)
         {
             double R = i == 0 ? r.Range(5, 8.5) : r.Range(2.8, 6), a = r.Range(0, Math.Tau), at = i == 0 ? 0 : r.Range(9, 26); double x = Math.Cos(a) * at, z = Math.Sin(a) * at; if (d.Rocks.Any(k => new D3(k.Pos.X - x, 0, k.Pos.Z - z).Length < k.R + R * 0.6)) continue;
@@ -119,7 +119,7 @@ public partial class World
     /// <summary>Work on the ground for a station's contract board: the recorder of a ship down on a body a bought ship can land on, or charting a body's ground. False if none was found.</summary>
     bool GroundJob(SiteDef st, Rng r, Contract c)
     {
-        var bodies = Sys.Bodies.Where(b => b.Landable && b.SurfaceG <= HullDef.Merlin.Lifts).ToList(); if (bodies.Count == 0) return false; var b = r.Pick(bodies); double heavy = b.SurfaceG > HullDef.Kestrel.Lifts ? 1.5 : 1;
+        var bodies = Sys.Bodies.Where(b => b.Landable && b.SurfaceG <= HullDef.Pelican.Lifts).ToList(); if (bodies.Count == 0) return false; var b = r.Pick(bodies); double heavy = GroundPay(b);
         if (r.Chance(55))
         {
             var dir = new D3(r.Range(-1, 1), r.Range(-1, 1), r.Range(-1, 1)).Norm(); if (PlacesNear(b.Id, dir, 90000).FirstOrDefault(x => x.Kind == "crash") is not { } pl) return false;
@@ -127,6 +127,8 @@ public partial class World
         }
         c.Kind = "survey"; c.Site = Sys.Ref(b); c.To = st.Id; c.Qty = (int)r.Int(4, 9); c.Pay = (int)((900 + c.Qty * r.Int(3, 5) * 100) * heavy); c.Title = $"Chart {c.Qty} places on the ground of {b.Name}"; return true;
     }
+    /// <summary>How much more work on a body's ground pays than on a light airless moon: more where only a bigger hull lands, and several times over where there is air, since going down through it and climbing back out takes most of an hour.</summary>
+    public static double GroundPay(Body b) => (b.SurfaceG > HullDef.Kestrel.Lifts ? 1.5 : 1) * (b.SurfaceG > HullDef.Merlin.Lifts ? 1.4 : 1) * (b.SurfaceP > 0 ? 3.5 + 1.5 * Math.Min(1, b.SurfaceP / 101325) : 1);
     /// <summary>Whether nobody has changed anything in a wreck yet.</summary>
     bool Pristine(WreckState k) { if (k.Touched > 0 || k.Cut.Count > 0 || k.RecorderTaken || k.VaultOpen || k.VentedAt > 0) return false; var o = NewWreck(PlaceOf(k.Id)?.Site ?? new SiteDef { Id = k.Id }); return k.Loot.Sum(l => l.Value.Values.Sum()) == o.Loot.Sum(l => l.Value.Values.Sum()); }
     /// <summary>Charted places, as targets.</summary>

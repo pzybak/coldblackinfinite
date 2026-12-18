@@ -84,6 +84,13 @@ public partial class World
         PutAboard(p, s, new D3(c.X, b.Min.Y, c.Z) + n * (ext + StoolOut), Quat.Look(-n, D3.Up)); p.Vel = D3.Zero; p.Pitch = -0.1; p.Crouched = false;
     }
     public const double StoolOut = 0.24;
+    /// <summary>Getting up from the stool: a step back from the desk, clear of it, so the body is not left standing inside the desk's front.</summary>
+    void StandFromTerminal(Player p)
+    {
+        if (Ship_(p.TermAt) is not { } s || !p.Walking || s.Def.Fixtures.FirstOrDefault(f => f.Id == "term" + p.TermIdx) is not { Kind: Fx.Terminal } fx) return; bool docked = p.Frame != s.Id; if (docked && !(s.Dock == DockState.Docked && p.Frame == s.DockedAt)) return;
+        var b = fx.Box; var n = fx.Face; var c = (b.Min + b.Max) * 0.5; double ext = Math.Abs(n.X) * (b.Max.X - b.Min.X) / 2 + Math.Abs(n.Z) * (b.Max.Z - b.Min.Z) / 2;
+        foreach (var d in new[] { 0.62, 0.75, 0.9, 0.5 }) { var at = new D3(c.X, b.Min.Y, c.Z) + n * (ext + d); var q = docked ? BayOf(s).Out(at) : at; GatherAt(p.Frame, q, 2); if (!Blocked(Body(q + new D3(0, 0.06, 0), D3.Up, 1.7))) { p.Pos = q; p.Vel = D3.Zero; return; } }
+    }
     void PutAboard(Player p, Ship s, D3 at, Quat rot) { p.Pos = at; p.Rot = rot; p.Up = D3.Up; p.Frame = s.Id; if (s.Dock == DockState.Docked) ToStationFrame(p, s); }
     void PutAboard(Player p, Ship s, D3 at) { p.Pos = at; p.Rot = Quat.Identity; p.Up = D3.Up; p.Frame = s.Id; if (s.Dock == DockState.Docked) ToStationFrame(p, s); }
 

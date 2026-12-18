@@ -25,6 +25,8 @@ public partial class StructureDef
         d.OutLock = d.Rooms.Count; d.Room("Airlock", OpLockX - 1.6, OpLockX + 1.6, 0, 2.6, -Z - 0.4 - OpLockLen, -Z - 0.4);
         d.OutIn = d.Doors.Count; d.Doors.Add(new("Inner airlock", 0, d.OutLock, Box.Of(OpLockX - 0.8, OpLockX + 0.8, 0, 2.2, -Z - 0.4, -Z)));
         d.OutOut = d.Doors.Count; d.Doors.Add(new("Outer airlock", d.OutLock, -1, Box.Of(OpLockX - 0.8, OpLockX + 0.8, 0, 2.2, -Z - OpLockLen - 0.6, -Z - OpLockLen - 0.4)));
+        d.Prop("lockpanel", Fx.AirlockPanel, Box.Of(OpLockX + 1.5, OpLockX + 1.6, 1.25, 1.95, -Z - 2.35, -Z - 1.65), NX, "Airlock control", d.OutLock, 0, false);   // on the gauge inside the lock: pump out or fill
+        d.Prop("lockcall", Fx.AirlockPanel, Box.Of(OpLockX + 1.3, OpLockX + 1.7, 1.15, 1.65, -Z, -Z + 0.06), PZ, "Airlock control", 0, 1, false);   // beside the inner door: fill it and open
         // a window from the mess over the ground outside
         Box view = Box.Of(M, M + 0.4, 1.0, 2.4, -6, 6);
         d.Shell(0.2, d.Doors.Select(x => x.Box).Concat(d.BayCuts()).Append(view).ToList(), "station"); d.FitBays(); d.Glass.Add(new(Box.Of(M + 0.18, M + 0.22, 1.0, 2.4, -6, 6), "glass"));
@@ -52,7 +54,11 @@ public partial class StructureDef
 
         // ---- outside: the hangar over both bays with the pads on its roof, the hab sunk to its shoulders, tanks and a mast
         void Ext(double x0, double x1, double y0, double y1, double z0, double z1) => d.Exterior.Add(new(Box.Of(x0, x1, y0, y1, z0, z1), "station_hull"));
-        Ext(-21.4, R + 0.2, -4, 14.9, -Z - 0.6, Z + 0.6); Ext(R, M + 0.6, -4, 5.0, -Z, Z); foreach (var b in d.Berths) d.Exterior.Add(new(b.Place(Box.Of(-13, 13, 14.9, 15, -15, 17)), "station_hull"));
+        Ext(-21.4, R + 0.2, -4, 14.9, -Z - 0.6, Z + 0.6); Ext(R, R + 8.8, -4, 4.8, -Z - 0.6, Z + 0.6); Ext(R + 8.4, M + 0.6, -4, 4.2, -17.6, 19.6);
+        // the regolith banked against the hab and the ready room, as three steps down from the wall, too tall to climb: (wall, outward direction, along from, along to, height); the banks either side of the airlock's porch last
+        foreach (var (at, dir, a, b, h, o) in new (double, int, double, double, double, double)[] { (M + 0.6, 1, -17.6, -6.8, 3.2, 4.5), (M + 0.6, 1, 6.8, 19.6, 3.2, 4.5), (-17.6, -2, R + 8.8, M + 0.6, 3.2, 4.5), (19.6, 2, R + 8.8, M + 0.6, 3.2, 4.5),
+            (-Z - 0.6, -2, R, OpLockX - 1.8, 3.6, 4.5), (-Z - 0.6, -2, OpLockX + 1.8, R + 8.8, 3.6, 4.5), (Z + 0.6, 2, R, R + 8.8, 3.6, 4.5), (OpLockX - 1.8, -1, -Z - OpLockLen - 0.8, -Z - 0.6, 2.0, 2.6), (OpLockX + 1.8, 1, -Z - OpLockLen - 0.8, -Z - 0.6, 2.0, 2.6) })
+            for (int k = 0; k < 3; k++) { double u0 = o * k / 3, u1 = o * (k + 1) / 3, top = h * (0.85 - 0.35 * k) - 0.3 * k / 2; int sg = Math.Sign(dir); double w0 = at + sg * u0, w1 = at + sg * u1; if (Math.Abs(dir) == 1) Ext(Math.Min(w0, w1), Math.Max(w0, w1), -1, top, a, b); else Ext(a, b, -1, top, Math.Min(w0, w1), Math.Max(w0, w1)); } foreach (var b in d.Berths) d.Exterior.Add(new(b.Place(Box.Of(-13, 13, 14.9, 15, -15, 17)), "station_hull"));
         { double x = OpLockX, z0 = -Z - OpLockLen - 0.6; Ext(x - 1.8, x - 0.8, -4, 2.8, z0, -Z); Ext(x + 0.8, x + 1.8, -4, 2.8, z0, -Z); Ext(x - 0.8, x + 0.8, 2.2, 2.8, z0, -Z); Ext(x - 1.2, x + 1.2, -0.6, 0, z0 - 1.4, z0); S(x - 1.2, x + 1.2, -0.6, 0, z0 - 1.4, z0, "floor"); }   // the lock's walls from outside, leaving the door, and a concrete apron to step out onto
         foreach (var z in OpTanks) Ext(M + 3, M + 9, 0, 6, z - 3, z + 3); Ext(R + 18, R + 19, 5, OpMast, 22, 23);
         return d;

@@ -23,6 +23,13 @@ public partial class World
     bool? LockDoor(string frame, int i) { var d = FrameDef(frame); if (d.OutLock < 0 || i != d.OutIn && i != d.OutOut || LockOf(frame) is not { } l) return null; return i == d.OutIn ? l.In : l.Out; }
     /// <summary>Somebody at an airlock door asks for it: the inner door means fill the lock and open it, the outer one means pump out and open that.</summary>
     void AskLock(string frame, int door) { if (LockOf(frame) is not { } l) return; int g = door == FrameDef(frame).OutIn ? 1 : -1; if ((g > 0 ? l.In : l.Out) || l.Goal == g) return; l.Goal = g; Event("pump", frame, 1); }
+    /// <summary>What a station airlock's panel would do: +1 fill and open the inner door, -1 pump out and open the outer, null for nothing now. Panel 0 is inside the lock and goes whichever way the lock is not; panel 1, beside the inner door, only brings it back to the inside.</summary>
+    int? LockGoal(string frame, int panel) { if (LockOf(frame) is not { } l || l.Goal != 0) return null; if (panel == 1) return l.In ? null : 1; return l.In || !l.Out && l.P >= 0.5 ? -1 : 1; }
+    Aim LockPanel(Player p, string key, string frame, int panel)
+    {
+        var l = LockOf(frame)!; var g = LockGoal(frame, panel); string state = $"Airlock  {l.P * 100:0}% atm{(l.Goal < 0 ? ", pumping out" : l.Goal > 0 ? ", filling" : l.Out ? ", outer door open" : l.In ? ", inner door open" : "")}";
+        return new(key, state, g is null ? "" : g < 0 ? "pump out and open the outer door" : "fill and open the inner door", 0, g < 0 && !SuitWorks(p) ? "vacuum outside: you have no suit on" : "");
+    }
     /// <summary>Runs every outpost's airlock: one door shuts, the air goes in or out, the other door opens.</summary>
     void Locks(double dt)
     {

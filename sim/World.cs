@@ -198,7 +198,7 @@ public partial class World
             case CSlot c: SlotCmd(p, c); break;
             case CTrade t: Trade(p, t); break;
             case CKey k: if (TermOf(p) is { } tc && tc.Term.Keys.Count < 256) { tc.Term.Keys.Enqueue(k.Ch); tc.Cpu.Raise(2); } break;
-            case CLeaveTerminal: p.AtTerminal = false; break;
+            case CLeaveTerminal: if (p.AtTerminal) StandFromTerminal(p); p.AtTerminal = false; break;
             case CFlash f when p.AtTerminal && f.Source.Length <= MaxSource && Comp(p, f.Computer) is { } c: Install(p, c, Prepare(f, c.Cpu.Mem.Length)); break;
             case CLoad l when p.AtTerminal && Comp(p, l.Flash.Computer) is { } c: Install(p, c, l); break;
             case CDebug d when p.AtTerminal && Comp(p, d.Computer) is { } c:

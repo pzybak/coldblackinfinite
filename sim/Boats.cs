@@ -37,7 +37,7 @@ public partial class World
         foreach (var s in Ships)
         {
             if (!Unclaimed(s) || Manned(s)) continue; var p = People.FirstOrDefault(q => !q.Dead && q.Frame == s.Id && s.Def.RoomAt(q.Pos + q.Up * 0.6) >= 0 && !World.IsRaider(q)); if (p == null) continue;
-            s.Owner = p.Id; s.Note(Now, $"Taken by {p.Name}: nobody is coming back for her"); Tell(p, $"Nobody is coming back for the {s.Name}. She is yours now"); Event("title", p.Id, 0);
+            s.Owner = p.Id; s.Note(Now, $"Taken by {p.Name}: nobody is coming back for her"); Tell(p, $"Nobody is coming back for the {s.Name}. She is yours now"); Event("cash", p.Id, 1);
         }
     }
 }
