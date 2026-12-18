@@ -77,6 +77,14 @@ public partial class World
     void ToStationFrame(Player p, Ship s) { var b = BayOf(s); p.Frame = s.DockedAt; p.Pos = b.Out(p.Pos); Turned(p, b, false); }
     static void Turned(Player p, BerthDef b, bool inward) { if (b.Turn == 0) return; p.Vel = inward ? b.InDir(p.Vel) : b.OutDir(p.Vel); p.Up = inward ? b.InDir(p.Up) : b.OutDir(p.Up); p.Rot = ((inward ? b.Rot.Inv() : b.Rot) * p.Rot).Norm(); }
     /// <summary>Puts somebody at a spot in a ship, measured in the ship's axes, whether it is docked or not.</summary>
+    /// <summary>On the stool in front of a ship's computer desk, facing it, rather than wherever the player stood when they reached for the keys. The stool stands <see cref="StoolOut"/> out from the middle of the desk's front in every hull.</summary>
+    void SitAtTerminal(Player p, Ship s, Fixture fx)
+    {
+        var b = fx.Box; var n = fx.Face; var c = (b.Min + b.Max) * 0.5; double ext = Math.Abs(n.X) * (b.Max.X - b.Min.X) / 2 + Math.Abs(n.Z) * (b.Max.Z - b.Min.Z) / 2;
+        PutAboard(p, s, new D3(c.X, b.Min.Y, c.Z) + n * (ext + StoolOut), Quat.Look(-n, D3.Up)); p.Vel = D3.Zero; p.Pitch = -0.1; p.Crouched = false;
+    }
+    public const double StoolOut = 0.24;
+    void PutAboard(Player p, Ship s, D3 at, Quat rot) { p.Pos = at; p.Rot = rot; p.Up = D3.Up; p.Frame = s.Id; if (s.Dock == DockState.Docked) ToStationFrame(p, s); }
     void PutAboard(Player p, Ship s, D3 at) { p.Pos = at; p.Rot = Quat.Identity; p.Up = D3.Up; p.Frame = s.Id; if (s.Dock == DockState.Docked) ToStationFrame(p, s); }
 
     // ---------------------------------------------------------------- landing clearance

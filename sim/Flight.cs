@@ -234,7 +234,7 @@ public partial class World
         var b = BayOf(s); var sr = SiteRot(st); D3 up = sr * D3.Up; if (s.Dock != DockState.Settling) s.Rot = sr * b.Rot;
         switch (s.Dock)
         {
-            case DockState.Settling: { var f = Ease(s.DockT / 2.5); s.Pos = pos + sr * D3.Lerp(s.DockFrom, b.Pad, f); s.Rot = sr * Quat.Slerp(s.DockRot, b.Rot, f); if (f >= 1 && (s.BayP <= 0 || DefOf(st).Tubes || Pump(s, 0, dt))) { s.Dock = DockState.Lowering; s.DockT = 0; } break; }   // on the pad while the bay below is pumped down
+            case DockState.Settling: { var f = Ease(s.DockT / 2.5); if (!Mirror && s.DockT >= 2.5 && s.DockT - dt < 2.5) Event("touch", s.Id, 1);   /* the skids meet the pad */ s.Pos = pos + sr * D3.Lerp(s.DockFrom, b.Pad, f); s.Rot = sr * Quat.Slerp(s.DockRot, b.Rot, f); if (f >= 1 && (s.BayP <= 0 || DefOf(st).Tubes || Pump(s, 0, dt))) { s.Dock = DockState.Lowering; s.DockT = 0; } break; }   // on the pad while the bay below is pumped down
             case DockState.Recall: s.Pos = pos + sr * b.Pad; s.BayP = 0; if (s.DockT > 25) { s.Dock = DockState.Lowering; s.DockT = 0; } break;
             case DockState.Lowering: { s.BayP = 0; s.Tube = 0; var f = Ease(s.DockT / LowerTime); s.Pos = pos + sr * b.Ship + up * (StructureDef.ShaftDrop * (1 - f)); if (f >= 1) { s.Dock = DockState.Docked; s.SeenAt = Now; if (!Mirror) Say(s, DefOf(st).Tubes ? $"{st.Name} control: shutters closed. Running a tube out to you." : $"{st.Name} control: shutters closed. Pressurising {b.Name.ToLower()}."); } break; }
             case DockState.Docked:

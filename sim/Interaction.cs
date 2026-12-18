@@ -149,7 +149,7 @@ public partial class World
             case Fx.Plug: if (p.CarriedPlug == key) p.CarriedPlug = ""; else p.CarriedPlug = key; Event("switch", p.Id, 1); break;
             case Fx.Socket: if (p.CarriedPlug == "") break; s!.Devs[int.Parse(p.CarriedPlug[4..])].Circuit = i; s.Note(Now, $"{s.Def.Fix(p.CarriedPlug).Name} wired to {StructureDef.Circuits[i]}"); p.CarriedPlug = ""; Event("clunk", p.Id, 1); break;
             case Fx.AirlockPanel: s!.AirlockPump = PumpOut(s) ? -1 : 1; Event("pump", frame, 1); break;
-            case Fx.Terminal: p.AtTerminal = true; p.TermAt = frame; p.TermIdx = i; break;
+            case Fx.Terminal: p.AtTerminal = true; p.TermAt = frame; p.TermIdx = i; if (s != null && frame == s.Id && p.Walking) SitAtTerminal(p, s, fx); break;
             case Fx.Bunk: if (CantSleep(p) is { } why) Tell(p, why); else p.Asleep = true; break;
             case Fx.PilotSeat: if (People.Any(q => q.Seated && RoomOf(q).ship == s)) break; p.Seated = true; p.Walking = true; p.Vel = D3.Zero; PutAboard(p, s!, s!.Def.Seat); p.Pitch = 0; p.Crouched = false; break;
             case Fx.Galley: if (s!.Water < 1) { Tell(p, "The tank is dry"); break; } s.Water -= 1; p.Water = Math.Min(100, p.Water + 35); Event("use", p.Id, 1); break;

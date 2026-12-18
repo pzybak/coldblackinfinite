@@ -114,7 +114,7 @@ public partial class Ui
                 Head("Places", side); foreach (var x in W.Sys.Sites.OrderBy(x => ship == null ? 0 : (W.SiteNow[x.Id].pos - ship.Pos).Length)) { var q = Row(side); var n = B(q, x.Name, () => Pick(x.Id)); n.Icon = Art.Glyph(x.Def == "station" ? Art.Stations[x.Type].icon : x.Def == "wreck" ? "wreck" : "rock"); n.AddThemeConstantOverride("icon_max_width", 18); n.Alignment = HorizontalAlignment.Left; n.SizeFlagsHorizontal = SizeFlags.ExpandFill; if (ship != null) Num(q, Far((W.SiteNow[x.Id].pos - ship.Pos).Length), 90, Dim, 14); }
                 if (ship != null) { Head("Ship log", side); foreach (var l in ship.Log.AsEnumerable().Reverse().Take(5)) Para(side, l, Dim, 13); }
             }
-            Done(); B((Container)_foot, "Whole system", () => _map!.Whole()); Keys_("Prices are what each station last broadcast. They go out on the hour, if the ship's radio has power");
+            Done(); if (InStation) B((Container)_foot, "Deck plan", Plan); B((Container)_foot, "Whole system", () => _map!.Whole()); Keys_("Prices are what each station last broadcast. They go out on the hour, if the ship's radio has power");
         }, () => Sel + "|" + Good + string.Join(",", P.Tracked) + P.Jobs.Count + string.Join(",", W.Prices.Select(p => (int)(p.Value.At / 60))) + W.Mine(P)?.Target + (int)(W.Now / 60));
     }
     void Again() => Refill();

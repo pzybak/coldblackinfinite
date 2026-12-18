@@ -11,7 +11,7 @@ public partial class World
     {
         new("power", "Restore gravity", "In Engineering, move the HEATER plug off the HAB circuit and reset breaker 3."),
         new("hull", "Seal a leak", "Find the hiss, take a hull patch in hand and hold {key:fire} on the hole. Open the room's air valve in Life support afterwards."),
-        new("dock", "Dock at a station", "Sit in the pilot seat. {key:map_s} opens the map, {key:dockauto} flies to the station and docks, {key:approach} only flies there."),
+        new("dock", "Dock at a station", "Sit in the pilot seat. {key:map} opens the map, {key:dockauto} flies to the station and docks, {key:approach} only flies there."),
         new("fuel", "Refuel", "Fill up at the shipyard desk. It sells air and water along with the fuel."),
         new("job", "Complete a contract", "Take one at the contracts desk. {key:contracts} shows your contracts from anywhere."),
         new("pay", "Make a payment", "Pay at the credit office of any station."),

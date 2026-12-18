@@ -775,6 +775,15 @@ T("outposts: the autopilot takes a ship from a station across the system, down t
     while (s.Dock != DockState.Docked && t < 3600 && !s.Destroyed) { Run(w, 1); t++; if (s.ApNote != last && (int)t % 1 == 0) { Console.WriteLine($"        {t,5:0} s  {s.ApNote}  {(s.Pos - w.SiteNow[op.Id].pos).Length / 1000:0.0} km  {s.Super}"); last = s.ApNote; } }
     Is(s.Dock == DockState.Docked && s.Hull == 100, $"{s.Dock} {s.ApNote} hull {s.Hull} after {t} s, {(s.Pos - w.SiteNow[op.Id].pos).Length:0} m off"); Console.WriteLine($"        docked at {op.Name} in {t / 60:0} min");
 });
+T("a ship's computer sits its user on the stool in front of it, facing the screen, docked or flying", () =>
+{
+    foreach (var docked in new[] { true, false })
+    {
+        var (w, p, s, _) = Docked(); if (!docked) { w.Launch(s); Run(w, 40); } p.Seated = false; p.Walking = true; p.Frame = s.Id; p.Pos = new(0.6, 0.05, -2.2); p.Vel = D3.Zero; if (docked) { p.Frame = s.DockedAt; p.Pos = w.BayOf(s).Out(p.Pos); }
+        Use(w, p, "term0", s.Id); var at = p.Frame == s.Id ? p.Pos : w.BayOf(s).In(p.Pos); var face = p.Frame == s.Id ? p.Rot * D3.Forward : w.BayOf(s).InDir(p.Rot * D3.Forward);
+        Is(p.AtTerminal && (at - new D3(1.46, 0, -3.0)).Length < 0.1 && face.X > 0.95, $"docked {docked}: at {at}, facing {face}, at terminal {p.AtTerminal}");
+    }
+});
 T("the docks: every bay is reached on foot from customs, and every seat, desk and window stands clear", () => {
     var (w, p, s, c) = Docked(); var d = StructureDef.Exchange; const string f = "home/st0"; Is(d.Berths.Count == 8, "bays"); foreach (var t in w.Econ.Traders) { t.Port = ""; t.Bay = -1; t.Call = Visit.Away; t.Eta = 1e9; t.Leaves = 0; } p.Frame = f; p.Walking = true; p.Seated = false; p.SuitOn = false;
     foreach (var b in d.Berths) { p.Pos = new(14.6, 0.05, 0); p.Vel = D3.Zero; p.Rot = Quat.Identity; var door = b.Place(new D3(18, 0, 0)); double lane = 14.4; Is(Walk(w, p, lane, 0, 5) && Walk(w, p, lane, door.Z, 45) && Walk(w, p, door.X, door.Z), $"{b.Name}: stuck at {p.Pos} in the docks"); var i = b.Place(new D3(12, 0, 0)); Is(Walk(w, p, i.X, i.Z), $"{b.Name}: door, {p.Pos}"); Is(w.RoomOf(p).room < 0 && d.RoomAt(p.Pos + new D3(0, 0.5, 0)) == b.Room, b.Name + ": not in the bay"); var k = b.Place(new D3(8, 0, 12)); Is(Walk(w, p, i.X, b.Place(new D3(12, 0, 6)).Z) && Walk(w, p, k.X, k.Z), $"{b.Name}: stuck at {p.Pos} beside the plate"); }

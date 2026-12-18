@@ -23,7 +23,7 @@ public static class Binds
         new("throttleup", "Throttle up", S, Ctx.Seat, new[] { "W" }, ""), new("throttledown", "Throttle down", S, Ctx.Seat, new[] { "S" }, ""), new("yawleft", "Yaw left", S, Ctx.Seat, new[] { "A" }, ""), new("yawright", "Yaw right", S, Ctx.Seat, new[] { "D" }, ""),
         new("rollleft_s", "Roll left", S, Ctx.Seat, new[] { "Left" }, "LeftShoulder"), new("rollright_s", "Roll right", S, Ctx.Seat, new[] { "Right" }, "RightShoulder"), new("strafeleft", "Strafe left", S, Ctx.Seat, new[] { "Q" }, ""), new("straferight", "Strafe right", S, Ctx.Seat, new[] { "E" }, ""),
         new("up", "Thrust up", S, Ctx.Seat, new[] { "Space" }, "A"), new("down", "Thrust down", S, Ctx.Seat, new[] { "Ctrl" }, "B"), new("stop", "Zero throttle", S, Ctx.Seat, new[] { "X" }, "LeftStick"), new("cruise", "Supercruise", S, Ctx.Seat, new[] { "J" }, "RightStick"),
-        new("look", "Look around (hold)", S, Ctx.Seat, new[] { "Alt", "Mouse:Right" }, "Y"), new("stand", "Leave the seat", S, Ctx.Seat, new[] { "F" }, "X"), new("map_s", "Map", S, Ctx.Seat, new[] { "T" }, "DpadUp"), new("assist", "Flight assist", S, Ctx.Seat, new[] { "Z" }, "Y+DpadUp"),
+        new("look", "Look around (hold)", S, Ctx.Seat, new[] { "Alt", "Mouse:Right" }, "Y"), new("stand", "Leave the seat", S, Ctx.Seat, new[] { "F" }, "X"), new("map_s", "Map (pad, in the seat)", S, Ctx.Seat, new string[0], "DpadUp"), new("assist", "Flight assist", S, Ctx.Seat, new[] { "Z" }, "Y+DpadUp"),
         new("clearance", "Ask for clearance", S, Ctx.Seat, new[] { "C" }, "DpadLeft"), new("launch", "Launch", S, Ctx.Seat, new[] { "L" }, "DpadRight"), new("tow", "Call a tow", S, Ctx.Seat, new[] { "B" }, "Y+B"), new("gear", "Landing gear up or down", S, Ctx.Seat, new[] { "G" }, "Y+A"),
         new("approach", "Autopilot: approach", S, Ctx.Seat, new[] { "Key1" }, "DpadDown"), new("dockauto", "Autopilot: dock", S, Ctx.Seat, new[] { "Key2" }, "Y+DpadDown"), new("holdauto", "Autopilot: hold", S, Ctx.Seat, new[] { "Key3" }, "Y+DpadLeft"), new("landauto", "Autopilot: set down on the ground", S, Ctx.Seat, new[] { "Key4" }, "Y+X"), new("autooff", "Autopilot off", S, Ctx.Seat, new[] { "Key0" }, "Y+DpadRight"),
 
@@ -84,6 +84,7 @@ public static class Binds
     static readonly System.Text.RegularExpressions.Regex KeyRx = new(@"\{key:(\w+)\}");
     public static string Label(string id)
     {
+        if (Pad.On && id == "map") id = "map_s";   /* the pad has one map button, in the seat */
         if (Pad.On) { if (id == "fire") return Pad.Trig(true); if (id == "alt") return Pad.Trig(false); var p = SayPad(PadOf(id)); if (p != "") return p; }
         var k = KeysOf(id); return k.Length > 0 ? Say(k[0]) : "(unbound)";
     }

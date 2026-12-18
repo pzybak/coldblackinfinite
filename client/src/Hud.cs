@@ -42,9 +42,12 @@ public partial class Hud : Control
     int Spoken => (int)Math.Clamp((_now - _rAt - 0.25) * 30, 0, _rText.Length);
     public bool RadioTalking => _rText != "" && Spoken < _rText.Length && _now - _rAt > 0.2;
     public bool RadioShown => _rText != "" && _now - _rAt < 1.6 + _rText.Length / 15.0;
-    void RadioBox(float W, float H)
+    /// <summary>The radio box. With a menu open it is drawn by <see cref="RadioOver"/> instead, over the menu and down at the bottom edge, so a voice is never hidden behind a counter.</summary>
+    void RadioBox(float W, float H) { if (!M.Ui.Open) RadioBox(this, W, H - 170); }
+    public void RadioBox(Control c, float W, float bottom)
     {
-        if (!RadioShown) return; var a = (float)Math.Clamp(1.6 + _rText.Length / 15.0 - (_now - _rAt), 0, 1) * (float)Math.Clamp((_now - _rAt) * 5, 0, 1); var ls = Wrap(_rText, 64); float h = 44 + ls.Count * 24, y = H - 170 - h, w = 700;
+        if (!RadioShown) return; var a = (float)Math.Clamp(1.6 + _rText.Length / 15.0 - (_now - _rAt), 0, 1) * (float)Math.Clamp((_now - _rAt) * 5, 0, 1); var ls = Wrap(_rText, 64); float h = 44 + ls.Count * 24, y = bottom - h, w = 700;
+        void DrawRect(Rect2 r, Color k) => c.DrawRect(r, k); void T(Vector2 p, string s, int size, Color k) { s = Binds.Fill(s); size = Z(size); c.DrawString(F, p + new Vector2(1, 1), s, HorizontalAlignment.Left, -1, size, new Color(0, 0, 0, k.A * 0.7f)); c.DrawString(F, p, s, HorizontalAlignment.Left, -1, size, k); }
         DrawRect(new(W / 2 - w / 2, y, w, h), new Color(0.02f, 0.03f, 0.035f, 0.62f * a)); DrawRect(new(W / 2 - w / 2, y, 3, h), new Color(Amber, 0.8f * a));
         T(new(W / 2 - w / 2 + 18, y + 22), "RADIO   " + _rWho.ToUpper(), 11, new Color(Amber, 0.85f * a)); int left = Spoken;
         for (int i = 0; i < ls.Count && left > 0; i++) { var l = ls[i]; T(new(W / 2 - w / 2 + 18, y + 48 + i * 24), l[..Math.Min(l.Length, left)], 15, new Color(Ink, a)); left -= l.Length + 1; }
