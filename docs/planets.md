@@ -111,6 +111,7 @@ Asked for with a rule: it has to scale to a whole galaxy. So nothing on the grou
 - **Network:** protocol 8. No weather or terrain is sent.
 - **Trying it:** playtests "Down through the air" (`test air`) and "On a world with air" (`test ashore`) lend a Pelican. Scenes `tools/shots.sh OUT air-` (about half a minute to a minute and a half each). Tests "air: …".
 - **Tuning:** `ThinAir`, `SkinMax`, `SkinBurn`, `CrushP`, `SetDownAir` in `sim/Flying.cs`; `DragArea` in `sim/Hulls.cs`; cloud cover and the colour of the air per kind of world in `AirView`.
+- **Gas and ice giants** have no ground: they are never landable and have no places on them. Their radius is the cloud tops, and below it the air goes on getting thicker (`Air.Giant`, `Air.Density`) until it crushes a ship, about 200 km down when driven straight in. Nothing solid is hit and the collision warning ignores them; under the cloud tops the client draws only the giant's own haze, darker with depth (`Deep` in `AirView`). Scenes `giant-`.
 - **Not yet:** wind pushing people on foot; clouds with thickness (they are one sheet); shade from hills in the ground's temperature; swimming; anything living; a reason to go (stage 3).
 
 ### Later

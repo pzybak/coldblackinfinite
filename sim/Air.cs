@@ -34,7 +34,9 @@ public static class Air
         }
     }
     /// <summary>Air density in kg/m³ at a height above the mean radius: an isothermal column, cut off where it falls under a hundredth of a pascal.</summary>
-    public static double Density(Body b, double alt) => b.SurfaceP <= 0 || alt > Top(b) ? 0 : b.SurfaceP * b.Molar / (Rgas * b.SurfaceT) * Math.Exp(-Math.Max(alt, 0) / b.ScaleH);
+    public static double Density(Body b, double alt) => b.SurfaceP <= 0 || alt > Top(b) ? 0 : b.SurfaceP * b.Molar / (Rgas * b.SurfaceT) * Math.Exp(-Math.Max(alt, Giant(b) ? -40 * b.ScaleH : 0) / b.ScaleH);
+    /// <summary>A gas or ice giant: no surface, only air that gets thicker all the way down. Its radius is the cloud tops.</summary>
+    public static bool Giant(Body b) => b.Kind is BodyKind.Gas or BodyKind.IceGiant;
     /// <summary>Height of the top of the atmosphere above the mean radius, or 0 for none.</summary>
     public static double Top(Body b) => b.SurfaceP <= 0 ? 0 : b.ScaleH * Math.Log(b.SurfaceP / 0.01);
     /// <summary>One line for the map: whether a ship can come down there, and if not, why. With a hull, whether that one can, and if not, which could.</summary>

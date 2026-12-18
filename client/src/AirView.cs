@@ -49,7 +49,7 @@ public partial class AirView : Node3D
     {
         int i = -1; double near = double.MaxValue; foreach (var x in w.Sys.Bodies) if (x.SurfaceP > 0 && x.Kind is not (BodyKind.Gas or BodyKind.IceGiant) && (w.BodyNow[x.Id] - eye).Length / x.R is var q && q < None && q < near) { near = q; i = x.Id; }
         foreach (var x in w.Sys.Bodies) if (x.SurfaceP > 0) _space.Drawn(x.Id, x.Id == i ? (float)Math.Clamp((None - near) / (None - Full), 0, 1) : 0, x.Landable ? (float)Of(x).Cover : 0, (float)(w.Now / 3600), (float)(x.R / 1000));
-        _sheet.Visible = i >= 0; SkyLight = Vector3.Zero; Wind = Storm = 0; var star = SpaceView.StarCol(w.Sys.Bodies[0].TempK); var sunTint = new Vector3(star.R, star.G, star.B); var dim = Vector3.One; Shock(w, ship, eye, inv, cam, dt); if (i < 0) { _space.Dim(dim); _ground.Light(null, SkyLight, 1, D3.Up, 0); Blow(null, default, outside); return; }
+        Deep(w, eye, dt); _sheet.Visible = i >= 0; SkyLight = Vector3.Zero; Wind = Storm = 0; var star = SpaceView.StarCol(w.Sys.Bodies[0].TempK); var sunTint = new Vector3(star.R, star.G, star.B); var dim = Vector3.One; Shock(w, ship, eye, inv, cam, dt); if (i < 0) { _space.Dim(dim); _ground.Light(null, SkyLight, 1, D3.Up, 0); Blow(null, default, outside); return; }
         var b = w.Sys.Bodies[i]; var o = Of(b); var d = w.BodyNow[i] - eye; double R = b.R / 1000, alt = d.Length / 1000 - R; var up = -d.Norm(); var sun = (w.BodyNow[0] - w.BodyNow[i]).Norm(); double mu = up.Dot(sun); var turn = w.BodyRot(i, w.Now).Inv(); var n = turn * up; var (wl, storm) = w.Weather(i, n, alt * 1000, w.Now); float weight = (float)Math.Clamp((None - near) / (None - Full), 0, 1), hours = (float)(w.Now / 3600), seed = b.Seed % 1000 * 0.37f;
         double cover = o.Cover; bool low = alt * 1000 < Air.Top(b); float dusty = b.Kind == BodyKind.Desert && low ? 1 + 5 * (float)(storm * storm * Math.Exp(-alt / o.HazeH)) : 1;   /* a dust storm thickens the air round about */
         _m.SetShaderParameter("center", (inv * d * 0.001).V()); _m.SetShaderParameter("height", (float)alt); _m.SetShaderParameter("radius", (float)R); _m.SetShaderParameter("top", (float)(Math.Min(Air.Top(b) / 1000, o.RayH * 9))); _m.SetShaderParameter("ray", o.Ray); _m.SetShaderParameter("ray_h", (float)o.RayH); _m.SetShaderParameter("haze", o.Haze * dusty); _m.SetShaderParameter("haze_out", o.HazeOut * dusty); _m.SetShaderParameter("haze_h", (float)o.HazeH); _m.SetShaderParameter("haze_g", o.HazeG);
@@ -62,6 +62,14 @@ public partial class AirView : Node3D
           SkyLight = new(S(o.Ray.X, o.Haze.X, o.HazeOut.X, sunTint.X), S(o.Ray.Y, o.Haze.Y, o.HazeOut.Y, sunTint.Y), S(o.Ray.Z, o.Haze.Z, o.HazeOut.Z, sunTint.Z)); float grey = (SkyLight.X + SkyLight.Y + SkyLight.Z) / 3; if (alt < o.CloudH) { float k = (1 - _shade) * 0.9f; SkyLight = SkyLight.Lerp(Vector3.One * (grey + SunLevel * 0.14f * (float)Math.Max(mu, 0)), k); } if (!low) SkyLight = Vector3.Zero; }
         _space.Dim(dim * _shade); _ground.Light(b, SkyLight, _shade, turn * sun, hours);
         Storm = (float)storm; Wind = (float)wl.Length; Blow(chunks && alt < 4 ? b : null, (inv * (turn.Inv() * wl)).V(), outside && ship == null);
+    }
+    /// <summary>Under a giant's cloud tops: nothing but its own air all round, thicker and darker the deeper, and the sky gone.</summary>
+    void Deep(World w, D3 eye, float dt)
+    {
+        double depth = 0; Body? g = null; foreach (var x in w.Sys.Bodies) if (Air.Giant(x) && x.R - (w.BodyNow[x.Id] - eye).Length is var dd && dd > depth) { depth = dd; g = x; }
+        var e = _space.Env; if (g == null) { if (e.FogEnabled) e.FogEnabled = false; return; } double k = depth / g.ScaleH; float lit = (float)Math.Exp(-k * 0.9), thick = (float)(1 - Math.Exp(-k * 1.5));
+        var c = Hex(g.AirCol); e.FogEnabled = true; e.FogMode = Godot.Environment.FogModeEnum.Exponential; e.FogLightColor = new Color(c.R * lit, c.G * lit, c.B * lit); e.FogDensity = 0.00004f + 0.004f * thick; e.FogSkyAffect = 1; e.FogLightEnergy = 1; e.FogSunScatter = 0.3f * lit;
+        _space.Dim(Vector3.One * (float)Math.Exp(-k * 1.2));
     }
     /// <summary>Dust, rain or snow going by on the wind, for an eye out in it.</summary>
     void Blow(Body? b, Vector3 wind, bool show)

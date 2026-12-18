@@ -28,6 +28,12 @@ public partial class Tester
         await Shot("gr-landed-rock", (w, p, s) => { Afoot(w, p, s, new(-15, 0, -24), new(0, 0, 0)); ByRock(w, p); }, 40); GD.Print($"   {RockView.Count} rocks");
         await Shot("gr-landed-seat", (w, p, s) => { OnMoon(w, s); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.12; }, 40);
     }
+    /// <summary>A giant's cloud tops from above, and inside them. `tools/shots.sh OUT giant-`.</summary>
+    async Task Giants()
+    {
+        void In(World w, Player p, Ship s, double alt) { var g = w.Sys.Bodies.First(Air.Giant); int i = g.Id; var c = w.BodyNow[i]; var sun = (w.BodyNow[0] - c).Norm(); var side = sun.Cross(D3.Up).Norm(); var up = (sun * 0.5 + side).Norm(); s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.Pos = c + up * (g.R + alt); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now); s.Rot = Quat.Look((sun - up * sun.Dot(up)).Norm() - up * 0.15, up); s.Safe = true; p.Frame = s.Id; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; }
+        await Shot("giant-top", (w, p, s) => In(w, p, s, 20000), 40); await Shot("giant-in", (w, p, s) => In(w, p, s, -30000), 40);
+    }
     /// <summary>Things on the ground worth landing for. `tools/shots.sh OUT pl-`.</summary>
     async Task Places()
     {

@@ -31,7 +31,7 @@ public partial class World
         if (s.Autopilot > 0) return null; Threat? best = null;
         for (int i = 0; i < Sys.Bodies.Count; i++)
         {
-            var r = s.Pos - BodyNext[i]; double R = GroundR(i, s.Pos), l = r.Length; var v = s.Vel - Sys.BodyVel(i, Now); double sp = v.Length; if (sp < 1 || l - R > sp * 60) continue; double b = r.Dot(v) / sp, q = b * b - (l * l - R * R); if (b >= 0 || q < 0) continue;
+            if (Air.Giant(Sys.Bodies[i])) continue; /* nothing solid to hit */ var r = s.Pos - BodyNext[i]; double R = GroundR(i, s.Pos), l = r.Length; var v = s.Vel - Sys.BodyVel(i, Now); double sp = v.Length; if (sp < 1 || l - R > sp * 60) continue; double b = r.Dot(v) / sp, q = b * b - (l * l - R * R); if (b >= 0 || q < 0) continue;
             double dist = Math.Max(0, -b - Math.Sqrt(q)); if (dist < sp * 60 && (best == null || dist / sp < best.Time)) best = new(Sys.Bodies[i].Name, dist, sp, dist / sp);
         }
         if (near == null || Now < s.Grace) return best; var (pos, vel) = SiteNext[near.Id]; var rel = s.Vel - vel; double c = rel.Length; if (c < (s.Cleared ? 6 : 3)) return best;
@@ -250,7 +250,7 @@ public partial class World
 
     void Collide(Ship s, SiteDef? near, double dt)
     {
-        for (int i = 0; i < Sys.Bodies.Count; i++) if (Sys.Bodies[i].Landable) { Ground(s, i); if (s.Destroyed) return; } else if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R) { if (s.Safe) { var up = (s.Pos - BodyNext[i]).Norm(); s.Pos = BodyNext[i] + up * (Sys.Bodies[i].R * 1.001); s.Vel = Sys.BodyVel(i, Now) + up * 50; _grav.Remove(s.Id); return; } Destroy(s, $"flew into {Sys.Bodies[i].Name}"); return; }
+        for (int i = 0; i < Sys.Bodies.Count; i++) if (Sys.Bodies[i].Landable) { Ground(s, i); if (s.Destroyed) return; } else if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R * (Air.Giant(Sys.Bodies[i]) ? 0.97 : 1)) { if (s.Safe) { var up = (s.Pos - BodyNext[i]).Norm(); s.Pos = BodyNext[i] + up * (Sys.Bodies[i].R * 1.001); s.Vel = Sys.BodyVel(i, Now) + up * 50; _grav.Remove(s.Id); return; } Destroy(s, $"flew into {Sys.Bodies[i].Name}"); return; }
         if (near == null) return; var def = DefOf(near); var (pos, vel) = SiteNext[near.Id]; var rot = SiteRot(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400) return;
         var lp = rot.Inv() * rp; var lq = rot.Inv() * s.Rot; var lv = rot.Inv() * (s.Vel - vel);
         // landing on the pad

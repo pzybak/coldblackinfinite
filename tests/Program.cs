@@ -503,6 +503,13 @@ T("places: stations post work on the ground: a recorder from a crash site, and c
     var cr = w.Econ.Stations.SelectMany(x => x.Board).FirstOrDefault(c => c.Kind == "salvage" && World.IsGround(c.Site)) ?? throw new Exception("none left"); var on = w.Econ.Stations.First(x => x.Board.Contains(cr)); w.Submit("p1", new CCheat($"dock {StarSystem.Local(on.Id)}")); Run(w, 0.5);
     w.Submit("p1", new CTrade("accept", cr.Id)); w.Tick(); Is(p.Jobs.Contains(cr) && w.Charted.Contains(cr.Site) && w.Targets().Any(x => x.id == cr.Site) && w.Job(p)!.Contains("Recover"), $"the crash site is charted and a target: {w.Job(p)}");
 });
+T("air: gas and ice giants have no ground: no places, no landing, and a ship sinking through the cloud tops is crushed, not stopped", () =>
+{
+    var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; Run(w, 0.5); var s = w.Ships[0]; foreach (var f in s.Faults.ToList()) s.Repair(f); var gs = w.Sys.Bodies.Where(Air.Giant).ToList(); Is(gs.Count > 0 && gs.All(b => !b.Landable && w.PlacesNear(b.Id, D3.Up, 90000).Count == 0), $"{gs.Count} giants, none landable");
+    var g = gs[0]; int i = g.Id; var up = (w.BodyNow[0] - w.BodyNow[i]).Norm(); s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.Pos = w.BodyNow[i] + up * (g.R + 2000); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now) - up * 60; s.Rot = Quat.Look(-up, up.Perp()); s.Assist = false; s.Throttle = 0; s.Autopilot = 0;
+    Is(w.Over(s.Pos) < 0 && w.OverGround(s) == null, "no ground under her"); double deep = 0, t = 0; while (!s.Destroyed && t < 1800) { s.Throttle = 1; Run(w, 1); t++; deep = Math.Max(deep, g.R - (s.Pos - w.BodyNow[i]).Length); }
+    Console.WriteLine($"        driven down into {g.Name}: crushed {deep / 1000:0} km under the cloud tops after {t:0} s ({s.Log.LastOrDefault()})"); Is(s.Destroyed && deep > 20000 && deep < 200000, $"destroyed {s.Destroyed} at {deep / 1000:0} km down");
+});
 T("landing: a boulder under the hull is struck, and the set-down autopilot keeps clear of them", () =>
 {
     var w = Landed(out var s, out var b, out var p); var (r, _) = RockNear(w, s, b, p, 1.5, 4); Is(r.A > 0, "no boulder near"); int i = b.Id; var up = w.BodyRot(i, w.Now) * r.N; var n = w.BodyRot(i, w.Now) * b.Land.Normal(r.N, 10, 1);
