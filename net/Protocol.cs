@@ -4,7 +4,7 @@ namespace ColdBlack.Net;
 public static class Protocol
 {
     /// <summary>Raised whenever anything that is sent changes shape, including the simulation's classes. Both sides must have the same.</summary>
-    public const int Version = 8; public const int Port = 27415; public const string Tag = "coldblackinfinite";
+    public const int Version = 9; public const int Port = 27415; public const string Tag = "coldblackinfinite";
     /// <summary>Ticks between positions and between checks for changes. Ticks are 60 a second.</summary>
     public const int PoseEvery = 3, StateEvery = 6, SlowEvery = 60;
     public const int MaxFromClient = 200 * 1024, MaxFromServer = 32 << 20, Datagram = 960;
