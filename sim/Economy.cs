@@ -90,6 +90,7 @@ public class Economy
         ["Agri-ring"] = new[] { ("organics", 16.0), ("textile", 11), ("ration", 38), ("water", 50), ("feast", 2), ("medkit", 3), ("bandage", 8), ("stim", 2), ("splint", 3), ("trauma", 0.5) },
         ["Foundry"] = new[] { ("machine", 6.5), ("electronics", 5), ("arms", 1.6), ("parts", 9), ("patch", 6), ("cable", 7), ("sealant", 6), ("drill", 0.4), ("suit", 0.3), ("torch", 0.4), ("icell", 3), ("extractor", 0.2), ("pistol", 0.3), ("rounds", 40) },
         ["Habitat"] = new[] { ("scrap", 9.0), ("textile", 7), ("parts", 5), ("feast", 4), ("spirits", 2), ("stim", 4), ("splint", 2), ("cell", 3) },
+        ["Outpost"] = new[] { ("ferrite", 16.0), ("cuprite", 10), ("rareearth", 2.5), ("water", 10), ("scrap", 2) },
     };
     static readonly Dictionary<string, (string g, double perHour)[]> Use = new()
     {
@@ -97,13 +98,14 @@ public class Economy
         ["Refinery"] = new[] { ("ferrite", 26.0), ("cuprite", 17), ("ration", 7), ("water", 9), ("machine", 1.6), ("parts", 2), ("spirits", 0.4), ("medkit", 0.5), ("scrap", 3), ("polymer", 1) },
         ["Agri-ring"] = new[] { ("chem", 5.0), ("polymer", 2), ("machine", 1.1), ("electronics", 0.6), ("spirits", 0.2), ("parts", 1.5), ("steel", 1) },
         ["Foundry"] = new[] { ("steel", 11.0), ("wire", 8), ("rareearth", 3.4), ("polymer", 3), ("ration", 8), ("water", 10), ("medkit", 0.5), ("electronics", 1.2), ("textile", 3), ("chem", 1.5), ("bandage", 2) },
+        ["Outpost"] = new[] { ("ration", 1.2), ("parts", 1.0), ("cell", 0.8), ("o2can", 1.0), ("medkit", 0.12), ("spirits", 0.3), ("organics", 0.8) },
         ["Habitat"] = new[] { ("ration", 22.0), ("water", 30), ("organics", 8), ("polymer", 3), ("chem", 2), ("electronics", 1.1), ("medkit", 1.2), ("bandage", 4), ("patch", 2), ("sealant", 3), ("wire", 2), ("steel", 2) },
     };
     static readonly string[] Stocked = { "ration", "water", "feast", "bandage", "splint", "medkit", "patch", "cable", "sealant", "parts", "o2can", "cell", "icell", "suit", "drill", "torch", "pistol", "rounds", "ferrite", "cuprite", "rareearth", "scrap", "steel", "wire", "polymer", "chem", "organics", "textile", "electronics", "machine", "spirits" };
 
     /// <summary>What each kind of station deals in besides: extractors, and machinery out of wrecks.</summary>
     static readonly string[] Parts = { "pump", "avionics", "capacitor", "thruster" };
-    static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" } };
+    static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump" } };
 
     public static Economy Create(StarSystem sys)
     {

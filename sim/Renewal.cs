@@ -32,7 +32,7 @@ public partial class World
             if (good < want && here.Count < MostSlots) { var slot = kind + here.Count; Turns[slot] = 0; var s = Sys.Wander(kind, here.Count, 0, slot); Sys.Sites.Add(s); Open(s); }
         }
     }
-    void Open(SiteDef s) { SiteNow[s.Id] = (Sys.SitePos(s, Now), Sys.SiteVel(s, Now)); if (s.Def == "wreck") { Wrecks.Add(NewWreck(s)); Occupy(s); } _targets = null; }
+    void Open(SiteDef s) { SiteNow[s.Id] = SiteAt(s, Now); if (s.Def == "wreck") { Wrecks.Add(NewWreck(s)); Occupy(s); } _targets = null; }
     /// <summary>Takes a site away with everything recorded about it, and puts the next one in its slot.</summary>
     void Turn(SiteDef old)
     {

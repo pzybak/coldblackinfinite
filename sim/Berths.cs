@@ -157,7 +157,7 @@ public partial class World
         s.Dock = bay < 0 ? DockState.Stored : DockState.Docked; s.BayP = 1; s.Tube = DefOf(Site(sid)!).Tubes ? 1 : 0; s.Venting = s.Held = false; s.DockedAt = sid; s.Bay = bay; s.SeenAt = Now; s.Super = Sc.Off; s.Autopilot = 0; s.AngVel = D3.Zero; s.Vel = SiteNow[sid].vel; Seat(s); foreach (var b in s.Breakers) b.Closed = true;
         foreach (var p in Players.Where(p => p.Frame == s.Id).ToList()) if (bay >= 0) ToStationFrame(p, s); else { p.Frame = sid; p.Seated = p.Asleep = p.AtTerminal = false; p.Pos = DefOf(Site(sid)!).Clinic; p.Rot = Quat.Identity; p.Up = D3.Up; p.Walking = true; }   // a full station takes the ship below and lets its people out first
     }
-    void Seat(Ship s) { if (s.Dock == DockState.Docked) { var b = BayOf(s); s.Pos = SiteNow[s.DockedAt].pos + b.Ship; s.Rot = b.Rot; } else s.Pos = SiteNow[s.DockedAt].pos; }
+    void Seat(Ship s) { if (s.Dock == DockState.Docked) { var b = BayOf(s); var sr = SiteRot(Site(s.DockedAt)!); s.Pos = SiteNow[s.DockedAt].pos + sr * b.Ship; s.Rot = sr * b.Rot; } else s.Pos = SiteNow[s.DockedAt].pos; }
 
     // ---------------------------------------------------------------- traders in port
     /// <summary>Where a trader should be now: at the place it is loading, or the place it is about to reach.</summary>

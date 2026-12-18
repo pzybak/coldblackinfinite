@@ -33,7 +33,7 @@ public record struct MoveInput(double X, double Y, double Z, double Roll, double
 public partial class World
 {
     public StructureDef FrameDef(string id) => id.StartsWith("ship") ? Ship_(id)!.Def : IsGround(id) ? PlaceOf(id) is { } pl ? PlaceDef(pl) : StructureDef.Ground : DefOf(Site(id)!);
-    public (D3 pos, D3 vel, Quat rot, D3 ang) FramePose(string id) { if (Ship_(id) is { } s) return (s.Pos, s.Vel, s.Rot, s.AngVel); if (IsGround(id)) return Spot(id) is { } g ? GroundPose(g) : (D3.Zero, D3.Zero, Quat.Identity, D3.Zero); var d = Site(id)!; var n = SiteNow[id]; return (n.pos, n.vel, SiteRot(d), D3.Zero); }
+    public (D3 pos, D3 vel, Quat rot, D3 ang) FramePose(string id) { if (Ship_(id) is { } s) return (s.Pos, s.Vel, s.Rot, s.AngVel); if (IsGround(id)) return Spot(id) is { } g ? GroundPose(g) : (D3.Zero, D3.Zero, Quat.Identity, D3.Zero); var d = Site(id)!; if (d.Ground != "" && Spot(d.Ground) is { } gs) { var gp = GroundPose(gs); return (SiteNow[id].pos, SiteNow[id].vel, gp.rot, gp.ang); } var n = SiteNow[id]; return (n.pos, n.vel, SiteRot(d), D3.Zero); }
     public Ship? Ship_(string id) => Ships.FirstOrDefault(s => s.Id == id);
     static bool InEnv(Ship s, D3 p) => s.Def.Envelope.Grow(0.02).Has(p);
     public bool InShipEnvelope(Player p) { var q = p.Pos + p.Up * (p.Walking ? 0.5 : 0); if (p.Frame.StartsWith("ship")) return Ship_(p.Frame) is { } f ? InEnv(f, q) : StructureDef.Kestrel.Envelope.Grow(0.02).Has(q); return Beside(p) is { } s && InEnv(s, BayOf(s).In(q)); }
@@ -129,7 +129,7 @@ public partial class World
         if (pull > (p.Boots && p.SuitOn ? 30 : 7)) { p.Swept = 0.5; p.AtTerminal = false; }  // a person can brace against a little; magnetic boots hold against an airlock, not against a whole ship
         p.Thrusting = false; var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
         var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.Heavy(room) : InStation(p); int gb = GroundBody(p.Frame); if (gb >= 0) grav = true;   /* on a body's ground, in a landed ship or out of it, there is weight everywhere */
-        double gee = gb < 0 || ship != null && room >= 0 && ship.GravityOn ? 9.81 : GroundG(gb);
+        if (gb < 0 && Site(p.Frame) is { Ground: not "" } gst) gb = GroundOf(gst); double gee = gb < 0 || ship != null && room >= 0 && ship.GravityOn ? 9.81 : GroundG(gb);
         if (p.Seated)
         {
             p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.2, 1.2); p.Walking = true; return;

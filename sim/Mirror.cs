@@ -15,7 +15,7 @@ public partial class World
     /// <summary>One step of prediction. With only set, just that ship moves: used to run again through inputs the server had not seen yet.</summary>
     public void Follow(Player me, Ship? only = null, bool replay = false)
     {
-        BodyNext = Sys.Positions(Now + Dt); SiteNext = new(Sys.Sites.Count); foreach (var s in Sys.Sites) SiteNext[s.Id] = (Sys.SitePos(s, Now + Dt), Sys.SiteVel(s, Now + Dt));
+        BodyNext = Sys.Positions(Now + Dt); SiteNext = new(Sys.Sites.Count); foreach (var s in Sys.Sites) SiteNext[s.Id] = SiteAt(s, Now + Dt);
         if (replay) { if (only is { Destroyed: false }) Fly(only, Dt); } else { _scan++; foreach (var s in Ships) if (!s.Destroyed) Fly(s, Dt); }
         BodyNow = BodyNext; SiteNow = SiteNext; BodyAt = Now + Dt; if (me.In.Use && me.HoldId != "" && !me.HoldDone) me.Hold += Dt; Move(me, Dt); ClearPlate(me); Now += Dt;
     }

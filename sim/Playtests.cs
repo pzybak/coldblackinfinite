@@ -18,6 +18,7 @@ public partial class World
         new("fight", "People in a wreck", "Outside the second wreck with a pistol, a medkit and spare rounds. Two or three people live inside and will not talk. Get in, deal with them and take what they had. Is it over quickly? Does a hit feel serious? Behind their soft airlock there is air: do shots sound different in there, and what happens if you take a torch to it?"),
         new("moon", "Down to a moon", "In the seat, in a low orbit 40 km over the first moon you can land on, with flight assist off so the orbit holds. Switch assist on ({key:assist}) and she stops over the ground; then go down on thrusters, skim the craters, and try hitting a crater wall. Is the descent the right length? Does the ground look right at every height, with no seams or popping?"),
         new("landed", "Down on a moon", "In the seat, already set down on the first moon you can land on. Stand up, suit up, cycle the airlock and step out: walk away from her and look back, try the long, slow jumps, climb the ladder under the airlock and come back aboard. Then lift off with {key:up}, fly a little way, and set her down again by hand or with {key:landauto}. Does walking on the ground feel right? Is the touchdown gentle when it should be?"),
+        new("outpost", "A camp on a moon", "In the seat, three kilometres out from a mining camp on a moon and a kilometre up, with the camp as the target. Press {key:dockauto} and the autopilot asks for a bay and brings you down onto a pad on the hangar roof, or fly it in yourself. Walk through the ready room to the mess: sell ore at the camp store, take work from the board. Does it feel like a place people work? Is the way down onto the roof clear?"),
         new("outcrop", "Ore on the ground", "In the seat, 1.5 km over the first moon you can land on, with a drill, an extractor and a cell aboard. Fly low and watch the sensors chart outcrops, pick one as the target on the map and press {key:landauto} to be set down beside it. Walk over, drill a seam, anchor the extractor. Are outcrops easy to find? Is it worth the trip?"),
         new("air", "Down through the air", "In a Pelican where supercruise ends, over a world with air. Fly her down nose first, or press {key:landauto} to be set down. Does the air feel like air: the slowing, the roar, the light? Is it too long?"),
         new("ashore", "On a world with air", "Set down by daylight in a Pelican. Look at the sky, then go out and walk. Do the ground, the haze and the wind look and sound right? Watch the frame rate."),
@@ -64,6 +65,11 @@ public partial class World
                 {
                     if (FirstLanding() is not { } b) { Out("No body in this system can be landed on"); return; } Jump(p, s, Sys.Ref(b)); var (up, along) = LowSun(b);
                     if (!PutDown(s, b.Id, up, along)) { Out("Could not find ground to stand her on"); return; } Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break;
+                }
+            case "outpost":
+                {
+                    if (Sys.Sites.FirstOrDefault(x => x.Type == "Outpost") is not { } op) { Out("No outpost in this system"); return; } Jump(p, s, op.Id); var r = SiteRot(op); var (c, v) = SiteNow[op.Id];
+                    s.Pos = c + r * new D3(3000, 1000, 400); s.Vel = s.RefVel = v; s.Rot = Quat.Look(r * new D3(-1, -0.2, 0), r * D3.Up); s.Assist = true; s.Throttle = 0; s.Dock = DockState.Free; s.Target = op.Id; _grav.Remove(s.Id); Board(p, s); PutAboard(p, s, new(0, 0, -7.35)); p.Seated = true; break;
                 }
             case "outcrop":
                 {

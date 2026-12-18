@@ -28,6 +28,19 @@ public partial class Tester
         await Shot("gr-landed-rock", (w, p, s) => { Afoot(w, p, s, new(-15, 0, -24), new(0, 0, 0)); ByRock(w, p); }, 40); GD.Print($"   {RockView.Count} rocks");
         await Shot("gr-landed-seat", (w, p, s) => { OnMoon(w, s); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.12; }, 40);
     }
+    /// <summary>An outpost from its ship, and inside. `tools/shots.sh OUT op-`. Takes whichever outpost has the sun highest.</summary>
+    async Task Outposts()
+    {
+        SiteDef Op(World w) => w.Sys.Sites.First(x => x.Type == "Outpost");
+        /// <summary>Waits whole hours until the sun stands high over the outpost, mid-morning.</summary>
+        void Noon(World w, Player p) { var st = Op(w); var g = w.Spot(st.Ground)!; var sun = (w.BodyNow[0] - w.BodyNow[g.Body]).Norm(); int h = Enumerable.Range(1, 72).MaxBy(k => (w.BodyRot(g.Body, w.Now + k * 3600) * g.Rot * new D3(0.5, 1, 0).Norm()).Dot(sun)); w.Debug = true; w.Submit(p.Id, new CCheat("time " + h)); w.Tick(); }
+        void At(World w, Player p, Ship s, D3 at, D3 look) { var st = Op(w); var r = w.SiteRot(st); foreach (var t in w.Econ.Traders) if (t.Port == st.Id) { t.Port = ""; t.Bay = -1; t.Call = Visit.Away; t.Eta = 1e9; } s.Bay = 0; s.Dock = DockState.Docked; s.DockedAt = st.Id; s.BayP = 1; s.Tube = 0; s.Pos = w.SiteNow[st.Id].pos + r * w.BayOf(s).Ship; s.Rot = r * w.BayOf(s).Rot; p.Frame = st.Id; p.Walking = true; p.Seated = false; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = at; Aim2(p, look); }
+        void Fly(World w, Player p, Ship s, D3 at, D3 look) { Noon(w, p); var st = Op(w); var r = w.SiteRot(st); var c = w.SiteNow[st.Id].pos; s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.Pos = c + r * at; s.Vel = s.RefVel = w.SurfaceVel(w.GroundOf(st), s.Pos, w.Now); s.Rot = Quat.Look(r * (look - at), r * D3.Up); s.Safe = true; p.Frame = s.Id; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; }
+        await Shot("op-out", (w, p, s) => Fly(w, p, s, new(150, 90, 110), new(0, 4, 0)), 40); await Shot("op-pads", (w, p, s) => Fly(w, p, s, new(60, 80, -70), new(-8, 14, -10)), 40); await Shot("op-hab", (w, p, s) => Fly(w, p, s, new(70, 45, -50), new(22, 0, -4)), 40);
+        foreach (var (n, at, look) in new (string, D3, D3)[] { ("op-ready", new(12, 0.02, -9), new(14.5, 1.4, 6)), ("op-lockers", new(11, 0.02, 24), new(16, 1.4, 28)), ("op-mess", new(17.6, 0.02, -6), new(29, 1.4, 2)), ("op-store", new(24.2, 0.02, -4.5), new(29.5, 1.5, -6.5)), ("op-bunk", new(20, 0.02, 12), new(17, 1.0, 18)), ("op-sick", new(20, 0.02, -10.4), new(23, 0.8, -15.5)) })
+            await Shot(n, (w, p, s) => At(w, p, s, at, look), 60);
+        await Shot("op-bay", (w, p, s) => { At(w, p, s, new(0, 0, 0), new(1, 0, 0)); InBay(w, s, p, 13, -9.5, new(-2, 3.4, -2)); }, 60);
+    }
     /// <summary>A giant's cloud tops from above, and inside them. `tools/shots.sh OUT giant-`.</summary>
     async Task Giants()
     {

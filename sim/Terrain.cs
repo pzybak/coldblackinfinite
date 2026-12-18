@@ -98,8 +98,13 @@ public sealed partial class Terrain
                 double young = Math.Max(0, 1 - age * 3.5); if (young > 0) fresh = Math.Max(fresh, young * young * Smooth(1.6, 0.9, d));
             }
         }
+        foreach (var (fn, fr, fh) in Flats) { double d = (n - fn).Length * R; if (d < fr * FlatEdge) { double k = d <= fr ? 1 : 1 - (d - fr) / (fr * (FlatEdge - 1)); k = k * k * (3 - 2 * k); h += (fh - h) * k; fresh *= 1 - k; } }
         return new() { H = h, Mare = mare, Fresh = Worn != null ? fresh * 0.35 : fresh };
     }
+    /// <summary>Ground levelled by people: at unit direction n, flat at height h out to r metres, then easing back into the land by FlatEdge times r. No loose rock lies on it.</summary>
+    public readonly List<(D3 n, double r, double h)> Flats = new(); public const double FlatEdge = 1.8;
+    /// <summary>Whether unit direction n is on levelled ground or its edge.</summary>
+    public bool Levelled(D3 n) { foreach (var (fn, fr, _) in Flats) if ((n - fn).Length * R < fr * FlatEdge) return true; return false; }
     /// <summary>The ground that weather makes, on top of basins and hills: ranges of mountains cut by valleys, in belts; continents and sea floors; dunes on the low dry plains.</summary>
     double Weathered(D3 p, double detail, double mare)
     {
