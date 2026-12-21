@@ -39,10 +39,11 @@ public partial class PeopleView : Node3D
         Traffic = Walkers = 0; if (body == null) return; var t = body.Land; const double P = StarSystem.CityPitch;
         foreach (var c in t.Cities)
         {
-            if (c.Sealed || (cam - c.C * body.R).Length > c.Reach * City.Edge + 600) continue; var n = cam.Norm(); var (ex, ez) = c.Plane(n); double u = Math.Min(1, t.Density(c, ex, ez)); if (u <= 0) continue;
+            if ((cam - c.C * body.R).Length > c.Reach * City.Edge + 600) continue; var n = cam.Norm(); var (ex, ez) = c.Plane(n); double u = Math.Min(1, t.Density(c, ex, ez)); if (u <= 0) continue;
             double h = cam.Length - t.R - t.Height(n, 1); long ki = (long)Math.Round(ex / P), kj = (long)Math.Round(ez / P);
             double sx = Math.Abs(ex - ki * P) - Terrain.LineW(ki) / 2, sz = Math.Abs(ez - kj * P) - Terrain.LineW(kj) / 2, kerb = Math.Min(sx, sz);   /* m from the nearest kerb: negative in the road */
             float tr = (float)(u * Math.Clamp(1 - h / 500, 0, 1) * (0.4 + 0.6 * Math.Exp(-Math.Max(0, kerb) / 35))), wk = (float)(u * Math.Clamp(1 - h / 50, 0, 1) * (0.35 + 0.65 * Math.Exp(-Math.Max(0, kerb - Terrain.Pavement) / 12)) * (c.InGrounds(ex, ez) ? 0.3 : 1));
+            if (c.Sealed) { bool under = kerb > Terrain.GalleryIn && kerb < Terrain.Pavement && h < Terrain.GalleryHigh; tr *= under ? 0.3f : 1; wk *= under ? 1 : 0.25f; }   /* the gallery glass between: the street muffled inside, the people muffled outside */
             Traffic = Math.Max(Traffic, tr); Walkers = Math.Max(Walkers, wk);
         }
     }
@@ -65,7 +66,7 @@ public partial class PeopleView : Node3D
         var t = body.Land; var sets = Bodies.Select(_ => new List<float>()).ToArray();
         foreach (var c in t.Cities)
         {
-            if (c.Sealed || (cam - c.C * body.R).Length > Far + c.Reach * City.Edge) continue; var (ex, ez) = c.Plane(cam.Norm());   /* where the air cannot be breathed, people keep indoors */
+            if ((cam - c.C * body.R).Length > Far + c.Reach * City.Edge) continue; var (ex, ez) = c.Plane(cam.Norm());   /* where the air cannot be breathed they walk under the galleries' glass, which covers their lanes */
             var (i0, j0) = Terrain.BlockOf(ex - Far, ez - Far); var (i1, j1) = Terrain.BlockOf(ex + Far, ez + Far); uint seed = (uint)(c.Seed & 0xffffffff);
             for (long i = i0; i <= i1; i++) for (long j = j0; j <= j1; j++)
             {
