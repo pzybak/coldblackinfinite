@@ -18,6 +18,7 @@ void vertex() {
 	uint salt = uint(cu.w); float dir = lane == 1 ? -1.0 : (lane == 2 && (salt & 1u) == 1u ? -1.0 : 1.0);
 	float S0 = 27.0 / (0.25 + 0.75 * dens); float Nw = max(1.0, floor(P / S0 + 0.5)), S = P / Nw;
 	bool stand = code >= 9;   // somebody standing: at a shelter, at a corner, at a pillar; the instance's frame faces them, nothing moves them
+	bool sit = stand && COLOR.a > 0.5;   // sitting on a bench: the frame at the seat, facing out
 	if (stand) { P = 1.0; S = 1.0; Nw = 1.0; dir = 1.0; }
 	uint Pc = uint(P * 100.0 + 0.5); float d = mod(float(((uint(cyc) % Pc) * (130000u % Pc)) % Pc) / 100.0 + 1.3 * tau, P); float shift = dir > 0.0 ? d : P - d;
 	float base = floor(mod(p0 - shift, P) / S); float w = mod(base + k - 1.0, Nw);
@@ -32,8 +33,9 @@ void vertex() {
 	float leg = smoothstep(0.96, 0.82, p.y) * smoothstep(0.0, 0.04, abs(p.x)), arm = smoothstep(0.185, 0.215, abs(p.x)) * step(p.y, 1.45);
 	float go = stand ? 0.0 : 1.0, idle = TIME * (0.35 + 0.3 * rn(h, 13u)) + rn(h, 14u) * 6.28;   // standing: a slow shift of weight, the arms hardly moving
 	float a = q * 0.42 * sin(ph) * leg * go, kb = max(0.0, -q * cos(ph)) * 0.75 * smoothstep(0.56, 0.44, p.y) * leg * go, aa = (-q * 0.32 * sin(ph) * go + (1.0 - go) * 0.05 * sin(idle * 1.3 + q)) * arm;
+	if (sit) { float lean = 0.08 * rn(h, 15u); a = -(1.5708 - lean) * leg; kb = (1.5708 - lean) * smoothstep(0.56, 0.44, p.y) * leg; aa = (-0.7 + 0.04 * sin(idle * 1.3 + q)) * arm; }   // thighs along the seat, shins down, hands in the lap
 	p = swing(p, vec2(0.5, 0.0), -kb); nn = swing(nn, vec2(0.0), -kb); p = swing(p, vec2(0.93, 0.0), -a); nn = swing(nn, vec2(0.0), -a); p = swing(p, vec2(1.41, 0.01), -aa); nn = swing(nn, vec2(0.0), -aa);
-	p.y += 0.025 * abs(cos(ph)) * (rn(h, 5u) * 0.4 + 0.8) * go; p.x += (1.0 - go) * p.y * 0.012 * sin(idle); p *= mix(0.94, 1.06, rn(h, 6u));
+	p.y += 0.025 * abs(cos(ph)) * (rn(h, 5u) * 0.4 + 0.8) * go; p.x += (1.0 - go) * p.y * (sit ? 0.004 : 0.012) * sin(idle); if (sit) p.y -= 0.41; p *= mix(0.94, 1.06, rn(h, 6u));
 	// facing the way they walk: the body's -z along +X times dir
 	vec3 o = vec3(-p.z * dir, p.y, p.x * dir); vec3 on = vec3(-nn.z * dir, nn.y, nn.x * dir);
 	VERTEX = (o + vec3(rel, rel * COLOR.r, lat)) * show; NORMAL = on;

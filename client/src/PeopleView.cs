@@ -75,16 +75,18 @@ public partial class PeopleView : Node3D
                 if (c.InGrounds(mx, z0 - 3) || c.InGrounds(mx, z1 + 3) || c.InGrounds(x0 - 3, mz) || c.InGrounds(x1 + 3, mz)) continue;   /* a block beside the port's grounds */
                 double H(double x, double z) { var n = c.Dir(x, z); return t.R + t.Height(n, 1) - (t.Flats.Count > 0 ? t.Sink(n) : 0); }
                 if (t.HasSea && H(mx, mz) < t.R + t.Sea + 0.3) continue;
-                var obs = new List<(int kind, double x, double z, double ox, double oz)>(); StreetView.Place(c, i, j, (kind, x, z, ox, oz) => { if (kind is StreetView.Shelter or StreetView.Pillar) obs.Add((kind, x, z, ox, oz)); });
+                var obs = new List<(int kind, double x, double z, double ox, double oz)>(); StreetView.Place(c, i, j, (kind, x, z, ox, oz) => { if (kind is StreetView.Shelter or StreetView.Pillar or StreetView.Bench) obs.Add((kind, x, z, ox, oz)); });
                 uint bh = StreetView.Mix(seed, (uint)i, (uint)j); float salt = (float)(bh % 65521);
                 /* people standing: waiting under the shelters, and at the corners to cross */
-                int spot = 0; void Stand(double x, double z, double fx, double fz, double odds)
+                int spot = 0; void Stand(double x, double z, double fx, double fz, double odds, bool sit = false)
                 {
                     double dd = Math.Sqrt((x - ex) * (x - ex) + (z - ez) * (z - ez)); if (dd > Far) return; var n = c.Dir(x, z); var at = n * H(x, z) - cam; var f = c.X * fx + c.Z * fz; var X = (f - n * f.Dot(n)).Norm(); var Z = X.Cross(n);
                     uint sh = StreetView.Mix(bh, (uint)spot++, 77); int m = (int)(sh % 3); float own = (float)(sh % 65521);
-                    sets[dd < Near ? m : 3].AddRange(new[] { (float)X.X, (float)n.X, (float)Z.X, (float)at.X, (float)X.Y, (float)n.Y, (float)Z.Y, (float)at.Y, (float)X.Z, (float)n.Z, (float)Z.Z, (float)at.Z, 0f, (float)(9 + m), (float)odds, 0f, 0f, 1f, 1f, own });
+                    sets[dd < Near ? m : 3].AddRange(new[] { (float)X.X, (float)n.X, (float)Z.X, (float)at.X, (float)X.Y, (float)n.Y, (float)Z.Y, (float)at.Y, (float)X.Z, (float)n.Z, (float)Z.Z, (float)at.Z, 0f, (float)(9 + m), (float)odds, sit ? 1f : 0f, 0f, 1f, 1f, own });
                 }
                 foreach (var (kind, ox, oz, fx, fz) in obs) if (kind == StreetView.Shelter) foreach (var a in new[] { -1.5, -0.2, 1.1 }) Stand(ox - fz * a + fx * 0.45, oz + fx * a + fz * 0.45, fx, fz, 0.2 + 0.5 * Math.Min(u, 1));
+                /* and sitting on the benches, facing the road, two to a bench at most */
+                foreach (var (kind, bx, bz, fx, fz) in obs) if (kind == StreetView.Bench) foreach (var a in new[] { -0.5, 0.55 }) Stand(bx + fz * a - fx * 0.06, bz - fx * a - fz * 0.06, fx, fz, 0.25 + 0.35 * Math.Min(u, 1), true);
                 {
                     var sides = new (double sx, double sz, double ax, double az, double len)[] { (x0, z0, 1, 0, x1 - x0), (x1, z1, -1, 0, x1 - x0), (x1, z0, 0, 1, z1 - z0), (x0, z1, 0, -1, z1 - z0) };
                     foreach (var (sx, sz, ax, az, len) in sides)

@@ -47,6 +47,9 @@ public partial class Tester
         await Shot("pt-street", (w, p, s) => Near(w, p, s, new(40, 3, -75), new(33, 4, -24)), 60, Seed);
         await Shot("ct-street", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, 0.6), 60, Seed);
         await Shot("ct-corner", (w, p, s) => Afoot(w, p, s, 128, -350, 600, -520, 0.4), 60, Seed);
+        /* a bench on the pavement, from the road side: the n-th found going out from the port */
+        (double x, double z, double ox, double oz) Bench(World w, int nth) { var c = C(w); var all = new List<(double, double, double, double)>(); for (long i = 1; i < 8 && all.Count <= nth; i++) for (long j = -5; j <= -2; j++) StreetView.Place(c, i, j, (k, x, z, ox, oz) => { if (k == StreetView.Bench) all.Add((x, z, ox, oz)); }); return all[Math.Min(nth, all.Count - 1)]; }
+        foreach (var (nm, nth) in new[] { ("ct-bench", 0), ("ct-bench2", 3), ("ct-bench3", 7) }) await Shot(nm, (w, p, s) => { var (x, z, ox, oz) = Bench(w, nth); Afoot(w, p, s, x + ox * 3.2 + oz * 1.5, z + oz * 3.2 - ox * 1.5, x - ox * 0.5, z - oz * 0.5, 0.5); }, 60, Seed);
         await Shot("ct-sign", (w, p, s) => Afoot(w, p, s, 124, -356, 129.5, -350.5, 0.5), 60, Seed);
         await Shot("ct-parked", (w, p, s) => { Afoot(w, p, s, 15, -640, 2, -700, 0.5); var c = C(w); var id = c.Frame(2, -700); var g = w.Spot(id)!; var n = c.Dir(2, -700); double lift = -s.H.Feet.Min(f => f.Y);
             s.Dock = DockState.Free; s.DockedAt = ""; s.Landed = true; s.LandedAt = id; s.LandRot = Quat.Identity; s.LandPos = g.Rot.Inv() * (n * (c.Land.R + c.Land.Height(n) + lift) - g.Origin); w.Tick(); }, 120, Seed);
