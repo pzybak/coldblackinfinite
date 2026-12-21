@@ -61,6 +61,8 @@ public partial class Tester
         await Shot("ct-sealed-night", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, -0.3), 60, 1);
         await Shot("ct-sealed-roof", (w, p, s) => { var (x, z) = Find(w, 2); Fly(w, p, s, x - 40, z - 40, 70, x + 120, z + 120, 0.6); }, 60, 1);
         await Shot("ct-sealed-dome", (w, p, s) => { var c = C(w); var (pi, pj) = Enumerable.Range(1, 30).SelectMany(a => Enumerable.Range(-30, 61).Select(b => ((long)a, (long)b))).First(q => c.Land.Park(c, q.Item1, q.Item2)); var (x0, x1, z0, z1) = Terrain.BlockAt(pi, pj); Fly(w, p, s, x0 - 160, z0 - 160, 90, (x0 + x1) / 2, (z0 + z1) / 2, 0.5); }, 60, 1);
+        await Shot("ct-sealed-lock", (w, p, s) => { var (x0, x1, z0, z1) = Terrain.BlockAt(1, -3); Afoot(w, p, s, x1 - Terrain.LockAt - 3, z0 - 5.5, x1 - Terrain.LockAt, z0 + 1, 0.5); }, 60, 1);
+        await Shot("ct-sealed-lock-night", (w, p, s) => { var (x0, x1, z0, z1) = Terrain.BlockAt(1, -3); Afoot(w, p, s, x1 - Terrain.LockAt - 3, z0 - 5.5, x1 - Terrain.LockAt, z0 + 1, -0.3); }, 60, 1);
         await Shot("ct-sealed-low", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.5), 60, 1);
         await Shot("ct-high", (w, p, s) => Fly(w, p, s, 9000, 14000, 3500, 0, 0, 0.45), 60, Seed);
         await Shot("ct-dusk", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.02), 60, Seed);

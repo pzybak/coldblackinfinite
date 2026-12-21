@@ -102,16 +102,16 @@ def gallery():
     s.box(GL / 2 - 0.025, GL / 2 + 0.025, 0.4, GH, -0.02, 0.05, "steel_dark", 0.004); s.box(0, GL, 2.58, 2.62, -0.02, 0.05, "steel_dark", 0.004); s.box(0, GL, GH - 0.1, GH, -GD / 2 - 0.035, -GD / 2 + 0.035, "steel_dark", 0.004)
     return s
 def gal_door(s, c, along_x):
-    """A lock into the gallery: a steel portal, two sliding glass leaves, a lit lintel, and a glass vestibule 1.2 m deep inside with a second pair of doors. c is the middle of the doorway along the wall; along_x says the wall runs along X (the kerb) rather than Z (an end)."""
+    """A lock into the gallery: a steel portal with a lit lintel, a glass vestibule 1.2 m deep inside, and an air curtain across each end of it that people walk through and the air does not. c is the middle of the doorway along the wall; along_x says the wall runs along X (the kerb) rather than Z (an end)."""
     def B(a0, a1, y0, y1, d0, d1, m, bv): s.box(a0, a1, y0, y1, d0, d1, m, bv) if along_x else s.box(-d1, -d0, y0, y1, a0, a1, m, bv)
     W, H, V = 1.25, 2.9, 1.2
     for a in (c - W, c + W): B(a - 0.09, a + 0.09, 0, H + 0.3, -0.06, 0.12, "steel_dark", 0.01)
     B(c - W - 0.09, c + W + 0.09, H, H + 0.3, -0.06, 0.14, "steel_dark", 0.01); B(c - W + 0.1, c + W - 0.1, H + 0.08, H + 0.2, 0.14, 0.15, "glow_panel", 0)
-    for a0, a1 in ((c - W + 0.05, c - 0.02), (c + 0.02, c + W - 0.05)): B(a0, a1, 0.05, H, 0.03, 0.05, "glass_smoke", 0); B(a0, a1, 0.05, 0.18, 0.02, 0.06, "steel_dark", 0.004)
+    B(c - W + 0.05, c + W - 0.05, 0.02, H, 0.03, 0.04, "air_curtain", 0); B(c - W + 0.05, c + W - 0.05, 0.0, 0.03, -0.02, 0.1, "glow_panel", 0)   # the outer curtain and its lit sill
     B(c - W, c + W, 0, 0.02, -V, 0.1, "steel_dark", 0.004)
     for a in (c - W, c + W): B(a - 0.01, a + 0.01, 0.05, H, -V, -0.06, "glass_gallery", 0); B(a - 0.04, a + 0.04, 0, H, -V - 0.04, -V + 0.04, "steel_dark", 0.006)
     B(c - W, c + W, H, H + 0.03, -V, -0.06, "glass_gallery", 0); B(c - W - 0.04, c + W + 0.04, H - 0.06, H + 0.04, -V - 0.04, -V + 0.04, "steel_dark", 0.006)
-    for a0, a1 in ((c - W + 0.05, c - 0.02), (c + 0.02, c + W - 0.05)): B(a0, a1, 0.05, H - 0.06, -V - 0.01, -V + 0.01, "glass_smoke", 0)
+    B(c - W + 0.05, c + W - 0.05, 0.02, H - 0.06, -V - 0.005, -V + 0.005, "air_curtain", 0); B(c - W + 0.05, c + W - 0.05, 0.0, 0.03, -V - 0.06, -V + 0.06, "glow_panel", 0)   # the inner one
 def gallery_door():
     """A lock in the gallery's glass on the kerb, where a crossing comes over the road: centred on x = 0."""
     s = new("st_gallery_door", 312); gal_door(s, 0.0, True); return s
