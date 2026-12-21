@@ -10,7 +10,7 @@ public abstract partial class StationView : SiteView
     public static Action<string, float>? Sound;
     protected StructureDef D = null!; public StructureDef D_ => D; protected Node3D _in = null!, _out = null!; readonly List<(Person n, int room)> _npc = new(); protected readonly List<MeshInstance3D> _blink = new(); protected World _w = null!; public virtual float Haze => 0.012f; /// <summary>Floors wet enough to mirror what stands near them.</summary>
     public virtual bool Wet => false; protected readonly List<BayView> Bays = new(); protected double Clock_; protected Vector3 Eye_;
-    protected string Tint => Site.Type switch { "Refinery" => "ff9a4a", "Agri-ring" => "9fe07a", "Foundry" => "ffb070", "Habitat" => "ff6a9a", "Outpost" => "d8b48a", _ => "8fd0ff" };
+    protected string Tint => Site.Type switch { "Refinery" => "ff9a4a", "Agri-ring" => "9fe07a", "Foundry" => "ffb070", "Habitat" => "ff6a9a", "Outpost" => "d8b48a", "City" => "7fe0d8", _ => "8fd0ff" };
     public override void _Ready() { D = W.DefOf(Site); _w = W; _in = new(); _out = new(); AddChild(_in); AddChild(_out); Interior(); Outside(); var st = Docks(); for (int i = 0; i < D.Berths.Count; i++) { var b = new BayView { B = D.Berths[i], I = i, At = this, Style = st }; AddChild(b); Bays.Add(b); } People(Home); }
     /// <summary>How this station's bays look.</summary>
     protected abstract DockStyle Docks();

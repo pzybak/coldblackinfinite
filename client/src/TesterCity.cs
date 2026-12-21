@@ -22,6 +22,22 @@ public partial class Tester
             Sun(w, p, el); var c = C(w); s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.Pos = World_(w, x, z, up); s.Vel = s.RefVel = w.SurfaceVel(c.Body, s.Pos, w.Now); var at = World_(w, lx, lz, 0); var upW = (s.Pos - w.BodyNow[c.Body]).Norm();
             s.Rot = Quat.Look(at - s.Pos, upW); s.Safe = true; p.Frame = s.Id; p.Seated = true; p.Pos = s.Def.Seat; p.Rot = Quat.Identity; p.Pitch = 0;
         }
+        SiteDef Port(World w) => w.Sys.Sites.First(x => x.Id == C(w).Id);
+        void In(World w, Player p, Ship s, D3 at, D3 look, double el = 0.5)
+        {
+            Sun(w, p, el); var st = Port(w); var r = w.SiteRot(st); foreach (var t in w.Econ.Traders) if (t.Port == st.Id) { t.Port = ""; t.Bay = -1; t.Call = Visit.Away; t.Eta = 1e9; }
+            s.Bay = 0; s.Dock = DockState.Docked; s.DockedAt = st.Id; s.BayP = 1; s.Tube = 0; s.Pos = w.SiteNow[st.Id].pos + r * w.BayOf(s).Ship; s.Rot = r * w.BayOf(s).Rot;
+            p.Frame = st.Id; p.Walking = true; p.Seated = false; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = at; Aim2(p, look);
+        }
+        void Near(World w, Player p, Ship s, D3 at, D3 look, double el = 0.45) { Sun(w, p, el); var st = Port(w); var r = w.SiteRot(st); var c = w.SiteNow[st.Id].pos; s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.Pos = c + r * at; s.Vel = s.RefVel = w.SurfaceVel(C(w).Body, s.Pos, w.Now); s.Rot = Quat.Look(r * (look - at), r * D3.Up); s.Safe = true; p.Frame = s.Id; p.Seated = true; p.Pos = s.Def.Seat; p.Rot = Quat.Identity; p.Pitch = 0; }
+        await Shot("pt-concourse", (w, p, s) => In(w, p, s, new(15.5, 0.02, -28), new(11, 1.6, 10)), 60, Seed);
+        await Shot("pt-hall", (w, p, s) => In(w, p, s, new(21, 0.02, 14), new(40, 3, -14)), 60, Seed);
+        await Shot("pt-hall-city", (w, p, s) => In(w, p, s, new(30, 0.02, 10), new(36, 2.2, -30)), 60, Seed);
+        await Shot("pt-bar", (w, p, s) => In(w, p, s, new(34, 0.02, 20), new(46, 1.2, 29)), 60, Seed);
+        await Shot("pt-clinic", (w, p, s) => In(w, p, s, new(25, 0.02, 20), new(29, 1, 28)), 60, Seed);
+        await Shot("pt-night", (w, p, s) => In(w, p, s, new(21, 0.02, 14), new(40, 3, -14), -0.3), 60, Seed);
+        await Shot("pt-out", (w, p, s) => Near(w, p, s, new(160, 90, -140), new(10, 5, 0)), 60, Seed);
+        await Shot("pt-street", (w, p, s) => Near(w, p, s, new(40, 3, -75), new(33, 4, -24)), 60, Seed);
         await Shot("ct-street", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, 0.6), 60, Seed);
         await Shot("ct-corner", (w, p, s) => Afoot(w, p, s, 128, -350, 600, -520, 0.4), 60, Seed);
         await Shot("ct-low", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.5), 60, Seed);

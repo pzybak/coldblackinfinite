@@ -46,6 +46,7 @@ public partial class StructureDef
         foreach (var x in new[] { 24.0, 29.0, 34.0 }) foreach (var z in new[] { -4.0, 4.0 }) { Sd(x - 1.8, x + 1.8, 0, 0.45, z - 0.3, z + 0.3); Sd(x - 1.8, x + 1.8, 0.45, 0.95, z + (z < 0 ? -0.35 : 0.25), z + (z < 0 ? -0.25 : 0.35)); }
         Sd(39.4, 42.6, 0, 0.9, -1.6, 1.6);   // the planter round the hall's tree
         Sd(LX + 2.6, LX + 4.4, 0, 1.1, S + 1.0, S + 1.8);   // the customs desk beside the lock
+        foreach (var x in new[] { LX - 1.2, LX + 1.2 }) Sd(x - 0.08, x + 0.08, 0, 2.56, S + 0.6, S + 0.8);   // the gate of light before the lock
         // ---- clinic and bar
         d.Prop("clinic", Fx.Clinic, Box.Of(19.2, 20.6, 0, 1.3, 28.6, 30.2), PX, "Medical bay", 2);
         foreach (var z in new[] { 21.4, 25.0 }) { Sd(28.6, 30.8, 0, 0.75, z - 0.5, z + 0.5); Sd(30.6, 30.8, 0.75, 1.0, z - 0.5, z + 0.5); } Sd(C1 + 0.4, C1 + 1.0, 0, 2, 19, 23);
