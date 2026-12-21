@@ -16,7 +16,7 @@ public static class Items
         new("patch", "Hull patch", 2, 55, "", "Seals a breach."), new("cable", "Cable kit", 1, 40, "", "Replaces a cut power cable."), new("sealant", "Duct sealant", 1, 25, "", "Seals a cut air duct."), new("parts", "Spare parts", 2, 85, "", "Repairs a damaged system."),
         new("o2can", "Suit oxygen canister", 1, 30, "o2", "Refills suit oxygen."), new("cell", "Suit power cell", 1, 45, "cell", "Restores half the suit battery."),
         new("suit", "Work suit", 8, 600, "suit", "Pressure suit. {key:suit} puts it on or takes it off."), new("drill", "Hand drill", 4, 420, "", "Cuts the ore you can see at the surface of a seam."), new("torch", "Cutting torch", 4, 380, "", "Strips wrecks and cuts machinery loose."), new("icell", "Industrial cell", 6, 95, "", "Runs an extractor for four hours."),
-        new("extractor", "Extractor", 30, 3400, "", "Carry it to a seam and anchor it there. It digs while you are elsewhere."), new("pump", "Coolant pump", 20, 620, "", "Salvage. Sell it whole or break it down for spare parts."), new("avionics", "Avionics rack", 14, 1150, "", "Salvage. Sell it whole or break it down for electronics."), new("thruster", "Thruster assembly", 30, 1400, "", "Salvage. Sell it whole or break it down for machine parts."), new("capacitor", "Capacitor bank", 24, 850, "", "Salvage. Sell it whole or break it down for copper wire."),
+        new("extractor", "Extractor", 30, 3400, "", "Carry it to a seam and anchor it there. It digs while you are elsewhere."), new("rover", "Ground rover", 40, 7200, "", "Open four-wheeled runabout, one seat, battery drive. Rides in a ship's hold: take it out of the hold of a landed ship to drive it out, and drive it back beside her to load it."), new("pump", "Coolant pump", 20, 620, "", "Salvage. Sell it whole or break it down for spare parts."), new("avionics", "Avionics rack", 14, 1150, "", "Salvage. Sell it whole or break it down for electronics."), new("thruster", "Thruster assembly", 30, 1400, "", "Salvage. Sell it whole or break it down for machine parts."), new("capacitor", "Capacitor bank", 24, 850, "", "Salvage. Sell it whole or break it down for copper wire."),
         new("pistol", "Pistol", 2, 1450, "", "Eight rounds. Left mouse fires, and reloads when it is empty. Too light to hole a ship's hull."), new("rounds", "Pistol rounds", 0.05, 3, "", "For the pistol."),
         new("recorder", "Flight recorder", 3, 0, "", "Somebody is paying for this."), new("bp_fab", "Blueprint: ship consumables", 0.2, 900, "learn:patch,cable,sealant,parts"), new("bp_elec", "Blueprint: electronics", 0.2, 2600, "learn:electronics,machine"), new("bp_med", "Blueprint: field medicine", 0.2, 1500, "learn:medkit,trauma,stim"),
     };
@@ -69,7 +69,7 @@ public class Trader { public string Name = "", Company = "", From = "", To = "",
 /// <summary>A job. The station has it on its board, or a player has taken it.</summary>
 public class Contract
 {
-    public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires, Limit; /* rush jobs: seconds allowed from pickup */ public bool Loaded, Warned; /* a haul out to a camp short of it */ public bool Camp;
+    public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires, Limit; /* rush jobs: seconds allowed from pickup */ public bool Loaded, Warned; /* a haul out to a camp short of it */ public bool Camp; /* assay samples dug so far at the place */ public int Got;
 }
 /// <summary>The starting debt. Miss payments and enforcement steps up: fees, then refused service, then docking clamps.</summary>
 public class Loan
@@ -88,7 +88,7 @@ public class Economy
         ["Trade hub"] = new[] { ("polymer", 9.0), ("spirits", 2.2), ("o2can", 4), ("cell", 3), ("scrap", 6), ("ferrite", 12), ("cuprite", 8), ("rareearth", 2) },
         ["Refinery"] = new[] { ("steel", 20.0), ("wire", 13), ("chem", 14), ("rareearth", 3), ("ferrite", 18), ("cuprite", 12) },
         ["Agri-ring"] = new[] { ("organics", 16.0), ("textile", 11), ("ration", 38), ("water", 50), ("feast", 2), ("medkit", 3), ("bandage", 8), ("stim", 2), ("splint", 3), ("trauma", 0.5) },
-        ["Foundry"] = new[] { ("machine", 6.5), ("electronics", 5), ("arms", 1.6), ("parts", 9), ("patch", 6), ("cable", 7), ("sealant", 6), ("drill", 0.4), ("suit", 0.3), ("torch", 0.4), ("icell", 3), ("extractor", 0.2), ("pistol", 0.3), ("rounds", 40) },
+        ["Foundry"] = new[] { ("machine", 6.5), ("electronics", 5), ("arms", 1.6), ("parts", 9), ("patch", 6), ("cable", 7), ("sealant", 6), ("drill", 0.4), ("suit", 0.3), ("torch", 0.4), ("icell", 3), ("extractor", 0.2), ("rover", 0.15), ("pistol", 0.3), ("rounds", 40) },
         ["Habitat"] = new[] { ("scrap", 9.0), ("textile", 7), ("parts", 5), ("feast", 4), ("spirits", 2), ("stim", 4), ("splint", 2), ("cell", 3) },
         ["Outpost"] = new[] { ("ferrite", 16.0), ("cuprite", 10), ("rareearth", 2.5), ("water", 10), ("scrap", 2) },
     };
@@ -98,7 +98,7 @@ public class Economy
         ["Refinery"] = new[] { ("ferrite", 26.0), ("cuprite", 17), ("ration", 7), ("water", 9), ("machine", 1.6), ("parts", 2), ("spirits", 0.4), ("medkit", 0.5), ("scrap", 3), ("polymer", 1) },
         ["Agri-ring"] = new[] { ("chem", 5.0), ("polymer", 2), ("machine", 1.1), ("electronics", 0.6), ("spirits", 0.2), ("parts", 1.5), ("steel", 1) },
         ["Foundry"] = new[] { ("steel", 11.0), ("wire", 8), ("rareearth", 3.4), ("polymer", 3), ("ration", 8), ("water", 10), ("medkit", 0.5), ("electronics", 1.2), ("textile", 3), ("chem", 1.5), ("bandage", 2) },
-        ["Outpost"] = new[] { ("ration", 1.2), ("parts", 1.0), ("cell", 0.8), ("o2can", 1.0), ("medkit", 0.12), ("spirits", 0.3), ("organics", 0.8) },
+        ["Outpost"] = new[] { ("ration", 3.0), ("parts", 1.8), ("cell", 1.5), ("o2can", 2), ("medkit", 0.3), ("spirits", 0.5), ("organics", 1.2) },
         ["Habitat"] = new[] { ("ration", 22.0), ("water", 30), ("organics", 8), ("polymer", 3), ("chem", 2), ("electronics", 1.1), ("medkit", 1.2), ("bandage", 4), ("patch", 2), ("sealant", 3), ("wire", 2), ("steel", 2) },
     };
     static readonly string[] Stocked = { "ration", "water", "feast", "bandage", "splint", "medkit", "patch", "cable", "sealant", "parts", "o2can", "cell", "icell", "suit", "drill", "torch", "pistol", "rounds", "ferrite", "cuprite", "rareearth", "scrap", "steel", "wire", "polymer", "chem", "organics", "textile", "electronics", "machine", "spirits" };
@@ -107,7 +107,7 @@ public class Economy
     static readonly Dictionary<string, double> Least = new() { ["rounds"] = 160, ["bandage"] = 16, ["ration"] = 24, ["water"] = 24 };
     /// <summary>What each kind of station deals in besides: extractors, and machinery out of wrecks.</summary>
     static readonly string[] Parts = { "pump", "avionics", "capacitor", "thruster" };
-    static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump" } };
+    static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump", "rover" } };
 
     public static Economy Create(StarSystem sys)
     {
@@ -172,19 +172,36 @@ public class Economy
 
     /// <summary>What a camp cannot do without: a shortage of these is worth a run out to it.</summary>
     public static readonly string[] CampNeeds = { "ration", "o2can", "medkit", "parts", "cell" };
-    /// <summary>A haul out to a camp short of something this station makes or holds plenty of: paid more than a haul between stations, for the landing at the end of it.</summary>
-    bool Provisions(StarSystem sys, StationState s, SiteDef site, Contract c)
+    /// <summary>A bulk lift down to a camp short of something this station makes or holds plenty of: enough to see it through for days, sized to a hold rather than a pack, and paid for the landing at the end of it. Camps are not sent small lots: nobody goes down through a gravity well for a crate.</summary>
+    bool LiftDown(StarSystem sys, StationState s, SiteDef site, Contract c)
     {
         var want = sys.Sites.Where(x => x.Type == "Outpost" && x.Id != s.Id).Select(x => (site: x, st: St(x.Id))).SelectMany(x => CampNeeds.Where(g => x.st.Used.ContainsKey(g) && x.st.Ratio(g) < 0.5 && (s.Made.ContainsKey(g) || s.Ratio(g) > 1.2)).Select(g => (x.site, g)))
             .Where(x => !Stations.Any(o => o.Board.Any(b => b.Camp && b.To == x.site.Id && b.Good == x.g))).ToList();
-        if (want.Count == 0) return false; var (camp, good) = R.Pick(want); var it = Items.Get(good);
-        c.Kind = "haul"; c.Camp = true; c.Good = good; c.To = camp.Id; c.Qty = (int)Math.Min(R.Int(8, 20), HullDef.Kestrel.Hold / it.Bulk); c.Pay = (int)(1400 + c.Qty * (40 + it.Price * 0.35) + R.Int(0, 500)); c.Title = $"Provisions: {c.Qty}x {it.Name} to {camp.Name}"; return true;
+        if (want.Count == 0) return false; var (camp, good) = R.Pick(want); var it = Items.Get(good); var cs = St(camp.Id);
+        int q = (int)Math.Ceiling(cs.Target[good] * R.Range(1.1, 1.6) - cs.Stock[good]); q = Math.Clamp(q, (int)Math.Ceiling(LiftLeast / it.Bulk), (int)(HullDef.Pelican.Hold / it.Bulk));
+        c.Kind = "haul"; c.Camp = true; c.Good = good; c.To = camp.Id; c.Qty = q; c.Pay = LiftPay(sys, camp, good, q); c.Title = $"Bulk lift: {q}x {it.Name} down to {camp.Name}"; return true;
     }
+    /// <summary>A bulk lift up from a camp: a hold full of what it digs, to a station that uses it. Three sizes: a Merlin's load, a Kestrel's, and one only a Pelican can take in one go.</summary>
+    bool LiftUp(StarSystem sys, StationState s, SiteDef site, Contract c)
+    {
+        var goods = s.Made.Keys.Where(g => Items.Get(g).Freight && s.Ratio(g) > 0.5).ToList(); if (goods.Count == 0) return false; var good = R.Pick(goods); var it = Items.Get(good);
+        bool Orbit(StationState x) => x != s && sys.Sites.First(y => y.Id == x.Id).Type != "Outpost"; var to = Stations.Where(x => Orbit(x) && x.Used.ContainsKey(good)).ToList(); if (to.Count == 0) to = Stations.Where(x => Orbit(x) && x.Target.ContainsKey(good)).ToList(); if (to.Count == 0) return false;
+        var d = sys.Sites.First(x => x.Id == R.Pick(to).Id); int size = (int)R.Int(0, 9); double bulk = size < 2 ? R.Range(LiftLeast, 85) : size < 7 ? R.Range(95, HullDef.Kestrel.Hold) : R.Range(220, HullDef.Pelican.Hold);
+        c.Kind = "haul"; c.Good = good; c.To = d.Id; c.Qty = Math.Max(1, (int)(bulk / it.Bulk)); c.Pay = LiftPay(sys, site, good, c.Qty); c.Title = $"Bulk lift: {c.Qty}x {it.Name} up to {d.Name}"; return true;
+    }
+    /// <summary>The least a bulk lift carries, in hold space.</summary>
+    public const double LiftLeast = 36;
+    /// <summary>A lift pays by the load and for the landing or the climb out: more where the camp's world is heavy, much more through air.</summary>
+    int LiftPay(StarSystem sys, SiteDef camp, string good, int q) { var it = Items.Get(good); return (int)((900 + it.Bulk * q * 22 + q * it.Price * 0.15) * World.GroundPay(sys.Bodies[camp.Body]) + R.Int(0, 400)); }
+    /// <summary>Makes a contract for work round a camp, on its own ground, if one can be found: set by the world, which knows the ground.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public Func<SiteDef, Rng, Contract, bool>? Camp;
     /// <summary>Makes a contract for work on a body's ground, if one can be found: set by the world, which knows the ground.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public Func<SiteDef, Rng, Contract, bool>? Ground;
+    bool CampWork(SiteDef site, Contract c) => Camp != null && Camp(site, R, c);
     Contract MakeContract(StarSystem sys, StationState s, double now)
     {
         var site = sys.Sites.First(x => x.Id == s.Id); var c = new Contract { Id = sys.Ref($"c{NextContract++}"), From = s.Id, Client = R.Pick(site.Companies), Expires = now + R.Int(20, 60) * 3600 }; int roll = (int)R.Int(0, 99);
+        if (site.Type == "Outpost" && (roll < 40 ? LiftUp(sys, s, site, c) || CampWork(site, c) : CampWork(site, c) || LiftUp(sys, s, site, c))) return c;   // a camp's board: lifts up to orbit, and work on its own ground
         var shorts = s.Used.Keys.Where(g => s.Ratio(g) < 0.6 && Items.Get(g).Price >= 20).ToList();
         if (roll < 28 && shorts.Count > 0)
         {
@@ -199,10 +216,10 @@ public class Economy
         {
             var w = R.Pick(sys.Sites.Where(x => x.Def == "wreck").ToList()); c.Kind = "salvage"; c.Site = w.Id; c.To = s.Id; c.Pay = (int)R.Int(26, 44) * 100; c.Title = $"Recover the flight recorder from {w.Name[10..]}";
         }
-        else if (roll >= 60 && roll < 72 && Provisions(sys, s, site, c)) { }   // a camp on a moon running short of what this place makes
+        else if (roll >= 60 && roll < 72 && LiftDown(sys, s, site, c)) { }   // a camp on a moon running short of what this place makes
         else
         {
-            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id).ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Freight).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), HullDef.Kestrel.Hold / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill a Kestrel's hold
+            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id && x.Type != "Outpost").ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Freight).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), HullDef.Kestrel.Hold / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill a Kestrel's hold
             c.Pay = (int)(700 + c.Qty * (30 + Items.Get(c.Good).Price * 0.22) + R.Int(0, 400)); if (R.Chance(5)) { c.Limit = R.Int(20, 35) * 60; c.Pay = (int)(c.Pay * 1.5); } c.Title = $"{(c.Limit > 0 ? "Rush" : "Haul")} {c.Qty}x {Items.Get(c.Good).Name} to {d.Name}";
         }
         return c;

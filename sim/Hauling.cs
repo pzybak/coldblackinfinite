@@ -25,7 +25,7 @@ public partial class World
 
     /// <summary>What giving up a job costs now, and whether the cargo can simply be handed back.</summary>
     /// <summary>Whether a job is ready to hand in.</summary>
-    public bool Done(Player p, Contract c) => c.Kind switch { "salvage" => Have(p, "recorder") > 0, "survey" => c.Qty <= 0, _ => Have(p, c.Good) >= c.Qty };
+    public bool Done(Player p, Contract c) => c.Kind switch { "salvage" => Have(p, "recorder") > 0, "survey" or "stake" => c.Qty <= 0, "assay" => c.Got >= c.Qty && Have(p, c.Good) >= c.Qty, _ => Have(p, c.Good) >= c.Qty };
     /// <summary>The name of a station, place on the ground or body, by id.</summary>
     public string NameOf(string id) => Site(id)?.Name ?? PlaceOf(id)?.Name ?? Sys.BodyAt(id)?.Name ?? id;
     public (int cost, bool back) QuitCost(Player p, Contract c)
@@ -47,10 +47,13 @@ public partial class World
     public string? Job(Player p)
     {
         if (p.Jobs.Count == 0) return null; var here = StationOf(p); var ship = Mine(p); bool Ready(Contract c) => Done(p, c);
-        if (p.Jobs.FirstOrDefault(c => c.To == here && Ready(c)) is { } now) return $"{(now.Kind == "salvage" ? "Hand in the flight recorder" : now.Kind == "survey" ? "Hand in the survey" : $"Hand in {now.Qty}x {Items.Get(now.Good).Name}")} at the contracts desk here for {now.Pay:#,0} cr.";
+        if (p.Jobs.FirstOrDefault(c => c.To == here && Ready(c)) is { } now) return $"{(now.Kind == "salvage" ? "Hand in the flight recorder" : now.Kind == "survey" ? "Hand in the survey" : now.Kind == "stake" ? "Report the claim" : now.Kind == "assay" ? $"Hand in the {now.Qty} assay samples" : $"Hand in {now.Qty}x {Items.Get(now.Good).Name}")} at the contracts desk here for {now.Pay:#,0} cr.";
         var c = p.Jobs.MinBy(c => c.Expires)!; string To(string id) => ship?.Target == id ? "" : " Set the course on the map from the pilot seat."; var left = $"{Left(c.Expires - Now)} left.";
-        if (Ready(c)) return $"Deliver {(c.Kind == "salvage" ? "the flight recorder" : c.Kind == "survey" ? "the survey" : $"{c.Qty}x {Items.Get(c.Good).Name}")} to {Site(c.To)!.Name}, {left}{To(c.To)}";
+        if (Ready(c)) return $"{(c.Kind == "stake" ? "Report the claim" : "Deliver " + (c.Kind == "salvage" ? "the flight recorder" : c.Kind == "survey" ? "the survey" : c.Kind == "assay" ? "the assay samples" : $"{c.Qty}x {Items.Get(c.Good).Name}"))} to {Site(c.To)!.Name}, {left}{To(c.To)}";
         if (c.Kind == "salvage") return $"Recover the flight recorder from {NameOf(c.Site)}, {left}{To(c.Site)}"; if (c.Kind == "survey") return $"Chart {c.Qty} more places on the ground of {NameOf(c.Site)}: fly lower than {ScanHigh / 1000:0} km over it, {left}{To(c.Site)}";
+        string Ground(string id) => GroundBody(p.Frame) >= 0 ? "" : To(id);   /* on the ground it is driven or walked to, not flown */
+        if (c.Kind == "stake") return $"Walk onto {NameOf(c.Site)} to stake the claim, then report to {NameOf(c.To)}, {left}{Ground(c.Site)}";
+        if (c.Kind == "assay") return c.Got < c.Qty ? $"Dig {c.Qty - c.Got} more {Items.Get(c.Good).Name.ToLower()} at {NameOf(c.Site)}, {left}{Ground(c.Site)}" : $"Keep {c.Qty}x {Items.Get(c.Good).Name.ToLower()} for the assay at {NameOf(c.To)}, {left}";
         int need = c.Qty - Have(p, c.Good); return $"Find {need} more {Items.Get(c.Good).Name} for {Site(c.To)!.Name}, {left}{(BestSeller(c.Good) is { } b ? $" {Site(b.id)!.Name} sells it at {b.price} cr." : "")}";
     }
 }

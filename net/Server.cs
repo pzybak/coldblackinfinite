@@ -93,7 +93,7 @@ public sealed class NetServer
 
     /// <summary>What somebody could see from where they are: their surroundings are all a client is ever told about.</summary>
     sealed class View { public HashSet<string> Frames = new(); public List<Ship> Ships = new(); public List<Player> People = new(); public string? Station; public D3 At; public Ship? Aboard; }
-    public const double Sight = 60000, PeopleSight = 1500;
+    public const double Sight = 60000, PeopleSight = 1500, RoverSight = 3000;
     D3 Where(Player p) { var (fp, _, fr, _) = W.FramePose(p.Frame); return fp + fr * p.Pos; }
     View Near(Player p)
     {
@@ -127,6 +127,7 @@ public sealed class NetServer
         {
             if (W.WreckAt(f) is { } k) Put("k:" + f, true, w => Codec<WreckState>.Write(w, k)); if (W.Lying(f) is { Count: > 0 } d || c.Has.ContainsKey("d:" + f)) Put("d:" + f, true, w => Codec<List<Drop>>.Write(w, W.Lying(f))); if (W.RigsAt(f) is { Count: > 0 } g || c.Has.ContainsKey("g:" + f)) Put("g:" + f, true, w => Codec<List<Rig>>.Write(w, W.RigsAt(f))); if (W.Raiders.Any(r => r.Site == f) || c.Has.ContainsKey("h:" + f)) Put("h:" + f, true, w => Codec<List<Squatter>>.Write(w, W.SquattersAt(f)));
         }
+        { var rv = W.Rovers.Where(x => (W.RoverPose(x).pos - v.At).LengthSq < RoverSight * RoverSight).ToList(); if (rv.Count > 0 || c.Has.ContainsKey("v:" + p.Id)) Put("v:" + p.Id, true, w => Codec<List<Rover>>.Write(w, rv)); }
         foreach (var q in v.People) Put("l:" + q.Id, true, w => Codec<Looks>.Write(w, new Looks { Id = q.Id, Load = q.Load, Env = Math.Round(q.Env, 1), Held = q.Hold > 0 ? q.HoldId : "", Hand = q.InHand }));
         if (p.AtTerminal && W.Ship_(p.TermAt) is { } ts && W.May(p, ts.Owner)) Put("c:" + ts.Id, true, w => { foreach (var k in ts.Computers) { Codec<Cpu>.Write(w, k.Cpu); Codec<HashSet<int>>.Write(w, k.Cpu.Breaks); } });
         foreach (var k in c.Has.Keys.Where(k => !seen.Contains(k)).ToList()) { c.Has.Remove(k); _w.Byte(3); _w.Str(k); } if (_w.Length > start) Send(c, _w.Span, true); if (!c.Ready) { c.Ready = true; p.Listening = true; Send(c, new[] { (byte)Msg.Ready }, true); }

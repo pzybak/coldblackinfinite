@@ -8,7 +8,7 @@ public class SaveData
     /// <summary>Which floor plans the save was made with. Older ones have their people and ships moved to the same place in the new plan.</summary>
     public const int Plan = 1; public int Layout;
     public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); [System.Text.Json.Serialization.JsonConverter(typeof(ShipsAtOnce))] public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new();
-    public Dictionary<string, int> Mined = new(), Turns = new(); public List<Drop> Drops = new(); public List<Rig> Rigs = new(); public Rules Rules = new(); public int NextDrop = 1, NextShip = 2, NextRig = 1, NextRaider = 1; /* null in saves from before anybody lived in wrecks */ public List<Raider>? Raiders; public double TutorialDone; public Dictionary<string, Bulletin> Prices = new(); public HashSet<string> Charted = new();
+    public Dictionary<string, int> Mined = new(), Turns = new(); public List<Drop> Drops = new(); public List<Rig> Rigs = new(); public List<Rover> Rovers = new(); public Rules Rules = new(); public int NextDrop = 1, NextShip = 2, NextRig = 1, NextRaider = 1, NextRover = 1; /* null in saves from before anybody lived in wrecks */ public List<Raider>? Raiders; public double TutorialDone; public Dictionary<string, Bulletin> Prices = new(); public HashSet<string> Charted = new();
 }
 
 /// <summary>The authoritative game state. Clients submit commands and read; nothing here knows about graphics.</summary>
@@ -71,7 +71,7 @@ public partial class World
     void RunCpu(Computer_ c, bool power, IBus bus) { if (!power) { c.Running = false; return; } if (!c.Running) { c.Running = true; c.Cpu.Reset(); } c.Cpu.Bus = bus; c.Cpu.Clock = Now; c.Cpu.Run(Dt); }
     void Slow()
     {
-        Econ.Ground ??= GroundJob; while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); }
+        Econ.Ground ??= GroundJob; Econ.Camp ??= CampJob; while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); }
         if (_scan % 30 == 0) Inspect(); if (_scan % 60 == 0) Brief();
         foreach (var p in People)
         {
@@ -141,12 +141,14 @@ public partial class World
                 {
                     var c = st.Board.FirstOrDefault(x => x.Id == t.Id); if (c == null) return; if (p.Jobs.Count >= 5) { Tell(p, "Five contracts is the limit"); return; }
                     if (c.Kind == "haul") { if (ship == null) { Tell(p, "Your ship has to be docked here to load cargo"); return; } if (ship.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty > ship.HoldMax) { Tell(p, "Not enough room in the hold"); return; } AddCargo(ship, c.Good, c.Qty); }
-                    st.Board.Remove(c); p.Jobs.Add(c); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); if (IsGround(c.Site)) Charted.Add(c.Site); /* the client says where she came down */ var go = c.Kind == "haul" ? c.To : c.Kind is "salvage" or "survey" ? c.Site : ""; bool set = ship != null && go != "" && (ship.Target == "" || ship.Target == sid); if (set) { ship!.Target = go; ship.Cleared = false; } Tell(p, $"Accepted: {c.Title}{(set ? ". Course set" : "")}"); Tidy(); break;
+                    st.Board.Remove(c); p.Jobs.Add(c); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); if (IsGround(c.Site)) Charted.Add(c.Site); /* the client says where she came down */ var go = c.Kind == "haul" ? c.To : c.Kind is "salvage" or "survey" or "stake" or "assay" ? c.Site : ""; bool set = ship != null && go != "" && (ship.Target == "" || ship.Target == sid); if (set) { ship!.Target = go; ship.Cleared = false; } Tell(p, $"Accepted: {c.Title}{(set ? ". Course set" : "")}"); Tidy(); break;
                 }
             case "deliver":
                 {
                     var c = p.Jobs.FirstOrDefault(x => x.Id == t.Id); if (c == null || c.To != sid) return;
                     if (c.Kind == "survey") { if (c.Qty > 0) { Tell(p, $"{c.Qty} more places to chart"); return; } }
+                    else if (c.Kind == "stake") { if (c.Qty > 0) { Tell(p, $"The claim at {NameOf(c.Site)} is not staked yet"); return; } }
+                    else if (c.Kind == "assay" && c.Got < c.Qty) { Tell(p, $"{c.Qty - c.Got} more {Items.Get(c.Good).Name.ToLower()} to dig at {NameOf(c.Site)}"); return; }
                     else if (c.Kind == "salvage") { if (p.Has("recorder")) p.Give("recorder", -1); else if (ship?.Cargo.GetValueOrDefault("recorder") > 0) AddCargo(ship, "recorder", -1); else { Tell(p, "You do not have the recorder"); return; } }
                     else { int hold = ship?.Cargo.GetValueOrDefault(c.Good) ?? 0, bag = p.Bag.GetValueOrDefault(c.Good); if (hold + bag < c.Qty) { Tell(p, $"{c.Qty - hold - bag} more {Items.Get(c.Good).Name} needed"); return; } int a = Math.Min(hold, c.Qty); if (a > 0) AddCargo(ship!, c.Good, -a); if (c.Qty > a) p.Give(c.Good, a - c.Qty); st.Stock[c.Good] = st.Stock.GetValueOrDefault(c.Good) + c.Qty; st.Target.TryAdd(c.Good, 20); }
                     p.Jobs.Remove(c); Untrack(p, c); p.Credits += c.Pay; Event("cash", p.Id, 1); Tell(p, $"Contract paid: {c.Pay} cr"); Showed(p, "job"); break;
@@ -252,13 +254,13 @@ public partial class World
 
     // ================================================================== saving: the seed, the clock, and what changed
     public static readonly JsonSerializerOptions Json = new() { IncludeFields = true, IgnoreReadOnlyProperties = true, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
-    public string Save() => JsonSerializer.Serialize(new SaveData { Layout = SaveData.Plan, Seed = Seed, Now = Now, Permadeath = Permadeath, Debug = Debug, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Econ, Mined = Mined, Turns = Turns, Rigs = Rigs, Rules = Rules, Drops = Drops, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip, NextRig = _nextRig, Raiders = Raiders, NextRaider = _nextRaider }, Json);
+    public string Save() => JsonSerializer.Serialize(new SaveData { Layout = SaveData.Plan, Seed = Seed, Now = Now, Permadeath = Permadeath, Debug = Debug, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Econ, Mined = Mined, Turns = Turns, Rigs = Rigs, Rovers = Rovers, NextRover = _nextRover, Rules = Rules, Drops = Drops, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip, NextRig = _nextRig, Raiders = Raiders, NextRaider = _nextRaider }, Json);
     /// <summary>With a host, the first player is in the game straight away, as in a game for one. Without, everybody is offline until they join.</summary>
     /// <summary>key says who in the save is sitting here, if it is not the first player.</summary>
     public static World Load(string json, bool host = true, string key = "")
     {
         var d = SaveUpgrade.Read(json);
-        var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Mined = d.Mined, Turns = d.Turns ?? new(), Rigs = d.Rigs ?? new(), Rules = d.Rules ?? new(), _nextRig = d.NextRig, Drops = d.Drops, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand, Raiders = d.Raiders ?? new(), _nextRaider = Math.Max(1, d.NextRaider) }; if (d.Raiders == null) foreach (var s in w.Sys.Sites.Where(s => s.Def == "wreck")) w.Occupy(s); w.Replace(); w.Clockwork(); foreach (var k in w.Wrecks) k.Cut ??= new(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; p.Jobs ??= new(); p.Crew ??= new(); }
+        var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Mined = d.Mined, Turns = d.Turns ?? new(), Rigs = d.Rigs ?? new(), Rovers = d.Rovers ?? new(), _nextRover = d.NextRover, Rules = d.Rules ?? new(), _nextRig = d.NextRig, Drops = d.Drops, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand, Raiders = d.Raiders ?? new(), _nextRaider = Math.Max(1, d.NextRaider) }; if (d.Raiders == null) foreach (var s in w.Sys.Sites.Where(s => s.Def == "wreck")) w.Occupy(s); w.Replace(); w.Clockwork(); foreach (var k in w.Wrecks) k.Cut ??= new(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; p.Jobs ??= new(); p.Crew ??= new(); }
         foreach (var s in w.Ships) foreach (var f in s.Faults) f.Pos = s.Def.Repairable(f.Room, f.Pos, f.Kind == "breach");  // saves from before damage was kept in reach
         if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) { if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.SiteNow[s.DockedAt].pos + w.SiteRot(w.Site(s.DockedAt)!) * w.BayOf(s).Ship; s.GearT = s.Gear || s.Landed ? 1 : 0; } foreach (var p in w.Players) w.Unstick(p);
         foreach (var s in w.Sys.Sites) if (s.Def == "station" && w.Econ.Stations.All(x => x.Id != s.Id)) w.Econ.Open(s); else if (s.Def == "station") w.Econ.Shelve(w.Econ.St(s.Id), s.Type); w.Tidy(); if (w.Prices.Count == 0) w.News();

@@ -50,6 +50,7 @@ public partial class Ui : Control
         foreach (var (h, rows) in Keys()) Table(h, rows);
         if (Pad.On) Para(_body, "The pack and the ship computer still need the mouse and keyboard.", Dim);
         Table("Pack and hold", new() { ("click", "pick up, then put down"), ("right-click", "take half, then place one"), ("SHIFT-click", "send a stack across"), ("1 to 9", "move to a quick slot"), ("E", "use"), ("Q", "drop"), ("T", "track its price") });
+        Table("Rover", new() { ("drag out of the hold", "drive it down beside a landed ship"), (Binds.Label("use"), "get in; get out"), ($"{Binds.Label("forward")} {Binds.Label("back")}", "drive; reverse"), ($"{Binds.Label("left")} {Binds.Label("right")}", "steer"), (Binds.Label("jump"), "brake"), (Binds.Label("alt"), "beside a landed ship: load it into her hold") });
         Table("With others", new() { (Binds.Label("chat"), "chat"), (Binds.Label("players"), "who is here; lend your ship"), ("ESC, Open", "let others into your game") });
         Para(_body, "The game does not pause while others are in it. You can walk into a ship that is docked with its doors open, but only its owner and their crew can use what is aboard.", Dim);
         Head("Ship computer"); Para(_body, "Type at the prompt; help lists the commands. F2 opens the workbench, where you write assembly or LC for this computer and the door PLC.", Ink);

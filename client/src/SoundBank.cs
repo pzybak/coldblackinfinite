@@ -23,7 +23,7 @@ public static class SoundBank
         ["clamp"] = new(V("clamp", 2), 0.9f, 0.92f, 1.04f, Synth: "clunk"), ["unclamp"] = new(F("unclamp"), 0.8f, 0.95f, 1.05f, Synth: "clunk"), ["lift"] = new(F("lift"), 1, 1, 1, true),
         // the pistol, recorded: the shot close by and from further off; the slide, the punch through the hands and the cases stay synthesised
         // stations: the hall's air and machinery, and people talking
-        ["station"] = new(F("station"), 1, 1, 1, true, "station"), ["crowd"] = new(F("crowd"), 1, 1, 1, true),
+        ["station"] = new(F("station"), 1, 1, 1, true, "station"), ["crowd"] = new(F("crowd"), 1, 1, 1, true), ["rover_motor"] = new(F("rover_motor"), 1, 1, 1, true), ["rover_roll"] = new(F("rover_roll"), 1, 1, 1, true),
         ["pistol"] = new(V("pistol", 3), 1, 0.96f, 1.04f), ["pistol_far"] = new(V("pistol_far", 2), 1, 0.94f, 1.04f),
     };
     /// <summary>Loads a file: imported by Godot when it can be, straight from disk when the project has not been imported yet.</summary>

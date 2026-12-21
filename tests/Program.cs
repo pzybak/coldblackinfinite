@@ -494,7 +494,7 @@ T("places: crash sites lie level on even ground, are walked into and stood in, g
 });
 T("places: stations post work on the ground: a recorder from a crash site, and charting a body, which flying low does", () =>
 {
-    var (w, p, s, _) = Docked(); p.Jobs.Clear(); int crash = 0, survey = 0; for (int k = 0; k < 40; k++) { w.Now += 3600 * 30; Run(w, 61); foreach (var st in w.Econ.Stations) foreach (var c in st.Board) { if (c.Kind == "salvage" && World.IsGround(c.Site)) crash++; if (c.Kind == "survey") survey++; } if (crash > 0 && survey > 0) break; }
+    var (w, p, s, _) = Docked(); p.Jobs.Clear(); int crash = 0, survey = 0; for (int k = 0; k < 40; k++) { w.Now += 3600 * 30; Run(w, 61); crash = survey = 0; foreach (var st in w.Econ.Stations) foreach (var c in st.Board) { if (c.Kind == "salvage" && World.IsGround(c.Site)) crash++; if (c.Kind == "survey") survey++; } if (crash > 0 && survey > 0) break; }
     Is(crash > 0 && survey > 0, $"{crash} recorders on the ground, {survey} surveys on the boards"); var here = w.Econ.St(s.DockedAt);
     var sv = new Contract { Id = "x1", Kind = "survey", Site = w.Sys.Ref(w.FirstLanding()!), To = s.DockedAt, Qty = 3, Pay = 2000, Title = "survey", Expires = w.Now + 36000 }; here.Board.Add(sv); s.Target = ""; w.Submit("p1", new CTrade("accept", "x1")); w.Tick(); Is(p.Jobs.Contains(sv) && s.Target == sv.Site, $"accepted, course {s.Target}");
     var b = w.FirstLanding()!; int i = b.Id; s.Dock = DockState.Free; s.DockedAt = ""; var dir = new D3(0.2, 0.9, 0.3).Norm(); double c0 = p.Credits; for (int k = 0; k < 40 && sv.Qty > 0; k++) { var d = w.BodyRot(i, w.Now) * new D3(dir.X + k * 0.01, dir.Y, dir.Z).Norm(); s.Pos = w.BodyNow[i] + d * (b.R + 8000); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now); Run(w, 1.1); }
@@ -502,6 +502,59 @@ T("places: stations post work on the ground: a recorder from a crash site, and c
     w.Submit("p1", new CCheat("dock st0")); Run(w, 0.5); w.Submit("p1", new CTrade("deliver", "x1")); w.Tick(); Is(!p.Jobs.Contains(sv) && p.Credits == c0 + 2000, $"paid {p.Credits - c0}");
     var cr = w.Econ.Stations.SelectMany(x => x.Board).FirstOrDefault(c => c.Kind == "salvage" && World.IsGround(c.Site)) ?? throw new Exception("none left"); var on = w.Econ.Stations.First(x => x.Board.Contains(cr)); w.Submit("p1", new CCheat($"dock {StarSystem.Local(on.Id)}")); Run(w, 0.5);
     w.Submit("p1", new CTrade("accept", cr.Id)); w.Tick(); Is(p.Jobs.Contains(cr) && w.Charted.Contains(cr.Site) && w.Targets().Any(x => x.id == cr.Site) && w.Job(p)!.Contains("Recover"), $"the crash site is charted and a target: {w.Job(p)}");
+});
+T("camps: a camp's board posts bulk lifts up to orbit and work on its own ground; stations send camps only bulk lifts", () =>
+{
+    var w = World.Create(7, "T", false, true); var camp = w.Sys.Sites.First(x => x.Type == "Outpost"); var cs = w.Econ.St(camp.Id); var g = w.Spot(camp.Ground)!; var b = w.Sys.Bodies[g.Body]; int up = 0, ground = 0;
+    for (int k = 0; k < 30; k++)
+    {
+        cs.Board.Clear(); w.Econ.NextTick = w.Now; w.Tick();
+        foreach (var c in cs.Board)
+        {
+            if (c.Kind == "haul" && c.Title.StartsWith("Bulk lift") && w.Site(c.To)!.Type != "Outpost" && c.Qty * Items.Get(c.Good).Bulk >= Economy.LiftLeast - 2) up++;
+            if (c.Kind is "stake" or "assay" or "salvage" && World.IsGround(c.Site) && c.To == camp.Id) { double km = (w.PlaceOf(c.Site)!.N - g.Origin.Norm()).Length * b.R / 1000; Is(km * 1000 > World.CampNear && km * 1000 < World.CampFar + 100, $"{c.Title}: {km:0.0} km"); ground++; }
+        }
+        foreach (var st in w.Econ.Stations) foreach (var c in st.Board) if (c.Kind == "haul" && w.Site(c.To)!.Type == "Outpost") Is(c.Camp && c.Title.StartsWith("Bulk lift") && c.Qty * Items.Get(c.Good).Bulk >= Economy.LiftLeast - 1, "a small lot to a camp: " + c.Title);
+    }
+    Console.WriteLine($"        {up} lifts up and {ground} ground jobs on {camp.Name}'s board in 30 postings"); Is(up > 0 && ground > 0, $"{up} lifts up, {ground} ground jobs");
+});
+T("camps: a claim is staked on foot at the place, assay samples are dug there, and both are handed in at the camp", () =>
+{
+    var w = World.Create(7, "T", false, true); var p = w.Players[0]; var camp = w.Sys.Sites.First(x => x.Type == "Outpost"); var cs = w.Econ.St(camp.Id); w.Submit(p.Id, new CCheat("dock " + camp.Name)); Run(w, 0.5); p.Jobs.Clear();
+    Contract? stake = null, assay = null; for (int k = 0; k < 60 && (stake == null || assay == null); k++) { cs.Board.Clear(); w.Econ.NextTick = w.Now; w.Tick(); stake ??= cs.Board.FirstOrDefault(c => c.Kind == "stake"); assay ??= cs.Board.FirstOrDefault(c => c.Kind == "assay" && c != stake && c.Site != stake?.Site); }
+    Is(stake != null && assay != null, "no claim or assay posted"); foreach (var c in new[] { stake!, assay! }) { if (!cs.Board.Contains(c)) cs.Board.Add(c); w.Submit(p.Id, new CTrade("accept", c.Id)); w.Tick(); Is(p.Jobs.Contains(c), "not accepted: " + c.Title); }
+    void Put(string place) { p.Seated = p.AtTerminal = false; p.SuitOn = true; p.Frame = place; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = new D3(30, 0, 30); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos, false)); }
+    Is(!w.Done(p, stake!), "staked before going"); Put(stake!.Site); Run(w, 1.2); Is(stake.Qty == 0 && w.Done(p, stake), $"not staked: {p.Frame}");
+    Put(assay!.Site); var def = w.PlaceDef(w.PlaceOf(assay.Site)!); p.Give("drill"); w.Ready(p, "drill");
+    foreach (var f in def.Fixtures.Where(x => x.Kind == Fx.Ore && World.OreIds[x.Idx] == assay.Good))
+    {
+        if (assay.Got >= assay.Qty) break; var flat = new D3(f.Face.X, 0, f.Face.Z).Norm(); p.Pos = f.Box.Center + flat * 1.1; p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Run(w, 0.3); var aim = f.Box.Center - p.Eye; p.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p.Pitch = Math.Asin(aim.Norm().Y);
+        for (int k = 0; k < 8 && assay.Got < assay.Qty && w.Look(p)?.Key == f.Id; k++) Hold(w, p, 2.6);
+    }
+    Is(assay.Got >= assay.Qty && w.Done(p, assay), $"dug {assay.Got} of {assay.Qty} {assay.Good}, have {p.Bag.GetValueOrDefault(assay.Good)}");
+    w.Submit(p.Id, new CCheat("dock " + camp.Name)); Run(w, 0.5); p.Frame = w.Ships.First(x => x.Owner == p.Id).Id; p.Pos = new(0, 0.05, -3); Run(w, 0.2); int cr = p.Credits, ore = p.Bag.GetValueOrDefault(assay.Good);
+    foreach (var c in new[] { stake, assay }) { w.Submit(p.Id, new CTrade("deliver", c.Id)); w.Tick(); } Is(p.Jobs.Count == 0 && p.Credits == cr + stake.Pay + assay.Pay && p.Bag.GetValueOrDefault(assay.Good) == ore - assay.Qty, $"paid {p.Credits - cr} of {stake.Pay + assay.Pay}; {p.Jobs.Count} left");
+});
+T("rovers: out of the hold of a landed ship, driven across the ground, out of the seat and back in, and loaded again", () =>
+{
+    var w = Landed(out var s, out var b, out var p); s.Cargo["rover"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3);
+    w.Submit(p.Id, new CItem("take", "rover")); w.Tick(); Is(w.Rovers.Count == 1 && !s.Cargo.ContainsKey("rover"), $"not out: {w.Rovers.Count} rovers, {s.Cargo.GetValueOrDefault("rover")} in the hold"); var v = w.Rovers[0];
+    D3 World_(Player q) { var (fp, _, fr, _) = w.FramePose(q.Frame); return fp + fr * q.Pos; } D3 OnGround(Player q) => w.BodyRot(b.Id, w.Now).Inv() * (World_(q) - w.BodyNow[b.Id]); D3 Local(D3 wp) => s.Rot.Inv() * (wp - s.Pos);
+    var (vp, _) = w.RoverPose(v); Is((vp - s.Pos).Length < 25 && !s.Def.Envelope.Grow(1).Has(Local(vp)) && Math.Abs(v.Pos.Y - w.Floor(v.Frame, v.Pos)) < 0.3, $"set down {(vp - s.Pos).Length:0.0} m from her, {v.Pos.Y - w.Floor(v.Frame, v.Pos):0.00} over the ground");
+    void Face(D3 wp) { var (fp, _, fr, _) = w.FramePose(p.Frame); var aim = fr.Inv() * (wp - fp) - p.Eye; p.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p.Pitch = Math.Asin(aim.Norm().Y); }
+    void Beside() { var (fp, _, fr, _) = w.FramePose(v.Frame); p.Frame = v.Frame; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = v.Pos + v.Rot * new D3(-2.4, 0, 0); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Run(w, 0.3); Face(w.RoverPose(v).pos + w.RoverPose(v).rot * new D3(0, 0.8, 0)); }
+    Beside(); Is(w.Look(p)?.Key == "rover" + v.Id, $"does not see the rover: {w.Look(p)?.Key} {w.Look(p)?.Name}"); Hold(w, p, 0.2); Is(p.Rides == v.Id && v.Rider == p.Id && !p.Walking, "not in the seat");
+    var a = OnGround(p); double sunk = 0; int air = 0; for (int k = 0; k < 60 * 12; k++) { w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); var hf = (p.Rot * D3.Forward).With(1, 0).Norm(); var hx = hf.Cross(D3.Up); double wh = 0; foreach (var x in new[] { -0.85, 0.85 }) foreach (var z in new[] { -1.2, 1.2 }) wh += w.Floor(p.Frame, p.Pos + hf * z + hx * x) / 4; sunk = Math.Min(sunk, p.Pos.Y - wh); if (p.Grounded == 0) air++; } double run = (OnGround(p) - a).Length, sp = p.Vel.Length;
+    Console.WriteLine($"        {run:0} m in 12 s on {b.Name} ({b.SurfaceG:0.00} m/s²), {sp:0.0} m/s, {air / 60.0:0.0} s off the ground, battery {v.Battery:0.0}%"); Is(run > 40 && sp > 5 && sunk > -0.1 && (p.Rot * D3.Up).Y > 0.8, $"drove {run:0.0} m, {sp:0.0} m/s, sank {sunk:0.00} m, up {(p.Rot * D3.Up).Y:0.00}");
+    var h0 = (p.Rot * D3.Forward).With(1, 0).Norm(); var hw = w.FramePose(p.Frame).rot * h0; for (int k = 0; k < 60 * 5; k++) { w.Submit(p.Id, new CInput(new() { Z = -1, X = 1 })); w.Tick(); } var hw1 = w.FramePose(p.Frame).rot * (p.Rot * D3.Forward); double turn = Math.Acos(Math.Clamp(hw.Dot(hw1.Norm()), -1, 1)) * 180 / Math.PI; Is(turn > 30, $"turned {turn:0}°");
+    int t = 0; for (; t < 60 * 30 && p.Vel.With(1, 0).Length > 0.05; t++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } Is(p.Vel.With(1, 0).Length <= 0.05 && p.Grounded > 0 && Math.Abs(p.Pos.Y - w.Floor(p.Frame, p.Pos)) < 0.1, $"still going {p.Vel.Length:0.0} m/s, {p.Pos.Y - w.Floor(p.Frame, p.Pos):0.00} over the ground"); Console.WriteLine($"        stopped in {t / 60.0:0.0} s");
+    w.Submit(p.Id, new CInput(default)); w.Tick(); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.5); Is(p.Rides == "" && v.Rider == "" && p.Walking && Math.Abs(p.Pos.Y - w.Floor(p.Frame, p.Pos)) < 0.1, $"not out of the seat: rides {p.Rides}, walking {p.Walking}");
+    Is(World.Load(w.Save()).Rovers.Count == 1, "not saved");
+    // into the ship: she stops it short of her hull
+    var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var at = gp.rot.Inv() * (s.Pos + side * (s.Def.Envelope.Max.X + 12) - gp.pos); v.Frame = s.LandedAt; v.Pos = at.With(1, w.Floor(v.Frame, at)); v.Rot = Quat.Look((gp.rot.Inv() * -side).With(1, 0).Norm(), D3.Up);
+    Beside(); Hold(w, p, 0.2); Is(p.Rides == v.Id, "not back in"); double least = 99; for (int k = 0; k < 60 * 12; k++) { w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); var l = Local(World_(p) + w.FramePose(p.Frame).rot * (p.Rot * new D3(0, 0.75, -1.3))); least = Math.Min(least, (l - s.Def.Envelope.Closest(l)).Length); }
+    Is(least > 0.3, $"drove into her: {least:0.00} m"); for (int k = 0; k < 120; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3);
+    Beside(); Is(w.Look(p) is { Alt: var al } && al.Contains("load"), $"no loading offered: {w.Look(p)}"); Alt(w, p); Is(s.Cargo.GetValueOrDefault("rover") == 1 && w.Rovers.Count == 0, $"not loaded: {s.Cargo.GetValueOrDefault("rover")}");
 });
 T("air: gas and ice giants have no ground: no places, no landing, and a ship sinking through the cloud tops is crushed, not stopped", () =>
 {
@@ -953,12 +1006,12 @@ T("a squatted wreck keeps air behind a soft airlock and plates over its windows;
     Is(w.WreckAt(site)!.VentedAt > 0, "the torch cut the airlock open"); Run(w, 0.5); Is(p.Wind.Length > 1, "the air pulls towards the cut " + p.Wind.Length);
     Run(w, 30); Is(p.Env < 0.01, "and is gone " + p.Env); var v = World.Load(w.Save()); Is(v.WreckAt(site)!.VentedAt == w.WreckAt(site)!.VentedAt, "saved");
 });
-T("a camp short of rations gets a provisions run posted at a station that has them; delivering it restocks the camp; the posting goes when the camp is restocked", () =>
+T("a camp short of rations gets a bulk lift posted at a station that has them; delivering it restocks the camp; the posting goes when the camp is restocked", () =>
 {
     var w = World.Create(7, "T", false, true); var p = w.Players[0]; foreach (var l in new[] { "fix", "fill", "dock st0" }) { w.Submit("p1", new CCheat(l)); w.Tick(); } var s = w.Ships[0]; s.Cargo.Clear(); p.Credits = 5000; p.Jobs.Clear();
     var camp = w.Sys.Sites.First(x => x.Type == "Outpost"); var cs = w.Econ.St(camp.Id); var here = w.Econ.St(p.Frame == s.Id ? s.DockedAt : w.StationOf(p)!); cs.Stock["ration"] = 0; here.Stock["ration"] = here.Target.GetValueOrDefault("ration", 20) * 3 + 60;
-    Contract? c = null; for (int i = 0; i < 80 && c == null; i++) { here.Board.Clear(); w.Econ.NextTick = w.Now; w.Tick(); cs.Stock["ration"] = 0; c = here.Board.FirstOrDefault(x => x.Camp && x.To == camp.Id && x.Good == "ration"); }
-    Is(c != null, "never posted"); Is(c!.Kind == "haul" && c.Title.StartsWith("Provisions") && c.Pay > 1400, c.Title + " " + c.Pay); Is(w.Econ.Stations.Sum(o => o.Board.Count(b => b.Camp && b.To == camp.Id && b.Good == "ration")) == 1, "posted twice");
+    Contract? c = null; for (int i = 0; i < 80 && c == null; i++) { here.Board.Clear(); foreach (var o in w.Econ.Stations) o.Board.RemoveAll(x => x.Camp); w.Econ.NextTick = w.Now; w.Tick(); cs.Stock["ration"] = 0; c = here.Board.FirstOrDefault(x => x.Camp && x.To == camp.Id && x.Good == "ration"); }
+    Is(c != null, "never posted"); Is(c!.Kind == "haul" && c.Title.StartsWith("Bulk lift") && c.Pay > 1400 && c.Qty >= Economy.LiftLeast, c.Title + " " + c.Pay); Is(w.Econ.Stations.Sum(o => o.Board.Count(b => b.Camp && b.To == camp.Id && b.Good == "ration")) == 1, "posted twice");
     w.Submit("p1", new CTrade("accept", c.Id)); w.Tick(); Is(p.Jobs.Contains(c) && s.Cargo.GetValueOrDefault("ration") >= c.Qty, "not loaded");
     w.Submit("p1", new CCheat("dock " + camp.Name)); for (int i = 0; i < 5; i++) w.Tick(); Is(s.DockedAt == camp.Id, $"not docked at the camp: {s.DockedAt}"); int cr = p.Credits; w.Submit("p1", new CTrade("deliver", c.Id)); w.Tick();
     Is(!p.Jobs.Contains(c) && p.Credits == cr + c.Pay && cs.Stock.GetValueOrDefault("ration") >= c.Qty, $"not delivered: {cs.Stock.GetValueOrDefault("ration")}");
@@ -1124,6 +1177,14 @@ T("rubbish on the wire closes one connection and disturbs nobody else", () =>
 });
 (MoveInput, CFly?) Wander(Replica r, ref int k) { k++; return (new MoveInput(k / 50 % 3 - 1, 0, k / 90 % 2 == 0 ? 1 : -1, 0, Math.Sin(k / 37.0) * 0.03, Math.Sin(k / 61.0) * 0.004, k % 200 > 150, k % 400 > 360, k % 170 == 0, false, false), null); }
 void Aboard(Player p, Ship s, double z = -3) { p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(0, 0.05, z); p.Vel = D3.Zero; }
+T("driving a rover is predicted: hardly ever corrected on a good line, and both sides end in the same place", () =>
+{
+    int k = 0; bool go = true; var n = new Lan(New()); var a = n.Add("Ada", 3, play: r => { k++; return (go ? new MoveInput(Math.Sin(k / 70.0) * 0.8, 0, k % 400 < 330 ? -1 : 1, 0, Math.Sin(k / 37.0) * 0.02, 0, false, false, k % 500 > 470, false, false) : new MoveInput { Jump = true }, null); }); n.Run(2);
+    var pa = Server(n, a); var s = n.W.Ships.First(x => x.Owner == pa.Id); var b = n.W.FirstLanding()!; var (up, along) = n.W.LowSun(b); Is(n.W.PutDown(s, b.Id, up, along), "set down");
+    var v = new Rover { Id = "rv1", Owner = pa.Id, Frame = s.LandedAt, Pos = new(30, 0, 0) }; v.Pos = v.Pos.With(1, n.W.Floor(v.Frame, v.Pos)); n.W.Rovers.Add(v); pa.Seated = pa.AtTerminal = false; pa.SuitOn = true; pa.Frame = v.Frame; pa.Pos = v.Pos; pa.Rot = Quat.Identity; pa.Vel = D3.Zero; pa.Walking = false; pa.Up = D3.Up; pa.Grounded = 3; pa.Rides = v.Id; v.Rider = pa.Id;
+    n.Run(3); int c = a.Corrections; var at = pa.Pos; n.Run(25); go = false; n.Run(10); Console.WriteLine($"        {a.Corrections - c} corrections in {a.Poses} positions; {(pa.Pos - at).Length:0} m driven"); Is(a.P.Rides == v.Id && a.W.Rovers.Count == 1, "Ada's copy is not in the rover");
+    Is(a.Corrections - c <= 6, "corrections " + (a.Corrections - c)); Is(a.P.Frame == pa.Frame && (a.P.Pos - pa.Pos).Length < 0.05, $"{a.P.Frame} {a.P.Pos} and {pa.Frame} {pa.Pos}");
+});
 T("walking on a good line is never corrected", () =>
 {
     int k = 0; var n = new Lan(New()); var a = n.Add("Ada", 3, play: r => Wander(r, ref k)); n.Run(2); Aboard(Server(n, a), n.W.Ship_(Server(n, a).Frame)!); n.Run(3); int c = a.Corrections; n.Run(30); Console.WriteLine($"        {a.Corrections - c} corrections in {a.Poses} positions"); Is(a.Corrections - c <= 3, "corrections " + (a.Corrections - c));

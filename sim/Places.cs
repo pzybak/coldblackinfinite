@@ -111,7 +111,7 @@ public partial class World
         foreach (var s in Ships)
         {
             if (s.Destroyed || s.Dock != DockState.Free || !s.D("sensors").Powered) continue; int i = Over(s.Pos); if (i < 0) continue; var b = Sys.Bodies[i]; var w = s.Pos - BodyNow[i]; if (w.Length - b.R > ScanHigh) continue;
-            foreach (var pl in PlacesNear(i, BodyRot(i, Now).Inv() * w.Norm(), ScanReach)) { if (!Charted.Add(pl.Id)) continue; _targets = null; if (Who(s.Owner) is { } own) foreach (var c in own.Jobs) if (c.Kind == "survey" && c.Qty > 0 && c.Site == Sys.Ref(b)) { c.Qty--; Tell(own, c.Qty > 0 ? $"Survey of {b.Name}: {c.Qty} more to chart" : $"Survey of {b.Name} complete. Hand it in at {NameOf(c.To)}"); } if (pl.Kind == "crash") { Say(s, $"Sensors: a ship down on the ground, {pl.Name[10..]}"); continue; } var o = Ores(pl.Id); Say(s, $"Sensors: {pl.Name}, " + string.Join(", ", o.Where(k => k.Value > 0).Select(k => $"{k.Value} {Items.Get(k.Key).Name.ToLower()}"))); }
+            foreach (var pl in PlacesNear(i, BodyRot(i, Now).Inv() * w.Norm(), ScanReach)) Chart(pl, Who(s.Owner), t => Say(s, "Sensors: " + t));
         }
         // crash sites nobody has changed, with nobody near, are forgotten: they are the same when somebody comes back
         Wrecks.RemoveAll(k => IsGround(k.Id) && Pristine(k) && !People.Any(p => p.Frame == k.Id) && !Ships.Any(s => !s.Destroyed && (s.Pos - FramePose(k.Id).pos).LengthSq < 8000.0 * 8000));

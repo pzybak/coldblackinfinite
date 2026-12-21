@@ -13,7 +13,7 @@ public partial class World
     /// <summary>The first usable thing along the player's view, if no wall is in front of it.</summary>
     (string key, string frame)? Cast(Player p)
     {
-        if (p.Dead || p.Asleep || p.Seated || p.AtTerminal || p.Blackout > 0) return null; var o = p.Eye; var d = p.View * D3.Forward; double wall = Player.Reach, best = Player.Reach + 1e-6; (string, string)? hit = null;
+        if (p.Dead || p.Asleep || p.Seated || p.Rides != "" || p.AtTerminal || p.Blackout > 0) return null; var o = p.Eye; var d = p.View * D3.Forward; double wall = Player.Reach, best = Player.Reach + 1e-6; (string, string)? hit = null;
         GatherAll(p, 3); foreach (var b in _near) wall = Math.Min(wall, b.Ray(o, d));
         void Frame(string f, BerthDef? via)
         {
@@ -25,7 +25,9 @@ public partial class World
             foreach (var dr in Lying(f)) Try("drop" + dr.Id, dr.Big == "" ? Box.At(dr.Pos, 0.6, 0.6, 0.6) : BoxOf(dr), dr.Big == "" ? 0.2 : 0.02);
             foreach (var r in RigsAt(f)) { var fx = SeamOf(r); if ((fx.Box.Center - oo).LengthSq < 30) foreach (var (part, x, y, z, w) in RigParts) Try($"rig{r.Id}.{part}", Bit(fx, x, y, z, w), part == "body" ? 0 : 0.1); }
         }
-        Frame(p.Frame, null); if (Beside(p) is { } docked) Frame(docked.Id, BayOf(docked)); return hit;
+        Frame(p.Frame, null); if (Beside(p) is { } docked) Frame(docked.Id, BayOf(docked));
+        foreach (var v in Rovers) if (v.Rider == "" && RoverRay(p.Frame, o, d, v) is var t && t < best && t <= wall + 0.06) { best = t; hit = ("rover" + v.Id, v.Frame); }
+        return hit;
     }
     /// <summary>Nothing left here to use.</summary>
     bool Spent(string f, Fixture x) => x.Kind switch { Fx.Ore => TopLeft(f, x) == 0 && DeepLeft(f, x) == 0 || RigOn(f, x.Id) != null, Fx.Strip => StripLeft(f, x) == 0, Fx.Clamp => ClampCut(f, x.Idx / 4, x.Idx % 4), Fx.Part => PartGone(f, x.Idx), Fx.Seal => !HasDen(f) || WreckAt(f) is not { VentedAt: 0 }, _ => false };
@@ -34,7 +36,7 @@ public partial class World
 
     Aim Describe(Player p, string key, string frame)
     {
-        if (Barred(p, key, frame) is { } why) return About(p, key, frame) with { Use = "", Hold = 0, Alt = why };
+        if (Barred(p, key, frame) is { } why) return About(p, key, frame) with { Use = "", Hold = 0, Alt = why }; if (key.StartsWith("rover")) return RoverAim(p, key);
         if (p.Load != null && Ship_(frame) is { } hs && (key.StartsWith("crate") || key.StartsWith("hold"))) return new(key, $"Hold  {hs.CargoBulk():0}/{hs.HoldMax:0}", "stow " + (p.Load.Big == Canister ? "the ore" : "the " + NameOf(p.Load).ToLower()), 0.4, Tool: true);
         var a = About(p, key, frame); if (p.Load == null || a.Use == "" || key.StartsWith("leaf") || !key.StartsWith("drop") && !key.StartsWith("fire") && !key.StartsWith("fault") && !key.StartsWith("rig") && !HandsFull(FrameDef(frame).Fix(key).Kind) || key.EndsWith(".body") || key.EndsWith(".cell")) return a; return a with { Use = "", Hold = 0, Alt = "your hands are full" };
     }
@@ -58,7 +60,7 @@ public partial class World
     }
     Aim About(Player p, string key, string frame)
     {
-        if (key.StartsWith("rig")) return DescribeRig(p, key);
+        if (key.StartsWith("rig")) return DescribeRig(p, key); if (key.StartsWith("rover")) return RoverAim(p, key);
         if (key.StartsWith("leaf")) return Door(p, key, frame, int.Parse(key[4..]));
         if (key.StartsWith("crate")) { var l = Ship_(frame)!.Crates; int i = int.Parse(key[5..]); if (i >= l.Count) return new(key, "", ""); var k = l[i]; return new(key, k.Good == "" ? "Ship's stores" : $"{k.N}x {Items.Get(k.Good).Name}{(k.To == "" ? "" : $" for {Site(k.To)!.Name}")}", "open the hold", 0, k.To == "" ? "" : $"sealed, property of {k.Client}"); }
         if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); return new(key, NameOf(d), d.Big == "" ? "take" : d.Big == Canister ? "empty into your pack" : "pick up"); }
@@ -117,6 +119,7 @@ public partial class World
     void Interact(Player p, double dt)
     {
         Choose(p); bool use = p.In.Use, fire = p.In.Fire, alt = p.In.Alt && !p.AltWas; p.AltWas = p.In.Alt; if (alt && p.Load != null && !p.Dead && !p.Seated) { PutDown(p); return; } if (!use && !fire && !alt) { p.Hold = 0; p.HoldId = ""; p.HoldDone = false; return; }
+        if (p.Rides != "") { if (use && !p.HoldDone) { p.HoldDone = true; GetOff(p); } return; }   // E gets out of a rover
         if (fire && !alt && p.InHand == "pistol") { if (!p.HoldDone) Wield(p, dt); return; }   // a gun is fired at whatever is in front of it
         var hit = Cast(p); if (hit is not { } h) { if (alt || p.HoldDone || !fire || !Wield(p, dt)) p.Hold = 0; return; } if (alt) { if (Barred(p, h.key, h.frame) is { } no) Tell(p, char.ToUpper(no[0]) + no[1..]); else AltUse(p, h.key, h.frame); return; } if (p.HoldDone) return;
         // the left mouse button is for what is in hand, E for everything else; an empty hand does both
@@ -128,6 +131,7 @@ public partial class World
 
     void AltUse(Player p, string key, string frame)
     {
+        if (key.StartsWith("rover")) { if (RoverKey(key) is { } rv) LoadRover(p, rv); return; }
         if (Ship_(frame) is not { } s) return; if (key.StartsWith("brk")) { var b = s.Breakers[int.Parse(key[3..])]; b.Bypass = !b.Bypass; Event("clunk", p.Id, 1); s.Note(Now, $"{p.Name} {(b.Bypass ? "bypassed" : "restored")} breaker {key[3..] switch { var n => int.Parse(n) + 1 }}"); }
         else if (key.StartsWith("plug")) { var d = s.Devs[int.Parse(key[4..])]; d.On = !d.On; Event("switch", p.Id, 1); }
         else if (key == "locker") { if (s.PatchTaken) return; if (!p.Fits("patch")) { Tell(p, "Your pack is full"); return; } s.PatchTaken = true; p.Give("patch"); Event("pick", p.Id, 1); }
@@ -137,7 +141,7 @@ public partial class World
 
     void Do(Player p, string key, string frame)
     {
-        var s = Ship_(frame); if (p.Load != null && s != null && (key.StartsWith("crate") || key.StartsWith("hold"))) { Stow(p, s); return; } if (key.StartsWith("rig")) { DoRig(p, key); return; }
+        var s = Ship_(frame); if (p.Load != null && s != null && (key.StartsWith("crate") || key.StartsWith("hold"))) { Stow(p, s); return; } if (key.StartsWith("rig")) { DoRig(p, key); return; } if (key.StartsWith("rover")) { GetOn(p, key); return; }
         if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); if (d.Big != "" && d.Big != Canister) { if (p.Load == null) { Lift(d); p.Load = d; Event("pick", p.Id, 1); } return; } foreach (var (id, n) in d.Items.ToList()) { int k = Pocket(p, id, n); if (k == 0) continue; if ((d.Items[id] -= k) <= 0) d.Items.Remove(id); } if (d.Items.Count == 0) Lift(d); else Tell(p, "Your pack is full"); Event("pick", p.Id, 1); return; }
         if (key.StartsWith("crate")) { Event("ui", p.Id, 0, "hold"); return; }
         if (key.StartsWith("fire")) { var r = s!.Rooms[int.Parse(key[4..])]; r.Fire = Math.Max(0, r.Fire - 0.5); if (r.Fire == 0) s.Note(Now, "Fire out"); Event("extinguish", p.Id, 1); return; }
@@ -169,7 +173,7 @@ public partial class World
             case Fx.Log: Event("log", p.Id, i, LogText(frame, i)); break;
             case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: DoSalvage(p, frame, fx); break;
             case Fx.Seal: if (p.InHand == "torch" && WreckAt(frame) is { VentedAt: 0 } wk && HasDen(frame)) { wk.VentedAt = Math.Max(Now, 1e-3); Event("vented", frame, 1); Heard(frame, fx.Box.Center, fx.Box.Center, p); } break;
-            case Fx.Ore: { if (p.Load?.Big == "extractor") { Anchor(p, frame, fx); break; } if (TopLeft(frame, fx) < 1) break; var id = OreIds[i]; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow the ore in your hold"); p.HoldDone = true; break; } var k = frame + fx.Id; Mined[k] = Mined.GetValueOrDefault(k) + 1; p.Give(id); Event("pick", p.Id, 0.6); Showed(p, "mine"); break; }
+            case Fx.Ore: { if (p.Load?.Big == "extractor") { Anchor(p, frame, fx); break; } if (TopLeft(frame, fx) < 1) break; var id = OreIds[i]; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow the ore in your hold"); p.HoldDone = true; break; } var k = frame + fx.Id; Mined[k] = Mined.GetValueOrDefault(k) + 1; p.Give(id); Sampled(p, frame, id); Event("pick", p.Id, 0.6); Showed(p, "mine"); break; }
             case Fx.Npc: Event("talk", p.Id, i, Rumour(p, frame, i)); break;
             case Fx.Berths: case Fx.Market: case Fx.Board: case Fx.Finance: case Fx.Shipyard: case Fx.Clinic: Event("ui", p.Id, 0, fx.Kind.ToString().ToLower()); break;
         }

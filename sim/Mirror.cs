@@ -35,6 +35,7 @@ public partial class World
         foreach (var r in roaming) { int i = Sys.Sites.FindIndex(s => s.Id == r.Id); if (i >= 0) Sys.Sites[i] = r; else { Sys.Sites.Add(r); Open(r); } } _targets = null;
     }
     public void TakeDrops(IEnumerable<Drop> d) { Drops.Clear(); Drops.AddRange(d); _nDrops = -1; }
+    public void TakeRovers(List<Rover> l) { Rovers.Clear(); Rovers.AddRange(l); }
     public void TakeRigs(IEnumerable<Rig> r) { Rigs.Clear(); Rigs.AddRange(r); _nRigs = -1; }
     public void Moved(Ship s) => _grav.Remove(s.Id);
     /// <summary>Keeps the berth in step while a ship is in a station.</summary>

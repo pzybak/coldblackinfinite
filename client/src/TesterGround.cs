@@ -26,6 +26,8 @@ public partial class Tester
         await Shot("gr-landed-feet", (w, p, s) => Afoot(w, p, s, new(-15, 0, -24), new(-15, -1.6, -27)), 40);
         await Shot("gr-landed-walk", (w, p, s) => Afoot(w, p, s, new(-15, 0, -24), new(-60, -4, -50)), 40);
         await Shot("gr-landed-rock", (w, p, s) => { Afoot(w, p, s, new(-15, 0, -24), new(0, 0, 0)); ByRock(w, p); }, 40); GD.Print($"   {RockView.Count} rocks");
+        await Shot("gr-rover-out", (w, p, s) => { Afoot(w, p, s, new(-14, 0, -2), new(-9, 0.8, -12)); Parked(w, p, s, new(-9, 0, -12)); }, 50);
+        await Shot("gr-rover-seat", (w, p, s) => { Afoot(w, p, s, new(-14, 0, -2), new(-9, 0.8, -12)); var v = Parked(w, p, s, new(-9, 0, -12)); p.Frame = v.Frame; p.Pos = v.Pos; p.Rot = v.Rot; p.Walking = false; p.Grounded = 3; p.Pitch = -0.32; p.Look = 0.15; p.Rides = v.Id; v.Rider = p.Id; p.Jobs.Add(new Contract { Id = "x", Kind = "stake", Qty = 1, Site = w.PlacesNear(w.GroundBody(s.LandedAt), w.BodyRot(w.GroundBody(s.LandedAt), w.BodyAt).Inv() * (s.Pos - w.BodyNow[w.GroundBody(s.LandedAt)]).Norm(), 80000)[0].Id, To = w.Sys.Sites.First(x => x.Type == "Outpost").Id, Expires = 1e9 }); }, 50);
         await Shot("gr-landed-seat", (w, p, s) => { OnMoon(w, s); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.12; }, 40);
         foreach (var (tn, past) in new[] { ("day", -0.02), ("edge", 0.004), ("dusk", 0.012), ("night", 0.03) }) await Shot($"gr-terminator-{tn}", (w, p, s) =>
         {   /* flying low across the line between day and night on the first moon, looking back toward the sun: the ground still in the sun stays lit when the eye is in the dark */
@@ -113,6 +115,11 @@ public partial class Tester
         var r = l.MaxBy(x => x.Wide); var at = fr.Inv() * (w.BodyNow[i] + w.BodyRot(i, w.BodyAt) * (r.N * (b.R + r.Ground)) - fp); p.Pos = at + new D3(-3, 0, 3).Norm() * (r.Wide + 4); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Aim2(p, at);
     }
     /// <summary>On foot on the ground beside her, at and looking at points given in her axes.</summary>
+    /// <summary>A rover parked on the ground beside her, at a point in her landing axes, pointing the way she does.</summary>
+    static Rover Parked(World w, Player p, Ship s, D3 at)
+    {
+        var g = s.LandPos + s.LandRot * at; var v = new Rover { Id = "rv1", Owner = p.Id, Frame = s.LandedAt, Pos = new D3(g.X, 0, g.Z), Battery = 83 }; v.Pos = v.Pos.With(1, w.Floor(v.Frame, v.Pos)); var f = (s.LandRot * D3.Forward).With(1, 0).Norm(); v.Rot = Quat.Look(f, D3.Up); w.Rovers.RemoveAll(x => x.Id == v.Id); w.Rovers.Add(v); return v;
+    }
     static void Afoot(World w, Player p, Ship s, D3 at, D3 look)
     {
         OnMoon(w, s); p.Seated = false; p.SuitOn = true; p.Frame = s.LandedAt; D3 G(D3 q) => s.LandPos + s.LandRot * q; var g = G(at); p.Pos = new(g.X, 0, g.Z); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos));

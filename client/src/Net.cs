@@ -47,7 +47,7 @@ public partial class Main
         {
             if (!IsInstanceValid(a)) { _people.Remove(id); continue; } if (w.Who(id) is not { Online: true } p || p != a.P) { a.QueueFree(); _people.Remove(id); continue; }
             int turn = ++_turnOf; if (a.Due(dt, _cam, _frameNo + turn) is not (> 0 and var owed)) { if (a.Visible) a.Peek(w, P, _seconds + turn % 8 * 0.03); continue; }
-            a.Sync(w, owed, _ships.TryGetValue(p.Frame, out var s) ? s : _sites.TryGetValue(p.Frame, out var v) ? v : null); if (a.Visible) a.Peek(w, P, _seconds);
+            a.Sync(w, owed, Holder(p.Frame)); if (a.Visible) a.Peek(w, P, _seconds);
         }
         foreach (var r in w.Raiders) if (r.B.Frame == P.Frame && !_squat.ContainsKey(r.Id)) { var a = new Avatar { P = r.B }; _world.AddChild(a); _squat[r.Id] = a; }   // the people in a wreck, drawn only near it, with no name over them
         foreach (var (id, a) in _squat.ToList())

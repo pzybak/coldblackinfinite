@@ -45,4 +45,6 @@ Rule for new sounds: CC0, or CC-BY with a line here giving title, author, link a
 | `pistol_far_0..1.ogg` | `X_31P.wav` (Walther PPQ, 9 mm, mid distance), two shots, low-passed | [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) | The Free Firearm Sound Library team | CC0 |
 | `station.ogg` | `ambient_01.ogg` (low-passed) | [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | CC0 |
 | `crowd.ogg` | `Union Station Bay Concourse Ambience (Freesound).ogg`, 2 to 32 s, low-passed to about 1 kHz so no word can be made out, levelled, looped | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Union_Station_Bay_Concourse_Ambience_(Freesound).ogg), from [Freesound 788889](https://freesound.org/people/PascalHD/sounds/788889/) | PascalHD | **CC BY 4.0** ([licence](https://creativecommons.org/licenses/by/4.0/)); changed as described |
+| `rover_motor.ogg` | `spaceEngineSmall_002.ogg`, band-passed, looped | [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | Kenney | CC0 |
+| `rover_roll.ogg` | `rolling.ogg` (low-passed), looped | [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | CC0 |
 Licences checked on each page on 16 December 2026, and again for the step 4 sounds on 20 December 2026. The Kenney packs carry a `License.txt` stating CC0.

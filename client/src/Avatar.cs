@@ -39,14 +39,16 @@ public partial class Avatar : Node3D
     }
     /// <summary>For the test pictures.</summary>
     public static bool ForceFar; float _owed; bool _isFar;
+    /// <summary>Where the rover somebody drives stands, in the same axes as them; and where in it they sit, over the seat a ship's pilot sits on.</summary>
+    public Transform3D Seat = Transform3D.Identity; static readonly Vector3 SeatAt = new(0, 0.54f, 0.2f);
     public void Sync(World w, float dt, Node3D? on)
     {
         if (on == null || P.Frame == "") { Visible = false; _seen = false; return; } if (GetParent() != on) Reparent(on, false); _t += dt; var p = P;
-        bool lies = p.Asleep || p.Dead && p.Walking; var pos = p.Pos.V(); var rot = p.Rot.Q().Normalized(); float tip = 0;
+        bool lies = p.Asleep || p.Dead && p.Walking, rides = w.Rovers.Any(r => r.Rider == p.Id); var pos = p.Pos.V(); var rot = p.Rot.Q().Normalized(); float tip = 0;
         if (p.Asleep && Bunk(w) is { } bunk) { pos = bunk.at; rot = new Quaternion(Vector3.Up, bunk.yaw); }
         if (!_seen || _frame != p.Frame || (pos - _at).Length() > 2.5f) { _at = pos; _turn = rot; _seen = true; } else { _at = _at.Lerp(pos, 1 - Mathf.Exp(-dt * 28)); _turn = _turn.Slerp(rot, 1 - Mathf.Exp(-dt * 24)); } _frame = p.Frame; Visible = true;
-        var v = p.Vel.V(); if (p.Walking) v -= p.Up.V() * v.Dot(p.Up.V()); float sp = v.Length(), way = v.Dot(_turn * Vector3.Forward) < -0.2f ? -1 : 1, step = p.Walking && !p.Seated && !lies ? Mathf.Clamp(sp / 2.2f, 0, 1) : 0; _walk += way * sp * dt * (sp > 3.6f ? 3.3f : 4.1f);
-        _float = Ease(_float, p.Walking ? 0 : 1, dt, 7); _sit = Ease(_sit, p.Seated || p.AtTerminal && p.TermAt.StartsWith("ship") && p.Walking ? 1 : 0, dt, 9); _low = Ease(_low, p.Crouched && p.Walking ? 1 : 0, dt, 10); _lie = Ease(_lie, lies ? 1 : 0, dt, p.Dead ? 5 : 30); bool works = p.Hold > 0 && p.HoldId != "", cuts = Torch.Cuts(p), lit = Torch.Lit(p); var inHand = p.Seated || p.AtTerminal || lies ? "" : p.InHand; _grip = Ease(_grip, inHand != "" ? 1 : 0, dt, 9); _work = Ease(_work, works ? 1 : 0, dt, 9); _type = Ease(_type, p.AtTerminal ? 1 : 0, dt, 8); _hold = Ease(_hold, p.Load != null ? 1 : 0, dt, 10); _aim = Ease(_aim, p.Aiming && inHand == "pistol" && p.Reload <= 0 ? 1 : 0, dt, 8);
+        var v = p.Vel.V(); if (p.Walking) v -= p.Up.V() * v.Dot(p.Up.V()); float sp = v.Length(), way = v.Dot(_turn * Vector3.Forward) < -0.2f ? -1 : 1, step = p.Walking && !p.Seated && !rides && !lies ? Mathf.Clamp(sp / 2.2f, 0, 1) : 0; _walk += way * sp * dt * (sp > 3.6f ? 3.3f : 4.1f);
+        _float = Ease(_float, p.Walking || rides ? 0 : 1, dt, 7); _sit = Ease(_sit, p.Seated || rides || p.AtTerminal && p.TermAt.StartsWith("ship") && p.Walking ? 1 : 0, dt, 9); _low = Ease(_low, p.Crouched && p.Walking ? 1 : 0, dt, 10); _lie = Ease(_lie, lies ? 1 : 0, dt, p.Dead ? 5 : 30); bool works = p.Hold > 0 && p.HoldId != "", cuts = Torch.Cuts(p), lit = Torch.Lit(p); var inHand = p.Seated || rides || p.AtTerminal || lies ? "" : p.InHand; _grip = Ease(_grip, inHand != "" ? 1 : 0, dt, 9); _work = Ease(_work, works ? 1 : 0, dt, 9); _type = Ease(_type, p.AtTerminal ? 1 : 0, dt, 8); _hold = Ease(_hold, p.Load != null ? 1 : 0, dt, 10); _aim = Ease(_aim, p.Aiming && inHand == "pistol" && p.Reload <= 0 ? 1 : 0, dt, 8);
         float A = (sp > 3.6f ? 0.72f : 0.46f) * step, breath = Mathf.Sin(_t * 1.6f + p.Id.Length), drift = Mathf.Sin(_t * 0.7f);
         for (int i = 0; i < 2; i++)
         {
@@ -59,7 +61,7 @@ public partial class Avatar : Node3D
         }
         // the hips are as high as the longer leg allows
         float stand = Sole + Mathf.Max(Up * Mathf.Cos(_j[0]) + Low * Mathf.Cos(_j[0] + _j[1]), Up * Mathf.Cos(_j[4]) + Low * Mathf.Cos(_j[4] + _j[5])), hips = Mathf.Lerp(Mathf.Lerp(stand, 0.46f, _sit), Hip, Mathf.Max(_float, _lie)), lean = 0.34f * _low + (sp > 3.6f ? 0.16f : 0.04f) * step + 0.12f * _work - 0.04f * _hold; lean = Mathf.Lerp(lean, 0.12f, _float) * (1 - _lie); _tall = Mathf.Lerp(hips + 0.86f, 0.5f, _lie); float nod = Mathf.Clamp((float)p.Pitch, -1.1f, 1.1f) * 0.75f * (1 - _lie);
-        tip = _lie * Mathf.Pi / 2; var basis = new Basis(_turn * new Quaternion(Vector3.Right, (float)(p.Walking ? 0 : p.Pitch))); var down = basis * new Vector3(0, -Eye * _float, 0); Transform = new Transform3D(basis, _at + down);
+        tip = _lie * Mathf.Pi / 2; var basis = new Basis(_turn * new Quaternion(Vector3.Right, (float)(p.Walking || rides ? 0 : p.Pitch))); var down = basis * new Vector3(0, -Eye * _float, 0); Seat = new Transform3D(new Basis(_turn), _at); if (rides) down = basis * SeatAt; Transform = new Transform3D(basis, _at + down);
         bool suit = p.SuitOn || p.Dead && p.DiedSuited; var b = suit ? _suit ??= new Body("crew_suit", this, _band, _farBand) : _plain ??= new Body("crew_plain", this, _band, _farBand); if (_suit != null) _suit.Root.Visible = suit; if (_plain != null) _plain.Root.Visible = !suit;
         b.Root.Transform = new Transform3D(new Basis(Vector3.Right, tip), new Vector3(0, 0.15f * _lie, -0.9f * _lie)); b.Hips.Position = new(0, hips + 0.018f * step * Mathf.Abs(Mathf.Sin(_walk)), 0); b.Hips.Rotation = new(-lean, 0.07f * step * Mathf.Sin(_walk), 0); b.Head.Rotation = new(nod + lean + (p.Walking ? 0 : 0.15f) * (1 - _lie), 0, 0);
         for (int i = 0; i < 2; i++) { float q = i == 0 ? -1 : 1, spread = 0.06f + 0.14f * _float + 0.1f * _low; int o = i * 4; b.Thigh[i].Rotation = new(_j[o] + lean, 0, q * (0.03f + 0.07f * _float + 0.12f * _sit + 0.16f * _low)); b.Shin[i].Rotation = new(_j[o + 1], 0, 0); b.Arm[i].Rotation = new(_j[o + 2] + lean * 0.6f, -q * 0.22f * Mathf.Max(_work, _type), q * (spread - 0.2f * _hold)); b.Fore[i].Rotation = new(_j[o + 3], q * 0.25f * Mathf.Max(_type, _work), 0); }

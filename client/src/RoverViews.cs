@@ -1,0 +1,71 @@
+using Godot; using ColdBlack.Sim;
+namespace ColdBlack.Client;
+
+/// <summary>A rover as drawn: its body, its wheels turning as it rolls and the front pair steered, its headlights while somebody drives it, and the screen on its dash.</summary>
+public partial class RoverView : Node3D
+{
+    public Rover V = null!; Node3D _m = null!; readonly Node3D[] _wheel = new Node3D[4]; readonly SpotLight3D[] _lamp = new SpotLight3D[2]; Label3D _screen = null!; float _roll, _steer, _next; Vector3 _was; Quaternion _wasQ = Quaternion.Identity; bool _has;
+    public override void _Ready()
+    {
+        _m = Models.Make("rover", this); string[] n = { "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr" }; for (int i = 0; i < 4; i++) _wheel[i] = Models.Part(_m, n[i]);
+        for (int i = 0; i < 2; i++) { _lamp[i] = new SpotLight3D { SpotRange = 50, SpotAngle = 30, SpotAngleAttenuation = 0.9f, LightEnergy = 7, LightColor = new("f4efe2"), ShadowEnabled = i == 0, Position = new(i == 0 ? -0.45f : 0.45f, 0.86f, -1.72f), Rotation = new(-0.08f, 0, 0), Visible = false }; AddChild(_lamp[i]); }
+        var face = new Node3D { Position = new(0, 1.12f, -0.8f), Rotation = new(-0.75f, 0, 0) }; AddChild(face);   /* where art/rover.py puts the dash screen */
+        _screen = new Label3D { Font = Type.Text, FontSize = 30, PixelSize = 0.0009f, Modulate = new("9fe8c0"), OutlineSize = 0, Shaded = false, DoubleSided = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Position = new(-0.225f, 0.1f, 0.027f), VisibilityRangeEnd = 9, LineSpacing = -4 }; face.AddChild(_screen);
+    }
+    /// <summary>Moves the wheels and the lights, and every quarter second what the screen shows. driven: somebody is in the seat; mine: it is the local player.</summary>
+    public void Tick(World w, Player me, bool driven, bool mine, float dt)
+    {
+        var at = GlobalPosition; var q = GlobalTransform.Basis.GetRotationQuaternion(); var fwd = q * Vector3.Forward;
+        if (_has && dt > 0)
+        {
+            float run = (at - _was).Dot(fwd); _roll += run / 0.42f; float yaw = (_wasQ.Inverse() * q).GetEuler().Y / dt, sp = run / dt; float want = mine ? -(float)me.In.X * 0.55f / (1 + Mathf.Abs(sp) / 6) : Mathf.Abs(sp) > 0.5f ? Mathf.Clamp(Mathf.Atan(yaw * 2.4f / sp), -0.55f, 0.55f) : _steer;
+            _steer = Mathf.Lerp(_steer, want, 1 - Mathf.Exp(-dt * 8));
+        }
+        _was = at; _wasQ = q; _has = true;
+        for (int i = 0; i < 4; i++) _wheel[i].Basis = (i < 2 ? new Basis(Vector3.Up, _steer) : Basis.Identity) * new Basis(Vector3.Right, -_roll);
+        foreach (var l in _lamp) l.Visible = driven; if ((_next -= dt) > 0) return; _next = 0.25f; _screen.Visible = driven;
+        if (driven) _screen.Text = mine ? Readout(w, me) : $"BAT {V.Battery:0}%";
+    }
+    /// <summary>What the rover's own instruments know: its speed and charge, which way it heads, and the beacons it hears: the camps on this ground, and the places its driver's work is at.</summary>
+    string Readout(World w, Player me)
+    {
+        int b = w.GroundBody(me.Frame); if (b < 0) return ""; var (fp, _, fr, _) = w.FramePose(me.Frame); var inv = w.BodyRot(b, w.BodyAt).Inv(); var R = w.Sys.Bodies[b].R; D3 Dir(D3 wp) => inv * (wp - w.BodyNow[b]).Norm();
+        var here = Dir(fp + fr * me.Pos); var ahead = Dir(fp + fr * (me.Pos + (me.Rot * D3.Forward).With(1, 0).Norm() * 50)); double hdg = World.BearingDeg(here, ahead), sp = me.Vel.With(1, 0).Length * 3.6;
+        string Beacon(string tag, D3 n) { double km = (n - here).Length * R / 1000, brg = World.BearingDeg(here, n); var nm = tag.Length > 12 ? tag[..12] : tag; return $"{nm,-12} {(km < 10 ? $"{km:0.0}" : $"{km:0}"),5} km {brg:000}"; }
+        var lines = new List<string> { $"{sp,3:0} km/h   BAT {V.Battery:0}%", $"HDG {hdg:000} {World.Compass(hdg).ToUpper()}" };
+        foreach (var s in w.Sys.Sites) if (s.Ground != "" && w.GroundOf(s) == b && w.Spot(s.Ground) is { } g) lines.Add(Beacon(s.Name.ToUpper(), g.Origin.Norm()));
+        foreach (var c in me.Jobs) if (World.IsGround(c.Site) && w.PlaceOf(c.Site) is { } pl && pl.Body == b && !w.Done(me, c) && lines.Count < 5) lines.Add(Beacon(pl.Name.ToUpper(), pl.N));
+        return string.Join("\n", lines);
+    }
+}
+
+public partial class Main
+{
+    readonly Dictionary<string, RoverView> _rovers = new(); readonly Dictionary<string, Node3D> _grounds = new(); readonly HashSet<string> _groundUsed = new();
+    /// <summary>The node things in a frame hang on: a ship's, a site's or a place's view, or one standing for a stretch of plain ground, made when first asked for.</summary>
+    Node3D? Holder(string frame)
+    {
+        if (_ships.TryGetValue(frame, out var s)) return s; if (_sites.TryGetValue(frame, out var v)) return v; if (!World.IsGround(frame) || W!.Spot(frame) == null) return null; _groundUsed.Add(frame);
+        if (!_grounds.TryGetValue(frame, out var g)) { g = new Node3D(); _world.AddChild(g); _grounds[frame] = g; PlaceGround(g, frame); } return g;
+    }
+    void PlaceGround(Node3D g, string frame) { var (fp, _, fr, _) = W!.FramePose(_b.Frame); var (gp, _, gr, _) = W.FramePose(frame); var inv = fr.Inv(); g.Transform = new Transform3D(new Basis((inv * gr).Q()), (inv * (gp - fp)).V()); }
+    /// <summary>Keeps each stretch of ground where it is relative to the eye, and lets go of those nothing stands on.</summary>
+    void Grounds() { foreach (var (id, g) in _grounds.ToList()) { if (_groundUsed.Contains(id) || g.GetChildCount() > 0) PlaceGround(g, id); else { g.QueueFree(); _grounds.Remove(id); } } _groundUsed.Clear(); }
+    /// <summary>Every rover near: the local player's own drawn where the camera is, one somebody else drives under them, the rest where they were parked. Then its sounds, for whoever is in its seat.</summary>
+    void Rovers(World w, float dt)
+    {
+        foreach (var (id, rv) in _rovers.ToList()) if (!IsInstanceValid(rv) || w.Rovers.All(x => x.Id != id)) { if (IsInstanceValid(rv)) rv.QueueFree(); _rovers.Remove(id); }
+        foreach (var v in w.Rovers)
+        {
+            bool mine = P.Rides == v.Id; Node3D? on; Transform3D t;
+            if (mine) { on = _world; t = new Transform3D(new Basis(P.Rot.Q()), _setEye - (P.Rot * World.RoverEye).V()); }
+            else if (v.Rider != "" && _people.TryGetValue(v.Rider, out var a) && IsInstanceValid(a) && a.Visible && a.GetParent() is Node3D ap) { on = ap; t = a.Seat; }
+            else { on = Holder(v.Frame); t = new Transform3D(new Basis(v.Rot.Q()), v.Pos.V()); }
+            _rovers.TryGetValue(v.Id, out var have); if (on == null) { if (have != null) have.Visible = false; continue; }
+            if (have == null) { have = new RoverView { V = v }; on.AddChild(have); _rovers[v.Id] = have; } else if (have.GetParent() != on) have.Reparent(on, false);
+            have.V = v; have.Visible = true; have.Transform = t; have.Tick(w, P, v.Rider != "" || mine, mine, dt);
+        }
+        Grounds(); float sp = P.Rides == "" ? 0 : (float)P.Vel.With(1, 0).Length, push = P.Rides == "" ? 0 : Mathf.Abs((float)P.In.Z), amb = Set.Ambience * 2;
+        Snd.Loop("rover_motor", P.Rides == "" ? 0 : (0.05f + 0.16f * Mathf.Min(1, sp / 12) + 0.1f * push) * amb, 0.55f + 0.8f * Mathf.Min(1, sp / 12) + 0.1f * push); Snd.Loop("rover_roll", P.Rides == "" || P.Grounded == 0 ? 0 : 0.3f * Mathf.Min(1, sp / 5) * amb, 0.7f + 0.5f * Mathf.Min(1, sp / 12));
+    }
+}

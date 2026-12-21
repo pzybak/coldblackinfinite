@@ -119,3 +119,6 @@ save("station", rms_norm(loop(lowpass(load(f"{O}/30-cc0-sfx-loops/ambient_01.ogg
 if not ONLY or any("crowd".startswith(o) for o in ONLY):
     cw = load("commons/Union_Station_Bay_Concourse_Ambience.ogg")[int(2 * SR): int(32 * SR)]   # CC BY 4.0, PascalHD: credited in licences/SOUNDS.md
     save("crowd", rms_norm(loop(even(lowpass(lowpass(cw, 1100), 1100), 1.5), 2.0)))
+# ---- the rover: its motors' whine and its wheels on the ground, both as the frame and the seat carry them to the driver
+save("rover_motor", rms_norm(loop(band(load(f"{K}/sci-fi-sounds/Audio/spaceEngineSmall_002.ogg")[int(0.3 * SR):], 120, 2400), 0.5)))
+save("rover_roll", rms_norm(loop(lowpass(lowpass(load(f"{O}/30-cc0-sfx-loops/rolling.ogg"), 700), 700), 0.3)))

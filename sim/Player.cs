@@ -6,6 +6,8 @@ public class Player
     public string Id = "", Name = ""; [NoNet] public string Frame = "";          // structure this position is measured in
     /// <summary>The ship of theirs they are using now. The others wait in storage. Empty in saves from before anyone could own two: then it is their only one.</summary>
     public string Flies = "";
+    /// <summary>The rover they are driving, or empty; and while driving, how far they look round from straight ahead (radians).</summary>
+    public string Rides = ""; [NoNet] public double Look;
     [NoNet] public D3 Pos, Vel; [NoNet] public Quat Rot = Quat.Identity; [NoNet] public double Pitch; // walking: Pos is the feet. Floating: Pos is the body's centre.
     /* what their loan officer has still to say, and when the next line comes */ [JsonIgnore] public Queue<string> RadioQ = new(); [JsonIgnore] public double RadioAt; /* false while their game is still loading the world: nothing is said to them until it can be heard */ [JsonIgnore] public bool Listening = true;
     [JsonIgnore] public bool Online = true, Lamp; /* who may come aboard and use their things */ public HashSet<string> Crew = new(); /* proves who they are when they join a server; see net/Identity.cs */ [NoNet] public string Key = ""; public bool Admin; /* when they first came, and when they last left */ public double Joined, Left = -1; public bool God; /* debug mode: takes no damage and has no needs */ [NoNet] public bool Walking, Crouched, Seated, Asleep, SuitOn, Boots, Dead, AtTerminal; public int TermIdx; public string TermAt = ""; [NoNet] public D3 Up = D3.Up;
@@ -25,7 +27,7 @@ public class Player
     [JsonIgnore] public double Legs => Math.Min(1, (LegL + LegR) / 200 + (StimT > 0 ? 0.4 : 0)); [JsonIgnore] public double Arms => Math.Clamp((ArmL + ArmR) / 200 + (StimT > 0 ? 0.4 : 0), 0.25, 1);
     [JsonIgnore] public double MaxStamina => StimT > 0 ? 100 : 35 + 0.65 * Torso; [JsonIgnore] public bool Crawling => LegL <= 0 && LegR <= 0 && StimT <= 0;
     [JsonIgnore] public double Height => Crawling ? 0.7 : Crouched ? 1.15 : 1.75;
-    [JsonIgnore] public D3 Eye => Walking ? Pos + Up * (Seated ? 1.18 : Height - 0.13) : Pos; [JsonIgnore] public Quat View => Rot * Quat.Axis(D3.Right, Pitch);
+    [JsonIgnore] public D3 Eye => Rides != "" ? Pos + Rot * World.RoverEye : Walking ? Pos + Up * (Seated ? 1.18 : Height - 0.13) : Pos; [JsonIgnore] public Quat View => Rides != "" ? Rot * Quat.Axis(D3.Up, Look) * Quat.Axis(D3.Right, Pitch) : Rot * Quat.Axis(D3.Right, Pitch);
 }
 /// <summary>One frame of controls. Axes are -1..1, look deltas are radians.</summary>
 public record struct MoveInput(double X, double Y, double Z, double Roll, double LookX, double LookY, bool Sprint, bool Crouch, bool Jump, bool Use, bool Alt, /* use what is in the hands */ bool Fire = false, /* quick slot to have in hand, 1 to 9; 10 empties the hand; 0 leaves it */ int Pick = 0);
@@ -62,6 +64,7 @@ public partial class World
         for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i)) Add(def.Doors[i].Box);
         if (def.Parts.Count > 0) foreach (var f in def.Fixtures) if (f.Kind == Fx.Part && !PartGone(frame, f.Idx)) Add(f.Box);
         foreach (var r0 in RigsAt(frame)) foreach (var b in Solid(r0)) Add(b);
+        if (via == null && IsGround(frame)) foreach (var v in Rovers) if (v.Frame == frame && v.Rider == "" && RoverBox(v) is var rb && rb.Hits(q)) _near.Add(rb);
         foreach (var d in Lying(frame)) if (d.Big != "" && BoxOf(d) is var b && b.Hits(q) && !Underfoot(frame, b, via)) Add(b);
     }
     /// <summary>Whether somebody is already inside a box, so it can be put down on them without holding them fast.</summary>
@@ -129,6 +132,7 @@ public partial class World
         p.Wind = p.Dead || p.Seated ? D3.Zero : Draught(p); double pull = p.Wind.Length; p.Swept = Math.Max(0, p.Swept - dt); if (pull > 2 && !Mirror) p.Asleep = false;
         if (pull > (p.Boots && p.SuitOn ? 30 : 7)) { p.Swept = 0.5; p.AtTerminal = false; }  // a person can brace against a little; magnetic boots hold against an airlock, not against a whole ship
         p.Thrusting = false; var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
+        if (p.Rides != "") { Drive(p, i, dt); return; }
         var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.Heavy(room) : InStation(p); int gb = GroundBody(p.Frame); if (gb >= 0) grav = true;   /* on a body's ground, in a landed ship or out of it, there is weight everywhere */
         if (gb < 0 && Site(p.Frame) is { Ground: not "" } gst) { gb = GroundOf(gst); grav = true; } double gee = gb < 0 || ship != null && room >= 0 && ship.GravityOn ? 9.81 : GroundG(gb);
         if (p.Seated)
@@ -249,7 +253,7 @@ public partial class World
     }
     public void Kill(Player p, string cause)
     {
-        if (Mirror || p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; Event("death", p.Id, 1); PutDown(p); if (p.Mag > 0) { p.Give("rounds", p.Mag); p.Mag = 0; } p.Reload = 0;
+        if (Mirror || p.Dead || p.God) return; p.Dead = true; p.Cause = cause; p.DeadAt = Now; p.Deaths++; p.Seated = p.Asleep = p.AtTerminal = false; if (p.Rides != "") GetOff(p, true); Event("death", p.Id, 1); PutDown(p); if (p.Mag > 0) { p.Give("rounds", p.Mag); p.Mag = 0; } p.Reload = 0;
         if (p.Bag.Count > 0 || p.SuitOn) { var loot = new Dictionary<string, int>(p.Bag); if (p.SuitOn) loot["suit"] = loot.GetValueOrDefault("suit") + 1; Lay(new Drop { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 : p.Pos, Items = loot, Owner = p.Id, Expires = Now + 86400 }); }
         p.DiedSuited = p.SuitOn; p.Bag.Clear(); p.SuitOn = p.Boots = false; p.CarriedPlug = "";
     }
