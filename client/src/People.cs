@@ -12,6 +12,9 @@ public partial class Person : Node3D
         "Cook" or "Bartender" or "Tea keeper" => "cook", "Furnace hand" or "Caster" or "Charger" => "furnace", "Grower" or "Picker" or "Herbalist" or "Nurseryman" or "Seed keeper" => "grower", "Fitter" or "Plater" => "fitter", "Line foreman" => "foreman", "Painter" => "painter",
         "Drunk" or "Man asleep on his feet" => "sleeper", "Off-shift hauler" or "Furnace hand, off shift" => "hauler", "Visitor" => "visitor", _ => "traveller"
     };
+    /// <summary>Everybody standing about in the stations now drawn: the crowd one hears is counted from them.</summary>
+    public static readonly HashSet<Person> All = new();
+    public override void _EnterTree() => All.Add(this); public override void _ExitTree() => All.Remove(this);
     public static Person Make(string trade, ulong seed, string job = "")
     {
         var p = new Person { Trade = trade, _r = new Rng(seed), _asleep = job.Contains("asleep") }; var m = Models.Make("man_" + trade, p); p._head = Models.Part(m, "head"); p._at = p._head.Position; p._ph = (float)p._r.Range(0, 20); float s = (float)p._r.Range(0.955, 1.03); p.Scale = new(s, s, s);

@@ -1,7 +1,8 @@
 # Sounds
 
-Every recorded sound in `client/sounds/` and where it came from. All are released into the public domain under
+Every recorded sound in `client/sounds/` and where it came from. All but one are released into the public domain under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); no credit is required, but the authors are named here anyway.
+`crowd.ogg` is CC BY 4.0: its credit line below must stay with it.
 Sounds not listed here are synthesised in code (`client/src/Sfx.cs`).
 
 The files were converted with `tools/sounds.py`: mono, 44.1 kHz, silence trimmed, peaks or loudness levelled, loops crossfaded end into start, OGG Vorbis.
@@ -33,4 +34,15 @@ Rule for new sounds: CC0, or CC-BY with a line here giving title, author, link a
 | `crash_0..2.ogg` | `lowFrequency_explosion_001.ogg`, `explosionCrunch_000/002/004.ogg` (low-passed), `impactPlate_heavy_000/002/004.ogg`, `metal_falling_01/02.ogg` | [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds); [Impact Sounds](https://kenney.nl/assets/impact-sounds); [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | Kenney; rubberduck | CC0 |
 | `hiss.ogg` | the first half-second of `steam hisses - Marker #1..4.wav`, levelled and joined | [Steam release sounds](https://opengameart.org/content/steam-release-sounds) | bart | CC0 |
 
-Licences checked on each page on 16 December 2026. The Kenney packs carry a `License.txt` stating CC0.
+| `thrust.ogg` | `thrusterFire_001.ogg` (1.2 to 4.8 s, levelled, low-passed) | [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | Kenney | CC0 |
+| `rcs_0..2.ogg` | `thrusterFire_000/002/004.ogg` (0.45 s from the burn), with `sfx100v2_air_01/02/03.ogg` (low-passed) | [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds); [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2) | Kenney; rubberduck | CC0 |
+| `engine.ogg` | `spaceEngineLarge_003.ogg` | [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | Kenney | CC0 |
+| `warp.ogg` | `spaceEngine_001.ogg` with `spaceEngineLow_004.ogg` (low-passed) | [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | Kenney | CC0 |
+| `clamp_0..1.ogg` | `sfx100v2_air_03/01.ogg` (low-passed), `metal_slam_01.ogg` / `slam_02.ogg`, `lowFrequency_explosion_001.ogg` (low-passed) | [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2); [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx); [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx); [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | rubberduck; Kenney | CC0 |
+| `unclamp.ogg` | `spring_05.ogg`, `sfx100v2_air_01.ogg` (low-passed), `metal_slam_01.ogg` | [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx); [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2); [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | CC0 |
+| `lift.ogg` | `sfx100v2_loop_machine_01.ogg` (low-passed) | [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2) | rubberduck | CC0 |
+| `pistol_0..2.ogg` | `X_39P.wav` (Walther PPQ, 9 mm, near), three shots, tails cut to 0.55 s | [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) | The Free Firearm Sound Library team | CC0 |
+| `pistol_far_0..1.ogg` | `X_31P.wav` (Walther PPQ, 9 mm, mid distance), two shots, low-passed | [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) | The Free Firearm Sound Library team | CC0 |
+| `station.ogg` | `ambient_01.ogg` (low-passed) | [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | CC0 |
+| `crowd.ogg` | `Union Station Bay Concourse Ambience (Freesound).ogg`, 2 to 32 s, low-passed to about 1 kHz so no word can be made out, levelled, looped | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Union_Station_Bay_Concourse_Ambience_(Freesound).ogg), from [Freesound 788889](https://freesound.org/people/PascalHD/sounds/788889/) | PascalHD | **CC BY 4.0** ([licence](https://creativecommons.org/licenses/by/4.0/)); changed as described |
+Licences checked on each page on 16 December 2026, and again for the step 4 sounds on 20 December 2026. The Kenney packs carry a `License.txt` stating CC0.

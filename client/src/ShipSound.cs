@@ -6,7 +6,7 @@ namespace ColdBlack.Client;
 /// and each shut door on the way muffles it. In vacuum only what comes through the deck under your boots is left.</summary>
 public class ShipSound
 {
-    readonly Sfx _x; readonly Random _r = new(7); Ship? _s; ShipView? _v; bool[] _doors = Array.Empty<bool>(); bool[] _brk = Array.Empty<bool>(); int[] _k = Array.Empty<int>(); float _air; bool _touch; double _knock = 25;
+    readonly Sfx _x; readonly Random _r = new(7); Ship? _s; ShipView? _v; bool[] _doors = Array.Empty<bool>(); bool[] _brk = Array.Empty<bool>(); int[] _k = Array.Empty<int>(); float _air; bool _touch; double _knock = 25; DockState _dock; bool _clamped; D3 _spin; float _puff; Vector3 _lo, _hi;
     readonly Dictionary<string, Sfx.Spot> _spots = new(); readonly HashSet<string> _seen = new();
     public ShipSound(Sfx x) => _x = x;
     /// <summary>Device id, its sound, its volume idle and working, its pitch idle and working. The files are levelled to -18 dB; these keep the ship's hum about where the synthesised one was.</summary>
@@ -18,7 +18,7 @@ public class ShipSound
     /// <summary>Called every frame. room = the listener's room in s (-1 = not in it); air = the pressure around the listener; amb = the ambience setting.</summary>
     public void Tick(Ship? s, ShipView? v, int room, Player p, float air, float amb, float dt)
     {
-        if (v != null && !GodotObject.IsInstanceValid(v)) v = null; if (s != _s || v != _v) { Quiet(); _s = s; _v = v; if (s != null) { _doors = (bool[])s.DoorOpen.Clone(); _brk = s.Breakers.Select(b => b.Closed).ToArray(); } }
+        if (v != null && !GodotObject.IsInstanceValid(v)) v = null; if (s != _s || v != _v) { Quiet(); _s = s; _v = v; if (s != null) { _doors = (bool[])s.DoorOpen.Clone(); _brk = s.Breakers.Select(b => b.Closed).ToArray(); _dock = s.Dock; _clamped = s.Dock != DockState.Free; _spin = s.AngVel; _lo = s.Def.Rooms.Select(r => r.Box.Min.V()).Aggregate((a, b) => a.Min(b)); _hi = s.Def.Rooms.Select(r => r.Box.Max.V()).Aggregate((a, b) => a.Max(b)); } }
         if (s == null || v == null) return; bool live = room >= 0 && !s.Destroyed; var d = s.Def; _air = air; _touch = p.Seated || p.Walking && p.Grounded > 0; Paths(s, room);
         // doors and breakers sound when they move, wherever they were moved from; nothing sounds for what changed while the player was away
         for (int i = 0; i < _doors.Length && i < s.DoorOpen.Length; i++) if (s.DoorOpen[i] != _doors[i]) { _doors[i] = s.DoorOpen[i]; if (!live) continue; var dd = d.Doors[i]; var a = Reach(dd.A); var b = Reach(dd.B); var (c, m) = a.c + a.m >= b.c + b.m ? a : b; One(dd.Box.Center.V() + new Vector3(0, 0.6f, 0), "door", c, m, 0.8f); }
@@ -27,13 +27,14 @@ public class ShipSound
         foreach (var (dev, snd, idle, work, p0, p1) in Machines)
         {
             int di = Array.FindIndex(StructureDef.ShipDevices, x => x.Id == dev); if (di < 0) continue; var def = StructureDef.ShipDevices[di]; var x = s.Devs[di]; float w = (float)x.Work;
-            Run("m" + dev, snd, d.Fix(def.Fixture).Box.Center.V(), def.Room, x.Powered, Mathf.Lerp(idle, work, w) * k, Mathf.Lerp(p0, p1, w), dt);
+            var fx = d.Fix(def.Fixture); Run("m" + dev, snd, fx.Box.Center.V(), fx.Room,   /* the room the machine stands in on this hull, not the Kestrel's numbering */ x.Powered, Mathf.Lerp(idle, work, w) * k, Mathf.Lerp(p0, p1, w), dt);
         }
         float load = Mathf.Clamp((float)(s.Breakers.Sum(b => b.Load) / s.ReactorMax), 0, 1); Run("reactor", "reactor", d.Fix("reactor").Box.Center.V(), d.Engine, s.Fuel > 0 && s.Reactor > 0, (0.08f + 0.08f * load) * k, 0.9f + 0.2f * load, dt);
         // the airlock pump, and the air it moves
         var lp = d.Fix("lockpanel").Box.Center.V() + new Vector3(0, 0.6f, 0); Run("pump", "pump", lp, d.Airlock, s.AirlockPump != 0, 0.15f * (live ? 1 : 0), s.AirlockPump < 0 ? 1 : 0.9f, dt, 0.4f, 0.8f); Run("pumpair", "hiss", lp, d.Airlock, s.AirlockPump != 0, 0.06f * (live ? 1 : 0), 0.7f, dt, 0.3f, 0.5f);
         // air escaping through a hole: as loud as there is air left to push out
         foreach (var f in s.Faults) if (f.Kind is "breach" or "duct") { float pr = (float)s.P(f.Room); Run("f" + f.Id, "hiss", f.Pos.V(), f.Room, pr > 0.05f, 0.5f * Mathf.Clamp(pr * 1.5f, 0, 1) * (live ? 1 : 0), 0.85f + 0.3f * pr, dt, 0.1f, 0.6f); }
+        Flight(s, live, k, dt);
         foreach (var key in _spots.Keys.Where(x => !_seen.Contains(x) || !_spots[x].Alive).ToList()) { _spots[key].Free(); _spots.Remove(key); }
         // a worn hull ticks and knocks as it warms and cools, somewhere in the ship now and then
         if (live && (_knock -= dt) <= 0)
@@ -41,6 +42,28 @@ public class ShipSound
             _knock = 15 + _r.NextDouble() * 45; int r = _r.Next(d.Rooms.Count); var bx = d.Rooms[r].Box; var at = new Vector3((float)(bx.Min.X + _r.NextDouble() * (bx.Max.X - bx.Min.X)), (float)bx.Max.Y - 0.1f, (float)(bx.Min.Z + _r.NextDouble() * (bx.Max.Z - bx.Min.Z)));
             var (c, m) = Reach(r); One(at, _r.Next(3) == 0 ? "creak" : "knock", c, m, 0.3f + (float)_r.NextDouble() * 0.25f, true);
         }
+    }
+    /// <summary>The ship moving: the drive roaring in the engine room as hard as she is pushed forward, the manoeuvring thrusters puffing at her corners as she turns or slides,
+    /// and docking: the clamps taking the skids, the bay lift running under her, its stops, and the clamps letting go. Outside the hull there is rarely air, so most of it arrives through the frame.</summary>
+    void Flight(Ship s, bool live, float k, float dt)
+    {
+        var d = s.Def; float fwd = s.Super == Sc.On ? 0 : Mathf.Clamp((float)(-s.Felt.Z / s.H.Fwd), 0, 1), slide = s.Super == Sc.On ? 0 : Mathf.Clamp((float)(new D3(s.Felt.X, s.Felt.Y, 0).Length / s.H.Side), 0, 1);
+        Run("thrust", "thrust", d.Rooms[d.Engine].Box.Center.V(), d.Engine, fwd > 0.02f, (0.06f + 0.3f * fwd) * k, 0.8f + 0.35f * fwd, dt, 0.15f, 0.35f);
+        float turn = dt > 0 ? Mathf.Clamp((float)((s.AngVel - _spin).Length / dt / 1.6), 0, 1) : 0; _spin = s.AngVel; float want = s.Dock == DockState.Free ? Mathf.Max(turn, slide) : 0;
+        if ((_puff -= dt) <= 0 && want > 0.08f && live)
+        {   // a thruster quad at a corner of the hull: front or back, by chance, on the side the push comes from
+            _puff = 0.16f + (float)_r.NextDouble() * 0.14f; var at = new Vector3(s.Felt.X > 0 ? _lo.X : _hi.X, _r.Next(2) == 0 ? _lo.Y : _hi.Y, _r.Next(2) == 0 ? _lo.Z : _hi.Z); var (c, m) = Reach(-1); One(at, "rcs", c, m * 1.6f, (0.25f + 0.5f * want) * k / 2);
+        }
+        // docking: the jaws close on the skids just after they touch; the lift hums while it carries her; it stops with a clunk; the jaws let go as she leaves
+        var under = new Vector3((_lo.X + _hi.X) / 2, _lo.Y, (_lo.Z + _hi.Z) / 2); var (uc, um) = Reach(-1);
+        if (s.Dock == DockState.Settling && s.DockT >= 2.65 && !_clamped) { _clamped = true; if (live) One(under, "clamp", uc, um * 1.8f, 0.9f); }
+        if (s.Dock != _dock)
+        {
+            if (live && _dock == DockState.Lowering && s.Dock == DockState.Docked || _dock == DockState.Docked && s.Dock == DockState.Raising) One(under, "clunk", uc, um * 1.6f, 0.7f);
+            if (live && _dock == DockState.Raising && s.Dock == DockState.Free) One(under, "unclamp", uc, um * 1.8f, 0.9f);
+            if (s.Dock == DockState.Free) _clamped = false; _dock = s.Dock;
+        }
+        Run("lift", "lift", under, -1, s.Dock is DockState.Lowering or DockState.Raising, 0.35f * k, s.Dock == DockState.Raising ? 1.05f : 0.95f, dt, 0.5f, 0.6f);
     }
     /// <summary>For every room, the fewest shut doors between it and the listener. The last entry is outside.</summary>
     void Paths(Ship s, int room)

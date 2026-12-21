@@ -18,6 +18,13 @@ public static class SoundBank
         ["grav"] = new(F("grav"), 1, 1, 1, true), ["recycler"] = new(F("recycler"), 1, 1, 1, true), ["heater"] = new(F("heater"), 1, 1, 1, true), ["drive"] = new(F("drive"), 1, 1, 1, true), ["pump"] = new(F("pump"), 1, 1, 1, true),
         // air let go: a breach, the airlock; the radio's squelch at each end of a line; a ship hitting something
         ["hiss"] = new(F("hiss"), 0.9f, 1, 1, true, "hiss"), ["squelch"] = new(V("squelch", 3), 0.5f, 0.95f, 1.05f, Synth: "squelch"), ["crash"] = new(V("crash", 3), 1, 0.85f, 1.05f, Synth: "crash"),
+        // flight: the drive and the thrusters through the frame, other ships' engines, supercruise, the pad's clamps and the bay lift
+        ["thrust"] = new(F("thrust"), 1, 1, 1, true, "engine"), ["rcs"] = new(V("rcs", 3), 0.8f, 0.85f, 1.15f, Synth: "thud"), ["engine"] = new(F("engine"), 0.8f, 1, 1, true, "engine"), ["warp"] = new(F("warp"), 1.2f, 1, 1, true, "warp"),
+        ["clamp"] = new(V("clamp", 2), 0.9f, 0.92f, 1.04f, Synth: "clunk"), ["unclamp"] = new(F("unclamp"), 0.8f, 0.95f, 1.05f, Synth: "clunk"), ["lift"] = new(F("lift"), 1, 1, 1, true),
+        // the pistol, recorded: the shot close by and from further off; the slide, the punch through the hands and the cases stay synthesised
+        // stations: the hall's air and machinery, and people talking
+        ["station"] = new(F("station"), 1, 1, 1, true, "station"), ["crowd"] = new(F("crowd"), 1, 1, 1, true),
+        ["pistol"] = new(V("pistol", 3), 1, 0.96f, 1.04f), ["pistol_far"] = new(V("pistol_far", 2), 1, 0.94f, 1.04f),
     };
     /// <summary>Loads a file: imported by Godot when it can be, straight from disk when the project has not been imported yet.</summary>
     public static AudioStream? Load(string name, bool loop)

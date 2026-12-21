@@ -85,7 +85,37 @@ for i in range(3):   # a ship meeting something: the low thump through the frame
     rt = trim(load(f"{O}/100-cc0-metal-and-wood-sfx/metal_falling_0{1 + i % 2}.ogg")); cr = cr[: int(0.9 * SR)] * np.linspace(1, 0, min(len(cr), int(0.9 * SR))) ** 2
     save(f"crash_{i}", norm(mix((th, 0, 1.0), (pl, 0.005, 0.8), (cr, 0.02, 0.45), (lowpass(lowpass(rt, 3000), 3000), 0.25 + 0.05 * i, 0.25))))
 # air: the steady first half-second of five steam releases, end to end and crossfaded, so a breach or the lock hisses without pulsing
-parts = [trim(load(f"{O}/steam-release-sounds/steam hisses - Marker #{n}.wav"), -30)[int(0.03 * SR): int(0.68 * SR)] for n in (1, 3, 2, 4)]
-f = int(0.15 * SR); k = np.linspace(0, 1, f); h = parts[0]
-for p in parts[1:]: h = np.concatenate([h[:-f], h[-f:] * np.sqrt(1 - k) + p[:f] * np.sqrt(k), p[f:]])
-save("hiss", rms_norm(loop(lowpass(even(h), 7000), 0.15), -20))
+if not ONLY or any("hiss".startswith(o) for o in ONLY):
+    parts = [trim(load(f"{O}/steam-release-sounds/steam hisses - Marker #{n}.wav"), -30)[int(0.03 * SR): int(0.68 * SR)] for n in (1, 3, 2, 4)]
+    f = int(0.15 * SR); k = np.linspace(0, 1, f); h = parts[0]
+    for p in parts[1:]: h = np.concatenate([h[:-f], h[-f:] * np.sqrt(1 - k) + p[:f] * np.sqrt(k), p[f:]])
+    save("hiss", rms_norm(loop(lowpass(even(h), 7000), 0.15), -20))
+# ---- step 4: flight. The drive and the thrusters as the frame carries them, the clamps on the pad, the bay lift, supercruise
+th = load(f"{K}/sci-fi-sounds/Audio/thrusterFire_001.ogg")[int(1.2 * SR): int(4.8 * SR)]   # the steady middle of a long burn, without its swell and fade
+save("thrust", rms_norm(loop(lowpass(even(th, 0.3) * 0.7 + th / (np.abs(th).max() + 1e-9) * 0.3, 900), 0.6)))
+for i, n in enumerate([0, 2, 4]):   # a manoeuvring thruster's puff: the valve's pop and a short low roar, cut off as the valve shuts
+    bu = load(f"{K}/sci-fi-sounds/Audio/thrusterFire_{n:03d}.ogg")[int(1.0 * SR): int(1.45 * SR)]; bu = bu * np.minimum(1, np.linspace(0, 1, len(bu)) * 25) * np.linspace(1, 0, len(bu)) ** 1.6
+    ai = lowpass(lowpass(trim(load(f"{O}/100-cc0-sfx-2/sfx100v2_air_0{1 + i}.ogg")), 1600), 1600)[: int(0.35 * SR)]; ai = ai * np.linspace(1, 0, len(ai)) ** 2
+    save(f"rcs_{i}", norm(mix((bu / (np.abs(bu).max() + 1e-9), 0, 1.0), (ai / (np.abs(ai).max() + 1e-9), 0.01, 0.35))))
+save("engine", rms_norm(loop(load(f"{K}/sci-fi-sounds/Audio/spaceEngineLarge_003.ogg")[int(0.3 * SR):], 0.8)))
+save("warp", rms_norm(loop(mix((load(f"{K}/sci-fi-sounds/Audio/spaceEngine_001.ogg"), 0, 1.0), (lowpass(load(f"{K}/sci-fi-sounds/Audio/spaceEngineLow_004.ogg"), 600), 0, 0.5))[: int(4.9 * SR)], 0.9)))
+for i, (sl, n) in enumerate([("100-cc0-metal-and-wood-sfx/metal_slam_01.ogg", 3), ("100-cc0-sfx/slam_02.ogg", 1)]):   # the clamps: a short hydraulic push, then the jaws closing on the skids
+    hy = lowpass(lowpass(trim(load(f"{O}/100-cc0-sfx-2/sfx100v2_air_0{n}.ogg")), 1200), 1200)[: int(0.4 * SR)]; hy = hy * np.linspace(1, 0.2, len(hy))
+    jaw = trim(load(f"{O}/{sl}")); lo = lowpass(lowpass(trim(load(f"{K}/sci-fi-sounds/Audio/lowFrequency_explosion_001.ogg")), 300), 300)
+    save(f"clamp_{i}", norm(mix((hy / (np.abs(hy).max() + 1e-9), 0, 0.3), (jaw / (np.abs(jaw).max() + 1e-9), 0.32, 1.0), (lo / (np.abs(lo).max() + 1e-9), 0.32, 0.5))))
+re = lowpass(trim(load(f"{O}/100-cc0-sfx-2/sfx100v2_air_01.ogg")), 2200)[: int(1.0 * SR)]; re = re * np.linspace(1, 0, len(re)) ** 1.5   # letting go: the jaws spring back and the hydraulics bleed off
+save("unclamp", norm(mix((trim(load(f"{O}/100-cc0-sfx/spring_05.ogg")), 0, 1.0), (re / (np.abs(re).max() + 1e-9), 0.05, 0.4), (trim(load(f"{O}/100-cc0-metal-and-wood-sfx/metal_slam_01.ogg")), 0.0, 0.45))))
+save("lift", rms_norm(loop(lowpass(load(f"{O}/100-cc0-sfx-2/sfx100v2_loop_machine_01.ogg"), 1500), 0.8)))
+# ---- step 6: the pistol, a 9 mm Walther PPQ from The Free Firearm Sound Library: three shots near, two from further off. The outdoor tail is cut short; the Guns bus adds the room
+F = "ffsl/Prepared SFX Library/Walther PPQ"
+if not ONLY or any(n.startswith(o) for o in ONLY for n in ("pistol",)):
+    near = load(f"{F}/X_39P.wav"); mid = load(f"{F}/X_31P.wav")
+    for i, t in enumerate([1.41, 6.455, 10.68]):
+        x = near[int((t - 0.004) * SR): int((t + 0.55) * SR)]; x = x * np.concatenate([np.ones(int(0.25 * SR)), np.linspace(1, 0, len(x) - int(0.25 * SR)) ** 2]); save(f"pistol_{i}", norm(x, -0.5))
+    for i, t in enumerate([1.085, 5.25]):
+        x = lowpass(lowpass(mid[int((t - 0.004) * SR): int((t + 1.1) * SR)], 1500), 1500); x = x * np.linspace(1, 0, len(x)) ** 1.2; save(f"pistol_far_{i}", norm(x, -1))
+# ---- step 5: stations. A big hall's air and machinery under everything, and people talking: a recorded concourse, low-passed until no word can be made out
+save("station", rms_norm(loop(lowpass(load(f"{O}/30-cc0-sfx-loops/ambient_01.ogg"), 2500), 1.0)))
+if not ONLY or any("crowd".startswith(o) for o in ONLY):
+    cw = load("commons/Union_Station_Bay_Concourse_Ambience.ogg")[int(2 * SR): int(32 * SR)]   # CC BY 4.0, PascalHD: credited in licences/SOUNDS.md
+    save("crowd", rms_norm(loop(even(lowpass(lowpass(cw, 1100), 1100), 1.5), 2.0)))

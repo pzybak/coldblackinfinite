@@ -4,10 +4,11 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import kestrel as k, fleet as fl, arms as am, rooms as r, hull as h, harbour as w, drover as dr, exchange as x, smelter as sm, gardens as g, works as wk, warren as wa, wrecks as wr, people as pe, crew as cr, outpost as op, ores as oe, items as it, salvage as sv
 OUT = os.path.join(HERE, "../client/models"); os.makedirs(OUT, exist_ok=True)
 ALL = {"door100": lambda: k.door("door100", 1.0), "door120": lambda: k.door("door120", 1.2), "doorpad": k.pad, "corridor": k.corridor, "cockpit": k.cockpit, **r.ALL, **h.ALL, **w.ALL, **dr.ALL, **x.ALL, **sm.ALL, **g.ALL, **wk.ALL, **wa.ALL, **op.ALL, **wr.ALL, **pe.ALL, **cr.ALL, **oe.ALL, **it.ALL, **sv.ALL, **fl.ALL, **am.ALL}
-want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []; CHECK = {"kestrel": r.ROOMS, "merlin": ("merlin_cabin", "merlin_hold"), "pelican": ("pelican_quarters", "pelican_mess", "pelican_hold"), "exchange": x.ROOMS, "smelter": sm.ROOMS, "outpost": op.ROOMS, "gardens": g.ROOMS, "works": wk.ROOMS, "warren": wa.ROOMS, "bay": ["exch_bay", "smelt_bay", "gard_bay", "works_bay", "warr_bay"], "bay0": ["stores0"], "bay1": ["stores1"], "bay2": ["stores2"]}   # which models to compare with which layout's collision boxes
+want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []; CHECK = {"kestrel": r.ROOMS, "merlin": ("merlin_cabin", "merlin_hold", ("merlin_cockpit", (0, 0, 2.2)), "merlin_engineering"), "pelican": ("pelican_quarters", "pelican_mess", "pelican_hold", ("pelican_cockpit", (0, 0, -2.5)), "pelican_engineering"), "exchange": x.ROOMS, "smelter": sm.ROOMS, "outpost": op.ROOMS, "gardens": g.ROOMS, "works": wk.ROOMS, "warren": wa.ROOMS, "bay": ["exch_bay", "smelt_bay", "gard_bay", "works_bay", "warr_bay"], "bay0": ["stores0"], "bay1": ["stores1"], "bay2": ["stores2"]}   # which models to compare with which layout's collision boxes
 for n, f in ALL.items():
     if not want or n in want:
         s = f(); s.save(OUT)
         for d, rooms in CHECK.items():
             p = os.path.join(HERE, f".cache/{d}.json")
-            if n in rooms and os.path.exists(p): s.check(json.load(open(p)))
+            off = next((o for r in rooms if isinstance(r, tuple) and r[0] == n for o in [r[1]]), None)   # a Kestrel module built in Kestrel coordinates, checked where this hull has moved it
+            if (n in rooms or off) and os.path.exists(p): sol = json.load(open(p)); s.check([[b[0] - off[0], b[1] - off[1], b[2] - off[2], b[3] - off[0], b[4] - off[1], b[5] - off[2]] for b in sol] if off else sol)

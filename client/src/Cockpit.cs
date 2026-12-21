@@ -26,7 +26,7 @@ public partial class ShipView
         }
         Pane(g, glass, Low_[2], Mir(Low_[2]), Mir(High_[2]), High_[2]); Pane(g, glass, High_[1], High_[2], Mir(High_[2]), Mir(High_[1]));
         k.B(-1.4f, 1.4f, 2.32f, 2.5f, -7.75f, -6.2f, "hull");
-        var set = Models.Make("cockpit", K(0)); _stickN = Models.Part(set, "stick"); _leverN = Models.Part(set, "lever");
+        var set = Models.Make(L.Modules.GetValueOrDefault(0, "cockpit"), K(0)); _stickN = Models.Part(set, "stick"); _leverN = Models.Part(set, "lever");
         Action<Pen>[] draw = { DrawComms, DrawSystems, DrawFlight, DrawNav, _ => { } };
         for (int i = 0; i < 5; i++)
         {

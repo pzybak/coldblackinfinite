@@ -31,13 +31,13 @@ public partial class Sfx : Node
         _w["ping"] = Make(0.4, (t, i) => N() * Ex(t, 130) * 0.6 + Sin(1650, t) * Ex(t, 16) * 0.22 + Sin(2490, t) * Ex(t, 22) * 0.14); _w["thud"] = Make(0.2, (t, i) => g3(N()) * Ex(t, 30) * 3);
         double Clk(double t, double t0, double k, double hz) => t < t0 ? 0 : N() * Ex(t - t0, k) * 0.5 + Sin(hz, t) * Ex(t - t0, k * 0.7) * 0.3; _w["reload"] = Make(2.4, (t, i) => Clk(t, 0.2, 140, 1900) + Clk(t, 0.55, 60, 420) + Clk(t, 1.55, 90, 700) + Clk(t, 1.62, 160, 2100) + Clk(t, 2.1, 70, 900) + Clk(t, 2.2, 120, 1500)); var su = Low(1800); _w["suit"] = Make(0.9, (t, i) => su(N()) * Ex(t, 4) * 0.6 + (t > 0.5 ? Sin(140, t) * Ex(t - 0.5, 25) * 0.5 : 0)); var ex = Low(3500); _w["spray"] = Make(0.9, (t, i) => ex(N()) * 0.5 * Math.Min(1, (0.9 - t) * 6)); _w["repair"] = Make(0.6, (t, i) => (Math.Sin(t * 60) > 0 ? N() * 0.2 : 0) + Sin(300 + t * 500, t) * 0.12);
         foreach (var (n, e) in SoundBank.All) { var f = e.Files.Select(x => SoundBank.Load(x, e.Loop)).ToArray(); if (f.All(x => x != null)) _files[n] = f!; else GD.Print($"sound {n}: no file, synthesised"); }
-        foreach (var n in new[] { "hum", "vent", "engine", "wind", "hiss", "fire", "warp", "station", "drill", "torch", "alarm", "jet", "breath", "static", "murmur" }) { var p = new AudioStreamPlayer { Stream = _files.TryGetValue(n, out var fs) ? fs[0] : _w[n], VolumeDb = -80, Bus = n is "breath" or "static" or "murmur" ? "Master" : "World" }; AddChild(p); _loops[n] = p; p.Play(); } for (int i = 0; i < 28; i++) { var p = new AudioStreamPlayer(); AddChild(p); _pool.Add(p); }
+        foreach (var n in new[] { "hum", "vent", "engine", "wind", "hiss", "fire", "warp", "station", "drill", "torch", "alarm", "jet", "breath", "static", "murmur", "crowd" }) { if (!_files.ContainsKey(n) && !_w.ContainsKey(n)) continue; var p = new AudioStreamPlayer { Stream = _files.TryGetValue(n, out var fs) ? fs[0] : _w[n], VolumeDb = -80, Bus = n is "breath" or "static" or "murmur" ? "Master" : "World" }; AddChild(p); _loops[n] = p; p.Play(); } for (int i = 0; i < 28; i++) { var p = new AudioStreamPlayer(); AddChild(p); _pool.Add(p); }
         int g = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(g, "Guns"); AudioServer.SetBusSend(g, "World"); AudioServer.AddBusEffect(g, _verb); AudioServer.AddBusEffect(g, new AudioEffectLimiter { CeilingDb = -0.5f, ThresholdDb = -4 });
         int s = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(s, "Suit"); AudioServer.AddBusEffect(s, new AudioEffectLowPassFilter { CutoffHz = 1400 });   // what comes through the hands and the suit, air or not
         int b = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(b, "Behind"); AudioServer.SetBusSend(b, "World"); AudioServer.AddBusEffect(b, new AudioEffectLowPassFilter { CutoffHz = 520, Resonance = 0.5f });   // through a shut door or a bulkhead: only the low part arrives
         Guns(); Aboard = new(this);
     }
-    public void Loop(string n, float v, float pitch = 1) { var p = _loops[n]; if (_files.ContainsKey(n)) v *= SoundBank.All[n].Vol; float db = v <= 0.001f ? -80 : Mathf.LinearToDb(v); p.VolumeDb = Mathf.Lerp(p.VolumeDb, db, 0.15f); p.PitchScale = pitch; }
+    public void Loop(string n, float v, float pitch = 1) { if (!_loops.TryGetValue(n, out var p)) return; if (_files.ContainsKey(n)) v *= SoundBank.All[n].Vol; float db = v <= 0.001f ? -80 : Mathf.LinearToDb(v); p.VolumeDb = Mathf.Lerp(p.VolumeDb, db, 0.15f); p.PitchScale = pitch; }
     /// <summary>The stream for a sound with its volume and pitch: a recorded take at random when there are files, else the synthesised one.</summary>
     AudioStream? Pick(string n, ref float v, ref float pitch)
     {
@@ -123,12 +123,15 @@ public partial class Sfx : Node
         int v = _r.Next(3); float P() => (float)(0.97 + _r.NextDouble() * 0.06);
         if (own)
         {
-            Play("gun_crack" + v, 0.85f, P(), bus: "Guns"); Play("gun_body" + _r.Next(3), 1, P(), bus: "Guns"); Play("gun_punch" + _r.Next(3), 1, P(), bus: "Guns"); Play("gun_mech" + _r.Next(3), 0.5f, P(), bus: "Guns");
+            if (_files.ContainsKey("pistol")) { Play("pistol", 1, 1, bus: "Guns"); Play("gun_punch" + _r.Next(3), 0.55f, P(), bus: "Guns"); }   /* the recording, with the thump through the hands under it */
+            else { Play("gun_crack" + v, 0.85f, P(), bus: "Guns"); Play("gun_body" + _r.Next(3), 1, P(), bus: "Guns"); Play("gun_punch" + _r.Next(3), 1, P(), bus: "Guns"); } Play("gun_mech" + _r.Next(3), 0.5f, P(), bus: "Guns");
             if (vacuum) { Play("gun_punch" + v, 0.9f, P(), bus: "Suit"); Play("gun_mech" + v, 0.7f, P(), bus: "Suit"); Play("gun_body" + v, 0.35f, 0.8f, bus: "Suit"); }
             return;
         }
         float near = 1 / (1 + dist * 0.12f), far = Mathf.Clamp((dist - 6) / 30, 0, 1);
-        Play("gun_crack" + v, 0.7f * near * (1 - far), P(), bus: "Guns"); Play("gun_body" + v, 1.1f * near * (1 - far * 0.7f), P(), bus: "Guns"); Play("gun_punch" + v, 0.6f * near, P(), bus: "Guns"); Play("gun_far" + v, Mathf.Clamp(0.9f / (1 + dist * 0.025f), 0.02f, 0.9f) * (0.3f + 0.7f * far), P(), bus: "Guns");
+        float fv = Mathf.Clamp(0.9f / (1 + dist * 0.025f), 0.02f, 0.9f) * (0.3f + 0.7f * far);
+        if (_files.ContainsKey("pistol")) { Play("pistol", 0.95f * near * (1 - far * 0.8f), 1, bus: "Guns"); Play("gun_punch" + v, 0.35f * near, P(), bus: "Guns"); Play("pistol_far", fv, 1, bus: "Guns"); return; }
+        Play("gun_crack" + v, 0.7f * near * (1 - far), P(), bus: "Guns"); Play("gun_body" + v, 1.1f * near * (1 - far * 0.7f), P(), bus: "Guns"); Play("gun_punch" + v, 0.6f * near, P(), bus: "Guns"); Play("gun_far" + v, fv, P(), bus: "Guns");
     }
     public void Quiet() { foreach (var n in _loops.Keys) Loop(n, 0); Aboard.Quiet(); }
     /// <summary>The ship around the player: its machines, doors and breakers, each at its place.</summary>

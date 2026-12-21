@@ -31,14 +31,26 @@ Judged only by description, length and spectrum, so all of them need a listen. I
 - **Other ships are heard** (`client/src/ShipsHeard.cs`): an engine loop at each ship under thrust within 150 m, as loud as she burns (`ShipView.Burn`, from what clients already know of her thrust). Straight through the air you stand in (a bay, a world with air), faintly through the hull when you are aboard your own ship, not at all in vacuum. It is the synthesised `engine` until a recording is found.
 - Not done: a recorded pistol (step 6), a voice for the radio (the radio is text).
 
-Still synthesised: wind (worlds with air), hum, engine, fire, warp, station, drill, torch, jet, breath, murmur, charge, boom, hurt, cash, msg, deny, pick, spray, repair, suit, key, trip/thud stand-ins, and the whole pistol.
+### Step 4, 20 December: flight
+- **The drive** (`thrust`): a steady stretch of a long thruster burn, low-passed, as a loop in the engine room (`ShipSound.Flight`). As loud and as high as the ship is pushed forward (`Felt`); it reaches the cockpit through the doors when there is air and through the frame when there is not. It replaces the synthesised `engine` loop that played everywhere at once.
+- **Manoeuvring thrusters** (`rcs`, three takes): a short pop and roar at a corner of the hull, on the side the push comes from, every 0.16 to 0.3 s while she turns or slides. They are outside the hull, so in vacuum they come only through the frame to someone seated or standing.
+- **Other ships** (`engine`): a large engine loop, replacing the synthesised one in `ShipsHeard`.
+- **Supercruise** (`warp`): a deep drone of two engine loops. The kick going in and out (`boom`, `thud`) and the spool-up (`charge`) stay synthesised.
+- **Docking**: the clamps (`clamp`, two takes: a hydraulic push, then the jaws) just after the skids touch the pad; the bay lift's motor (`lift`) under the ship while it lowers or raises her; a `clunk` where it stops and starts; the clamps letting go (`unclamp`) as she leaves the shaft.
+
+### Steps 5 and 6, 20 December: stations and the pistol
+- **A station's hall** (`station`): a low ambient loop under everything while you are in a station and not aboard a ship, in place of the synthesised one. The room reverb on the World bus already follows the room you stand in.
+- **People talking** (`crowd`): a concourse recording low-passed to about 1 kHz so no word can be made out. It grows with the people drawn within 22 m of you (`Person.All`, `Main.Crowd`) and with the air. It is the one CC BY sound: its credit is in `licences/SOUNDS.md`.
+- **The pistol** (`pistol`, three takes; `pistol_far`, two): a 9 mm Walther PPQ from The Free Firearm Sound Library (CC0), close and from further off. The outdoor tail is cut to 0.55 s so the Guns bus can add the room. The synthesised punch stays under it for the thump through the hands, and the slide, magazine and cases stay synthesised. In vacuum one's own shot is still only the punch and the mechanism through the suit. `Sfx.Gun` falls back to the synthesised layers if the files are missing.
+- Also fixed: the ship's machine loops used the Kestrel's room numbers, which threw on every frame aboard a Merlin (six rooms) and placed them wrongly on a Pelican; they now use the room their fixture is in.
+
+Still synthesised: wind (worlds with air), hum, fire, drill, torch, jet, breath, murmur, charge, boom, hurt, cash, msg, deny, pick, spray, repair, suit, key, trip/thud stand-ins, and the whole pistol.
 
 ### Still to do
 - Recorded squelch for the radio, and the band-pass voice (step 3).
 - Breach hiss and airlock air from a recording (the steam hisses found were bursts, not continuous).
-- Station machines and ambience at their places (step 5); other ships' sounds are not heard at all yet, only the one you are in.
+- Station machines at their places (step 5 has the hall tone and the crowd only).
 - Room reverb per room (only the Guns bus has a reverb that follows the room).
-- Ship collisions (`crash`), docking clamps, supercruise in and out (step 4).
 
 ## Direction: sound follows the simulation
 Two shipped games set the rule this game already half follows.

@@ -116,12 +116,60 @@ def pelican_hold():
     s.box(0.82, 0.9, 2.25, 2.34, 7.2, 14.4, "paint_orange", 0.008); s.box(-0.9, -0.82, 2.25, 2.34, 7.2, 14.4, "pipe", 0.008)
     return s
 
+# ---------------------------------------------------------------- flight decks and engine rooms of their own
+# The seat, desk, screens, glass, switchboard and machines stay where the Kestrel has them (the game finds them there); the paint, the floor and what is fitted round them belong to each hull.
+import kestrel as KS
+def merlin_flight(s):
+    """A prospector's flight deck: a survey readout over the port shelf and a cased ore sample on the desk wing."""
+    s.at = frame((-1.3, 0, -7.05), (0, 0, -1), (1, 0, 0)); s.box(-0.24, 0.24, 1.9, 2.28, 0.0, 0.2, "paint_slate", 0.012); s.plate(-0.2, 0.2, 1.95, 2.2, 0.2, 0.21, "paint_dark", 0.01, 0.003)
+    s.prism(rrect(-0.17, 0.11, 1.98, 2.17, 0.006), 0.21, 0.214, "glass_dark", 0.001); [s.box(0.13, 0.17, 2.0 + k * 0.045, 2.03 + k * 0.045, 0.21, 0.216, ("glow_green", "glow_amber", "glow_green", "plastic")[k], 0.001) for k in range(4)]
+    for x in (-0.2, 0.2): s.tube([(x, 2.28, 0.1), (x, 2.33, 0.1)], 0.01, "steel", 8)
+    s.at = I; c = (0.88, 0.62, -7.84); s.box(c[0] - 0.09, c[0] + 0.09, 0.602, 0.64, c[2] - 0.12, c[2] + 0.12, "paint_slate", 0.006); s.box(c[0] - 0.08, c[0] + 0.08, 0.64, 0.7, c[2] - 0.11, c[2] + 0.11, "glass_smoke", 0.004)
+    s.lathe((c[0], 0.64, c[2]), (0, 1, 0), [(0, 0.035), (0.03, 0.04), (0.045, 0.028), (0.05, 0.0)], "rock", 9)
+    s.at = I
+
+def pelican_flight(s):
+    """A heavy lander's flight deck: a camera monitor looking down past the legs, a strip of guarded lift switches overhead, a jump seat folded against the bulkhead, hazard paint at the step."""
+    c = V((1.02, 2.05, -7.3)); s.at = facing(c, KS.EYE - c); s.box(-0.24, 0.24, -0.16, 0.16, -0.08, 0.0, "paint_olive", 0.012); s.plate(-0.21, 0.21, -0.13, 0.13, 0.0, 0.01, "paint_dark", 0.01, 0.003)
+    s.prism(rrect(-0.19, 0.19, -0.11, 0.11, 0.006), 0.01, 0.014, "glass_dark", 0.001); s.box(-0.03, 0.03, 0.16, 0.26, -0.05, -0.02, "steel", 0.004); s.at = I
+    for q in (-1, 1):
+        a, b = sorted((q * 0.55, q * 1.2)); s.box(a, b, 2.18, 2.29, -6.42, -6.3, "paint_olive", 0.008); s.at = facing(((a + b) / 2, 2.235, -6.42), (0, 0, -1)); s.plate(-(b - a) / 2 + 0.02, (b - a) / 2 - 0.02, -0.045, 0.045, 0, 0.006, "plastic", 0.008, 0.002)
+        for k in range(6): s.guard(-(b - a) / 2 + 0.06 + k * (b - a - 0.12) / 5, 0, 0.006, "red" if k % 3 == 0 else "paint_signal")
+        s.at = I
+    s.at = frame((0, 0, -6.2), (-1, 0, 0), (0, 0, -1)); s.box(0.76, 1.3, 0.45, 0.52, 0.0, 0.1, "paint_olive", 0.01); s.soft(0.78, 1.28, 0.52, 1.0, 0.03, 0.09, "seat", 0.03, 0.01, 8); [s.tube([(x, 1.0, 0.05), (x, 1.1, 0.02)], 0.008, "steel", 8) for x in (0.85, 1.2)]
+    s.box(0.8, 1.26, 1.05, 1.08, 0.0, 0.05, "hazard", 0.003); s.at = I
+    for z0, z1 in ((-6.3, -6.22),): s.box(-1.2, 1.2, 0.0, 0.004, z0, z1, "hazard", 0)
+
+def merlin_engine(s):
+    """A light hull's engine room: three feed lines overhead, one to each bell; an ore assay rack on the forward bulkhead; the radiator panel's gauges."""
+    s.at = I
+    for k, (x, m) in enumerate(((1.25, "paint_signal"), (1.42, "copper"), (1.59, "pipe"))): s.tube([(x, 2.1, 4.6), (x, 2.3, 4.8), (x, 2.3, 6.4), (-1.2 + k * 1.2, 2.3, 6.7), (-1.2 + k * 1.2, 2.3, 6.98)], 0.028, m, 12, 0.12)
+    s.at = wf(3.2); s.box(0.82, 2.28, 0.82, 1.72, 0.0, 0.09, "paint_slate", 0.01); s.plate(0.86, 1.5, 1.3, 1.66, 0.09, 0.1, "paint_dark", 0.01, 0.003); s.prism(rrect(0.9, 1.46, 1.34, 1.62, 0.006), 0.1, 0.104, "glass_dark", 0.001)
+    for k in range(7): x = 1.6 + k * 0.095; s.box(x - 0.03, x + 0.03, 1.2, 1.24, 0.05, 0.1, "steel", 0.003); s.lathe((x, 1.24, 0.075), (0, 1, 0), [(0, 0.018), (0.34, 0.018), (0.36, 0.012)], ("glass_smoke", "rock", "glass_smoke", "rock", "rock", "glass_smoke", "rock")[k], 10)
+    switches(s, 0.9, 1.46, 0.88, 1.24, 0.09); s.at = I
+    s.at = wr(2.4); s.plate(3.3, 3.82, 1.12, 1.82, 0.0, 0.03, "paint_cool", 0.02, 0.004, (2, 2), 0.02); [s.gauge(3.42 + k * 0.14, 1.6, 0.03, 0.05) for k in range(3)]; s.plate(3.36, 3.76, 1.2, 1.36, 0.03, 0.034, "label", 0.004, 0.0005); s.at = I
+    for a, b, c, d in ((-0.7, 0.7, 3.25, 3.3), (-0.7, 0.7, 6.9, 6.95)): s.box(a, b, 0, 0.003, c, d, "paint_signal", 0)
+
+def pelican_engine(s):
+    """A heavy hull's engine room: twin coolant mains overhead with their handwheels, a chain hoist over the reactor, a second cell cabinet on the forward bulkhead, grating underfoot."""
+    s.at = I
+    for x in (1.0, 2.0):
+        s.tube([(x, 2.1, 4.6), (x, 2.28, 4.75), (x, 2.28, 6.98)], 0.075, "paint_signal" if x < 1.5 else "pipe", 16, 0.14); [s.lathe((x, 2.28, z), (0, 0, 1), [(0, 0.075), (0.0, 0.1), (0.035, 0.1), (0.035, 0.075)], "iron", 16) for z in (5.4, 6.4)]
+        s.tube([(x, 2.2, 5.9), (x, 1.98, 5.9)], 0.02, "steel", 8); s.lathe((x, 1.96, 5.9), (0, 1, 0), [(0, 0.11), (0.012, 0.12), (0.024, 0.11)], "red", 20)
+    s.box(1.0, 2.0, 2.33, 2.39, 4.55, 4.65, "paint_olive", 0.008); s.box(1.42, 1.58, 2.24, 2.33, 4.52, 4.68, "iron", 0.01)
+    for k in range(9): y = 2.22 - k * 0.045; s.lathe((1.5, y, 4.6), (0, 1, 0), [(0, 0.012), (0.035, 0.012)], "iron", 6)
+    s.tube([(1.5, 1.82, 4.6), (1.5, 1.78, 4.6), (1.52, 1.74, 4.62), (1.5, 1.72, 4.66)], 0.012, "hazard", 8)
+    s.at = wf(3.2); s.box(0.82, 2.3, 0.08, 1.8, 0.0, 0.1, "paint_olive", 0.012)
+    for k in range(6): y = 0.15 + k * 0.27; s.plate(0.86, 2.26, y, y + 0.24, 0.1, 0.11, "paint_white", 0.012, 0.004); s.lathe((2.12, y + 0.12, 0.11), (0, 0, 1), [(0, 0.025), (0.01, 0.025), (0.014, 0.018)], "red" if k % 2 else "rubber", 14); s.plate(0.92, 1.2, y + 0.08, y + 0.16, 0.11, 0.112, "label", 0.004, 0.0005)
+    s.at = I
+    for a, b, c, d in ((-0.72, -0.68, 3.2, 7.0), (0.68, 0.72, 3.2, 6.25)): s.box(a, b, 0, 0.004, c, d, "hazard", 0)
+
 # ---------------------------------------------------------------- outsides
 PAINT = ("hull_a",) * 12 + ("hull_e",) * 4 + ("hull_b",) * 2; DARK = ("hull_b",) * 8 + ("hull_d",) * 2; BAND = ("hull_c",)
 def collar(s, z, w=1.92, y0=-0.5, y1=2.9):
     """Where a flight deck meets the hull behind it: a heavy frame round the canopy's back edge."""
-    for q in (-1, 1): s.box(*sorted((q * 1.36, q * w)), y0, y1, z - 0.04, z + 0.36, "hull_c", 0.03)
-    s.box(-w, w, 2.3, y1, z - 0.04, z + 0.36, "hull_c", 0.03); s.box(-w, w, y0, 0.0, z - 0.04, z + 0.36, "hull_c", 0.03)
+    for q in (-1, 1): s.box(*sorted((q * 1.63, q * w)), y0, y1, z - 0.04, z + 0.36, "hull_c", 0.03)   # outside the cockpit's own side walls (1.6) and roof (2.34), so none of it shows inside
+    s.box(-w, w, 2.36, y1, z - 0.04, z + 0.36, "hull_c", 0.03); s.box(-w, w, y0, 0.0, z - 0.04, z + 0.36, "hull_c", 0.03)
 def airlock_mouth(s, x, z0=-0.5, z1=0.7):
     """The outer airlock door's surround: a raised frame, hazard stripes, a grab rail."""
     s.at = frame((x, 0, 0), (0, 0, -1), (1, 0, 0)); a, b = -z1, -z0; ring(s, a - 0.02, b + 0.02, -0.08, 2.1, 0.14, -0.04, 0.09, "hull_d", 0.02)
@@ -222,5 +270,6 @@ def pelican_hull():
     return s
 
 ROOMS = ("merlin_cabin", "merlin_hold", "pelican_quarters", "pelican_mess", "pelican_hold")
-ALL = {"merlin_cabin": merlin_cabin, "merlin_hold": merlin_hold, "pelican_quarters": pelican_quarters, "pelican_mess": pelican_mess, "pelican_hold": pelican_hold, "merlin_hull": merlin_hull, "pelican_hull": pelican_hull,
+ALL = {"merlin_cockpit": lambda: KS.cockpit("merlin_cockpit", "paint_cool", "paint_slate", 0.9, merlin_flight), "pelican_cockpit": lambda: KS.cockpit("pelican_cockpit", "paint_white", "paint_olive", 1.35, pelican_flight),
+       "merlin_engineering": lambda: R.engineering("merlin_engineering", "paint_cool", "dplate", merlin_engine), "pelican_engineering": lambda: R.engineering("pelican_engineering", "paint_olive", "grate", pelican_engine), "merlin_cabin": merlin_cabin, "merlin_hold": merlin_hold, "pelican_quarters": pelican_quarters, "pelican_mess": pelican_mess, "pelican_hold": pelican_hold, "merlin_hull": merlin_hull, "pelican_hull": pelican_hull,
        "merlin_gear": lambda: H.gear("merlin_gear", ((0, -5.4), (-1.9, 8.6), (1.9, 8.6)), 141), "pelican_gear": lambda: H.gear("pelican_gear", ((-2.6, -6.6), (2.6, -6.6), (-3.2, 11.8), (3.2, 11.8)), 143)}

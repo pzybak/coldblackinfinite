@@ -22,7 +22,7 @@ public partial class ShipView : Node3D
     {
         D = S.Def; L = ShipLook.Of(S.Model); _kestrel = S.Model is "kestrel" or ""; int n = D.Rooms.Count; _rooms = new Node3D[n]; _seen = new bool[n]; _valves = new Node3D[n];
         for (int i = 0; i < n; i++) { AddChild(_rooms[i] = new Node3D()); _seen[i] = true; if (L.Rooms.TryGetValue(i, out var m)) Models.Make(m, _rooms[i]); }
-        for (int k = 0; k < 8; k++) { var (r, off) = D.Graft[k]; if (r < 0) continue; if (off.Length < 1e-9) _k[k] = _rooms[r]; else { _k[k] = new Node3D { Position = off.V() }; _rooms[r].AddChild(_k[k]); } if (RoomModel[k] != "") Models.Make(RoomModel[k], _k[k]); }
+        for (int k = 0; k < 8; k++) { var (r, off) = D.Graft[k]; if (r < 0) continue; if (off.Length < 1e-9) _k[k] = _rooms[r]; else { _k[k] = new Node3D { Position = off.V() }; _rooms[r].AddChild(_k[k]); } if (k != 0 && L.Modules.TryGetValue(k, out var own)) Models.Make(own, _k[k]); else if (RoomModel[k] != "") Models.Make(RoomModel[k], _k[k]); }
         Shell(); Dress(); Fixtures(); Cockpit(); Signs(); Exterior();
     }
 

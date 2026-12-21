@@ -112,8 +112,8 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 
 ## Still open
 - **See-through wall while lowering** into a Warren bay (16 December evening playtest): not reproduced in renders of the cockpit during the descent. Needs a picture of where it shows.
-- **Sound, not yet heard by the user:** door, fan, reactor, gravity hum, breakers, alarm; since 17 December the recorded hiss, radio squelch and crash, the room reverb on everything, and other ships' engines in a bay or through the hull. Still synthesised: boom, pistol, engines, station ambience.
-- **Ship interiors:** the Merlin's and Pelican's cockpit, life support, airlock, workshop and engine room are the Kestrel's own modules, so they look alike inside. (Their outsides were reshaped on 17 December: chamfered edges and tapering joins.)
+- **Sound, not yet heard by the user:** door, fan, reactor, gravity hum, breakers, alarm; since 17 December the recorded hiss, radio squelch and crash, the room reverb on everything, and other ships' engines in a bay or through the hull. Since 20 December (steps 4 to 6 in `docs/sound.md`): the drive and manoeuvring thrusters through the frame, the pad's clamps, the bay lift, supercruise's drone, other ships' engines, a station's hall tone and the crowd about you, and a recorded 9 mm pistol. Chosen by description and spectrum only, so every one needs a listen. Still synthesised: boom, the supercruise kick and spool-up, fire, the pistol's slide and cases.
+- **Ship interiors:** the Merlin's and Pelican's life support, airlock and workshop are still the Kestrel's own modules and look alike inside. Their flight decks and engine rooms have their own paint and fittings since 20 December, round the same seat, screens, switchboard and machines (see `docs/ships.md`).
 - **Visual pass.** The Kestrel, all five stations, the three derelicts and the people are done. Asteroid fields and the hand drill are done too. So are extractors, salvage and the 41 items (`art/items.py`); each inventory icon is a photograph of the item's own model.
 - **Known issues left by the 18 December fixes** (all built into release `playtest-2026-12-18`, commit ecfa2b8, protocol 9; none played yet):
   - *Water* (`client/src/GroundWater.cs`, `client/shaders/sea.gdshader`): only chunks up to 4.2 km wide (`SeaNear`) get the separate sea surface; further off the sea is still the ground painted as water, so a faint seam may show where they meet. Frozen seas keep the old way. With the eye under the surface nothing is drawn as underwater. The shoreline foam hardly shows. Checked only in the scenes `air-sea-wade`, `-shallows`, `-shore`, `-water`.
@@ -130,7 +130,7 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 ## Next up
 In rough order; the user decides.
 1. Ask how the 18 December release (`playtest-2026-12-18` on GitHub) played, then read the user's next playtest notes (F8 notes in the game's user data folder, `playtest/notes.md` with PNG and JSON world snapshots beside it) and fix what they raise.
-2. Sound step 4 onward in `docs/sound.md`: flight (thrusters felt through the frame, clamps, the bay lift), then stations; a recorded pistol.
-3. Ship polish: an engine room and flight deck of each hull's own, so the Merlin and Pelican do not look like the Kestrel inside.
+2. Listen to the sounds added on 20 December (flight, stations, pistol) and say what to change.
+3. Ship polish: life support, the airlock and the workshop of each hull's own.
 4. Outposts, next steps in `docs/planets.md`: a rover, or outcrops placed within walking distance of camps.
 

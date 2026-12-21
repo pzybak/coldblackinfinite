@@ -205,8 +205,9 @@ def workshop():
     ceiling(s, 1.13, 2.17, 1.4, 3, (1.52, 2.88), ((1.3, 2.2, 0.9),), ((1.82, 2.2, 0.36, 0.7),), P); deck(s, 0.9, 2.4, 1.4, 3, 1, 2, "dplate"); s.at = facing((1.3, 0, 2.2), (0, 1, 0), (0, 0, -1)); s.prism(rrect(-0.36, 0.36, -0.6, 0.6, 0.04), 0, 0.01, "rubber", 0.003); return s
 
 # ---------------------------------------------------------------- engineering
-def engineering():
-    s = Set("engineering", 71); shell(s, -2.4, 2.4, 3.2, 7); P = "paint_grey"
+def engineering(name="engineering", P="paint_grey", floor="dplate", extra=None):
+    """The engine room: switchboard, drive, reactor, batteries, gravity generator. Other hulls keep them where they are and change the paint, the floor and what is fitted round them (extra)."""
+    s = Set(name, 71); shell(s, -2.4, 2.4, 3.2, 7)
     end(s, wf(3.2)); wall(s, -2.36, -0.7, 0, "metal", True, P); wall(s, 0.7, 2.4, 1, "metal", True, P); end(s, wb(7)); back(s, 0.7, 2.4); s.plate(0.76, 2.3, 1.26, 1.94, 0.006, 0.02, P, 0.03, 0.005, (5, 2), 0.03); back(s, -2.4, -0.7); s.plate(-1.5, -0.74, 1.06, 1.94, 0.006, 0.02, P, 0.03, 0.005, (3, 2), 0.03); s.louvres(0.95, 1.7, 1.4, 1.8, 0.02, "paint_dark", 0.03, 0.016)
     # switchboard. One column per circuit: breaker, name plate, socket. Below: the outlets.
     s.at = wl(-2.4); back(s, -7, -3.2); A, B = -6.18, -3.27; s.box(A, B, 0.44, 2.15, 0.0, 0.03, "paint_dark", 0.006); ring(s, A, B, 0.44, 2.15, 0.035, 0.0, 0.068, "paint_dark", 0.01); s.box(A + 0.035, B - 0.035, 2.074, 2.115, 0.03, 0.055, "hazard", 0.004)
@@ -255,9 +256,11 @@ def engineering():
     for q, m in ((0, wl(-2.4)), (1, wr(2.4))): s.at = m; soffit(s, -7 if q == 0 else 3.2, -3.2 if q == 0 else 7, q)
     ceiling(s, -2.17, 2.17, 3.2, 7, (3.35, 5.1, 6.85), ((0, 4.2, 1.2), (-0.8, 6, 1.2)), ((0.9, 6.0, 0.7, 0.7), (-1.4, 4.2, 0.6, 0.7)), P); s.at = I
     for x in (-0.55, -0.5 + 0.02, 0.45): s.tube([(x, 2.355, 3.2), (x, 2.355, 7)], 0.015, "copper" if x > 0 else "pipe", 10)
-    s.tube([(0.45, 2.34, 4.3), (1.35, 2.34, 4.3)], 0.03, "copper", 12); deck(s, -2.4, 2.4, 3.2, 7, 4, 3, "dplate")
+    s.tube([(0.45, 2.34, 4.3), (1.35, 2.34, 4.3)], 0.03, "copper", 12); deck(s, -2.4, 2.4, 3.2, 7, 4, 3, floor)
     s.at = facing((-1.95, 0, 4.72), (0, 1, 0), (0, 0, -1)); s.prism(rrect(-0.35, 0.35, -1.4, 1.4, 0.04), 0, 0.012, "rubber", 0.003); s.at = I
     for a, b, c, d in ((0.8, 0.84, 3.75, 5.45), (0.8, 2.4, 3.75, 3.79), (0.8, 2.4, 5.41, 5.45)): s.box(a, b, 0, 0.003, c, d, "hazard", 0)
+    if extra: extra(s)
+    s.at = I
     return s
 
 # ---------------------------------------------------------------- hold
