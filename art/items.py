@@ -131,11 +131,15 @@ def drill_(s, r):
 def recorder(s, r):
     s.box(-.5, .5, 0, .05, -.26, .26, "steel", .008); s.box(-.46, .12, .05, .46, -.24, .24, "recorder", .016); s.lathe((.12, .27, 0), (1, 0, 0), [(0, .21), (.3, .21), (.34, .19), (.37, .12), (.37, 0)], "recorder", 44); [s.lathe((x, .27, 0), (1, 0, 0), [(0, .2105), (.0, .214), (.03, .214), (.03, .2105)], "tape_bright", 44) for x in (.2, .3)]; s.box(-.462, .122, .2, .25, -.242, .242, "tape_bright", .001); s.box(-.38, .04, .29, .42, .24, .243, "tag", 0); s.box(-.38, -.1, .08, .16, .24, .243, "plastic", .003); s.lathe((.04, .12, .24), Z, [(0, .02), (.006, .018), (.01, 0)], "glow_red", 16)
     s.tube([(-.36, .46, .0), (-.36, .56, 0), (.02, .56, 0), (.02, .46, 0)], .018, "steel", 10, .04); s.cyl((-.5, .3, .08), (-.46, .3, .08), .05, "steel", 18); s.cyl((-.5, .3, -.08), (-.46, .3, -.08), .04, "brass", 18); [s.bolt(x, y, .24, .014) for x in (-.43, .09) for y in (.08, .43)]
+def parcel(s, r):
+    """A courier's parcel: a box in a grey composite wrap, a strap round it each way, a printed label."""
+    s.box(-.42, .42, 0, .44, -.3, .3, "cloth_canvas", .03)
+    s.box(-.06, .06, -.005, .445, -.305, .305, "webbing", .004); s.box(-.425, .425, -.005, .445, -.05, .05, "webbing", .004); s.box(.1, .34, .44, .446, .08, .26, "label", .004)
 def blue(mat):
     def go(s, r):
         at(s, (0, .44, 0), 0, -.35); s.prism(rrect(-.36, .36, -.44, .44, .05, 4), -.03, .03, "plastic", .008); s.prism(rrect(-.31, .31, -.2, .39, .02, 3), .028, .033, "void", .002); s.box(-.29, .29, -.18, .37, .033, .0345, mat, 0)
         for i in range(5): s.box(-.25, -.25 + .5 * (1, .7, .85, .5, .62)[i], -.14 + i * .05, -.125 + i * .05, .0346, .0352, "void", 0)
         gear(s, (.08, .23, .035), Z, .1, .0015, 14, "void"); [s.box(-.26, -.1, .15 + i * .06, .155 + i * .06, .0346, .0352, "void", 0) for i in range(3)]; s.box(-.12, .12, -.38, -.28, .03, .045, "brass", .003); [s.box(-.1 + i * .032, -.084 + i * .032, -.37, -.29, .045, .0465, "plastic", 0) for i in range(7)]; [s.box(q * .35 - .02, q * .35 + .02, -.2, .2, -.033, .036, "rubber", .006) for q in (-1, 1)]; home(s)
     return go
-FN = dict(ferrite=ore(ferrite), cuprite=ore(cuprite), rareearth=ore(rareearth), steel=steel_, wire=wire, polymer=polymer, chem=chem, organics=organics, textile=textile, electronics=electronics, machine=machine, arms=arms, spirits=spirits, scrap=scrap, ration=ration, water=water, feast=feast, bandage=bandage, splint=splint, medkit=medkit, trauma=trauma, stim=stim, patch=patch, cable=cable, sealant=sealant, parts=parts, o2can=o2can, cell=cell, suit=suit, drill=drill_, recorder=recorder, bp_fab=blue("glow_amber"), bp_elec=blue("glow_blue"), bp_med=blue("glow_med"))
+FN = dict(ferrite=ore(ferrite), cuprite=ore(cuprite), rareearth=ore(rareearth), steel=steel_, wire=wire, polymer=polymer, chem=chem, organics=organics, textile=textile, electronics=electronics, machine=machine, arms=arms, spirits=spirits, scrap=scrap, ration=ration, water=water, feast=feast, bandage=bandage, splint=splint, medkit=medkit, trauma=trauma, stim=stim, patch=patch, cable=cable, sealant=sealant, parts=parts, o2can=o2can, cell=cell, suit=suit, drill=drill_, recorder=recorder, bp_fab=blue("glow_amber"), bp_elec=blue("glow_blue"), bp_med=blue("glow_med"), parcel=parcel)
 ALL = {"item_" + k: I_(k, 600 + i, f) for i, (k, f) in enumerate(FN.items())}

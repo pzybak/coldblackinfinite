@@ -574,6 +574,25 @@ T("cities: on worlds with air, the capital the biggest, on dry land, the port on
     }
     Console.WriteLine($"        {n} cities in 40 systems, {big} of over a million"); Is(n >= 30 && big > 3, $"{n} cities, {big} big");
 });
+T("cities: a port posts couriers and pickups; a courier's parcel is handed over on taking the job and paid for at the door, not before; a pickup is collected at the door and paid for at the port", () =>
+{
+    var w = World.Create(5, "T", false, true); var p = w.Players[0]; var c = w.Sys.Cities[0]; var t = c.Land; var port = w.Sys.Sites.First(x => x.Id == c.Id); var ps = w.Econ.St(port.Id); w.Submit(p.Id, new CCheat("dock " + port.Name)); Run(w, 0.5); p.Jobs.Clear();
+    Contract? job = null; for (int k = 0; k < 80 && job == null; k++) { ps.Board.Clear(); w.Econ.NextTick = w.Now; w.Tick(); job = ps.Board.FirstOrDefault(x => x.Kind == "courier"); }
+    Is(job != null, "no courier posted"); var (_, x, z) = w.Door(job!)!.Value; double far = Math.Sqrt((x - City.PortX) * (x - City.PortX) + (z - c.PortZ) * (z - c.PortZ)); Console.WriteLine($"        {job!.Title}: {job.Pay} cr, {job.Limit / 60:0} min");
+    Is(far >= World.CourierNear - 1 && far <= World.CourierFar + 1 && System.Text.RegularExpressions.Regex.IsMatch(job.Title, @"to \d+ \w+ (Street|Avenue|Way|Boulevard),"), $"{far:0} m from the port: {job.Title}");
+    Is(new[] { (2.0, 0.0), (-2.0, 0.0), (0.0, 2.0), (0.0, -2.0) }.Any(o => t.BuildingAt(c.Dir(x + o.Item1, z + o.Item2), 0) > double.NegativeInfinity), "no building behind the door");
+    w.Submit(p.Id, new CTrade("accept", job.Id)); w.Tick(); Is(p.Jobs.Contains(job) && p.Has("parcel"), "not taken, or no parcel"); int cr = p.Credits;
+    w.Submit(p.Id, new CTrade("deliver", job.Id)); w.Tick(); Is(p.Jobs.Contains(job) && p.Credits == cr, "paid at the port's desk");
+    void Put(double a, double b) { var id = c.Frame(a, b); var g = w.Spot(id)!; var n = c.Dir(a, b); p.Seated = p.AtTerminal = false; p.SuitOn = true; p.Frame = id; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = g.Rot.Inv() * (n * (t.R + t.Height(n) + 0.1) - g.Origin); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); }
+    double ox = Math.Abs(x - Math.Round(x / StarSystem.CityPitch) * StarSystem.CityPitch) < Math.Abs(z - Math.Round(z / StarSystem.CityPitch) * StarSystem.CityPitch) ? 1 : 0;   /* the street runs along z when the door faces a line of x */
+    Put(x + (1 - ox) * 25, z + ox * 25); Run(w, 1.5); Is(p.Jobs.Contains(job), "delivered from 25 m away"); Is(w.Job(p)!.Contains(c.Address(x, z)) && w.Job(p)!.Contains(" m "), "the objective: " + w.Job(p));
+    Put(x + (1 - ox) * 2, z + ox * 2); Run(w, 1.5); Is(!p.Jobs.Contains(job) && !p.Has("parcel") && p.Credits == cr + job.Pay, $"not delivered at the door: {p.Credits - cr} paid, frame {p.Frame}");
+    Contract? up = null; for (int k = 0; k < 120 && up == null; k++) { ps.Board.Clear(); w.Econ.NextTick = w.Now; w.Tick(); up = ps.Board.FirstOrDefault(x => x.Kind == "pickup"); }
+    Is(up != null, "no pickup posted"); Console.WriteLine($"        {up!.Title}: {up.Pay} cr"); w.Submit(p.Id, new CCheat("dock " + port.Name)); Run(w, 0.5); w.Submit(p.Id, new CTrade("accept", up.Id)); w.Tick(); Is(p.Jobs.Contains(up) && !p.Has("parcel") && !w.Done(p, up), "taken with a parcel already");
+    var (_, ux, uz) = w.Door(up)!.Value; Put(ux, uz); Run(w, 1.5); Is(up.Got == 1 && p.Has("parcel") && w.Done(p, up), "not collected at the door");
+    w.Submit(p.Id, new CCheat("dock " + port.Name)); Run(w, 0.5); p.Frame = w.Ships.First(x => x.Owner == p.Id).Id; p.Pos = new(0, 0.05, -3); Run(w, 0.2); cr = p.Credits; w.Submit(p.Id, new CTrade("deliver", up.Id)); w.Tick();
+    Is(!p.Jobs.Contains(up) && !p.Has("parcel") && p.Credits == cr + up.Pay && w.Econ.St(port.Id).Stock.GetValueOrDefault("parcel") == 0, $"not paid at the desk: {p.Credits - cr}");
+});
 T("cities: walking into a building stops at its wall; a ship let down over a tower comes to rest on its roof", () =>
 {
     var w = World.Create(5, "T", false, true); var p = w.Players[0]; var s = w.Ships.First(x => x.Owner == p.Id); var c = w.Sys.Cities[0]; var t = c.Land; var bs = new List<Building>(); t.BuildingsNear(c, 0, -900, 600, bs);

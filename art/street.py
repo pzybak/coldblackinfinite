@@ -48,6 +48,13 @@ def bench():
 def bollard():
     """A steel post at a corner, a ring of light round its head."""
     s = new("st_bollard", 304); s.lathe((0, 0, 0), (0, 1, 0), [(0, 0.11), (0.02, 0.12), (0.8, 0.1), (0.86, 0.06), (0.9, 0)], "steel_dark", 16); s.lathe((0, 0.72, 0), (0, 1, 0), [(0, 0.102), (0.05, 0.102)], "glow_street", 16); return s
+def sign():
+    """A street sign at a corner: a slim post, two dark blades at right angles, one along X lower and one along Z higher, each edged in a thin lit line; the names go on them in the game."""
+    s = new("st_sign", 309); s.lathe((0, 0, 0), (0, 1, 0), [(0, 0.06), (0.03, 0.055), (3.2, 0.04), (3.24, 0)], "steel_dark", 12)
+    for y, ax in ((2.62, 0), (2.94, 1)):
+        x0, x1, z0, z1 = (0.06, 1.66, -0.02, 0.02) if ax == 0 else (-0.02, 0.02, 0.06, 1.66); s.box(x0, x1, y, y + 0.26, z0, z1, "paint_teal", 0.006)
+        s.box(x0, x1, y - 0.012, y, z0 - 0.003, z1 + 0.003, "glow_street", 0)
+    return s
 def shelter():
     """A place to wait for the tram: a slim steel frame, a glass canopy and back, a seat, a lit board at the end with the next arrivals, a lit route panel."""
     s = new("st_shelter", 305); W, D, H = 2.2, 0.75, 2.7
@@ -81,4 +88,4 @@ def planter():
     for i in range(7): plant(s, -1.3 + i * 0.43, 0.52, s.r.uniform(-0.2, 0.2), 0.55, "leaf" if i % 2 else "fern", 10)
     return s
 
-ALL = {"st_lamp": lamp, "st_tree": tree, "st_tree_far": lambda: tree(True), "st_bench": bench, "st_bollard": bollard, "st_shelter": shelter, "st_pillar": pillar, "st_bin": bin_, "st_planter": planter}
+ALL = {"st_sign": sign, "st_lamp": lamp, "st_tree": tree, "st_tree_far": lambda: tree(True), "st_bench": bench, "st_bollard": bollard, "st_shelter": shelter, "st_pillar": pillar, "st_bin": bin_, "st_planter": planter}

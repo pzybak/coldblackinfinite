@@ -49,7 +49,7 @@ public partial class World
         {
             if (p.Dead || GroundBody(p.Frame) is var i && i < 0 || RoomOf(p).ship != null) continue;
             if (p.Walking && p.Rides == "") foreach (var c in p.Jobs) if (c.Kind == "stake" && c.Qty > 0 && c.Site == p.Frame) { c.Qty = 0; Tell(p, $"Claim marker set at {NameOf(c.Site)}. Report to {NameOf(c.To)}"); Event("clunk", p.Id, 1); }
-            var (fp, _, fr, _) = FramePose(p.Frame); var w = fp + fr * p.Pos - BodyNow[i]; var n = BodyRot(i, BodyAt).Inv() * w.Norm();
+            var (fp, _, fr, _) = FramePose(p.Frame); var w = fp + fr * p.Pos - BodyNow[i]; var n = BodyRot(i, BodyAt).Inv() * w.Norm(); Courier(p, i, n);
             foreach (var pl in PlacesNear(i, n, p.Rides != "" ? RoverScan : FootScan)) if (!Charted.Contains(pl.Id)) Chart(pl, p, t => Tell(p, (p.Rides != "" ? "Rover scanner: " : "") + t));
         }
     }

@@ -47,6 +47,7 @@ public partial class Tester
         await Shot("pt-street", (w, p, s) => Near(w, p, s, new(40, 3, -75), new(33, 4, -24)), 60, Seed);
         await Shot("ct-street", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, 0.6), 60, Seed);
         await Shot("ct-corner", (w, p, s) => Afoot(w, p, s, 128, -350, 600, -520, 0.4), 60, Seed);
+        await Shot("ct-sign", (w, p, s) => Afoot(w, p, s, 124, -356, 129.5, -350.5, 0.5), 60, Seed);
         await Shot("ct-low", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.5), 60, Seed);
         await Shot("ct-high", (w, p, s) => Fly(w, p, s, 9000, 14000, 3500, 0, 0, 0.45), 60, Seed);
         await Shot("ct-dusk", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.02), 60, Seed);
