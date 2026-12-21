@@ -113,7 +113,9 @@ void fragment() {
 			} else gl = 0.0;
 		}
 		if (sealed > 0.5 && kind != 0 && kind != 6) { w *= 0.55; gl *= 0.55; rev *= 0.55; avg *= 0.55; }
-		w = mix(w, avg, melt); glow *= 1.0 - melt * 0.5;
+		// further off, the windows of a floor still read as one band of glass between its spandrels: floors stay plain to see a kilometre away, and only melt into the mean when a floor is a few pixels high
+		float span = max(wy1 - wy0, 0.3), mid = wy1 - wy0 < fh - 0.01 ? band(fv, wy0, wy1, px) * min(avg * fh / span, 1.0) : avg, melt2 = smoothstep(fh * 0.18, fh * 0.5, px);
+		w = mix(w, mix(mid, avg, melt2), melt); glow *= 1.0 - melt * 0.5;
 		// the crown of a tall building: a lit band at the top
 		if (dims.y > 60.0 && kind < 2) glow = max(glow, band(v, H - 1.2, H - 0.5, px) * 1.6);
 		vec3 tint = kind == 0 || kind == 6 ? mix(lin(vec3(0.30, 0.40, 0.48)), lin(vec3(0.38, 0.42, 0.40)), look) : lin(vec3(0.16, 0.19, 0.22));
