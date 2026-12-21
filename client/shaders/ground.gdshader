@@ -33,6 +33,33 @@ vec2 lay(vec2 p, int c) {
 /* How much of the stretch x-a..x+a lies within h of a line of the grid (streets every 120 m, and avenues every 600 m h+7 wide): the box filter of the streets, worked out exactly, so streets far off still show as the share of each pixel they cover. */
 float lines(float x, float a, float P, float h) { float lo = x - a + h, hi = x + a + h; float F1 = floor(hi / P) * 2.0 * h + clamp(hi - floor(hi / P) * P, 0.0, 2.0 * h), F0 = floor(lo / P) * 2.0 * h + clamp(lo - floor(lo / P) * P, 0.0, 2.0 * h); return clamp((F1 - F0) / (2.0 * a), 0.0, 1.0); }
 float st_cover(float x, float a, float h) { return clamp(lines(x, a, 120.0, h) + lines(x, a, 600.0, h + 7.0) - lines(x, a, 600.0, h), 0.0, 1.0); }
+/* Value noise for the grain of a city's surfaces. */
+float hh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
+/* A thin line of width w round 0 in coordinate x, antialiased by the pixel's size px; 0 once the pixel is much wider than the line. */
+float stroke(float x, float w, float px) { return (1.0 - smoothstep(w * 0.5 - px, w * 0.5 + px, abs(x))) * (1.0 - smoothstep(w * 2.0, w * 8.0, px)); }
+/* The close look of a city's ground at p on its plane (px: the pixel's size, m): grain and patching in the asphalt, lane lines, centre lines and zebra crossings, slab joints in the pavements, grass in the lawns. Changes col; says where paint is, for the normal. */
+vec3 close_up(vec2 p, float px, float into, float kind, float u, vec3 col) {
+	float fade = 1.0 - smoothstep(0.4, 2.5, px); if (fade <= 0.0) return col;
+	vec2 k = round(p / 120.0), c = p - k * 120.0, hw = vec2(line_w(k.x), line_w(k.y)) * 0.5; bool zs = abs(c.x) < hw.x, xs = abs(c.y) < hw.y;
+	vec3 out_c = col;
+	if (into < 0.0 && kind < 0.5) {   // asphalt: patches, fine grain, the wear of tyres along each lane
+		float g = vn(p * 0.35) * 0.6 + vn(p * 2.1) * 0.25 + vn(p * 9.0) * 0.15; out_c *= 0.82 + 0.32 * g; float patch = step(0.78, vn(p * 0.07 + 3.0)); out_c *= mix(1.0, 0.8, patch);
+		if (zs != xs) {
+			float across = zs ? c.x : c.y, along = zs ? c.y : c.x, w = zs ? hw.x : hw.y, ch = zs ? hw.y : hw.x, to = abs(along) - ch; float paint = 0.0;
+			if (w > 10.0) { paint += stroke(abs(across) - 1.4, 0.15, px); paint += stroke(abs(across) - 7.5, 0.12, px) * step(fract(along / 9.0), 0.36); out_c = mix(out_c, lin(vec3(0.30, 0.32, 0.28)), (1.0 - smoothstep(1.2 - px, 1.2 + px, abs(across)))); }   // the avenue's median, its edge lines, the lane line between
+			else paint += stroke(across, 0.12, px) * step(fract(along / 9.0), 0.36);   // a street's dashed centre line
+			paint += stroke(abs(across) - (w - 0.45), 0.12, px);   // an edge line along each kerb
+			if (to > 1.0 && to < 4.2) paint = max(paint, (1.0 - smoothstep(0.5 - px, 0.5 + px, abs(fract(across / 1.2) - 0.5) * 1.2 + 0.3)) * (1.0 - smoothstep(4.0, 12.0, px * 8.0)));   // zebra crossing before the corner
+			if (to > 4.6 && to < 5.0) paint = max(paint, step(0.0, across) * stroke(to - 4.8, 0.3, px));   // the line traffic slows to
+			out_c = mix(out_c, lin(vec3(0.82, 0.82, 0.78)) * (0.85 + 0.15 * g), clamp(paint, 0.0, 1.0) * 0.9);
+		}
+	} else if (into < 0.25) out_c *= 0.92 + 0.12 * vn(p * 3.0);   // the kerb
+	else if (into < 4.5 || kind > 1.5 || kind < 0.5 && u > 0.55) {   // paving: slabs with joints, each a shade of its own
+		vec2 s = p / 1.5; vec2 id = floor(s); out_c *= 0.9 + 0.16 * hh(id) + 0.06 * vn(p * 4.0); vec2 f = abs(fract(s) - 0.5) * 1.5; float j = max(stroke(f.x - 0.75, 0.02, px), stroke(f.y - 0.75, 0.02, px)); out_c *= 1.0 - 0.35 * j;
+	} else { float gr = vn(p * 0.6) * 0.5 + vn(p * 5.0) * 0.3 + vn(p * 23.0) * 0.2; out_c *= 0.75 + 0.5 * gr; out_c = mix(out_c, out_c * vec3(1.15, 1.05, 0.7), step(0.7, vn(p * 0.2 + 7.0)) * 0.5); }   // lawn and planted yards
+	return mix(col, out_c, fade);
+}
 float cover2(vec2 p, vec2 a, float h) { return 1.0 - (1.0 - st_cover(p.x, a.x, h)) * (1.0 - st_cover(p.y, a.y, h)); }
 void vertex() {
 	bdir = vec3(UV.x, UV.y, UV2.x); vis = UV2.y; bp = VERTEX + base; bn = NORMAL; town = CUSTOM0.xy; plane = CUSTOM1.xy; city = int(round(CUSTOM0.z * 255.0));   // how built up; where on which city's plane
@@ -56,7 +83,7 @@ void fragment() {
 		float A, K, B;
 		if (l.y > 0.5 || l.x < 0.0 && (abs(plane.x) < 16.0 && plane.y > port_g[city].z - 20.0 && plane.y < port_g[city].w)) { float fw = max(a.x, a.y) * 2.0; A = 1.0 - smoothstep(-fw, fw, l.x); K = 1.0 - smoothstep(0.25 - fw, 0.25 + fw, l.x); B = 1.0 - smoothstep(4.5 - fw, 4.5 + fw, l.x); }   /* the port's grounds, drawn as they are */
 		else { vec4 g = port_g[city]; vec2 c = clamp(plane, g.xz, g.yw); float inside = 1.0 - smoothstep(0.0, max(a.x, a.y) * 2.0 + 1.0, length(plane - c)); A = cover2(plane, a, 8.0); K = cover2(plane, a, 8.25); B = cover2(plane, a, 12.5); A *= 1.0 - inside; K *= 1.0 - inside; B *= 1.0 - inside; yard = mix(yard, lin(vec3(0.25, 0.34, 0.18)), inside); }
-		vec3 tc = asphalt * A + kerb * (K - A) + pave * (B - K) + yard * (1.0 - B);
+		vec3 tc = asphalt * A + kerb * (K - A) + pave * (B - K) + yard * (1.0 - B); tc = close_up(plane, max(a.x, a.y) * 2.0, l.x, l.y, u, tc);
 		col = mix(col, tc, clamp(u * 5.0, 0.0, 1.0)); tw.y = A;
 	}
 	float px = reg_px(dFdx(bp), dFdy(bp)); wet = sea ? smoothstep(0.502, 0.499, alpha) : 0.0; rough = 0.5; if (px < 1.2 && wet < 1.0) {   /* close enough to see the soil itself */
