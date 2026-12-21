@@ -49,7 +49,7 @@ def body(s, icon=False):
     # the cargo tray over the back wheels, with low sides and tie-down rails
     s.box(-.62, .62, .66, .7, .72, 1.62, "dplate", .004)
     for x in (-.62, .62): s.box(x - .02, x + .02, .7, .9, .72, 1.62, D, .004); s.tube([(x, .9, .76), (x, .98, .8), (x, .98, 1.54), (x, .9, 1.58)], .012, "steel", 8, .03)
-    s.box(-.62, .62, .7, .88, 1.6, 1.64, D, .004); s.box(-.4, .4, .7, .96, .8, 1.15, "paint_olive", .02); s.box(-.38, .38, .96, .98, .82, 1.13, "webbing", .004)   # a crate strapped down
+    s.box(-.62, .62, .7, .88, 1.6, 1.64, D, .004)   # what rides on it is drawn by the game (client/src/RoverViews.cs)
     # the scanner mast at the back corner: a pole, a dish turned to the ground ahead, a whip aerial
     s.cyl((.5, .9, 1.5), (.5, 2.35, 1.5), .024, "steel", 12); s.lathe((.5, 2.2, 1.5), V((0, -.4, -1)).normalized(), [(0, .0), (.0, .02), (.06, .17), (.08, .19), (.085, 0)], "white", 28); s.cyl((.5, 2.35, 1.5), (.5, 3.2, 1.5), .004, "steel", 6)
     s.lathe((.5, 3.2, 1.5), (0, 1, 0), [(0, .012), (.02, .012), (.03, 0)], "red", 10)

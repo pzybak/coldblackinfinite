@@ -7,6 +7,8 @@ public class Rover
     public string Id = "", Owner = "", OwnerName = "", Frame = "", Rider = ""; /// <summary>Where its wheels meet the ground, in its frame, and how it stands.</summary>
     public D3 Pos; public Quat Rot = Quat.Identity; /// <summary>Charge left, %.</summary>
     public double Battery = 100;
+    /// <summary>What is strapped down on the cargo tray over the back wheels: things too big for a pack, each where it rests in the rover's axes (Pos), front first.</summary>
+    public List<Drop> Tray = new();
 }
 
 public partial class World
@@ -24,6 +26,10 @@ public partial class World
     public static readonly D3 RoverEye = new(0, 1.72, 0.2);
     /// <summary>How near (m) a rover must stand to a ship's outline to be loaded into her hold.</summary>
     public const double RoverLoad = 9;
+    /// <summary>The cargo tray: how long it is along the rover, m, where it starts and its floor (art/rover.py). Things go on it one behind the other.</summary>
+    public const double TrayLength = 0.9, TrayFront = 0.72, TrayFloor = 0.7;
+    /// <summary>Whether something this big goes on the rover's tray beside what is there.</summary>
+    public static bool TrayFits(Rover v, Drop d) => v.Tray.Sum(x => SizeOf(x.Big).Z) + SizeOf(d.Big).Z <= TrayLength + 0.02;
 
     public List<Rover> Rovers = new(); int _nextRover = 1;
     public Rover? RoverOf(Player p) => p.Rides == "" ? null : Rovers.FirstOrDefault(v => v.Id == p.Rides);
@@ -136,13 +142,27 @@ public partial class World
     /// <summary>A parked rover driven up beside a landed ship goes into her hold, if there is room.</summary>
     void LoadRover(Player p, Rover v)
     {
-        if (v.Rider != "" || !May(p, v.Owner)) return; var (vp, _) = RoverPose(v); var s = Ships.Where(x => x.Landed && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad).MinBy(x => EnvGap(x, vp)); if (s == null) { Tell(p, "Drive it up beside a landed ship of yours to load it"); return; }
+        if (v.Rider != "" || !May(p, v.Owner)) return; if (v.Tray.Count > 0) { Tell(p, "Take what is on the tray off first"); return; } var (vp, _) = RoverPose(v); var s = Ships.Where(x => x.Landed && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad).MinBy(x => EnvGap(x, vp)); if (s == null) { Tell(p, "Drive it up beside a landed ship of yours to load it"); return; }
         if (s.HoldMax - s.CargoBulk() < Items.Get("rover").Bulk) { Tell(p, $"No room in the hold of {s.Name}"); return; } Rovers.Remove(v); AddCargo(s, "rover", 1); Tidy(); Tell(p, $"Rover loaded into the hold of {s.Name}"); Event("rover_out", p.Id, 0.8);
+    }
+    /// <summary>What is carried in both hands goes on the tray of a parked rover, behind what is there, if there is room.</summary>
+    void OnTray(Player p, Rover v)
+    {
+        if (p.Load is not { } d || v.Rider != "" || !May(p, v.Owner)) return; if (!TrayFits(v, d)) { Tell(p, "No room on the tray"); return; }
+        double z = TrayFront + v.Tray.Sum(x => SizeOf(x.Big).Z) + SizeOf(d.Big).Z / 2; p.Load = null; d.Frame = ""; d.Pos = new(0, TrayFloor, z); d.Turn = 0; v.Tray.Add(d); Event("clunk", p.Id, 0.6);
+    }
+    /// <summary>The last thing put on a parked rover's tray comes off into both hands.</summary>
+    void OffTray(Player p, Rover v)
+    {
+        if (p.Load != null || p.Seated || v.Rider != "" || v.Tray.Count == 0 || !May(p, v.Owner)) return; var d = v.Tray[^1]; v.Tray.RemoveAt(v.Tray.Count - 1); p.Load = d; Event("pick", p.Id, 1);
     }
     /// <summary>What a rover offers to somebody looking at it.</summary>
     Aim RoverAim(Player p, string key)
     {
         if (RoverKey(key) is not { } v) return new(key, "", ""); var (vp, _) = RoverPose(v); bool near = Ships.Any(x => x.Landed && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad);
-        return new(key, $"Ground rover  battery {v.Battery:0}%", v.Rider != "" ? "" : p.Load != null ? "" : "drive", 0, v.Rider != "" ? "" : p.Load != null ? "your hands are full" : near ? "{key:alt} load into the hold" : "");
+        string name = $"Ground rover  battery {v.Battery:0}%" + (v.Tray.Count > 0 ? "  on the tray: " + string.Join(", ", v.Tray.Select(d => NameOf(d).ToLower())) : "");
+        if (v.Rider != "") return new(key, name, "");
+        if (p.Load is { } l) return TrayFits(v, l) ? new(key, name, "put it on the tray") : new(key, name, "", 0, "no room on the tray");
+        return new(key, name, "drive", 0, v.Tray.Count > 0 ? $"{{key:alt}} take the {NameOf(v.Tray[^1]).ToLower()} off the tray" : near ? "{key:alt} load into the hold" : "");
     }
 }

@@ -637,6 +637,25 @@ T("rovers: out of the hold of a landed ship, driven across the ground, out of th
     Is(least > 0.3, $"drove into her: {least:0.00} m"); for (int k = 0; k < 120; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3);
     Beside(); Is(w.Look(p) is { Alt: var al } && al.Contains("load"), $"no loading offered: {w.Look(p)}"); Alt(w, p); Is(s.Cargo.GetValueOrDefault("rover") == 1 && w.Rovers.Count == 0, $"not loaded: {s.Cargo.GetValueOrDefault("rover")}");
 });
+T("rovers: an extractor on the tray rides along, two canisters fit where a second extractor does not, and a loaded tray keeps it out of the hold", () =>
+{
+    var w = Landed(out var s, out var b, out var p); s.Cargo["rover"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3);
+    w.Submit(p.Id, new CItem("take", "rover")); w.Tick(); var v = w.Rovers[0];
+    void Face(D3 wp) { var (fp, _, fr, _) = w.FramePose(p.Frame); var aim = fr.Inv() * (wp - fp) - p.Eye; p.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p.Pitch = Math.Asin(aim.Norm().Y); }
+    void Stand(D3 off, D3 look) { p.Frame = v.Frame; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = v.Pos + v.Rot * off; p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Run(w, 0.3); Face(w.RoverPose(v).pos + w.RoverPose(v).rot * look); }
+    void Behind() => Stand(new(0, 0, 3.4), new(0, 0.9, 1.2));
+    p.Load = new Drop { Big = "extractor" }; Behind(); Is(w.Look(p) is { Use: "put it on the tray" }, $"no tray offered: {w.Look(p)}"); Hold(w, p, 0.1);
+    Is(p.Load == null && v.Tray.Count == 1 && v.Tray[0].Big == "extractor", $"not on the tray: hands {p.Load?.Big}, tray {v.Tray.Count}"); Is(w.Look(p) is { Name: var nm } && nm.Contains("extractor"), $"the tray is not shown: {w.Look(p)?.Name}");
+    p.Load = new Drop { Big = "extractor" }; Is(w.Look(p) is { Use: "" } && !World.TrayFits(v, p.Load), "a second extractor fits"); p.Load = null;
+    var at = w.RoverPose(v).pos; Stand(new(-2.4, 0, 0), new(0, 0.8, 0)); Hold(w, p, 0.2); Is(p.Rides == v.Id, $"not in the seat: {w.Look(p)} hands {p.Load?.Big} at {(p.Pos - v.Pos)} frames {p.Frame == v.Frame} walking {p.Walking} pitch {p.Pitch:0.00}");
+    for (int k = 0; k < 60 * 6; k++) { w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); } for (int k = 0; k < 60 * 6 && p.Vel.With(1, 0).Length > 0.05; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); }
+    w.Submit(p.Id, new CInput(default)); w.Tick(); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3); double moved = (w.RoverPose(v).pos - at).Length;
+    Is(p.Rides == "" && moved > 20 && v.Tray.Count == 1, $"drove {moved:0} m, out {p.Rides == ""}, tray {v.Tray.Count}"); var back = World.Load(w.Save()); Is(back.Rovers[0].Tray is [{ Big: "extractor" }], "the tray is not saved");
+    Behind(); Is(w.Look(p) is { Alt: var al } && al.Contains("off the tray"), $"no taking off offered: {w.Look(p)}"); Alt(w, p); Is(p.Load?.Big == "extractor" && v.Tray.Count == 0, $"not taken off: hands {p.Load?.Big}, tray {v.Tray.Count}");
+    p.Load = null; foreach (var k in new[] { 0, 1 }) { p.Load = new Drop { Big = World.Canister, Items = { ["ferrite"] = 8 } }; Behind(); Hold(w, p, 0.1); } Is(v.Tray.Count == 2 && p.Load == null, $"two canisters: tray {v.Tray.Count}, hands {p.Load?.Big}");
+    var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var near = gp.rot.Inv() * (s.Pos + side * (s.Def.Envelope.Max.X + 4) - gp.pos); v.Frame = s.LandedAt; v.Pos = near.With(1, w.Floor(v.Frame, near)); Behind(); Alt(w, p); Is(w.Rovers.Count == 1 && p.Load?.Big == World.Canister, $"loaded with things on the tray: {w.Rovers.Count} rovers");
+    Console.WriteLine($"        an extractor rode {moved:0} m on the tray; two canisters fit; a full tray stays out of the hold");
+});
 T("air: gas and ice giants have no ground: no places, no landing, and a ship sinking through the cloud tops is crushed, not stopped", () =>
 {
     var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; Run(w, 0.5); var s = w.Ships[0]; foreach (var f in s.Faults.ToList()) s.Repair(f); var gs = w.Sys.Bodies.Where(Air.Giant).ToList(); Is(gs.Count > 0 && gs.All(b => !b.Landable && w.PlacesNear(b.Id, D3.Up, 90000).Count == 0), $"{gs.Count} giants, none landable");

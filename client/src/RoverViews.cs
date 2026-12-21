@@ -4,7 +4,7 @@ namespace ColdBlack.Client;
 /// <summary>A rover as drawn: its body, its wheels turning as it rolls and the front pair steered, its headlights while somebody drives it, and the screen on its dash.</summary>
 public partial class RoverView : Node3D
 {
-    public Rover V = null!; Node3D _m = null!; readonly Node3D[] _wheel = new Node3D[4]; readonly SpotLight3D[] _lamp = new SpotLight3D[2]; Label3D _screen = null!; float _roll, _steer, _next; Vector3 _was; Quaternion _wasQ = Quaternion.Identity; bool _has;
+    public Rover V = null!; Node3D _m = null!; readonly Node3D[] _wheel = new Node3D[4]; readonly SpotLight3D[] _lamp = new SpotLight3D[2]; Label3D _screen = null!; float _roll, _steer, _next; Vector3 _was; Quaternion _wasQ = Quaternion.Identity; bool _has; Node3D? _tray; string _trayWas = "";
     public override void _Ready()
     {
         _m = Models.Make("rover", this); string[] n = { "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr" }; for (int i = 0; i < 4; i++) _wheel[i] = Models.Part(_m, n[i]);
@@ -21,10 +21,16 @@ public partial class RoverView : Node3D
             float run = (at - _was).Dot(fwd); _roll += run / 0.42f; float yaw = (_wasQ.Inverse() * q).GetEuler().Y / dt, sp = run / dt; float want = mine ? -(float)me.In.X * 0.55f / (1 + Mathf.Abs(sp) / 6) : Mathf.Abs(sp) > 0.5f ? Mathf.Clamp(Mathf.Atan(yaw * 2.4f / sp), -0.55f, 0.55f) : _steer;
             _steer = Mathf.Lerp(_steer, want, 1 - Mathf.Exp(-dt * 8));
         }
-        _was = at; _wasQ = q; _has = true;
+        _was = at; _wasQ = q; _has = true; Tray();
         for (int i = 0; i < 4; i++) _wheel[i].Basis = (i < 2 ? new Basis(Vector3.Up, _steer) : Basis.Identity) * new Basis(Vector3.Right, -_roll);
         foreach (var l in _lamp) l.Visible = driven; if ((_next -= dt) > 0) return; _next = 0.25f; _screen.Visible = driven;
         if (driven) _screen.Text = mine ? Readout(w, me) : $"BAT {V.Battery:0}%";
+    }
+    /// <summary>What rides on the cargo tray, strapped down where the sim put it; made again only when that changes.</summary>
+    void Tray()
+    {
+        var key = string.Join(",", V.Tray.Select(d => d.Big + d.Items.Sum(i => i.Value))); if (key == _trayWas) return; _trayWas = key; _tray?.QueueFree(); _tray = null; if (V.Tray.Count == 0) return;
+        _tray = new Node3D(); AddChild(_tray); foreach (var d in V.Tray) { var m = Carry.Model(d); m.Position = d.Pos.V(); m.Rotation = new(0, (float)d.Turn + Mathf.Pi, 0); _tray.AddChild(m); }
     }
     /// <summary>What the rover's own instruments know: its speed and charge, which way it heads, and the beacons it hears: the camps on this ground, and the places its driver's work is at.</summary>
     string Readout(World w, Player me)
@@ -46,11 +52,11 @@ public partial class Main
     Node3D? Holder(string frame)
     {
         if (_ships.TryGetValue(frame, out var s)) return s; if (_sites.TryGetValue(frame, out var v)) return v; if (!World.IsGround(frame) || W!.Spot(frame) == null) return null; _groundUsed.Add(frame);
-        if (!_grounds.TryGetValue(frame, out var g)) { g = new Node3D(); _world.AddChild(g); _grounds[frame] = g; PlaceGround(g, frame); } return g;
+        if (!_grounds.TryGetValue(frame, out var g) || !IsInstanceValid(g)) { g = new Node3D(); _world.AddChild(g); _grounds[frame] = g; PlaceGround(g, frame); } return g;
     }
     void PlaceGround(Node3D g, string frame) { var (fp, _, fr, _) = W!.FramePose(_b.Frame); var (gp, _, gr, _) = W.FramePose(frame); var inv = fr.Inv(); g.Transform = new Transform3D(new Basis((inv * gr).Q()), (inv * (gp - fp)).V()); }
     /// <summary>Keeps each stretch of ground where it is relative to the eye, and lets go of those nothing stands on.</summary>
-    void Grounds() { foreach (var (id, g) in _grounds.ToList()) { if (_groundUsed.Contains(id) || g.GetChildCount() > 0) PlaceGround(g, id); else { g.QueueFree(); _grounds.Remove(id); } } _groundUsed.Clear(); }
+    void Grounds() { foreach (var (id, g) in _grounds.ToList()) { if (!IsInstanceValid(g)) { _grounds.Remove(id); continue; } if (_groundUsed.Contains(id) || g.GetChildCount() > 0) PlaceGround(g, id); else { g.QueueFree(); _grounds.Remove(id); } } _groundUsed.Clear(); }
     /// <summary>Every rover near: the local player's own drawn where the camera is, one somebody else drives under them, the rest where they were parked. Then its sounds, for whoever is in its seat.</summary>
     void Rovers(World w, float dt)
     {
