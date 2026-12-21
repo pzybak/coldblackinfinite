@@ -48,12 +48,20 @@ public partial class Tester
         await Shot("ct-street", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, 0.6), 60, Seed);
         await Shot("ct-corner", (w, p, s) => Afoot(w, p, s, 128, -350, 600, -520, 0.4), 60, Seed);
         /* a bench on the pavement, from the road side: the n-th found going out from the port */
-        (double x, double z, double ox, double oz) Bench(World w, int nth) { var c = C(w); var all = new List<(double, double, double, double)>(); for (long i = 1; i < 8 && all.Count <= nth; i++) for (long j = -5; j <= -2; j++) StreetView.Place(c, i, j, (k, x, z, ox, oz) => { if (k == StreetView.Bench) all.Add((x, z, ox, oz)); }); return all[Math.Min(nth, all.Count - 1)]; }
+        (double x, double z, double ox, double oz) Bench(World w, int nth) { var c = C(w); var all = new List<(double, double, double, double)>(); for (long i = 1; i < 8 && all.Count <= nth; i++) for (long j = -5; j <= -2; j++) StreetView.Place(c, i, j, (k, x, z, ox, oz, _) => { if (k == StreetView.Bench) all.Add((x, z, ox, oz)); }); return all[Math.Min(nth, all.Count - 1)]; }
         foreach (var (nm, nth) in new[] { ("ct-bench", 0), ("ct-bench2", 3), ("ct-bench3", 7) }) await Shot(nm, (w, p, s) => { var (x, z, ox, oz) = Bench(w, nth); Afoot(w, p, s, x + ox * 3.2 + oz * 1.5, z + oz * 3.2 - ox * 1.5, x - ox * 0.5, z - oz * 0.5, 0.5); }, 60, Seed);
         await Shot("ct-sign", (w, p, s) => Afoot(w, p, s, 124, -356, 129.5, -350.5, 0.5), 60, Seed);
         await Shot("ct-parked", (w, p, s) => { Afoot(w, p, s, 15, -640, 2, -700, 0.5); var c = C(w); var id = c.Frame(2, -700); var g = w.Spot(id)!; var n = c.Dir(2, -700); double lift = -s.H.Feet.Min(f => f.Y);
             s.Dock = DockState.Free; s.DockedAt = ""; s.Landed = true; s.LandedAt = id; s.LandRot = Quat.Identity; s.LandPos = g.Rot.Inv() * (n * (c.Land.R + c.Land.Height(n) + lift) - g.Origin); w.Tick(); }, 120, Seed);
         await Shot("ct-low", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.5), 60, Seed);
+        /* seed 1's capital is sealed in from foul air */
+        await Shot("ct-sealed-street", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, 0.6), 60, 1);
+        await Shot("ct-sealed-front", (w, p, s) => Afoot(w, p, s, 127, -340, 160, -322, 0.5), 60, 1);
+        await Shot("ct-sealed-in", (w, p, s) => Afoot(w, p, s, 130.5, -345, 131, -300, 0.5), 60, 1);
+        await Shot("ct-sealed-night", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, -0.3), 60, 1);
+        await Shot("ct-sealed-roof", (w, p, s) => { var (x, z) = Find(w, 2); Fly(w, p, s, x - 40, z - 40, 70, x + 120, z + 120, 0.6); }, 60, 1);
+        await Shot("ct-sealed-dome", (w, p, s) => { var c = C(w); var (pi, pj) = Enumerable.Range(1, 30).SelectMany(a => Enumerable.Range(-30, 61).Select(b => ((long)a, (long)b))).First(q => c.Land.Park(c, q.Item1, q.Item2)); var (x0, x1, z0, z1) = Terrain.BlockAt(pi, pj); Fly(w, p, s, x0 - 160, z0 - 160, 90, (x0 + x1) / 2, (z0 + z1) / 2, 0.5); }, 60, 1);
+        await Shot("ct-sealed-low", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.5), 60, 1);
         await Shot("ct-high", (w, p, s) => Fly(w, p, s, 9000, 14000, 3500, 0, 0, 0.45), 60, Seed);
         await Shot("ct-dusk", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.02), 60, Seed);
         await Shot("ct-night", (w, p, s) => Fly(w, p, s, 3000, 6000, 900, 0, 0, -0.3), 60, Seed);

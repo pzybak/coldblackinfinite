@@ -2,6 +2,8 @@
 Each stands at its own origin on the roof, X and Z along the building's sides, Y up. Far century, practical: pale composite housings, dark steel frames, lights as thin lines."""
 from station import *
 from mathutils import Matrix
+import math
+import hull as K
 
 def new(name, seed): s = Set(name, seed); s.limit, s.reach = 8.0, 2.0; return s
 
@@ -36,9 +38,10 @@ def mast():
     s.lathe((0, H + 0.1, 0), (0, 1, 0), [(0, 0.12), (0.18, 0.12), (0.2, 0)], "glow_red", 10)
     s.box(-1.2, 1.2, 0, 0.25, -1.2, 1.2, "concrete_pale", 0)
     return s
-def garden():
-    """A roof garden ten metres square: timber deck, raised beds of shrubs and small trees, benches, a glass rail round it, low lamps."""
-    s = new("rf_garden", 604); r = s.r; R = 5.0
+def garden(name="rf_garden", glazed=False):
+    """A roof garden ten metres square: timber deck, raised beds of shrubs and small trees, benches, a glass rail round it, low lamps.
+    Glazed, for a city sealed in from its air: the same garden under a glasshouse, steel frames every 2.5 m, glass walls to 2.6 m and a pitched glass roof to a ridge at 4 m, a lock door at one end."""
+    s = new(name, 604); r = s.r; R = 5.0
     s.box(-R, R, 0, 0.12, -R, R, "planks_pale", 0)
     for x0, x1, z0, z1 in ((-R, -R + 1.4, -R, R), (R - 1.4, R, -R, R), (-R + 1.4, -1.0, -R, -R + 1.2), (1.0, R - 1.4, R - 1.2, R)):
         s.box(x0, x1, 0.12, 0.6, z0, z1, "concrete_pale", 0); s.box(x0 + 0.08, x1 - 0.08, 0.55, 0.58, z0 + 0.08, z1 - 0.08, "soil", 0)
@@ -50,6 +53,22 @@ def garden():
     for x in (-1.5, 1.5): s.box(x - 0.9, x + 0.9, 0.12, 0.5, -0.25, 0.25, "walnut", 0)
     for x0, x1, z0, z1 in ((-R, R, -R - 0.02, -R), (-R, R, R, R + 0.02), (-R - 0.02, -R, -R, R), (R, R + 0.02, -R, R)): s.box(x0, x1, 0.12, 1.2, z0, z1, "glass_rail", 0); s.box(min(x0, x1), max(x0, x1), 1.2, 1.25, z0 - 0.02, z1 + 0.02, "steel_dark", 0)
     for x, z in ((-2.5, 0.0), (2.5, 0.0), (0.0, -3.0), (0.0, 3.0)): s.cyl((x, 0.12, z), (x, 0.7, z), 0.04, "steel_dark", 6); s.box(x - 0.06, x + 0.06, 0.62, 0.68, z - 0.06, z + 0.06, "glow_street", 0)
+    if glazed:
+        G, E, T = R + 0.15, 2.6, 4.0   # the glass's half width, its eaves and its ridge
+        for x in (-G, -G / 2, 0.0, G / 2, G):
+            for z in (-G, G): s.box(x - 0.05, x + 0.05, 0.12, E, z - 0.05, z + 0.05, "steel_dark", 0.006)
+            s.tube([(x, E, -G), (x, T, 0.0), (x, E, G)], 0.045, "steel_dark", 8, 0.0, 1)
+        for z in (-G, -G / 2, 0.0, G / 2, G):
+            for x in (-G, G): s.box(x - 0.05, x + 0.05, 0.12, E, z - 0.05, z + 0.05, "steel_dark", 0.006)
+        s.box(-G, G, T - 0.06, T + 0.06, -0.06, 0.06, "steel_dark", 0.006)
+        for z0, z1 in ((-G, G),): s.box(-G, G, E - 0.06, E, z0 - 0.06, z0 + 0.06, "steel_dark", 0.006); s.box(-G, G, E - 0.06, E, z1 - 0.06, z1 + 0.06, "steel_dark", 0.006)
+        for z in (-G, G): s.box(-G, G, 0.12, E, z - 0.01, z + 0.01, "glass_gallery", 0)
+        for x in (-G, G): s.box(x - 0.01, x + 0.01, 0.12, E, -G, G, "glass_gallery", 0)
+        for q in (-1, 1): K.slab(s, [(-G, E, q * G), (G, E, q * G), (G, T, 0.0), (-G, T, 0.0)], 0.02, "glass_gallery", 0, 0)
+        s.at = Matrix.Rotation(math.pi / 2, 4, "Y")   # the gables: a triangle across Z, made along X
+        for x in (-G, G): s.prism([(G, E), (-G, E), (0.0, T)], x - 0.01, x + 0.01, "glass_gallery", 0)
+        s.at = Matrix.Identity(4)
+        s.box(-G - 0.04, -G + 0.04, 0.12, 2.3, -0.7, 0.7, "steel_dark", 0.006); s.box(-G - 0.05, -G - 0.04, 0.2, 2.2, -0.6, 0.6, "glass_smoke", 0); s.box(-G - 0.06, -G - 0.04, 2.32, 2.42, -0.6, 0.6, "glow_panel", 0)
     return s
 def pad():
     """A landing pad eighteen metres square: a grey deck, the landing circle and its mark in white, lights round the edge, a small hut with a windsock."""
@@ -83,4 +102,4 @@ def tanks():
     s.cyl((-1.3, 1.2, 0), (-1.3, 0.0, 0), 0.08, "pipe_grey", 10)
     return s
 
-ALL = {"rf_plant": plantroom, "rf_cool": cool, "rf_mast": mast, "rf_garden": garden, "rf_pad": pad, "rf_solar": solar, "rf_tank": tanks}
+ALL = {"rf_glasshouse": lambda: garden("rf_glasshouse", True), "rf_plant": plantroom, "rf_cool": cool, "rf_mast": mast, "rf_garden": garden, "rf_pad": pad, "rf_solar": solar, "rf_tank": tanks}

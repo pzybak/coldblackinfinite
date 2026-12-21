@@ -88,4 +88,63 @@ def planter():
     for i in range(7): plant(s, -1.3 + i * 0.43, 0.52, s.r.uniform(-0.2, 0.2), 0.55, "leaf" if i % 2 else "fern", 10)
     return s
 
-ALL = {"st_sign": sign, "st_lamp": lamp, "st_tree": tree, "st_tree_far": lambda: tree(True), "st_bench": bench, "st_bollard": bollard, "st_shelter": shelter, "st_pillar": pillar, "st_bin": bin_, "st_planter": planter}
+GH, GD, GL = 4.8, 4.25, 6.5   # a sealed gallery's height, its depth from the glass on the kerb back into the facade, and the length of one bay
+def gal_rib(s, x):
+    """A portal of the gallery at x: a column on the kerb, a beam back to the facade under the glass, a light strip under the beam."""
+    s.box(x - 0.07, x + 0.07, 0, GH + 0.18, -0.07, 0.1, "steel_dark", 0.01); s.box(x - 0.06, x + 0.06, GH - 0.32, GH, -GD, 0.0, "steel_dark", 0.01)
+    s.box(x - 0.045, x + 0.045, GH - 0.34, GH - 0.32, -GD + 0.3, -0.25, "glow_street", 0); s.box(x - 0.08, x + 0.08, GH - 0.42, GH, -GD, -GD + 0.12, "steel_dark", 0.01)
+def gallery():
+    """One bay of the glazed gallery that covers the pavements of a city sealed in from its air: glass from a dark plinth on the kerb up to a flat glass roof that runs back into the facade, a portal at its start, a mullion and a transom, a purlin, a gutter and a fascia.
+    The bay runs from x = 0 to GL (backwards along the kerb as client/src/StreetView.cs places it, so its portal is at the far end); z = 0 is the glass on the kerb, the facade is at z = -GD. Stretched a little along X to fill a block's side exactly."""
+    s = new("st_gallery", 311); gal_rib(s, 0)
+    s.box(0, GL, 0, 0.4, -0.06, 0.12, "granite", 0.02); s.box(0, GL, 0.4, GH, -0.01, 0.01, "glass_gallery", 0)
+    s.box(0, GL, GH, GH + 0.02, -GD, 0.0, "glass_gallery", 0); s.box(0, GL, GH, GH + 0.2, 0.0, 0.14, "steel_dark", 0.01); s.box(0, GL, GH - 0.18, GH + 0.04, -GD, -GD + 0.22, "steel_dark", 0.01)
+    s.box(GL / 2 - 0.025, GL / 2 + 0.025, 0.4, GH, -0.02, 0.05, "steel_dark", 0.004); s.box(0, GL, 2.58, 2.62, -0.02, 0.05, "steel_dark", 0.004); s.box(0, GL, GH - 0.1, GH, -GD / 2 - 0.035, -GD / 2 + 0.035, "steel_dark", 0.004)
+    return s
+def gal_door(s, c, along_x):
+    """A lock into the gallery: a steel portal, two sliding glass leaves, a lit lintel, and a glass vestibule 1.2 m deep inside with a second pair of doors. c is the middle of the doorway along the wall; along_x says the wall runs along X (the kerb) rather than Z (an end)."""
+    def B(a0, a1, y0, y1, d0, d1, m, bv): s.box(a0, a1, y0, y1, d0, d1, m, bv) if along_x else s.box(-d1, -d0, y0, y1, a0, a1, m, bv)
+    W, H, V = 1.25, 2.9, 1.2
+    for a in (c - W, c + W): B(a - 0.09, a + 0.09, 0, H + 0.3, -0.06, 0.12, "steel_dark", 0.01)
+    B(c - W - 0.09, c + W + 0.09, H, H + 0.3, -0.06, 0.14, "steel_dark", 0.01); B(c - W + 0.1, c + W - 0.1, H + 0.08, H + 0.2, 0.14, 0.15, "glow_panel", 0)
+    for a0, a1 in ((c - W + 0.05, c - 0.02), (c + 0.02, c + W - 0.05)): B(a0, a1, 0.05, H, 0.03, 0.05, "glass_smoke", 0); B(a0, a1, 0.05, 0.18, 0.02, 0.06, "steel_dark", 0.004)
+    B(c - W, c + W, 0, 0.02, -V, 0.1, "steel_dark", 0.004)
+    for a in (c - W, c + W): B(a - 0.01, a + 0.01, 0.05, H, -V, -0.06, "glass_gallery", 0); B(a - 0.04, a + 0.04, 0, H, -V - 0.04, -V + 0.04, "steel_dark", 0.006)
+    B(c - W, c + W, H, H + 0.03, -V, -0.06, "glass_gallery", 0); B(c - W - 0.04, c + W + 0.04, H - 0.06, H + 0.04, -V - 0.04, -V + 0.04, "steel_dark", 0.006)
+    for a0, a1 in ((c - W + 0.05, c - 0.02), (c + 0.02, c + W - 0.05)): B(a0, a1, 0.05, H - 0.06, -V - 0.01, -V + 0.01, "glass_smoke", 0)
+def gallery_door():
+    """A lock in the gallery's glass on the kerb, where a crossing comes over the road: centred on x = 0."""
+    s = new("st_gallery_door", 312); gal_door(s, 0.0, True); return s
+def gallery_end():
+    """The end of a block's gallery at a corner: a portal and a glass end wall at x = 0 across the pavement, closing the corner, with the lock where the crossing over the next road comes in."""
+    s = new("st_gallery_end", 313)
+    s.box(-0.06, 0.12, 0, 0.4, -GD, 0.0, "granite", 0.02); s.box(-0.01, 0.01, 0.4, GH, -GD, 0.0, "glass_gallery", 0); s.box(-0.07, 0.14, GH, GH + 0.2, -GD, 0.14, "steel_dark", 0.01)
+    gal_door(s, -2.3, False); return s
+
+def dome():
+    """A geodesic glass dome over a park, for a city sealed in from its air: a half sphere of radius 1 and 1 high (client/src/DomeView.cs stretches it over the park), steel struts along the edges of its triangles, glass in them, a stone ring at its foot with a lock at each quarter."""
+    s = new("st_dome", 314); s.limit, s.reach = 40.0, 40.0
+    src = bmesh.new(); bmesh.ops.create_icosphere(src, subdivisions=3, radius=1.0)
+    for v in src.verts:
+        x, y, z = v.co.x, v.co.z, -v.co.y   # the poles up
+        if -0.2 < y < 0.12: y = 0.0; l = math.hypot(x, z); x, z = x / l, z / l   # the ring of the foot flattened onto the ground
+        v.co = V((x, y, z))
+    src.verts.index_update(); src.edges.index_update(); keep = [f for f in src.faces if max(v.co.y for v in f.verts) > 0.01]
+    glass = bmesh.new(); vm = {}
+    for f in keep:
+        vs = [vm.setdefault(v.index, glass.verts.new(v.co)) for v in f.verts]; glass.faces.new(vs)
+    bmesh.ops.recalc_face_normals(glass, faces=glass.faces); s.add(glass, "glass_gallery", 0)
+    done = set()
+    for f in keep:
+        for e in f.edges:
+            if e.index in done: continue
+            done.add(e.index); a, b = e.verts[0].co, e.verts[1].co
+            if a.y < 0.001 and b.y < 0.001: continue
+            s.cyl(tuple(a), tuple(b), 0.0035, "steel_dark", 6, 0)
+    s.lathe((0, 0, 0), (0, 1, 0), [(0, 1.02), (0.035, 1.02), (0.04, 1.005), (0.04, 0.99), (0, 0.99)], "granite", 64)
+    for k in range(4):
+        a = k * math.pi / 2; s.at = Matrix.Translation(V((math.cos(a), 0, math.sin(a)))) @ Matrix.Rotation(-a, 4, "Y")
+        s.box(-0.045, 0.045, 0, 0.15, -0.035, 0.035, "steel_dark", 0); s.box(-0.04, 0.04, 0.005, 0.13, -0.036, 0.036, "glass_smoke", 0); s.box(-0.04, 0.04, 0.132, 0.14, 0.035, 0.037, "glow_panel", 0)
+    s.at = Matrix.Identity(4); src.free(); return s
+
+ALL = {"st_dome": dome, "st_gallery": gallery, "st_gallery_door": gallery_door, "st_gallery_end": gallery_end, "st_sign": sign, "st_lamp": lamp, "st_tree": tree, "st_tree_far": lambda: tree(True), "st_bench": bench, "st_bollard": bollard, "st_shelter": shelter, "st_pillar": pillar, "st_bin": bin_, "st_planter": planter}

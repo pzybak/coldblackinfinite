@@ -44,12 +44,20 @@ public sealed partial class Terrain
         int ci = Cities.IndexOf(c); if (_blocks.TryGetValue((ci, i, j), out var got)) return got; if (_blocks.Count > 40000) _blocks.Clear();
         var b = Build(c, i, j); _blocks[(ci, i, j)] = b; return b;
     }
+    /// <summary>The share of blocks left as parks, by the city's density there.</summary>
+    static double ParkShare(double d) => d > 0.8 ? 0.03 : 0.06;
+    /// <summary>Whether block (i, j) of a city is a park: inside the city, not the port's, and picked by the same first draw of its own numbers that <see cref="Build"/> makes. In a sealed city each park is under a dome (client/src/DomeView.cs).</summary>
+    public bool Park(City c, long i, long j)
+    {
+        var (x0, x1, z0, z1) = BlockAt(i, j); double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Density(c, cx, cz); if (d < 0.04 || c.PortBlock(i, j)) return false;
+        return new Rng(Rng.Hash(c.Seed, (ulong)i, (ulong)j)).Unit() < ParkShare(d);
+    }
     Building[] Build(City c, long i, long j)
     {
         var (x0, x1, z0, z1) = BlockAt(i, j); x0 += Pavement; x1 -= Pavement; z0 += Pavement; z1 -= Pavement;   /* buildings stand behind the pavement */
         double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Density(c, cx, cz); if (d < 0.04) return None;
         if (c.PortBlock(i, j)) return None; double cap = c.PortCap(cx, cz);   // the port's grounds; low near it
-        var r = new Rng(Rng.Hash(c.Seed, (ulong)i, (ulong)j)); if (r.Unit() < (d > 0.8 ? 0.03 : 0.06)) return None;   // a park
+        var r = new Rng(Rng.Hash(c.Seed, (ulong)i, (ulong)j)); if (r.Unit() < ParkShare(d)) return None;   // a park
         // the ground under the block, on a three by three grid: buildings stand on the lowest of it under them, and none goes into the sea or onto a slope
         var g = new double[3, 3]; for (int a = 0; a < 3; a++) for (int e = 0; e < 3; e++) g[a, e] = Height(c.Dir(x0 + (x1 - x0) * a / 2, z0 + (z1 - z0) * e / 2), 2);
         double G(double x, double z) { double u = Math.Clamp((x - x0) / (x1 - x0) * 2, 0, 2), v = Math.Clamp((z - z0) / (z1 - z0) * 2, 0, 2); int a = Math.Min(1, (int)u), e = Math.Min(1, (int)v); u -= a; v -= e; return (g[a, e] * (1 - u) + g[a + 1, e] * u) * (1 - v) + (g[a, e + 1] * (1 - u) + g[a + 1, e + 1] * u) * v; }

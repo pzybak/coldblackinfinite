@@ -75,7 +75,7 @@ public partial class PeopleView : Node3D
                 if (c.InGrounds(mx, z0 - 3) || c.InGrounds(mx, z1 + 3) || c.InGrounds(x0 - 3, mz) || c.InGrounds(x1 + 3, mz)) continue;   /* a block beside the port's grounds */
                 double H(double x, double z) { var n = c.Dir(x, z); return t.R + t.Height(n, 1) - (t.Flats.Count > 0 ? t.Sink(n) : 0); }
                 if (t.HasSea && H(mx, mz) < t.R + t.Sea + 0.3) continue;
-                var obs = new List<(int kind, double x, double z, double ox, double oz)>(); StreetView.Place(c, i, j, (kind, x, z, ox, oz) => { if (kind is StreetView.Shelter or StreetView.Pillar or StreetView.Bench) obs.Add((kind, x, z, ox, oz)); });
+                var obs = new List<(int kind, double x, double z, double ox, double oz)>(); StreetView.Place(c, i, j, (kind, x, z, ox, oz, _) => { if (kind is StreetView.Shelter or StreetView.Pillar or StreetView.Bench) obs.Add((kind, x, z, ox, oz)); });
                 uint bh = StreetView.Mix(seed, (uint)i, (uint)j); float salt = (float)(bh % 65521);
                 /* people standing: waiting under the shelters, and at the corners to cross */
                 int spot = 0; void Stand(double x, double z, double fx, double fz, double odds, bool sit = false)

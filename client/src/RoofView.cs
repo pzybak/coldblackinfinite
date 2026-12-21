@@ -1,15 +1,15 @@
 using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>What stands on the roofs round the eye (models from art/roof.py): plant rooms, cooling units, masts, gardens, landing pads, solar arrays, water tanks, by the building's kind, shape, size and its own number.
+/// <summary>What stands on the roofs round the eye (models from art/roof.py): plant rooms, cooling units, masts, gardens (under glass in a sealed city), landing pads, solar arrays, water tanks, by the building's kind, shape, size and its own number.
 /// Placed on the top of each building within reach (the top tier of a stepped tower, the narrowed top of a tapering one), kept within its edge and clear of any taller building standing on it, as a tower stands on its podium.</summary>
 public partial class RoofView : Node3D
 {
     // ---- tuning
     /// <summary>How far off roofs are furnished, m; within Near of the eye what stands on them casts shadows; how far the eye may move before they are placed again.</summary>
     const double Reach = 1800, Near = 260, Slack = 120;
-    static readonly (string name, double reach, double ex, double ez)[] Kinds = { ("rf_plant", Reach, 5.0, 2.2), ("rf_cool", Reach, 3.2, 1.3), ("rf_mast", Reach, 1.2, 1.2), ("rf_garden", 700, 5.2, 5.2), ("rf_pad", Reach, 11.7, 9.0), ("rf_solar", 1200, 4.0, 2.7), ("rf_tank", 1200, 1.6, 3.2) };
-    const int Plant = 0, Cool = 1, Mast = 2, Garden = 3, Pad = 4, Solar = 5, Tank = 6;
+    static readonly (string name, double reach, double ex, double ez)[] Kinds = { ("rf_plant", Reach, 5.0, 2.2), ("rf_cool", Reach, 3.2, 1.3), ("rf_mast", Reach, 1.2, 1.2), ("rf_garden", 700, 5.2, 5.2), ("rf_pad", Reach, 11.7, 9.0), ("rf_solar", 1200, 4.0, 2.7), ("rf_tank", 1200, 1.6, 3.2), ("rf_glasshouse", 900, 5.2, 5.2) };
+    const int Plant = 0, Cool = 1, Mast = 2, Garden = 3, Pad = 4, Solar = 5, Tank = 6, GlassHouse = 7;   /* a garden under glass, where the city is sealed in from its air */
     /// <summary>The roof is cut into cells about this big, m, each holding one thing or nothing.</summary>
     const double Cell = 13;
     /// <summary>By the building's kind, how likely a cell is to hold each model (by index in <see cref="Kinds"/>; masts and pads are placed apart); the rest stays bare.</summary>
@@ -56,7 +56,7 @@ public partial class RoofView : Node3D
                     var bx = (c.X - nb * c.X.Dot(nb)).Norm(); var bz = nb.Cross(bx); double ha = b.A * sc - 0.8, hb = b.B * sc - 0.8; uint h = b.Look;
                     void Put(int kind, double u, double v, bool turn)
                     {
-                        var (kx, kz) = turn ? (Kinds[kind].ez, Kinds[kind].ex) : (Kinds[kind].ex, Kinds[kind].ez); if (kx * 2 > ha * 2 || kz * 2 > hb * 2) return;
+                        if (kind == Garden && c.Sealed) kind = GlassHouse; var (kx, kz) = turn ? (Kinds[kind].ez, Kinds[kind].ex) : (Kinds[kind].ex, Kinds[kind].ez); if (kx * 2 > ha * 2 || kz * 2 > hb * 2) return;
                         double px = Math.Clamp(u * ha, -ha + kx, ha - kx), pz = Math.Clamp(v * hb, -hb + kz, hb - kz);
                         foreach (var o in bl) if (o.Top > b.Top + 0.5 && Math.Abs(b.X + px - o.X) < o.A + kx && Math.Abs(b.Z + pz - o.Z) < o.B + kz) return;   /* a taller building stands there */
                         var at = top + bx * px + bz * pz; double dd = at.Length; if (dd > Kinds[kind].reach) return;
