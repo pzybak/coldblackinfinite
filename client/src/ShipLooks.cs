@@ -9,6 +9,8 @@ public sealed class ShipLook
     public Dictionary<int, string> Rooms = new();
     /// <summary>Kestrel modules this hull dresses its own way, by Kestrel room: the same fittings in the same places, with its own paint, floor and extras round them.</summary>
     public Dictionary<int, string> Modules = new();
+    /// <summary>What the hull's door models are called before "door100" and "door120": each hull paints its doors its own colour.</summary>
+    public string Door = "";
     /// <summary>Ceiling lamps in the hull's own rooms: room, position, tube length, along z, energy, range.</summary>
     public (int room, Vector3 p, float len, bool alongZ, float e, float range)[] Lamps = Array.Empty<(int, Vector3, float, bool, float, float)>();
     /// <summary>Things hung on the walls of its own rooms: room, picture, position, turn, width, height.</summary>
@@ -26,7 +28,7 @@ public sealed class ShipLook
     public static readonly ShipLook Kestrel = new();
     public static readonly ShipLook Merlin = new()
     {
-        Hull = "merlin_hull", Gear = "merlin_gear", Rooms = { [1] = "merlin_cabin", [5] = "merlin_hold" }, Modules = { [0] = "merlin_cockpit", [3] = "merlin_life", [4] = "merlin_airlock", [6] = "merlin_engineering" },
+        Hull = "merlin_hull", Gear = "merlin_gear", Rooms = { [1] = "merlin_cabin", [5] = "merlin_hold" }, Door = "merlin_", Modules = { [0] = "merlin_cockpit", [3] = "merlin_life", [4] = "merlin_airlock", [6] = "merlin_engineering" },
         Lamps = new[] { (1, new Vector3(0, H, -2.9f), 1.0f, true, 1.5f, 4.5f), (1, new Vector3(0, H, -0.3f), 1.0f, true, 1.4f, 4.5f), (1, new Vector3(0, H, 2.1f), 1.0f, true, 1.3f, 4f), (5, new Vector3(0, H, 8.2f), 1.2f, true, 1.49f, 5f), (5, new Vector3(0, H, 9.8f), 1.0f, true, 1.22f, 4.5f) },
         Hangs = new (int, Func<Texture2D>, Vector3, float, float, float)[] { (1, () => Art.Poster(7), new(1.174f, 1.45f, 1.9f), -Pi / 2, 0.55f, 0.825f), (5, () => Art.Logo("Orecore Extraction"), new(0, 2.275f, 10.584f), Pi, 0.86f, 0.205f), (5, () => Art.Poster(2), new(1.742f, 1.35f, 9.3f), -Pi / 2, 0.6f, 0.9f) },
         Nav = new[] { new Vector3(-3.45f, 2.1f, 1.4f), new Vector3(3.45f, 2.1f, 1.4f) },
@@ -35,7 +37,7 @@ public sealed class ShipLook
     };
     public static readonly ShipLook Pelican = new()
     {
-        Hull = "pelican_hull", Gear = "pelican_gear", Rooms = { [1] = "pelican_quarters", [2] = "pelican_mess", [7] = "pelican_hold" }, Modules = { [0] = "pelican_cockpit", [3] = "pelican_life", [4] = "pelican_airlock", [5] = "pelican_workshop", [6] = "pelican_engineering" },
+        Hull = "pelican_hull", Gear = "pelican_gear", Rooms = { [1] = "pelican_quarters", [2] = "pelican_mess", [7] = "pelican_hold" }, Door = "pelican_", Modules = { [0] = "pelican_cockpit", [3] = "pelican_life", [4] = "pelican_airlock", [5] = "pelican_workshop", [6] = "pelican_engineering" },
         Lamps = new[] { (1, new Vector3(0, H, -7.6f), 1.3f, true, 1.6f, 5.5f), (1, new Vector3(0, H, -5.0f), 1.3f, true, 1.5f, 5.5f), (2, new Vector3(0, H, -2.3f), 1.2f, true, 1.5f, 4.5f), (2, new Vector3(0, H, -0.6f), 1.2f, true, 1.4f, 4.5f), (2, new Vector3(0, H, 2.0f), 0.9f, true, 1.2f, 4f),
             (7, new Vector3(-1.8f, H, 8.4f), 1.2f, true, 1.4f, 5.5f), (7, new Vector3(1.8f, H, 8.4f), 1.2f, true, 1.4f, 5.5f), (7, new Vector3(-1.8f, H, 10.8f), 1.2f, true, 1.3f, 5.5f), (7, new Vector3(1.8f, H, 10.8f), 1.2f, true, 1.3f, 5.5f), (7, new Vector3(-1.8f, H, 13.2f), 1.2f, true, 1.2f, 5.5f), (7, new Vector3(1.8f, H, 13.2f), 1.2f, true, 1.2f, 5.5f) },
         Hangs = new (int, Func<Texture2D>, Vector3, float, float, float)[] { (2, () => Art.Poster(1), new(-1.836f, 1.45f, -0.25f), Pi / 2, 0.42f, 0.63f), (2, () => Art.Poster(7), new(-1.836f, 1.45f, -0.95f), Pi / 2, 0.42f, 0.63f), (1, () => Art.Poster(2), new(1.25f, 1.5f, -8.384f), 0, 0.55f, 0.825f),

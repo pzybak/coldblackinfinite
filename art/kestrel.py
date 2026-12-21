@@ -4,20 +4,21 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 
 # ---------------------------------------------------------------- doors
-def door(name, W, H=2.05):
+def door(name, W, H=2.05, P="paint_door"):
+    """A sliding door of two leaves (nodes L and R), W wide, in paint P: rims, ribs, a port, a kick plate and handles on both faces."""
     s = Set(name, 3)
     for side, n in ((-1, "L"), (1, "R")):
-        s.node(n); lo, hi = sorted((side * W / 2, side * 0.007)); s.at = Matrix.Identity(4); s.box(lo, hi, -H / 2, H / 2, -0.026, 0.026, "paint_door", 0.004); s.box(*sorted((side * 0.007, 0)), -H / 2, H / 2, -0.034, 0.034, "rubber", 0.003)
+        s.node(n); lo, hi = sorted((side * W / 2, side * 0.007)); s.at = Matrix.Identity(4); s.box(lo, hi, -H / 2, H / 2, -0.026, 0.026, P, 0.004); s.box(*sorted((side * 0.007, 0)), -H / 2, H / 2, -0.034, 0.034, "rubber", 0.003)
         for face in (1, -1):
             s.at = Matrix.Identity(4) if face > 0 else Matrix.Rotation(math.pi, 4, 'Y'); a, b = sorted((face * side * W / 2, face * side * 0.007)); inner = a if abs(a) < abs(b) else b; sg = 1 if inner == a else -1; z0, z1 = 0.024, 0.044
             # rim, middle rail, kick plate
-            for x0, x1 in ((a, a + 0.06), (b - 0.06, b)): s.box(x0, x1, -H / 2, H / 2, z0, z1, "paint_door", 0.006)
-            for y0, y1 in ((H / 2 - 0.1, H / 2), (-0.08, 0.06)): s.box(a + 0.06, b - 0.06, y0, y1, z0, z1, "paint_door", 0.006)
+            for x0, x1 in ((a, a + 0.06), (b - 0.06, b)): s.box(x0, x1, -H / 2, H / 2, z0, z1, P, 0.006)
+            for y0, y1 in ((H / 2 - 0.1, H / 2), (-0.08, 0.06)): s.box(a + 0.06, b - 0.06, y0, y1, z0, z1, P, 0.006)
             s.box(a + 0.004, b - 0.004, -H / 2 + 0.004, -H / 2 + 0.2, z0, z1 + 0.003, "steel", 0.004)
             for x in (a + 0.03, b - 0.03):
                 for y in (-H / 2 + 0.03, -H / 2 + 0.17): s.screw(x, y, z1 + 0.003, 0.0055)
             # pressed ribs below, a port above
-            for i in range(5): y = -H / 2 + 0.29 + i * 0.12; s.prism(rrect(a + 0.085, b - 0.085, y, y + 0.055, 0.02), 0.022, 0.034, "paint_door", 0.006)
+            for i in range(5): y = -H / 2 + 0.29 + i * 0.12; s.prism(rrect(a + 0.085, b - 0.085, y, y + 0.055, 0.02), 0.022, 0.034, P, 0.006)
             m = (a + b) / 2; s.prism(rrect(m - 0.085, m + 0.085, 0.28, 0.74, 0.05, 6), 0.02, 0.04, "iron", 0.006); s.prism(rrect(m - 0.055, m + 0.055, 0.31, 0.71, 0.035, 6), 0.036, 0.0405, "port", 0)
             for x in (m - 0.07, m + 0.07):
                 for y in (0.3, 0.44, 0.58, 0.72): s.screw(x, y, 0.04, 0.005)

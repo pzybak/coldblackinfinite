@@ -32,6 +32,7 @@ The hulls share modules. The flight deck, life support, the airlock, the worksho
 - **Life support, airlocks and workshop (21 December)**, the same way (`R.life`, `R.airlock`, `R.workshop` with an `extra` function): every machine, valve, locker and port stays where the Kestrel has it.
   - *Merlin:* cool grey paint; a gas analyser on the life support's aft panel with its sample line and a spare scrubber cartridge clipped above; core tubes and sample bags beside the airlock's cycle control; signal-orange floor lines at the doors.
   - *Pelican:* white paint and grating underfoot; an emergency mask cabinet for the crew and a pressure log board in life support; a tether reel and magnetic boots in the airlock; an olive workshop with a welding set strapped in the corner, its torch and goggles on the board, a lamp on a chain.
+  - *Doors:* slate on the Merlin and olive on the Pelican (`ShipLook.Door` names the models, `merlin_door100` and so on, built by `k.door(..., P=paint)`); the Kestrel keeps her yellow ones.
   - Shots `merlin-life`, `-life2`, `-lock`, `-lock2`, the same for `pelican-`, and `pelican-workshop`, `-workshop2`.
 - `art/build.py` checks a module built in Kestrel coordinates against the hull's collision where the hull moved it (`("merlin_cockpit", (0, 0, 2.2))` in `CHECK`). Shots `merlin-deck`, `-deck2`, `-engine`, `-engine2` and the same for `pelican-`.
 - The hull models' frame round the back of the canopy (`collar` in `art/fleet.py`) used to come through the cockpit's side posts and roof; it now starts outside them.

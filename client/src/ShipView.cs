@@ -49,7 +49,7 @@ public partial class ShipView : Node3D
         var g = new Kit(); foreach (var s in D.Glass) g.Box(s.Box, "glass"); g.Build(this, false);
         for (int i = 0; i < D.Doors.Count; i++)
         {
-            var b = D.Doors[i].Box; bool x = b.Size.X > b.Size.Z && i != D.LockOut; var sz = b.Size.V(); var n = new Node3D { Position = b.Center.V(), Rotation = new(0, x ? 0 : Mathf.Pi / 2, 0) }; AddChild(n); var leaf = Models.Make((x ? sz.X : sz.Z) > 1.1f ? "door120" : "door100"); n.AddChild(leaf);
+            var b = D.Doors[i].Box; bool x = b.Size.X > b.Size.Z && i != D.LockOut; var sz = b.Size.V(); var n = new Node3D { Position = b.Center.V(), Rotation = new(0, x ? 0 : Mathf.Pi / 2, 0) }; AddChild(n); var leaf = Models.Make(L.Door + ((x ? sz.X : sz.Z) > 1.1f ? "door120" : "door100")); n.AddChild(leaf);
             foreach (var (side, yaw) in new[] { (1, 0f), (-1, Mathf.Pi) })
             {   // stencils: where the door leads, seen from each side
                 var ctr = b.Center + (x ? new D3(0, 0, -side * 0.4) : new D3(-side * 0.4, 0, 0)); int to = D.RoomAt(new(ctr.X, 1, ctr.Z)); string nm = to < 0 ? "Vacuum" : D.Rooms[to].Name;
