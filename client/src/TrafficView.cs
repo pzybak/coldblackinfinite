@@ -27,6 +27,8 @@ public partial class TrafficView : Node3D
     static readonly string[] CarModels = { "tr_car_a", "tr_car_b", "tr_car_c" }, FlyerModels = { "tr_fly_a", "tr_fly_b" };
     readonly List<MultiMeshInstance3D> _g = new(), _a = new(); readonly MultiMeshInstance3D _gf = new(), _af = new(); readonly List<ShaderMaterial> _mats = new(); ShaderMaterial _mg = null!, _ma = null!; bool _busy; int _body = -1; D3 _origin; bool _got; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
     public static int Count;
+    /// <summary>Ships standing on the ground of the body: where (a direction from its centre in its axes) and how far round them is taken up, m. Set by the ground view; the street under one is closed, and cars turn round short of it.</summary>
+    public readonly List<(D3 n, double r)> Parked = new(); public string ParkedKey = ""; string _parkedFor = "";
 
     public override void _Ready()
     {
@@ -43,7 +45,7 @@ public partial class TrafficView : Node3D
     {
         while (_done.TryDequeue(out var f)) { _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = true; _body = f.Body; _origin = f.Origin; foreach (var m in _g) Fill(m.Multimesh, f.G); foreach (var m in _a) Fill(m.Multimesh, f.A); Fill(_gf.Multimesh, f.Gf); Fill(_af.Multimesh, f.Af); }
         bool any = body != null && body.Land.Cities.Any(c => (cam - c.C * body.R).Length < ReachA + c.Reach * City.Edge); Count = 0;
-        if (any && !_busy && (_body != body!.Id || (_origin - cam).Length > Slack)) { _busy = true; var bd = body; var at = cam; System.Threading.Tasks.Task.Run(() => { Found? f = null; try { f = Gather(bd, at); } catch (Exception e) { GD.PrintErr(e); } _done.Enqueue(f); }); }
+        if (any && !_busy && (_body != body!.Id || (_origin - cam).Length > Slack || _parkedFor != ParkedKey)) { _busy = true; var bd = body; var at = cam; var parked = Parked.ToList(); _parkedFor = ParkedKey; System.Threading.Tasks.Task.Run(() => { Found? f = null; try { f = Gather(bd, at, parked); } catch (Exception e) { GD.PrintErr(e); } _done.Enqueue(f); }); }
         bool on = any && _body == body!.Id && _got; var tr = on ? new Transform3D(new Basis(rot.Q()), (rel + rot * _origin).V()) : Transform3D.Identity;
         foreach (var m in _g.Concat(_a).Append(_gf).Append(_af)) { bool vis = on && m.Multimesh.InstanceCount > 0; if (m.Visible != vis) m.Visible = vis; if (vis) { m.Transform = tr; Count += m.Multimesh.InstanceCount; } }
         if (!on) return;
@@ -53,7 +55,7 @@ public partial class TrafficView : Node3D
     static void Fill(MultiMesh mm, float[] a) { int n = a.Length / 20; mm.InstanceCount = n; if (n > 0) mm.Buffer = a; }
 
     /// <summary>The slots round the eye, as instance buffers. Runs on a worker.</summary>
-    static Found Gather(Body body, D3 cam)
+    static Found Gather(Body body, D3 cam, List<(D3 n, double r)> parked)
     {
         var t = body.Land; var g = new List<float>(); var a = new List<float>(); var gf = new List<float>(); var af = new List<float>(); const double P = StarSystem.CityPitch;
         foreach (var c in t.Cities)
@@ -71,7 +73,12 @@ public partial class TrafficView : Node3D
                     long l0 = (long)Math.Ceiling(Math.Max(-lim, across - reach) / (P * step)) * step, l1 = (long)Math.Floor(Math.Min(lim, across + reach) / (P * step)) * step;
                     for (long line = l0; line <= l1; line += step)
                     {
-                        double w = Terrain.LineW(line); var (block0, block1, has) = Blocked(c, axis, line); long m0 = (long)Math.Floor(Math.Max(-lim, along - reach) / seg), m1 = (long)Math.Floor(Math.Min(lim, along + reach) / seg);
+                        double w = Terrain.LineW(line); var (block0, block1, has) = Blocked(c, axis, line);
+                        if (!air) foreach (var (pn, pr) in parked)   /* a ship standing in the street: that stretch is closed too (one closed stretch a line: it and the port's grounds become one) */
+                        {
+                            var (sx, sz) = c.Plane(pn); double off = axis == 0 ? sz - line * P : sx - line * P, sa = axis == 0 ? sx : sz; if (Math.Abs(off) > w / 2 + pr) continue;
+                            long s0 = (long)Math.Floor((sa - pr - 10) / P), s1 = (long)Math.Floor((sa + pr + 10) / P); if (has) { block0 = Math.Min(block0, s0); block1 = Math.Max(block1, s1); } else { block0 = s0; block1 = s1; has = true; }
+                        } long m0 = (long)Math.Floor(Math.Max(-lim, along - reach) / seg), m1 = (long)Math.Floor(Math.Min(lim, along + reach) / seg);
                         for (long m = m0; m <= m1; m++)
                         {
                             if (!air && has && m >= block0 && m <= block1) continue; double s0 = m * seg, s1 = s0 + seg, mid = s0 + seg / 2;
