@@ -10,7 +10,7 @@ Start here:
 ## Commands
 - Build the client: `cd client && dotnet build`.
 - Unit tests: `dotnet run -c Release --project tests [name filter]`. The filter is a substring of a test name. The whole suite takes about 7 minutes: run it once before a commit, not after every change. To run it faster, build once (`dotnet build -c Release tests`) and then run four parts at once with `dotnet run -c Release --no-build --project tests -- --part k/4` for k from 0 to 3.
-- Screenshots without touching the desktop: `tools/shots.sh OUTDIR <shot-name filter>` (several at once each need their own `XNUM=101`, `XNUM=111`, …), or `play` for the full tour (every check prints `ok`). Shots are defined in `client/src/Tester.cs` as `await Shot("name", (w, p, s) => {...}, frames)`. A filtered run prints no `ok` lines; look at the PNGs.
+- Screenshots without touching the desktop: `tools/shots.sh OUTDIR <shot-name filter>` (several at once each need their own `XNUM=101`, `XNUM=111`, …; with `CBI_COST=1` each shot also prints what each part of the ground view costs in GPU time and triangles), or `play` for the full tour (every check prints `ok`). Shots are defined in `client/src/Tester.cs` as `await Shot("name", (w, p, s) => {...}, frames)`. A filtered run prints no `ok` lines; look at the PNGs.
 - Linux package: `tools/package.sh linux` writes `dist/coldblackinfinite-linux/` (`VERSION.txt` holds the commit).
 - Career bot (long, overnight only): `dotnet run -c Release --project tests -- --career DAYS [SEED] [PLAYERS]`.
 - Always set a scratch `XDG_DATA_HOME` before running the game or tests, so the user's real saves and playtest notes are never touched.

@@ -239,6 +239,15 @@ T("sealed cities: the air under the galleries is kept, their glass is solid, and
         to = L(cx + Math.Cos(a) * (r - 3), cz + Math.Sin(a) * (r - 3)); Is(!Walk(w, p, to.X, to.Z, 6) && !w.SealedAir(p), $"walked in through the dome's glass: {(p.Pos - to).Length:0.0} m from inside");
     }
 });
+T("supercruise does not drop out for the place it left once clear of it, when the bubble's change of pace swings that place back past; still does when flown straight back into it", () =>
+{
+    var w = World.Create(11, "T", false, true); void Do(string l) { w.Submit("p1", new CCheat(l)); w.Tick(); } Do("god"); Do("fix"); var s = w.Ships[0]; Do("dock " + w.Econ.Stations[0].Id); Do("fill"); Run(w, 0.5); w.Launch(s); for (int i = 0; i < 60 * 120 && s.Dock != DockState.Free; i++) w.Tick(); Run(w, 2);
+    var st = w.Sys.Sites.First(x => x.Id.EndsWith("st3")); var away = new D3(0.3, 0.8, -0.5).Norm(); var target = w.Sys.Sites.First(x => x.Type == "Outpost").Id;
+    void Cruising(double at, D3 face, bool clear) { var (c, v) = w.SiteNow[st.Id]; s.Pos = c + away * at; s.Vel = s.RefVel = v; s.Rot = Quat.Look(face, D3.Up); s.Super = Sc.On; s.ScSpeed = 3000; s.ScFrom = st.Id; s.ScClear = clear; s.Target = target; s.Autopilot = 0; s.Throttle = 0; }
+    Cruising(16000, away, false); w.Tick(); Is(s.Super == Sc.On && s.ScClear, "past the place it left, still in supercruise and clear of it");
+    Cruising(4000, away, true); w.Tick(); Is(s.Super == Sc.On, $"dropped out for {st.Name}, swung back past behind her after the bubble changed pace");
+    Cruising(4000, -away, false); w.Tick(); Is(s.Super == Sc.Off, $"flown straight back into {st.Name} without ever clearing it, and not dropped out");
+});
 T("the autopilot never loops in and out of supercruise, between any two places", () =>
 {
     var w = World.Create(3, "T", false, true); void Do(string l) { w.Submit("p1", new CCheat(l)); w.Tick(); } Do("god"); Do("fix"); var s = w.Ships[0]; Do("dock " + w.Econ.Stations[0].Id); Do("fill"); Run(w, 0.5); w.Launch(s); for (int i = 0; i < 60 * 120 && s.Dock != DockState.Free; i++) w.Tick(); Is(s.Dock == DockState.Free, "never launched: " + s.Dock); Run(w, 5); var sites = w.Sys.Sites.Where(x => x.Type != "City").Select(x => x.Id).ToList(); int most = 0; string worst = ""; var r = new Random(5);

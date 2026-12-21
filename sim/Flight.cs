@@ -127,7 +127,7 @@ public partial class World
         else s.AngVel += new D3(rate.X, rate.Y * 0.7, rate.Z * 1.4) * (1.1 * dt);
         s.AngVel = s.AngVel.ClampLen(2.5); s.Rot = (s.Rot * Quat.FromVec(s.AngVel * dt)).Norm();
         // --- supercruise replaces ordinary motion
-        if (s.Super == Sc.Charging) { if (!s.ScReady) { s.Super = Sc.Off; Say(s, "Supercruise stopped: the drive lost power or fuel"); } else if (Lock(s, 0.95) is { } lk) { s.Super = Sc.Off; Say(s, $"Supercruise stopped: too close to {lk.name}"); } else if ((s.ScCharge += dt / 5) >= 1) { s.Super = Sc.On; s.ScSpeed = 3000; s.Cleared = false; s.ScFrom = Nearest(s.Pos, DropOut + 3000)?.Id ?? ""; } }
+        if (s.Super == Sc.Charging) { if (!s.ScReady) { s.Super = Sc.Off; Say(s, "Supercruise stopped: the drive lost power or fuel"); } else if (Lock(s, 0.95) is { } lk) { s.Super = Sc.Off; Say(s, $"Supercruise stopped: too close to {lk.name}"); } else if ((s.ScCharge += dt / 5) >= 1) { s.Super = Sc.On; s.ScSpeed = 3000; s.Cleared = false; s.ScFrom = Nearest(s.Pos, DropOut + 3000)?.Id ?? ""; s.ScClear = false; } }
         if (s.Super == Sc.On) { Cruise(s, thr, dt); s.D("flight").Work = 0.1; s.Felt = D3.Zero; return; }
         // --- thrust, in the ship's axes
         var acc = D3.Zero; var rel = s.Vel - s.RefVel; var h = s.H;   /* this hull's thrust on each axis */
@@ -150,12 +150,12 @@ public partial class World
         s.Fuel = Math.Max(0, s.Fuel - 0.035 * s.H.Burn * dt); if (!s.ScReady) { Drop(s, true); return; }
         double limit = 300 * C; int lockBody = -1;
         for (int i = 0; i < Sys.Bodies.Count; i++) { var d = (BodyNow[i] - s.Pos).Length; var alt = d - Sys.Bodies[i].R - ScFloorOf(i); if (alt <= 0) lockBody = i; limit = Math.Min(limit, ScLimit(Sys.Bodies[i], alt)); }
-        foreach (var t in Sys.Sites) { var d = (SiteNow[t.Id].pos - s.Pos).Length; if (t.Id == s.Target) limit = Math.Min(limit, Math.Max(2000, d / 5)); if (t.Id == s.ScFrom) { if (d > DropOut + 3000) s.ScFrom = ""; if (d > 4500) continue; } if (d < 5000 || d < (t.Id == s.Target ? DropOut : 6000) && (SiteNow[t.Id].pos - s.Pos).Dot(s.Rot * D3.Forward) > 0) { Say(s, $"Dropping out near {t.Name}"); Drop(s, false); return; } }
+        foreach (var t in Sys.Sites) { var d = (SiteNow[t.Id].pos - s.Pos).Length; if (t.Id == s.Target) limit = Math.Min(limit, Math.Max(2000, d / 5)); if (t.Id == s.ScFrom) { if (d > DropOut + 3000) s.ScClear = true; if (s.ScClear ? t.Id != s.Target : d > 4500) continue; }   /* once clear of the place just left the bubble takes another pace, and that can swing the place back past: never drop for it then, unless coming back to it */ if (d < 5000 || d < (t.Id == s.Target ? DropOut : 6000) && (SiteNow[t.Id].pos - s.Pos).Dot(s.Rot * D3.Forward) > 0) { Say(s, $"Dropping out near {t.Name}"); Drop(s, false); return; } }
         if (lockBody >= 0) { Say(s, Sys.Bodies[lockBody].Landable ? $"Dropping out over {Sys.Bodies[lockBody].Name}{(Sys.Bodies[lockBody].SurfaceG > s.H.Lifts ? $". She pulls {Sys.Bodies[lockBody].SurfaceG:0.0} m/s², more than these belly thrusters can hold up" : "")}" : $"Too deep in the gravity well of {Sys.Bodies[lockBody].Name}"); Drop(s, false); return; }
         double want = Math.Max(3000, Math.Max(0, thr) * limit); s.ScSpeed = want < s.ScSpeed ? s.ScSpeed + (want - s.ScSpeed) * Math.Min(1, 3 * dt) : Math.Min(want, s.ScSpeed * (1 + 1.1 * dt));
         s.Pos += s.Rot * D3.Forward * (s.ScSpeed * dt) ; _grav.Remove(s.Id);
         // the bubble rides along with the target or nearest body, so a moving planet does not slide away
-        var fr = s.ScFrom != "" && SiteNow.ContainsKey(s.ScFrom) ? SiteNow[s.ScFrom].vel : Site(s.Target) is { } ts && (SiteNow[ts.Id].pos - s.Pos).Length < 5e8 && !Hugging(s, SiteNow[ts.Id].pos) ? SiteNow[ts.Id].vel : Sys.BodyVel(Escort(s), Now); /* until it is clear of the place it left, it keeps that place's pace, so the place does not swing into it */ s.Pos += fr * dt; s.RefVel = fr; s.Vel = fr;
+        var fr = s.ScFrom != "" && !s.ScClear && SiteNow.ContainsKey(s.ScFrom) ? SiteNow[s.ScFrom].vel : Site(s.Target) is { } ts && (SiteNow[ts.Id].pos - s.Pos).Length < 5e8 && !Hugging(s, SiteNow[ts.Id].pos) ? SiteNow[ts.Id].vel : Sys.BodyVel(Escort(s), Now); /* until it is clear of the place it left, it keeps that place's pace, so the place does not swing into it */ s.Pos += fr * dt; s.RefVel = fr; s.Vel = fr;
     }
 
     /// <summary>Whether the ship is low over a body that the target is not near: climbing away from a moon's ground, it keeps the moon's pace until it is clear, or the moon sweeps up into it.</summary>
