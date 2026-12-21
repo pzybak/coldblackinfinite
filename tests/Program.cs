@@ -502,6 +502,14 @@ T("places: crash sites lie level on even ground, are walked into and stood in, g
     var other = cr[1]; Is(w.WreckAt(other.Id) != null, "asked about"); p.Frame = s.Id; p.Seated = true; p.Pos = new(0, 0, -7.35); Run(w, 2); Is(w.Wrecks.Any(k => k.Id == pl.Id) && w.Wrecks.All(k => k.Id != other.Id), $"kept the one changed, forgot the other: {string.Join(", ", w.Wrecks.Where(k => World.IsGround(k.Id)).Select(k => k.Id))}");
     var v = World.Load(w.Save()); Is(v.WreckAt(pl.Id)!.RecorderTaken, "saved");
 });
+T("places: a ship flown into a crash site on the ground hits it, is hurt and is thrown clear, never through her", () =>
+{
+    var w = Landed(out var s, out var b, out var p); int i = b.Id; var n = w.BodyRot(i, w.Now).Inv() * (s.Pos - w.BodyNow[i]).Norm(); var pl = w.PlacesNear(i, n, 120000).First(x => x.Kind == "crash"); var d = w.PlaceDef(pl); var e = d.Envelope;
+    p.Seated = true; p.Frame = s.Id; p.Pos = s.Def.Seat; w.TakeOff(s); var (fp, fv, fr, _) = w.GroundPose(w.Spot(pl.Id)!); var at = new D3(e.Max.X + 26, e.Center.Y + 2.5, e.Center.Z);
+    s.Pos = fp + fr * at; s.Vel = fv + fr * new D3(-16, 0, 0); s.Rot = fr * Quat.Look(new D3(-1, 0, 0), D3.Up); s.AngVel = D3.Zero; s.Landed = false; s.Autopilot = 0; s.Throttle = 0; s.Assist = false; double hull = s.Hull; int knocks = 0, inside = 0;
+    for (int k = 0; k < 60 * 6; k++) { w.Tick(); foreach (var ev in w.Events) if (ev.Kind == "crash" && ev.Who == s.Id) knocks++; w.Events.Clear(); var (gp, _, gr, _) = w.GroundPose(w.Spot(pl.Id)!); if (e.Has(gr.Inv() * (s.Pos - gp))) inside++; }
+    Is(knocks > 0 && s.Hull < hull, $"hit her: {knocks} knocks, hull {hull:0.0} to {s.Hull:0.0}"); Is(inside == 0, $"the ship's middle was inside her for {inside} ticks");
+});
 T("places: stations post work on the ground: a recorder from a crash site, and charting a body, which flying low does", () =>
 {
     var (w, p, s, _) = Docked(); p.Jobs.Clear(); int crash = 0, survey = 0; for (int k = 0; k < 40; k++) { w.Now += 3600 * 30; Run(w, 61); crash = survey = 0; foreach (var st in w.Econ.Stations) foreach (var c in st.Board) { if (c.Kind == "salvage" && World.IsGround(c.Site)) crash++; if (c.Kind == "survey") survey++; } if (crash > 0 && survey > 0) break; }

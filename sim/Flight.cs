@@ -285,6 +285,12 @@ public partial class World
             { s.Dock = DockState.Settling; s.DockT = 0; s.DockedAt = near.Id; s.DockFrom = lp; s.DockRot = lq; s.Autopilot = 0; s.CpuControl = false; s.Throttle = 0; s.Super = Sc.Off; s.Cleared = false; return; }
         }
         if (def.Rocks.Count > 0 && lv.Length > 60 && _r.Unit() < (lv.Length - 60) * 0.0012 * dt) s.Impact(lq * D3.Zero + new D3(_r.Range(-2, 2), 1, _r.Range(-9, 11)), 0.22, $"debris strike at {lv.Length:0} m/s inside a rock cluster", Now, ref _r);
+        Contact(s, def, lp, lq, lv, rot, near.Name);
+    }
+
+    /// <summary>The hull's spheres against a structure's solids and rocks, in its frame (lp, lq and lv the ship's place, turn and speed there; rot the structure's turn): the ship is pushed out of the deepest overlap, bounced, and hurt by a hard one.</summary>
+    void Contact(Ship s, StructureDef def, D3 lp, Quat lq, D3 lv, Quat rot, string name)
+    {
         double worst = 0; D3 wn = D3.Zero, wp = D3.Zero; double deepest = 0;
         foreach (var (hp, hr) in s.H.Spheres)
         {
@@ -301,7 +307,7 @@ public partial class World
         if (worst > 0)
         {
             s.Vel += rot * (wn * (worst * 1.25)); s.AngVel += new D3(_r.Range(-1, 1), _r.Range(-1, 1), _r.Range(-1, 1)) * Math.Min(1.2, worst * 0.03);
-            if (worst > 2.5) { var e = worst * worst / 900; var from = s.Rot.Inv() * (rot * -wn); s.Impact(wp + from * 2, e, $"collision with {near.Name} at {worst:0.0} m/s", Now, ref _r); Event("crash", s.Id, Math.Min(1, worst / 25)); foreach (var p in Aboard(s)) if (worst > 9) { Hurt(p, "torso", (worst - 9) * 2.2, "a collision"); Hurt(p, "head", (worst - 9) * 1.2, "a collision"); } if (s.Hull <= 0) Destroy(s, $"collision with {near.Name} at {worst:0} m/s"); }
+            if (worst > 2.5) { var e = worst * worst / 900; var from = s.Rot.Inv() * (rot * -wn); s.Impact(wp + from * 2, e, $"collision with {name} at {worst:0.0} m/s", Now, ref _r); Event("crash", s.Id, Math.Min(1, worst / 25)); foreach (var p in Aboard(s)) if (worst > 9) { Hurt(p, "torso", (worst - 9) * 2.2, "a collision"); Hurt(p, "head", (worst - 9) * 1.2, "a collision"); } if (s.Hull <= 0) Destroy(s, $"collision with {name} at {worst:0} m/s"); }
         }
     }
     void Destroy(Ship s, string cause)
