@@ -13,20 +13,11 @@ public partial class StreetView : Node3D
     /// <summary>The pavement's width from the kerb to the building line, m (as the ground shader draws it); a lamp's spacing along a kerb, m.</summary>
     public const double Walk = Terrain.Pavement, LampGap = 26;
 
-    sealed class Part { public int Kind; public Transform3D Local; public MultiMeshInstance3D Near = null!, Far = null!; }
     sealed class Found { public int Body; public D3 Origin; public List<float>[] Near = null!, Far = null!; }
-    readonly List<Part> _parts = new(); bool _busy, _got; int _body = -1; D3 _origin; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
+    Instanced _kit = null!; bool _busy, _got; int _body = -1; D3 _origin; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
     public static int Count;
 
-    public override void _Ready()
-    {
-        for (int k = 0; k < Kinds.Length; k++)
-        {
-            var root = GD.Load<PackedScene>($"res://models/{Kinds[k].name}.glb").Instantiate<Node3D>();
-            void Walk_(Node n, Transform3D at) { var here = n is Node3D n3 && n != root ? at * n3.Transform : at; if (n is MeshInstance3D { Mesh: ArrayMesh me }) { for (int i = 0; i < me.GetSurfaceCount(); i++) me.SurfaceSetMaterial(i, Models.Mat(me.SurfaceGetMaterial(i).ResourceName)); var p = new Part { Kind = k, Local = here }; foreach (bool near in new[] { true, false }) { var m = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = me }, CastShadow = near ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off, Visible = false, ExtraCullMargin = 50 }; AddChild(m); if (near) p.Near = m; else p.Far = m; } _parts.Add(p); } foreach (var c in n.GetChildren()) Walk_(c, here); }
-            Walk_(root, Transform3D.Identity); root.QueueFree();
-        }
-    }
+    public override void _Ready() => _kit = new Instanced(this, Kinds.Select(k => k.name).ToArray());
     /// <summary>The lamps come on as the light goes.</summary>
     public void Light(float night) { if (Models.Mat("glow_street") is BaseMaterial3D m) m.EmissionEnergyMultiplier = 0.15f + 2.6f * night; }
 
@@ -35,22 +26,13 @@ public partial class StreetView : Node3D
         while (_done.TryDequeue(out var f))
         {
             _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = true; _body = f.Body; _origin = f.Origin;
-            foreach (var p in _parts) { Fill(p.Near.Multimesh, f.Near[p.Kind], p.Local); Fill(p.Far.Multimesh, f.Far[p.Kind], p.Local); }
+            _kit.Fill(f.Near, f.Far);
         }
         bool any = body != null && body.Land.Cities.Any(c => (cam - c.C * body.R).Length < 1200 + c.Reach * City.Edge) && cam.Length - body.R < 1500 + body.Land.Height(cam.Norm(), 30); Count = 0;
         if (any && !_busy && (_body != body!.Id || (_origin - cam).Length > Slack)) { _busy = true; var bd = body; var at = cam; System.Threading.Tasks.Task.Run(() => { Found? f = null; try { f = Gather(bd, at); } catch (Exception e) { GD.PrintErr(e); } _done.Enqueue(f); }); }
         bool on = any && _body == body!.Id && _got; var tr = on ? new Transform3D(new Basis(rot.Q()), (rel + rot * _origin).V()) : Transform3D.Identity;
-        foreach (var p in _parts) foreach (var m in new[] { p.Near, p.Far }) { bool vis = on && m.Multimesh.InstanceCount > 0; if (m.Visible != vis) m.Visible = vis; if (vis) { m.Transform = tr; Count += m.Multimesh.InstanceCount; } }
+        Count = _kit.Show(on, tr);
     }
-    /// <summary>Instances of one part of a model: each placement times where the part sits in its model.</summary>
-    static void Fill(MultiMesh mm, List<float> a, Transform3D local)
-    {
-        int n = a.Count / 12; mm.InstanceCount = n; if (n == 0) return; var buf = new float[n * 12];
-        for (int i = 0; i < n; i++) { int o = i * 12; var t = new Transform3D(new Basis(new Vector3(a[o], a[o + 4], a[o + 8]), new Vector3(a[o + 1], a[o + 5], a[o + 9]), new Vector3(a[o + 2], a[o + 6], a[o + 10])), new Vector3(a[o + 3], a[o + 7], a[o + 11])) * local;
-            buf[o] = t.Basis.X.X; buf[o + 1] = t.Basis.Y.X; buf[o + 2] = t.Basis.Z.X; buf[o + 3] = t.Origin.X; buf[o + 4] = t.Basis.X.Y; buf[o + 5] = t.Basis.Y.Y; buf[o + 6] = t.Basis.Z.Y; buf[o + 7] = t.Origin.Y; buf[o + 8] = t.Basis.X.Z; buf[o + 9] = t.Basis.Y.Z; buf[o + 10] = t.Basis.Z.Z; buf[o + 11] = t.Origin.Z; }
-        mm.Buffer = buf;
-    }
-
     /// <summary>The lamps along one side of a block: offsets from its first corner, m, for a side so long. Shared with the ground shader's pools of light (client/shaders/ground.gdshader, lamp_pool).</summary>
     public static int Lamps(double len) => Math.Max(1, (int)Math.Floor(len / LampGap));
 
@@ -67,7 +49,7 @@ public partial class StreetView : Node3D
                 double dx = x - ex, dz = z - ez, d2 = dx * dx + dz * dz; double r = Kinds[kind].reach; if (d2 > r * r) return;
                 var n = c.Dir(x, z); double h = t.Height(n, 1) - (t.Flats.Count > 0 ? t.Sink(n) : 0); if (t.HasSea && h < t.Sea + 0.3) return;
                 var at = n * (t.R + h) - cam; var Z = c.X * ox + c.Z * oz; Z = (Z - n * Z.Dot(n)).Norm(); var X = n.Cross(Z);   /* Z out over the road, X along the kerb, Y up */
-                bool sh = d2 < Near * Near; if (kind == TreeFar && sh) kind = Tree; (sh ? near : far)[kind].AddRange(new[] { (float)X.X, (float)n.X, (float)Z.X, (float)at.X, (float)X.Y, (float)n.Y, (float)Z.Y, (float)at.Y, (float)X.Z, (float)n.Z, (float)Z.Z, (float)at.Z });
+                bool sh = d2 < Near * Near; if (kind == TreeFar && sh) kind = Tree; Instanced.Put((sh ? near : far)[kind], X, n, Z, at);
             });
         }
         return new() { Body = body.Id, Origin = cam, Near = near, Far = far };

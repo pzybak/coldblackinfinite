@@ -42,22 +42,31 @@ public partial class CityView : Node3D
     /// <summary>The buildings round the eye, as instance buffers: those near enough to cast shadows, and the rest. Runs on a worker.</summary>
     static Found Gather(Body body, D3 cam)
     {
-        var t = body.Land; var near = Enumerable.Range(0, Forms).Select(_ => new List<float>()).ToArray(); var far = Enumerable.Range(0, Forms).Select(_ => new List<float>()).ToArray(); float seal = 0; var l = new List<Building>();
+        var t = body.Land; var near = Enumerable.Range(0, Forms).Select(_ => new List<float>()).ToArray(); var far = Enumerable.Range(0, Forms).Select(_ => new List<float>()).ToArray(); float seal = 0;
         foreach (var c in t.Cities)
         {
             if ((cam - c.C * body.R).Length > Reach + c.Reach * City.Edge) continue; seal = c.Sealed ? 1 : 0; var (ex, ez) = c.Plane(cam.Norm()); double lim = c.Reach * City.Edge;
             double x0 = Math.Max(-lim, ex - Reach), x1 = Math.Min(lim, ex + Reach), z0 = Math.Max(-lim, ez - Reach), z1 = Math.Min(lim, ez + Reach); if (x0 > x1 || z0 > z1) continue;
-            l.Clear(); var (i0, j0) = Terrain.BlockOf(x0, z0); var (i1, j1) = Terrain.BlockOf(x1, z1); for (long i = i0; i <= i1; i++) for (long j = j0; j <= j1; j++) l.AddRange(t.Block(c, i, j));
-            foreach (var b in l)
+            var (i0, j0) = Terrain.BlockOf(x0, z0); var (i1, j1) = Terrain.BlockOf(x1, z1); for (long i = i0; i <= i1; i++) for (long j = j0; j <= j1; j++) { var bl = t.Block(c, i, j); if (bl.Length == 0) continue; var fr = Frontable(bl); for (int bk = 0; bk < bl.Length; bk++)
             {
+                var b = bl[bk];
                 var nb = c.Dir(b.X, b.Z); var bx = (c.X - nb * c.X.Dot(nb)).Norm(); var bz = nb.Cross(bx); var at = nb * (body.R + b.Base) - cam; double d = at.Length; if (d > Reach) continue;
-                var (x, y, z) = (bx * b.A, nb * b.High, bz * b.B); var col = Colour(b, c.Sealed); if (Form(b) == Twist) col.A = 0.5f; bool sh = d < Shadows + b.High; int form = Form(b);
+                var (x, y, z) = (bx * b.A, nb * b.High, bz * b.B); var col = Colour(b, c.Sealed); col.A = Form(b) == Twist ? 0.5f : fr[bk] ? 1f : 0.95f; bool sh = d < Shadows + b.High; int form = Form(b);
                 (sh ? near : far)[form].AddRange(new[] { (float)x.X, (float)y.X, (float)z.X, (float)at.X, (float)x.Y, (float)y.Y, (float)z.Y, (float)at.Y, (float)x.Z, (float)y.Z, (float)z.Z, (float)at.Z, col.R, col.G, col.B, 1, (float)b.A, (float)b.B, (float)b.High, b.Kind + (b.Look % 997) / 997f });
                 if (b.High > 1.4 * c.Tall && b.Kind == 0) { double sh2 = b.High * 0.1, sw = Math.Min(b.A, b.B) * 0.05; var top = at + nb * b.High; var (sx, sy, sz) = (bx * sw, nb * sh2, bz * sw); (sh ? near : far)[Spire].AddRange(new[] { (float)sx.X, (float)sy.X, (float)sz.X, (float)top.X, (float)sx.Y, (float)sy.Y, (float)sz.Y, (float)top.Y, (float)sx.Z, (float)sy.Z, (float)sz.Z, (float)top.Z, 0.7f, 0.72f, 0.75f, 1, (float)sw, (float)sw, (float)sh2, 7 + (b.Look % 997) / 997f }); }
-            }
+            } }
         }
         return new() { Body = body.Id, Origin = cam, Near = near.Select(x => x.ToArray()).ToArray(), Far = far.Select(x => x.ToArray()).ToArray(), Sealed = seal };
     }
+    /// <summary>Which buildings of a block have their ground storey modelled near the eye (client/src/FrontView.cs): plain and stepped blocks of every kind but houses and bridges, and not towers standing in a podium (the podium is the street front).</summary>
+    public static bool[] Frontable(Building[] bl)
+    {
+        bool pod = bl.Any(b => b.Kind == 5); var r = new bool[bl.Length];
+        for (int i = 0; i < bl.Length; i++) { var b = bl[i]; int f = Form(b); r[i] = (f == Block || f == Stepped) && b.Kind is 0 or 1 or 2 or 4 or 5 && !(pod && b.Kind != 5); }
+        return r;
+    }
+    /// <summary>Where the modelled ground floors are: buildings that can take them whose footing is within r of this point (in the world) are drawn without their own ground storey.</summary>
+    public void Front(Vector3 at, float r) { _mat.SetShaderParameter("front_c", at); _mat.SetShaderParameter("front_r", r); }
     /// <summary>A building's own colour, sRGB, from its kind and number: glass towers in steel greys, offices in concrete, flats and houses in plaster and brick, works in painted sheet, podiums in stone. Sealed cities are panelled in pale composites.</summary>
     static Color Colour(Building b, bool shut)
     {

@@ -11,6 +11,8 @@ public partial class Tester
         void Sun(World w, Player p, double el) { var c = C(w); var sun = (w.BodyNow[0] - w.BodyNow[c.Body]).Norm(); int h = Enumerable.Range(1, 96).MinBy(k => Math.Abs(Math.Asin((w.BodyRot(c.Body, w.Now + k * 3600) * c.C).Dot(sun)) - el)); w.Debug = true; w.Submit(p.Id, new CCheat("time " + h)); w.Tick(); }
         /// <summary>A point on the city's plane, so far over the ground, in the world.</summary>
         D3 World_(World w, double x, double z, double up) { var c = C(w); var n = c.Dir(x, z); return w.BodyNow[c.Body] + w.BodyRot(c.Body, w.Now) * (n * (c.Land.R + c.Land.Height(n) + up)); }
+        /// <summary>A spot on the pavement of the first block out from the middle that has a building of this kind.</summary>
+        (double x, double z) Find(World w, int kind) { var c = C(w); for (long i = 1; i < 120; i++) for (long j = -2; j <= 2; j++) { var bl = c.Land.Block(c, i, j); if (bl.Any(b => b.Kind == kind)) { var (x0, _, z0, z1) = Terrain.BlockAt(i, j); return (x0 + 2, (z0 + z1) / 2 - 20); } } return (0, 0); }
         void Afoot(World w, Player p, Ship s, double x, double z, double lx, double lz, double el)
         {
             Sun(w, p, el); var c = C(w); s.Dock = DockState.Free; s.Pos = World_(w, 0, 0, 4000); s.Vel = s.RefVel = w.SurfaceVel(c.Body, s.Pos, w.Now); s.Safe = true;
@@ -51,5 +53,9 @@ public partial class Tester
         await Shot("ct-night", (w, p, s) => Fly(w, p, s, 3000, 6000, 900, 0, 0, -0.3), 60, Seed);
         await Shot("ct-street-night", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, -0.3), 60, Seed);
         await Shot("ct-corner-night", (w, p, s) => Afoot(w, p, s, 128, -350, 600, -520, -0.3), 60, Seed);
+        await Shot("ct-front", (w, p, s) => Afoot(w, p, s, 127, -340, 160, -322, 0.5), 60, Seed);
+        await Shot("ct-front-night", (w, p, s) => Afoot(w, p, s, 127, -340, 160, -322, -0.3), 60, Seed);
+        foreach (var (nm, kind) in new[] { ("ct-flats", 2), ("ct-works", 4) }) foreach (var (tn, el) in new[] { ("", 0.5), ("-night", -0.3) })
+            await Shot(nm + tn, (w, p, s) => { var (x, z) = Find(w, kind); Afoot(w, p, s, x, z, x + 14, z + 30, el); }, 60, Seed);
     }
 }

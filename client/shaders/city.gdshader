@@ -8,7 +8,8 @@ uniform float night = 0.0;   // 0 by day, 1 once the sun is well down
 uniform float sealed = 0.0;  // 1 where people are sealed in from the air: fewer, smaller openings, more panel
 uniform float fade = 20000.0;   // buildings sink into the ground at the edge of their reach rather than pop
 uniform float secs = 0.0;
-varying vec3 op; varying vec3 on; varying flat vec4 own; varying vec3 dims; varying float glassy; varying float sun_vis;
+uniform vec3 front_c = vec3(0.0); uniform float front_r = 0.0;   // within front_r of front_c the ground storeys of buildings that can take them are modelled (client/src/FrontView.cs), so not drawn here
+varying vec3 op; varying vec3 on; varying flat vec4 own; varying flat float fronted; varying vec3 dims; varying float glassy; varying float sun_vis;
 vec3 lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void vertex() {
@@ -16,6 +17,7 @@ void vertex() {
 	if (COLOR.a < 0.9) {   // a turning tower: each floor turned a little on the one below, a quarter turn top to bottom, narrowed to keep within its plot
 		float an = (VERTEX.y - 0.5) * 1.2 * (fract(INSTANCE_CUSTOM.w * 7.0) < 0.5 ? 1.0 : -1.0); mat2 r = mat2(vec2(cos(an), sin(an)), vec2(-sin(an), cos(an)));
 		vec2 ab = INSTANCE_CUSTOM.xy; VERTEX.xz = r * (VERTEX.xz * ab) / ab * 0.72; NORMAL.xz = r * (NORMAL.xz / ab) * ab; }
+	fronted = COLOR.a > 0.97 && length(MODEL_MATRIX[3].xyz - front_c) < front_r ? 1.0 : 0.0;
 	own = INSTANCE_CUSTOM; dims = vec3(own.x, own.z, own.y); mat3 m = mat3(MODEL_MATRIX); vec3 s2 = vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])); NORMAL = normalize(NORMAL / s2);
 	float far = length((VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0)).xyz); VERTEX.y *= smoothstep(fade, fade * 0.9, far);
 }
@@ -32,7 +34,7 @@ void fragment() {
 	} else {
 		vec2 rn = normalize(vec2(on.x / max(dims.x, 0.01), on.z / max(dims.z, 0.01))); vec2 t = vec2(-rn.y, rn.x); float face = floor(atan(rn.y, rn.x) * 2.546 + 0.5);
 		float u = dot(pm.xz, t) + face * 37.0, v = pm.y - 2.5, H = dims.y - 2.5; float px = max(fwidth(u), fwidth(v)) * 0.75 + 1e-4;
-		float fh = kind == 2 || kind == 3 ? 3.2 : 3.9, gnd = kind == 5 ? 6.0 : kind == 3 ? 3.2 : kind == 2 ? 4.5 : 6.5; float fl = v < gnd ? -1.0 : floor((v - gnd) / fh), fv = v < gnd ? v : mod(v - gnd, fh);
+		float fh = kind == 2 || kind == 3 ? 3.2 : 3.9, gnd = kind == 3 ? 3.2 : kind == 2 ? 4.5 : 6.0; if (fronted > 0.5 && v < gnd) discard; float fl = v < gnd ? -1.0 : floor((v - gnd) / fh), fv = v < gnd ? v : mod(v - gnd, fh);
 		float k = h21(vec2(floor(u / 2.4), fl) + look * 131.0 + face); float melt = smoothstep(0.35, 1.4, px / 0.9);   // far off, fine detail melts into its mean
 		float w = 0.0, avg = 0.5;
 		if (kind == 0 || kind == 6) {   // an unbroken curtain of glass: slim vertical fins, a slab edge at each floor carrying a light strip

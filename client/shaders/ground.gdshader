@@ -111,7 +111,7 @@ void fragment() {
 		col = mix(col, water, wet); n = normalize(mix(n, wn, wet)); shine = sky_light * fr * 1.2 * wet;
 	}
 	if (cover > 0.0) { vec3 p = normalize(bdir); float ms = max(dot(p, sun_body), 0.06); sv *= (1.0 - 0.8 * cl_cover(normalize(p + (sun_body - p * ms) * cloud_h / (radius * ms)), seed, cover, hours, radius, max(d * 0.000002, 0.4))) / max(eye_shade, 0.1); }
-	sun_vis = sv / max(eye_sun, 0.002); ALBEDO = col; NORMAL = n; ROUGHNESS = 1.0; METALLIC = 0.0; SPECULAR = 0.0; EMISSION = col * 0.0025 + col * sky_light * (0.55 + 0.45 * dot(n, up)) + shine + vec3(1.0, 0.64, 0.33) * (tw.y * 0.012 + tw.x * 0.012) * night + col * vec3(1.0, 0.8, 0.58) * pool * night * 14.0;
+	sun_vis = sv / max(eye_sun, 0.002); ALBEDO = col; NORMAL = n; ROUGHNESS = 1.0; METALLIC = 0.0; SPECULAR = 0.0; EMISSION = col * 0.0025 + col * sky_light * (0.55 + 0.45 * dot(n, up)) + shine + vec3(1.0, 0.64, 0.33) * (tw.y * 0.012 + tw.x * 0.012) * night + col * vec3(1.0, 0.8, 0.58) * pool * night * 8.0;
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT); if (nl > 0.0) { float nv = max(dot(NORMAL, VIEW), 0.0); float brdf = mix(nl, 2.0 * nl / (nl + nv + 1e-4), mix(0.6, 0.15, worn));
