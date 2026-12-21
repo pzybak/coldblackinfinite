@@ -286,4 +286,31 @@ def tanker():
 def ring_z(s, z):
     """One of the hoops that hold the spine together."""
     for a, b, c, d in ((-.9, -.82, .1, 2.3), (.82, .9, .1, 2.3), (-.9, .9, 2.22, 2.3)): s.box(a, b, c, d, z - .04, z + .04, "rusty", .008)
-ALL = {"wreck0": hauler, "wreck1": liner, "wreck2": tanker}; ROOMS = {"wreck0", "wreck1", "wreck2"}
+def debris():
+    """What a ship sheds coming down on the ground: torn hull plates, a buckled girder, part of a tank, a cable loom, a ribbed panel, a bell from a thruster, brackets. Each piece is a node (deb0 to deb7) lying on y = 0 round its own origin; the client strews them along the scar (client/src/WreckView.cs)."""
+    s = Set("crash_debris", 291); s.limit, s.reach = 1.2, .8
+    def piece(i): s.node(f"deb{i}", (0, 0, 0)); s.at = I
+    piece(0)   # a torn hull plate, folded along a seam
+    K.slab(s, [(-1.3, 0.02, -0.7), (0.1, 0.02, -0.8), (0.0, 0.02, 0.75), (-1.2, 0.02, 0.6)], .03, "hull_rust", 0, 0); K.slab(s, [(0.1, 0.02, -0.8), (0.9, 0.38, -0.6), (0.8, 0.42, 0.55), (0.0, 0.02, 0.75)], .03, "hull_soot", 0, 0)
+    for z in (-0.5, 0.0, 0.5): s.box(-1.1, -0.95, 0.04, 0.12, z - 0.04, z + 0.04, "iron", .006)
+    piece(1)   # a smaller plate, scorched
+    K.slab(s, [(-0.6, 0.02, -0.4), (0.55, 0.05, -0.35), (0.6, 0.02, 0.45), (-0.5, 0.08, 0.38)], .025, "scorch", 0, 0)
+    piece(2)   # a girder, buckled in the middle
+    for a, b, rot in ((-1.6, 0.0, 0.0), (0.0, 1.5, 0.22)):
+        s.at = Matrix.Rotation(rot, 4, "Z"); s.box(a, b, 0.0, 0.03, -0.11, 0.11, "rusty", .004); s.box(a, b, 0.25, 0.28, -0.11, 0.11, "rusty", .004); s.box(a, b, 0.03, 0.25, -0.012, 0.012, "rusty", .002)
+    s.at = I
+    piece(3)   # the end of a tank, split
+    s.lathe((0, 0.42, 0), (1, 0, 0), [(-0.7, 0.4), (-0.6, 0.42), (0.5, 0.42), (0.55, 0.38)], "hull_pale", 20); s.lathe((-0.72, 0.42, 0), (1, 0, 0), [(0, 0.0), (0.05, 0.3), (0.08, 0.4)], "hull_pale", 20); s.lathe((0.1, 0.42, 0), (1, 0, 0), [(-0.08, 0.425), (0.08, 0.425)], "hazard", 20)
+    piece(4)   # a loom of cable torn out with its ties
+    for k, m in enumerate(("copper", "rubber", "cable_blue", "rubber", "paint_signal")): o = (k - 2) * 0.03; s.tube([(-1.0, 0.03, o), (-0.5, 0.06, o + 0.15), (0.0, 0.03, o - 0.1), (0.4, 0.1 + k * 0.02, o + 0.2), (0.7, 0.03, o + 0.05)], 0.014, m, 8, 0.12)
+    for x in (-0.6, 0.1): s.lathe((x, 0.05, 0.0), (1, 0, 0), [(-0.02, 0.07), (0.02, 0.07)], "plastic", 10)
+    piece(5)   # a ribbed panel off the inside of the hull
+    s.box(-0.7, 0.7, 0.0, 0.03, -0.45, 0.45, "hull_d", .006)
+    for x in (-0.5, -0.15, 0.2, 0.55): s.box(x - 0.025, x + 0.025, 0.03, 0.12, -0.45, 0.45, "iron", .004)
+    piece(6)   # a thruster bell, on its side
+    s.lathe((0, 0.3, 0), (0, 0, 1), [(-0.35, 0.12), (-0.2, 0.14), (0.0, 0.2), (0.25, 0.3), (0.4, 0.33)], "iron", 22); s.lathe((0, 0.3, -0.35), (0, 0, 1), [(-0.12, 0.13), (0, 0.13)], "scorch", 18)
+    piece(7)   # brackets and a few bolts
+    for k in range(5): x, z = (k * 0.37) % 1.0 - 0.5, (k * 0.61) % 1.0 - 0.5; s.box(x - 0.08, x + 0.08, 0.0, 0.02, z - 0.05, z + 0.05, "steel", .003); s.box(x - 0.08, x - 0.06, 0.02, 0.12, z - 0.05, z + 0.05, "steel", .003)
+    s.node("body"); return s
+
+ALL = {"crash_debris": debris, "wreck0": hauler, "wreck1": liner, "wreck2": tanker}; ROOMS = {"wreck0", "wreck1", "wreck2"}

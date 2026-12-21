@@ -35,6 +35,8 @@ public partial class GroundView : Node3D
     public static int Busy; public static double BuildMs, LastBuildMs; public static int Built, Shown;
 
     sealed class Patch { public int Face, Level; public long X, Y; public Patch[]? Kids; public D3 Mid; public double Size; public Chunk? Mesh; public Job? Job; public ulong Seen, Wanted, Split; public D3 Sun; public D3 Origin; }
+    /// <summary>A render layer only the ground is on, for decals that mark the ground and nothing standing on it (the scar behind a crashed ship).</summary>
+    public const uint Layer = 1u << 1;
     sealed class Chunk { public MeshInstance3D M = null!; public ArrayMesh A = null!; public float K = -1; }
     sealed class Job { public Patch P = null!; public D3 Sun; public volatile bool Cancel; public Vector3[] V = null!, N = null!; public Color[] C = null!; public Vector2[] Uv = null!, Uv2 = null!; public byte[] L = null!; public float[] Pl = null!; public Vector3[]? WV, WN; public Vector2[]? WUv, WUv2; public D3 Origin; public double Ms; }
 
@@ -118,7 +120,7 @@ public partial class GroundView : Node3D
     void Apply(Job j)
     {
         _running--; var p = j.P; if (p.Job != j) return; p.Job = null; if (j.Cancel || j.V == null) return; BuildMs += j.Ms; LastBuildMs = j.Ms; Built++;
-        var c = p.Mesh ?? (_pool.Count > 0 ? _pool.Pop() : null); if (c == null) { c = new Chunk { A = new ArrayMesh() }; c.M = new MeshInstance3D { Mesh = c.A, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; AddChild(c.M); }
+        var c = p.Mesh ?? (_pool.Count > 0 ? _pool.Pop() : null); if (c == null) { c = new Chunk { A = new ArrayMesh() }; c.M = new MeshInstance3D { Mesh = c.A, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, Layers = 1 | Layer }; AddChild(c.M); }
         c.A.ClearSurfaces(); var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = j.V; arr[(int)Mesh.ArrayType.Normal] = j.N; arr[(int)Mesh.ArrayType.Color] = j.C; arr[(int)Mesh.ArrayType.TexUV] = j.Uv; arr[(int)Mesh.ArrayType.TexUV2] = j.Uv2; arr[(int)Mesh.ArrayType.Custom0] = j.L; arr[(int)Mesh.ArrayType.Custom1] = j.Pl; arr[(int)Mesh.ArrayType.Index] = Index;
         c.A.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift | (long)Mesh.ArrayCustomFormat.RgFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift)); c.A.SurfaceSetMaterial(0, _mat); AddSea(c, j); c.M.Visible = false; if (p.Mesh == null) _live.Add(p); p.Mesh = c; p.Sun = j.Sun; p.Origin = j.Origin; static float M(double q) => (float)(q - Math.Floor(q / 64) * 64); c.M.SetInstanceShaderParameter("base", new Vector3(M(j.Origin.X), M(j.Origin.Y), M(j.Origin.Z)));
     }

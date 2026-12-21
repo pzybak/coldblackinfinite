@@ -76,6 +76,7 @@ public partial class Tester
             p.Seated = false; p.SuitOn = true; p.Frame = pl.Id; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = inside ? at : at.With(1, w.Floor(p.Frame, at)); Aim2(p, look);
         }
         await Shot("pl-crash", (w, p, s) => Crash(w, p, s, new(28, 0, 26), new(0, 1.5, 0)), 60);
+        await Shot("pl-crash-scar", (w, p, s) => { Crash(w, p, s, new(28, 0, 26), new(0, 1.5, 0)); var e = w.FrameDef(p.Frame).Envelope; var at = new D3(2.5, 0, e.Max.Z + 80); p.Pos = at.With(1, w.Floor(p.Frame, at)); Aim2(p, new D3(0, e.Min.Y + 1, e.Max.Z)); }, 60);
         await Shot("pl-crash-side", (w, p, s) => Crash(w, p, s, new(-30, 0, -4), new(0, 1.5, 0)), 60);
         await Shot("pl-crash-in", (w, p, s) => { Crash(w, p, s, D3.Zero, D3.Zero, true); var d = w.FrameDef(p.Frame); var r = d.Rooms[0].Box; p.Pos = new D3(r.Center.X, r.Min.Y, r.Center.Z); Aim2(p, new D3(r.Center.X, r.Min.Y + 1.2, r.Max.Z)); }, 60);
         await Shot("pl-above", (w, p, s) => { OnMoon(w, s); var pl = Near(w, s); w.Charted.Add(pl.Id); w.TakeOff(s); var (fp, _, fr, _) = w.FramePose(pl.Id); s.Pos = fp + fr * new D3(0, 260, 420); s.Rot = Quat.Look(fp - s.Pos, fr * D3.Up); s.Vel = s.RefVel = w.SurfaceVel(pl.Body, s.Pos, w.Now); s.Landed = false; s.Target = pl.Id; p.Frame = s.Id; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; }, 40);
