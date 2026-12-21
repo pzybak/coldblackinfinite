@@ -36,7 +36,7 @@ public partial class GroundView : Node3D
 
     sealed class Patch { public int Face, Level; public long X, Y; public Patch[]? Kids; public D3 Mid; public double Size; public Chunk? Mesh; public Job? Job; public ulong Seen, Wanted, Split; public D3 Sun; public D3 Origin; }
     sealed class Chunk { public MeshInstance3D M = null!; public ArrayMesh A = null!; public float K = -1; }
-    sealed class Job { public Patch P = null!; public D3 Sun; public volatile bool Cancel; public Vector3[] V = null!, N = null!; public Color[] C = null!; public Vector2[] Uv = null!, Uv2 = null!; public byte[] L = null!; public Vector3[]? WV, WN; public Vector2[]? WUv, WUv2; public D3 Origin; public double Ms; }
+    sealed class Job { public Patch P = null!; public D3 Sun; public volatile bool Cancel; public Vector3[] V = null!, N = null!; public Color[] C = null!; public Vector2[] Uv = null!, Uv2 = null!; public byte[] L = null!; public float[] Pl = null!; public Vector3[]? WV, WN; public Vector2[]? WUv, WUv2; public D3 Origin; public double Ms; }
 
     /// <summary>How far distances past Near are squeezed now, for the air that is drawn over the ground.</summary>
     public double Squeeze = 1;
@@ -82,7 +82,7 @@ public partial class GroundView : Node3D
         if (_frame % 30 == 0) foreach (var p in _live.Where(p => _frame - p.Seen > 120).ToList()) { if (p.Job != null) { p.Job.Cancel = true; p.Job = null; } p.Mesh!.M.Visible = false; _pool.Push(p.Mesh); p.Mesh = null; _live.Remove(p); }
     }
 
-    ShaderMaterial Mat(int id) { if (!_mats.TryGetValue(id, out var m)) { m = new ShaderMaterial { Shader = Mats.Sh("ground") }; var b = _w.Sys.Bodies[id]; double texel = b.R * Math.PI / MapH; m.SetShaderParameter("map_from", (float)(texel * Seg * SplitK * 0.7)); m.SetShaderParameter("map_full", (float)(texel * Seg * SplitK * 1.6)); _mats[id] = m; if (b.Land.HasSea) _seas[id] = SeaMat(b); if (b.SurfaceP > 0) { var o = AirView.Of(b); m.SetShaderParameter("worn", 1f); m.SetShaderParameter("sand", b.Kind == BodyKind.Desert ? 1f : 0f); m.SetShaderParameter("sea", b.Land.HasSea); m.SetShaderParameter("cover", (float)o.Cover); m.SetShaderParameter("cloud_h", (float)o.CloudH); m.SetShaderParameter("radius", (float)(b.R / 1000)); m.SetShaderParameter("seed", b.Seed % 1000 * 0.37f); } } return m; }
+    ShaderMaterial Mat(int id) { if (!_mats.TryGetValue(id, out var m)) { m = new ShaderMaterial { Shader = Mats.Sh("ground") }; var b = _w.Sys.Bodies[id]; Ports(m, b.Land); double texel = b.R * Math.PI / MapH; m.SetShaderParameter("map_from", (float)(texel * Seg * SplitK * 0.7)); m.SetShaderParameter("map_full", (float)(texel * Seg * SplitK * 1.6)); _mats[id] = m; if (b.Land.HasSea) _seas[id] = SeaMat(b); if (b.SurfaceP > 0) { var o = AirView.Of(b); m.SetShaderParameter("worn", 1f); m.SetShaderParameter("sand", b.Kind == BodyKind.Desert ? 1f : 0f); m.SetShaderParameter("sea", b.Land.HasSea); m.SetShaderParameter("cover", (float)o.Cover); m.SetShaderParameter("cloud_h", (float)o.CloudH); m.SetShaderParameter("radius", (float)(b.R / 1000)); m.SetShaderParameter("seed", b.Seed % 1000 * 0.37f); } } return m; }
 
     void Switch(int body)
     {
@@ -118,8 +118,8 @@ public partial class GroundView : Node3D
     {
         _running--; var p = j.P; if (p.Job != j) return; p.Job = null; if (j.Cancel || j.V == null) return; BuildMs += j.Ms; LastBuildMs = j.Ms; Built++;
         var c = p.Mesh ?? (_pool.Count > 0 ? _pool.Pop() : null); if (c == null) { c = new Chunk { A = new ArrayMesh() }; c.M = new MeshInstance3D { Mesh = c.A, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; AddChild(c.M); }
-        c.A.ClearSurfaces(); var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = j.V; arr[(int)Mesh.ArrayType.Normal] = j.N; arr[(int)Mesh.ArrayType.Color] = j.C; arr[(int)Mesh.ArrayType.TexUV] = j.Uv; arr[(int)Mesh.ArrayType.TexUV2] = j.Uv2; arr[(int)Mesh.ArrayType.Custom0] = j.L; arr[(int)Mesh.ArrayType.Index] = Index;
-        c.A.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift)); c.A.SurfaceSetMaterial(0, _mat); AddSea(c, j); c.M.Visible = false; if (p.Mesh == null) _live.Add(p); p.Mesh = c; p.Sun = j.Sun; p.Origin = j.Origin; static float M(double q) => (float)(q - Math.Floor(q / 64) * 64); c.M.SetInstanceShaderParameter("base", new Vector3(M(j.Origin.X), M(j.Origin.Y), M(j.Origin.Z)));
+        c.A.ClearSurfaces(); var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = j.V; arr[(int)Mesh.ArrayType.Normal] = j.N; arr[(int)Mesh.ArrayType.Color] = j.C; arr[(int)Mesh.ArrayType.TexUV] = j.Uv; arr[(int)Mesh.ArrayType.TexUV2] = j.Uv2; arr[(int)Mesh.ArrayType.Custom0] = j.L; arr[(int)Mesh.ArrayType.Custom1] = j.Pl; arr[(int)Mesh.ArrayType.Index] = Index;
+        c.A.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift | (long)Mesh.ArrayCustomFormat.RgFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift)); c.A.SurfaceSetMaterial(0, _mat); AddSea(c, j); c.M.Visible = false; if (p.Mesh == null) _live.Add(p); p.Mesh = c; p.Sun = j.Sun; p.Origin = j.Origin; static float M(double q) => (float)(q - Math.Floor(q / 64) * 64); c.M.SetInstanceShaderParameter("base", new Vector3(M(j.Origin.X), M(j.Origin.Y), M(j.Origin.Z)));
     }
 
     // ------------------------------------------------------------------ building a chunk, on a worker thread
@@ -144,16 +144,16 @@ public partial class GroundView : Node3D
         for (int i = 0; i < W; i++) for (int k = 0; k < W; k++) { if (j.Cancel) return; var d = Dir(f, a0 + ext * (i - 1) / Seg, b0 + ext * (k - 1) / Seg); var s = t.At(d, sp); int q = i * W + k; dir[q] = d; spot[q] = s; }
         bool water = Wet(t, spot, dir, size);   /* near water: the sea bed at its own depth, and the sea a surface of its own over it */
         for (int q = 0; q < W * W; q++) pos[q] = dir[q] * (t.R + (water ? spot[q].H : Math.Max(spot[q].H, t.Sea)) - (t.Flats.Count > 0 ? t.Sink(dir[q]) : 0));
-        var origin = pos[(Seg / 2 + 1) * W + Seg / 2 + 1]; j.Origin = origin; int nv = G * G + Rim; var V = new Vector3[nv]; var N = new Vector3[nv]; var C = new Color[nv]; var U = new Vector2[nv]; var U2 = new Vector2[nv]; var L = new byte[nv * 4];
+        var origin = pos[(Seg / 2 + 1) * W + Seg / 2 + 1]; j.Origin = origin; int nv = G * G + Rim; var V = new Vector3[nv]; var N = new Vector3[nv]; var C = new Color[nv]; var U = new Vector2[nv]; var U2 = new Vector2[nv]; var L = new byte[nv * 4]; var Pl = new float[nv * 2];
         for (int i = 0; i < G; i++) for (int k = 0; k < G; k++)
         {
             if (j.Cancel) return; int q = (i + 1) * W + k + 1, v = i * G + k; var d = dir[q]; var nn = (pos[q + W] - pos[q - W]).Cross(pos[q + 1] - pos[q - 1]).Norm(); if (nn.Dot(d) < 0) nn = -nn;
-            V[v] = (pos[q] - origin).V(); N[v] = nn.V(); C[v] = Paint(spot[q], 1 - nn.Dot(d), t.Tone(d, sp), t, d, sp); if (t.Cities.Count > 0) { Streets(C[v], t, d, sp, out var ub, out var st); L[v * 4] = (byte)(ub * 255); L[v * 4 + 1] = (byte)(st * 255); } if (water) C[v] = SeaBed(C[v], spot[q].H - t.Sea); U[v] = new((float)d.X, (float)d.Y); U2[v] = new((float)d.Z, i % 2 == 0 && k % 2 == 0 ? Shade(t, pos[q], d, nn, j.Sun, sp, size) : 0);
+            V[v] = (pos[q] - origin).V(); N[v] = nn.V(); C[v] = Paint(spot[q], 1 - nn.Dot(d), t.Tone(d, sp), t, d, t.Cities.Count > 0 ? -1 : sp); if (t.Cities.Count > 0) Town(t, d, L, Pl, v);   /* the streets are drawn by the shader, from where the vertex is on its city's grid */ if (water) C[v] = SeaBed(C[v], spot[q].H - t.Sea); U[v] = new((float)d.X, (float)d.Y); U2[v] = new((float)d.Z, i % 2 == 0 && k % 2 == 0 ? Shade(t, pos[q], d, nn, j.Sun, sp, size) : 0);
         }
         // shadows were worked out at every other vertex; the rest take the mean of their worked-out neighbours
         for (int i = 0; i < G; i++) for (int k = 0; k < G; k++) { if (i % 2 == 0 && k % 2 == 0) continue; float a = 0; int c = 0; for (int di = -1; di <= 1; di++) for (int dk = -1; dk <= 1; dk++) { int ii = i + di, kk = k + dk; if (ii < 0 || kk < 0 || ii >= G || kk >= G || ii % 2 != 0 || kk % 2 != 0) continue; a += U2[ii * G + kk].Y; c++; } U2[i * G + k].Y = c > 0 ? a / c : 1; }
-        double skirt = sp * 4 + 2; for (int k = 0; k < Rim; k++) { int e = RingIdx[k], v = G * G + k; var d = new D3(U[e].X, U[e].Y, U2[e].X); V[v] = V[e] - (d * skirt).V(); N[v] = N[e]; C[v] = C[e]; U[v] = U[e]; U2[v] = U2[e]; for (int b = 0; b < 4; b++) L[v * 4 + b] = L[e * 4 + b]; }
-        if (water) SeaSurface(j, t, dir, W, origin); j.V = V; j.N = N; j.C = C; j.Uv = U; j.Uv2 = U2; j.L = L; j.Ms = sw.Elapsed.TotalMilliseconds;
+        double skirt = sp * 4 + 2; for (int k = 0; k < Rim; k++) { int e = RingIdx[k], v = G * G + k; var d = new D3(U[e].X, U[e].Y, U2[e].X); V[v] = V[e] - (d * skirt).V(); N[v] = N[e]; C[v] = C[e]; U[v] = U[e]; U2[v] = U2[e]; for (int b = 0; b < 4; b++) L[v * 4 + b] = L[e * 4 + b]; Pl[v * 2] = Pl[e * 2]; Pl[v * 2 + 1] = Pl[e * 2 + 1]; }
+        if (water) SeaSurface(j, t, dir, W, origin); j.V = V; j.N = N; j.C = C; j.Uv = U; j.Uv2 = U2; j.L = L; j.Pl = Pl; j.Ms = sw.Elapsed.TotalMilliseconds;
     }
     /// <summary>How much of the sun a point of ground sees, 0 to 1: steps toward the sun in growing strides, each against coarser ground, keeping the lowest angle above it. The sun is half a degree wide, so the edge is that soft.</summary>
     public static float Shade(Terrain t, D3 p, D3 up, D3 n, D3 sun, double sp, double size)
@@ -189,6 +189,21 @@ public partial class GroundView : Node3D
             c = low.Lerp(C(0.42f, 0.39f, 0.35f), up).Lerp(C(0.36f, 0.34f, 0.32f), st).Lerp(C(0.62f, 0.56f, 0.44f), beach * (1 - st)).Lerp(C(0.86f, 0.88f, 0.90f), snow); if (h < 0) { c = C(0.46f, 0.44f, 0.36f); k = 1; if (cold < -8) { c = C(0.80f, 0.84f, 0.88f); return new(c.R, c.G, c.B, 0.56f); } /* the sea is frozen over there */ }
         }
         float fr = (float)Math.Min(1, s.Fresh) * 0.5f; c = c.Lerp(C(0.7f, 0.66f, 0.6f), fr * 0.5f); return new(c.R * k, c.G * k, c.B * k, t.HasSea ? (float)Math.Clamp(0.5 + (s.H - t.Sea) / 200, 0, 1) : 1);
+    }
+    /// <summary>What a chunk's vertex carries for the shader to draw a city's ground with: how built up it is, which of its body's cities it is in, and where it is on that city's plane (m).</summary>
+    static void Town(Terrain t, D3 n, byte[] L, float[] Pl, int v)
+    {
+        for (int k = 0; k < t.Cities.Count; k++)
+        {
+            var city = t.Cities[k]; if (!city.Near(n, 500)) continue; var (x, z) = city.Plane(n); double u = t.Density(city, x, z); if (u <= 0 && !city.Near(n)) continue;
+            L[v * 4] = (byte)(Math.Clamp(u, 0, 1) * 255); L[v * 4 + 2] = (byte)k; Pl[v * 2] = (float)x; Pl[v * 2 + 1] = (float)z; return;
+        }
+    }
+    /// <summary>The port's grounds and forecourt of each of a body's cities (x0, x1, z0, z1 on its plane), for the ground shader.</summary>
+    static void Ports(ShaderMaterial m, Terrain t)
+    {
+        var g = new Vector4[2]; var f = new Vector4[2]; for (int k = 0; k < Math.Min(2, t.Cities.Count); k++) { var c = t.Cities[k]; var (a, b, d, e) = c.Grounds; g[k] = new((float)a, (float)b, (float)d, (float)e); (a, b, d, e) = c.Forecourt; f[k] = new((float)a, (float)b, (float)d, (float)e); }
+        m.SetShaderParameter("port_g", g); m.SetShaderParameter("port_f", f);
     }
     /// <summary>A city's ground over the land's own colour: asphalt streets, pavements along them, paved or planted yards, fading out where the city thins. Close enough to see them (vertex spacing sp, m), the streets are drawn; further off, their mean.
     /// Also says how built up the spot is and whether it is street, for the lights at night.</summary>

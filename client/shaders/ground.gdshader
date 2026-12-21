@@ -15,11 +15,23 @@ uniform bool has_map = false;
 uniform float map_from = 400000.0; uniform float map_full = 1000000.0;   // true distances, metres
 instance uniform float scale = 1.0;   // each chunk is drawn with its distances times this, which puts it inside the camera's reach
 uniform float near = 20000.0; uniform float squeeze = 1.0;   // then each vertex: true distance within near, distances beyond squeezed evenly, so neighbouring chunks meet without cracks
-varying vec3 bp; varying vec3 bn; varying vec3 bdir; varying float vis; varying float sun_vis; varying vec2 town;
+varying vec3 bp; varying vec3 bn; varying vec3 bdir; varying float vis; varying float sun_vis; varying vec2 town; varying vec2 plane; varying flat int city;
+uniform vec4 port_g[2]; uniform vec4 port_f[2];   // each city's port grounds and forecourt on its plane: x0, x1, z0, z1
 uniform float night = 0.0;   // how dark it is where the eye is: a city's street lights are on
 vec3 lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+/* A city's ground at a point on its plane, as Terrain.Lay: how far into its block from the street's edge (below nought on a street, m), and 0 a common block, 1 the port's lawns, 2 its forecourt. */
+float line_w(float k) { return abs(mod(k, 5.0)) < 0.5 ? 30.0 : 16.0; }
+vec2 lay(vec2 p, int c) {
+	vec4 g = port_g[c], f = port_f[c];
+	if (p.x > g.x && p.x < g.y && p.y > g.z && p.y < g.w) {
+		if (p.x > f.x && p.x < f.y && p.y > f.z && p.y < f.w) return vec2(min(min(p.x - f.x, f.y - p.x), min(p.y - f.z, f.w - p.y)), 2.0);
+		float ax = abs(p.x) - 15.0; if (p.y <= f.z && ax < 0.0) return vec2(ax, 0.0);
+		float e = min(min(p.x - g.x, g.y - p.x), min(p.y - g.z, g.w - p.y)); if (p.y <= f.z) e = min(e, ax); return vec2(e, 1.0);
+	}
+	vec2 k = round(p / 120.0); vec2 dd = abs(p - k * 120.0) - vec2(line_w(k.x), line_w(k.y)) * 0.5; return vec2(min(dd.x, dd.y), 0.0);
+}
 void vertex() {
-	bdir = vec3(UV.x, UV.y, UV2.x); vis = UV2.y; bp = VERTEX + base; bn = NORMAL; town = CUSTOM0.xy;   // how built up, and how much street
+	bdir = vec3(UV.x, UV.y, UV2.x); vis = UV2.y; bp = VERTEX + base; bn = NORMAL; town = CUSTOM0.xy; plane = CUSTOM1.xy; city = int(round(CUSTOM0.z * 255.0));   // how built up; where on which city's plane
 	vec3 v = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;   // once POSITION is written anywhere it must be written everywhere
 	if (scale < 1.0) { v /= scale; float t = length(v); v *= t <= near ? 1.0 : (near + (t - near) * squeeze) / t; }   // far chunks only, which cast no shadow that matters
 	POSITION = PROJECTION_MATRIX * vec4(v, 1.0);
@@ -33,6 +45,13 @@ void fragment() {
 			vec4 mt = textureGrad(albedo_map, uv, gx, gy); vec3 mc = mt.rgb; alpha = mix(alpha, mt.a, w); vec3 mn = textureGrad(normal_map, uv, gx, gy).rgb * 2.0 - 1.0; vec3 mv = normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * mn);
 			col = mix(col, mc, w); n = normalize(mix(n, mv, w)); sv = mix(sv, 1.0, w); float mu = textureGrad(normal_map, uv, gx, gy).a; tw = mix(tw, vec2(mu * mu, 0.4 * mu * mu), w);
 		}
+	}
+	if (tw.x > 0.0 && alpha >= 0.5) {   /* a city's streets, pavements and yards; where they are too fine to see, their mean */
+		vec2 l = lay(plane, city); float fw = max(length(fwidth(plane)), 0.01), u = tw.x;
+		vec3 asphalt = lin(vec3(0.21, 0.21, 0.22)), pave = lin(vec3(0.55, 0.54, 0.51)), kerb = lin(vec3(0.62, 0.61, 0.58)), yard = l.y > 1.5 ? kerb : l.y > 0.5 ? lin(vec3(0.25, 0.34, 0.18)) : u > 0.55 ? lin(vec3(0.47, 0.46, 0.43)) : lin(vec3(0.29, 0.33, 0.22));
+		float st = 1.0 - smoothstep(-fw, fw, l.x); vec3 tc = mix(mix(mix(kerb, pave, smoothstep(0.25 - fw, 0.25 + fw, l.x)), yard, smoothstep(4.5 - fw, 4.5 + fw, l.x)), asphalt, st);
+		float far = smoothstep(6.0, 30.0, fw); tc = mix(tc, mix(mix(asphalt, pave, 0.45), lin(vec3(0.29, 0.33, 0.22)), 0.3), far); st = mix(st, 0.4, far);
+		col = mix(col, tc, clamp(u * 5.0, 0.0, 1.0)); tw.y = st;
 	}
 	float px = reg_px(dFdx(bp), dFdy(bp)); wet = sea ? smoothstep(0.502, 0.499, alpha) : 0.0; rough = 0.5; if (px < 1.2 && wet < 1.0) {   /* close enough to see the soil itself */
 		vec3 m = normalize(bn); vec4 r = regolith(bp, m, px, worn, sand); float soil = 1.0 - smoothstep(0.0, 0.25, tw.x); n = normalize(n - normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * (r.xyz + 1e-7)) * length(r.xyz) * soil); col *= mix(1.0, r.w, soil);   /* a city's ground is paved, not soil */
