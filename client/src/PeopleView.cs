@@ -75,8 +75,24 @@ public partial class PeopleView : Node3D
                 if (c.InGrounds(mx, z0 - 3) || c.InGrounds(mx, z1 + 3) || c.InGrounds(x0 - 3, mz) || c.InGrounds(x1 + 3, mz)) continue;   /* a block beside the port's grounds */
                 double H(double x, double z) { var n = c.Dir(x, z); return t.R + t.Height(n, 1) - (t.Flats.Count > 0 ? t.Sink(n) : 0); }
                 if (t.HasSea && H(mx, mz) < t.R + t.Sea + 0.3) continue;
-                var obs = new List<(int kind, double x, double z)>(); StreetView.Place(c, i, j, (kind, x, z, ox, oz) => { if (kind is StreetView.Shelter or StreetView.Pillar) obs.Add((kind, x, z)); });
+                var obs = new List<(int kind, double x, double z, double ox, double oz)>(); StreetView.Place(c, i, j, (kind, x, z, ox, oz) => { if (kind is StreetView.Shelter or StreetView.Pillar) obs.Add((kind, x, z, ox, oz)); });
                 uint bh = StreetView.Mix(seed, (uint)i, (uint)j); float salt = (float)(bh % 65521);
+                /* people standing: waiting under the shelters, and at the corners to cross */
+                int spot = 0; void Stand(double x, double z, double fx, double fz, double odds)
+                {
+                    double dd = Math.Sqrt((x - ex) * (x - ex) + (z - ez) * (z - ez)); if (dd > Far) return; var n = c.Dir(x, z); var at = n * H(x, z) - cam; var f = c.X * fx + c.Z * fz; var X = (f - n * f.Dot(n)).Norm(); var Z = X.Cross(n);
+                    uint sh = StreetView.Mix(bh, (uint)spot++, 77); int m = (int)(sh % 3); float own = (float)(sh % 65521);
+                    sets[dd < Near ? m : 3].AddRange(new[] { (float)X.X, (float)n.X, (float)Z.X, (float)at.X, (float)X.Y, (float)n.Y, (float)Z.Y, (float)at.Y, (float)X.Z, (float)n.Z, (float)Z.Z, (float)at.Z, 0f, (float)(9 + m), (float)odds, 0f, 0f, 1f, 1f, own });
+                }
+                foreach (var (kind, ox, oz, fx, fz) in obs) if (kind == StreetView.Shelter) foreach (var a in new[] { -1.5, -0.2, 1.1 }) Stand(ox - fz * a + fx * 0.45, oz + fx * a + fz * 0.45, fx, fz, 0.2 + 0.5 * Math.Min(u, 1));
+                {
+                    var sides = new (double sx, double sz, double ax, double az, double len)[] { (x0, z0, 1, 0, x1 - x0), (x1, z1, -1, 0, x1 - x0), (x1, z0, 0, 1, z1 - z0), (x0, z1, 0, -1, z1 - z0) };
+                    foreach (var (sx, sz, ax, az, len) in sides)
+                    {
+                        double ox = az, oz = -ax; if (c.InGrounds(sx + ax * len / 2 + ox * 3, sz + az * len / 2 + oz * 3)) continue;
+                        foreach (var a in new[] { 3.6, 4.5, len - 4.4 }) Stand(sx + ax * a - ox * 1.15, sz + az * a - oz * 1.15, ox, oz, 0.1 + 0.25 * Math.Min(u, 1));
+                    }
+                }
                 for (int l = 0; l < Lanes.Length; l++) for (int m = 0; m < 3; m++)
                 {
                     double e = Lanes[l] + (m - 1) * 0.12; var cs = new (double x, double z)[] { (x0 + e, z0 + e), (x1 - e, z0 + e), (x1 - e, z1 - e), (x0 + e, z1 - e) };
@@ -89,7 +105,7 @@ public partial class PeopleView : Node3D
                     {
                         var (ax, az) = cs[k]; var (bx, bz) = cs[(k + 1) % 4]; double len = sl[k], ux = (bx - ax) / len, uz = (bz - az) / len;
                         double sh = -1000, pl = -1000;   /* where along this side a shelter and a pillar stand, if they do */
-                        foreach (var (kind, ox, oz) in obs) { double al = (ox - ax) * ux + (oz - az) * uz, off = Math.Abs(-(ox - ax) * uz + (oz - az) * ux); if (off < 2.5 && al > -1 && al < len + 1) { if (kind == StreetView.Shelter) sh = al; else pl = al; } }
+                        foreach (var (kind, ox, oz, _, _) in obs) { double al = (ox - ax) * ux + (oz - az) * uz, off = Math.Abs(-(ox - ax) * uz + (oz - az) * ux); if (off < 2.5 && al > -1 && al < len + 1) { if (kind == StreetView.Shelter) sh = al; else pl = al; } }
                         /* cut where the ground bends, so a stretch is near enough straight */
                         int ns = 1; double h0 = H(ax, az), h1 = H(bx, bz);
                         for (int q = 1; q < 4; q++) { double f = q / 4.0; if (Math.Abs(H(ax + (bx - ax) * f, az + (bz - az) * f) - (h0 + (h1 - h0) * f)) > 0.06) { ns = Math.Max(2, (int)Math.Ceiling(len / 20)); break; } }

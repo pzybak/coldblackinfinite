@@ -17,20 +17,23 @@ void vertex() {
 	vec4 cu = INSTANCE_CUSTOM; float k = floor(cu.x / 1024.0), p0 = cu.x - 1024.0 * k, L = cu.y, P = cu.z; int code = int(floor(COLOR.g)); float dens = fract(COLOR.g); int lane = code / 3, strm = code - lane * 3;
 	uint salt = uint(cu.w); float dir = lane == 1 ? -1.0 : (lane == 2 && (salt & 1u) == 1u ? -1.0 : 1.0);
 	float S0 = 27.0 / (0.25 + 0.75 * dens); float Nw = max(1.0, floor(P / S0 + 0.5)), S = P / Nw;
+	bool stand = code >= 9;   // somebody standing: at a shelter, at a corner, at a pillar; the instance's frame faces them, nothing moves them
+	if (stand) { P = 1.0; S = 1.0; Nw = 1.0; dir = 1.0; }
 	uint Pc = uint(P * 100.0 + 0.5); float d = mod(float(((uint(cyc) % Pc) * (130000u % Pc)) % Pc) / 100.0 + 1.3 * tau, P); float shift = dir > 0.0 ? d : P - d;
 	float base = floor(mod(p0 - shift, P) / S); float w = mod(base + k - 1.0, Nw);
 	uint h = hsh(uint(w) * 2654435761u ^ salt * 40503u ^ uint(code) * 9176u);
-	float s = mod(w * S + (rn(h, 1u) - 0.5) * 0.7 * S + shift, P), rel = mod(s - p0, P); float show = step(rel, L - 1e-3) * step(rn(h, 2u), 0.9);
+	if (stand) h = hsh(salt * 40503u ^ uint(code) * 9176u ^ 0x5bd1e995u);
+	float s = mod(w * S + (rn(h, 1u) - 0.5) * 0.7 * S + shift, P), rel = mod(s - p0, P); float show = step(rel, L - 1e-3) * step(rn(h, 2u), 0.9); if (stand) { s = 0.0; rel = 0.0; show = step(rn(h, 2u), COLOR.b); }
 	// stepping round what stands on the pavement
-	float lat = (rn(h, 3u) - 0.5) * 0.16; float ds = abs(rel - COLOR.b), dp = abs(rel - COLOR.a);
-	if (lane < 2) lat += (lane == 0 ? 1.45 : 0.9) * smoothstep(3.8, 2.6, ds);
-	lat += (lane == 0 ? -0.35 : lane == 1 ? 0.8 : 0.0) * smoothstep(1.7, 0.7, dp);
+	float lat = stand ? 0.0 : (rn(h, 3u) - 0.5) * 0.16; float ds = abs(rel - COLOR.b), dp = abs(rel - COLOR.a);
+	if (lane < 2 && !stand) { lat += (lane == 0 ? 1.45 : 0.9) * smoothstep(3.8, 2.6, ds); lat += (lane == 0 ? -0.35 : 0.8) * smoothstep(1.7, 0.7, dp); }
 	// the stride: legs about the hips, the lower legs about the knees, arms about the shoulders, the body bobbing
 	float ph = (s * dir) * 6.2831853 / 1.45 + rn(h, 4u) * 6.28; vec3 p = VERTEX, nn = NORMAL; float q = sign(p.x + 1e-5);
 	float leg = smoothstep(0.96, 0.82, p.y) * smoothstep(0.0, 0.04, abs(p.x)), arm = smoothstep(0.185, 0.215, abs(p.x)) * step(p.y, 1.45);
-	float a = q * 0.42 * sin(ph) * leg, kb = max(0.0, -q * cos(ph)) * 0.75 * smoothstep(0.56, 0.44, p.y) * leg, aa = -q * 0.32 * sin(ph) * arm;
+	float go = stand ? 0.0 : 1.0, idle = TIME * (0.35 + 0.3 * rn(h, 13u)) + rn(h, 14u) * 6.28;   // standing: a slow shift of weight, the arms hardly moving
+	float a = q * 0.42 * sin(ph) * leg * go, kb = max(0.0, -q * cos(ph)) * 0.75 * smoothstep(0.56, 0.44, p.y) * leg * go, aa = (-q * 0.32 * sin(ph) * go + (1.0 - go) * 0.05 * sin(idle * 1.3 + q)) * arm;
 	p = swing(p, vec2(0.5, 0.0), -kb); nn = swing(nn, vec2(0.0), -kb); p = swing(p, vec2(0.93, 0.0), -a); nn = swing(nn, vec2(0.0), -a); p = swing(p, vec2(1.41, 0.01), -aa); nn = swing(nn, vec2(0.0), -aa);
-	p.y += 0.025 * abs(cos(ph)) * (rn(h, 5u) * 0.4 + 0.8); p *= mix(0.94, 1.06, rn(h, 6u));
+	p.y += 0.025 * abs(cos(ph)) * (rn(h, 5u) * 0.4 + 0.8) * go; p.x += (1.0 - go) * p.y * 0.012 * sin(idle); p *= mix(0.94, 1.06, rn(h, 6u));
 	// facing the way they walk: the body's -z along +X times dir
 	vec3 o = vec3(-p.z * dir, p.y, p.x * dir); vec3 on = vec3(-nn.z * dir, nn.y, nn.x * dir);
 	VERTEX = (o + vec3(rel, rel * COLOR.r, lat)) * show; NORMAL = on;
