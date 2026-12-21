@@ -3,7 +3,7 @@ namespace ColdBlack.Sim;
 /// <summary>A city on a world with air: hundreds of thousands to millions of people, a spaceport at its edge, kilometres of streets and buildings. Everything about it comes from the system's seed; nothing is stored or sent.
 /// The city is laid out on a flat plane touching the body at its middle (a gnomonic projection, true to within centimetres over a city), in its own axes: X across, Z from the middle out towards the port.
 /// Its buildings are worked out a block at a time (<see cref="Terrain.Block"/>) by the server, every client and the pictures alike.</summary>
-public sealed class City
+public sealed partial class City
 {
     /// <summary>The port's site id, the city's name, and the body it stands on.</summary>
     public string Id = "", Name = ""; public int Body; public ulong Seed;
@@ -59,7 +59,7 @@ public partial class StarSystem
             var (b, pop) = plan[k]; var land = b.Land; double reach = 700 * Math.Pow(pop / 1e4, 0.38); if (Spot(s, b, land, reach, ref r) is not var (c, zax, portZ)) continue;
             var city = new City { Id = s.Ref($"ct{k}"), Body = b.Id, Seed = r.Next(), C = c, Z = zax, X = c.Cross(zax), Pop = pop, Reach = reach, Sealed = !Air.Fit(b), PortZ = portZ, Land = land, G = b.SurfaceG };
             city.Tall = Math.Clamp((25 + 45 * Math.Log10(pop / 1e4)) * Math.Clamp(Math.Pow(9.81 / b.SurfaceG, 0.6), 0.5, 2.2) * (city.Sealed ? 0.6 : 1), 18, 420); city.Name = Word(ref r);
-            var port = city.Dir(0, portZ); var id = World.GroundId(b.Id, port, -zax); double hb = 0; int n = 0; foreach (var (u, v) in Ring) { hb += land.Height(city.Dir(u * PortFlat, portZ + v * PortFlat), 4); n++; } land.Flats.Add((Unpack(id), PortFlat, hb / n));
+            var port = city.Dir(City.PortX, portZ); var id = World.GroundId(b.Id, port, -zax); double hb = 0; int n = 0; foreach (var (u, v) in Ring) { hb += land.Height(city.Dir(City.PortX + u * PortFlat, portZ + v * PortFlat), 4); n++; } land.Flats.Add((Unpack(id), PortFlat, hb / n));
             land.Cities.Add(city); s.Cities.Add(city);
             s.Sites.Add(new SiteDef { Id = city.Id, Name = $"{city.Name} Port", Type = "City", Def = "station", Body = b.Id, Seed = city.Seed, Ground = id, Faction = factions[k % 2], Companies = new[] { r.Pick(Companies), r.Pick(Companies), "Sunfall Power" } });
         }

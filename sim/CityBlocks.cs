@@ -17,8 +17,6 @@ public sealed partial class Terrain
     public const double Street = 16, Avenue = 30;
     /// <summary>What a building is built as: glass tower, concrete offices, flats, houses, sheds and works, the low podium under a tower.</summary>
     public static readonly string[] Kinds = { "glass", "offices", "flats", "houses", "works", "podium", "bridge" };
-    /// <summary>How near a city's port nothing is built, m.</summary>
-    public const double PortClear = 230;
     /// <summary>The width of the street along grid line k, m: every fifth an avenue.</summary>
     public static double LineW(long k) => k % 5 == 0 ? Avenue : Street;
 
@@ -47,7 +45,7 @@ public sealed partial class Terrain
     Building[] Build(City c, long i, long j)
     {
         var (x0, x1, z0, z1) = BlockAt(i, j); double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Density(c, cx, cz); if (d < 0.04) return None;
-        double px = Math.Clamp(0, x0, x1) - 0, pz = Math.Clamp(c.PortZ, z0, z1) - c.PortZ; if (px * px + pz * pz < PortClear * PortClear) return None;   // the port's ground
+        if (c.PortBlock(i, j)) return None; double cap = c.PortCap(cx, cz);   // the port's grounds; low near it
         var r = new Rng(Rng.Hash(c.Seed, (ulong)i, (ulong)j)); if (r.Unit() < (d > 0.8 ? 0.03 : 0.06)) return None;   // a park
         // the ground under the block, on a three by three grid: buildings stand on the lowest of it under them, and none goes into the sea or onto a slope
         var g = new double[3, 3]; for (int a = 0; a < 3; a++) for (int e = 0; e < 3; e++) g[a, e] = Height(c.Dir(x0 + (x1 - x0) * a / 2, z0 + (z1 - z0) * e / 2), 2);
@@ -55,14 +53,14 @@ public sealed partial class Terrain
         double lift = Math.Clamp(Math.Pow(9.81 / Math.Max(1, c.G), 0.6), 0.5, 2.2), sea = HasSea ? Sea + 1.5 : double.NegativeInfinity; var l = new List<Building>(4);
         void Put(double bx, double bz, double a, double bb, double h, int kind)
         {
-            double lo = double.MaxValue, hi = double.MinValue; foreach (var (u, v) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1), (0, 0) }) { double q = G(bx + u * a, bz + v * bb); lo = Math.Min(lo, q); hi = Math.Max(hi, q); }
+            h = Math.Min(h, cap); double lo = double.MaxValue, hi = double.MinValue; foreach (var (u, v) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1), (0, 0) }) { double q = G(bx + u * a, bz + v * bb); lo = Math.Min(lo, q); hi = Math.Max(hi, q); }
             if (lo < sea || hi - lo > Math.Max(4, Math.Min(a, bb) * 0.5)) return; l.Add(new(bx, bz, a, bb, lo - 2.5, hi + h, kind, (uint)r.Next()));
         }
         double w = x1 - x0, dd = z1 - z0;
         if (d > 0.68)
         {   // the heart: one or two towers on a podium that fills the block
             Put(cx, cz, w / 2 - 2, dd / 2 - 2, r.Range(7, 13), 5);
-            if (d > 0.85 && r.Chance(14)) { double half = r.Range(22, 30); Put(cx, cz, half, half * r.Range(0.85, 1.15), c.Tall * r.Range(1.6, 2.5), 0); return l.ToArray(); }   // a megatower: a district in one building, standing over all the rest
+            if (d > 0.85 && cap > c.Tall * 2.5 && r.Chance(14)) { double half = r.Range(22, 30); Put(cx, cz, half, half * r.Range(0.85, 1.15), c.Tall * r.Range(1.6, 2.5), 0); return l.ToArray(); }   // a megatower: a district in one building, standing over all the rest
             int n = r.Chance(55) ? 1 : 2, before = l.Count;
             for (int k = 0; k < n; k++) { double tx = n == 1 ? cx : x0 + w * (k + 0.5) / 2, half = n == 1 ? r.Range(15, 26) : r.Range(11, 18), h = c.Tall * (0.3 + 0.7 * Math.Pow((d - 0.68) / 0.32, 1.3)) * r.Range(0.45, 1.0); Put(tx + r.Range(-4, 4), cz + r.Range(-6, 6), half, half * r.Range(0.7, 1.25), Math.Max(24, h), r.Chance(65) ? 0 : 1); }
             if (n == 2 && l.Count == before + 2 && r.Chance(60))

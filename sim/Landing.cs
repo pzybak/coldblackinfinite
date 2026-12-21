@@ -151,14 +151,14 @@ public partial class World
     {
         var b = Sys.Bodies[i]; var inv = BodyRot(i, Now).Inv(); var n0 = inv * (pos - BodyNow[i]).Norm(); var e1 = n0.Perp(); var e2 = n0.Cross(e1); var best = n0; double bs = double.MaxValue, bsl = 90; var keep = PlacesNear(i, n0, look + PlaceKeep + 40).Select(q => (q.N, PlaceKeep + PlaceDef(q).Envelope.Size.X / 2)).ToList();
         var at = new List<D3>(); for (double r = 0, step = look / 6; r <= look; r += step) for (int k = 0, m = r == 0 ? 1 : 12; k < m; k++) { double a = Math.Tau * k / m; at.Add((n0 * b.R + (e1 * Math.Cos(a) + e2 * Math.Sin(a)) * r).Norm()); }
-        if (b.Land.Cities.Count > 0 && CityAt(i, n0) is { } city)
+        var city = b.Land.Cities.Count > 0 ? CityAt(i, n0) : null; if (city != null)
         {   // in a city the open ground is where the streets cross, so those are looked at too
             const double P = StarSystem.CityPitch; var (cx, cz) = city.Plane(n0); long ci = (long)Math.Round(cx / P), cj = (long)Math.Round(cz / P); int span = (int)Math.Ceiling(look / P);
             for (long a = ci - span; a <= ci + span; a++) for (long e = cj - span; e <= cj + span; e++) at.Add(city.Dir(a * P, e * P));
         }
         foreach (var n in at)
         {
-            double r = (n - n0).Length * b.R; if (r > look * 1.5) continue; if (b.Land.HasSea && b.Land.Height(n) < b.Land.Sea + 1 || keep.Any(q => (q.N - n).Length * b.R < q.Item2) || b.Land.Cities.Count > 0 && b.Land.BuildingAt(n, CityClear) > double.NegativeInfinity) continue;   /* in a city: a street or a yard, room for the hull clear of the walls, never a roof */ double sl = 0;
+            double r = (n - n0).Length * b.R; if (r > look * 1.5 || city != null && city.Plane(n) is var (px, pz) && city.InGrounds(px, pz)) continue;   /* never in a port's grounds */ if (b.Land.HasSea && b.Land.Height(n) < b.Land.Sea + 1 || keep.Any(q => (q.N - n).Length * b.R < q.Item2) || b.Land.Cities.Count > 0 && b.Land.BuildingAt(n, CityClear) > double.NegativeInfinity) continue;   /* in a city: a street or a yard, room for the hull clear of the walls, never a roof */ double sl = 0;
             foreach (var e in new[] { 10.0, 3.0 }) sl = Math.Max(sl, Math.Acos(Math.Clamp(b.Land.Normal(n, e, 1).Dot(n), -1, 1)) * 180 / Math.PI);
             double sc = sl + r * 1.2 / look; if (sc >= bs) continue; sc += b.Land.Rubble(n, 12) * 6; /* a metre of boulder where the hull would stand is as bad as six degrees */ if (sc < bs) { bs = sc; best = n; bsl = sl; }
         }

@@ -556,7 +556,12 @@ T("cities: on worlds with air, the capital the biggest, on dry land, the port on
             n++; if (c.Pop > 1e6) big++; var b = sys.Bodies[c.Body]; var t = b.Land; Is(b.Landable && b.SurfaceP > 0 && !Air.Giant(b), $"{c.Name} on {b.Name}, a world without air");
             Is(t.Height(c.C) > t.Sea && t.Urban(c.C) > 0.5, $"{c.Name}: its heart {t.Height(c.C) - t.Sea:0} m over the sea, {t.Urban(c.C):0.00} built up");
             var site = sys.Sites.Single(x => x.Id == c.Id && x.Type == "City" && x.Ground != ""); Is(sys.CityOf(site.Id) == c, "its port");
-            var port = c.Dir(0, c.PortZ); Is(t.BuildingAt(port, 0) == double.NegativeInfinity && t.BuildingAt(c.Dir(60, c.PortZ + 60), 0) == double.NegativeInfinity, $"{c.Name}: a building on the port");
+            var port = c.Dir(City.PortX, c.PortZ); Is(t.BuildingAt(port, 0) == double.NegativeInfinity && t.BuildingAt(c.Dir(City.PortX + 60, c.PortZ + 60), 0) == double.NegativeInfinity, $"{c.Name}: a building on the port");
+            {   // the port's own streets: its footprint is clear of every street, and from its street door the way runs over the forecourt and down the avenue to the streets round its grounds
+                bool clear = true; for (double x = -21.4; x <= 48.6; x += 2) for (double z = -67.6; z <= 67.6; z += 2) if (Terrain.Lay(c, City.PortX + x, c.PortZ + z).into < 0) clear = false;
+                var (_, _, gz0, _) = c.Grounds; bool way = Terrain.Lay(c, 0, c.PortZ + StructureDef.PtS - 6).kind == 2; for (double z = c.PortZ + StructureDef.PtS - 6; z > gz0 - 20; z -= 2) { var (into, kind) = Terrain.Lay(c, 0, z); if (kind != 2 && into >= 0) way = false; }
+                Is(clear && way, $"{c.Name}: the port's streets (footprint clear {clear}, a way from the door {way})");
+            }
             var r = new Rng(seed * 31 + (ulong)c.Body); int built = 0;
             for (int k = 0; k < 60; k++)
             {

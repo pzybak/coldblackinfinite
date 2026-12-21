@@ -197,8 +197,8 @@ public partial class GroundView : Node3D
         urban = 0; street = 0; foreach (var city in t.Cities)
         {
             if (!city.Near(n)) continue; var (x, z) = city.Plane(n); double u = t.Density(city, x, z); if (u <= 0) continue; const double P = StarSystem.CityPitch; urban = (float)u;
-            long i = (long)Math.Round(x / P), j = (long)Math.Round(z / P); double dx = Math.Abs(x - i * P) - Terrain.LineW(i) / 2, dz = Math.Abs(z - j * P) - Terrain.LineW(j) / 2, into = Math.Min(dx, dz);
-            var asphalt = new Color(0.21f, 0.21f, 0.22f); var pave = new Color(0.55f, 0.54f, 0.51f); var yard = u > 0.55 ? new Color(0.47f, 0.46f, 0.43f) : new Color(0.29f, 0.33f, 0.22f); Color tc;
+            var (into, kind) = Terrain.Lay(city, x, z);
+            var asphalt = new Color(0.21f, 0.21f, 0.22f); var pave = new Color(0.55f, 0.54f, 0.51f); var yard = kind == 1 ? new Color(0.25f, 0.34f, 0.18f) : kind == 2 ? new Color(0.62f, 0.61f, 0.58f) : u > 0.55 ? new Color(0.47f, 0.46f, 0.43f) : new Color(0.29f, 0.33f, 0.22f); Color tc;
             if (sp > 6) { tc = asphalt.Lerp(pave, 0.45f).Lerp(yard, 0.3f); street = 0.4f; }
             else if (into < 0) { tc = asphalt; street = 1; }
             else if (into < 4.5) tc = into < 0.25 ? new Color(0.62f, 0.61f, 0.58f) : pave; else tc = yard;
