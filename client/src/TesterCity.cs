@@ -50,5 +50,6 @@ public partial class Tester
         await Shot("ct-dusk", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.02), 60, Seed);
         await Shot("ct-night", (w, p, s) => Fly(w, p, s, 3000, 6000, 900, 0, 0, -0.3), 60, Seed);
         await Shot("ct-street-night", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, -0.3), 60, Seed);
+        await Shot("ct-corner-night", (w, p, s) => Afoot(w, p, s, 128, -350, 600, -520, -0.3), 60, Seed);
     }
 }

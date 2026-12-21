@@ -15,6 +15,8 @@ public sealed partial class Terrain
     public readonly List<City> Cities = new();
     /// <summary>The widths of a street and of an avenue, m.</summary>
     public const double Street = 16, Avenue = 30;
+    /// <summary>The pavement's width from the kerb to where buildings may stand, m (the ground shader draws it so).</summary>
+    public const double Pavement = 4.5;
     /// <summary>What a building is built as: glass tower, concrete offices, flats, houses, sheds and works, the low podium under a tower.</summary>
     public static readonly string[] Kinds = { "glass", "offices", "flats", "houses", "works", "podium", "bridge" };
     /// <summary>The width of the street along grid line k, m: every fifth an avenue.</summary>
@@ -44,7 +46,8 @@ public sealed partial class Terrain
     }
     Building[] Build(City c, long i, long j)
     {
-        var (x0, x1, z0, z1) = BlockAt(i, j); double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Density(c, cx, cz); if (d < 0.04) return None;
+        var (x0, x1, z0, z1) = BlockAt(i, j); x0 += Pavement; x1 -= Pavement; z0 += Pavement; z1 -= Pavement;   /* buildings stand behind the pavement */
+        double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Density(c, cx, cz); if (d < 0.04) return None;
         if (c.PortBlock(i, j)) return None; double cap = c.PortCap(cx, cz);   // the port's grounds; low near it
         var r = new Rng(Rng.Hash(c.Seed, (ulong)i, (ulong)j)); if (r.Unit() < (d > 0.8 ? 0.03 : 0.06)) return None;   // a park
         // the ground under the block, on a three by three grid: buildings stand on the lowest of it under them, and none goes into the sea or onto a slope
@@ -59,7 +62,7 @@ public sealed partial class Terrain
         double w = x1 - x0, dd = z1 - z0;
         if (d > 0.68)
         {   // the heart: one or two towers on a podium that fills the block
-            Put(cx, cz, w / 2 - 2, dd / 2 - 2, r.Range(7, 13), 5);
+            Put(cx, cz, w / 2 - 0.5, dd / 2 - 0.5, r.Range(7, 13), 5);
             if (d > 0.85 && cap > c.Tall * 2.5 && r.Chance(14)) { double half = r.Range(22, 30); Put(cx, cz, half, half * r.Range(0.85, 1.15), c.Tall * r.Range(1.6, 2.5), 0); return l.ToArray(); }   // a megatower: a district in one building, standing over all the rest
             int n = r.Chance(55) ? 1 : 2, before = l.Count;
             for (int k = 0; k < n; k++) { double tx = n == 1 ? cx : x0 + w * (k + 0.5) / 2, half = n == 1 ? r.Range(15, 26) : r.Range(11, 18), h = c.Tall * (0.3 + 0.7 * Math.Pow((d - 0.68) / 0.32, 1.3)) * r.Range(0.45, 1.0); Put(tx + r.Range(-4, 4), cz + r.Range(-6, 6), half, half * r.Range(0.7, 1.25), Math.Max(24, h), r.Chance(65) ? 0 : 1); }

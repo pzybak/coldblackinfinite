@@ -33,6 +33,8 @@ public partial class SpaceView : Node3D
     /// <summary>The body whose ground is being drawn in chunks (<see cref="GroundView"/>), so its sphere is not; and how far out the other bodies are pushed so that ground pulled in toward the eye stays in front of them (0 for the usual 26 km).</summary>
     public int Under = -1; public float Behind;
     /// <summary>How much of the sun the eye sees past the body whose ground is drawn, 0.002 to 1. The sun light is dimmed by it for everything; the ground divides it back out and lays its own shadow, so ground still in the sun stays lit while the eye is in the dark.</summary>
+    /// <summary>Whether the eye is in a room, where light bounces off the walls (screen-space indirect light); out in the open it is off.</summary>
+    public bool Bounce = true;
     public static float EyeSun = 1; float _in = 1;
     /// <summary>How much of the sun's disc body i leaves uncovered for the eye: a soft edge about a degree wide as the sun goes behind its limb, not a switch.</summary>
     static double SunSeen(World w, D3 eye, int i)
@@ -49,7 +51,7 @@ public partial class SpaceView : Node3D
     /// <param name="inv">rotation from system space into the frame everything is drawn in</param>
     public void Sync(World w, D3 eye, Quat inv, Vector3 cam, Ship? ship, float dt)
     {
-        if (Env.SsilEnabled != (Detail == 2)) Env.SsilEnabled = Detail == 2; if (Env.SsaoEnabled != (Detail > 0)) Env.SsaoEnabled = Detail > 0; var order = Enumerable.Range(0, _b.Count).OrderBy(i => (w.BodyNow[i] - eye).Length).ToList(); var sunDir = (inv * (w.BodyNow[0] - eye).Norm()).V(); Sun.LookAtFromPosition(Vector3.Zero, -sunDir, Mathf.Abs(sunDir.Y) > 0.95f ? Vector3.Right : Vector3.Up);
+        if (Env.SsilEnabled != (Detail == 2 && Bounce)) Env.SsilEnabled = Detail == 2 && Bounce;   /* bounce light indoors only: out in the open at night it tints dark surfaces purple */ if (Env.SsaoEnabled != (Detail > 0)) Env.SsaoEnabled = Detail > 0; var order = Enumerable.Range(0, _b.Count).OrderBy(i => (w.BodyNow[i] - eye).Length).ToList(); var sunDir = (inv * (w.BodyNow[0] - eye).Norm()).V(); Sun.LookAtFromPosition(Vector3.Zero, -sunDir, Mathf.Abs(sunDir.Y) > 0.95f ? Vector3.Right : Vector3.Up);
         double lit = 1, litUnder = 1; for (int k = 0; k < order.Count; k++)
         {
             int i = order[k]; var b = w.Sys.Bodies[i]; var d = w.BodyNow[i] - eye; double dist = d.Length, at = Behind > 0 ? Behind + k * 2000 : 26000 + k * 9000, s = at / dist; _b[i].Position = cam + (inv * d * s).V(); float R = (float)Math.Max(b.R * s, i == 0 ? 60 : 4); _b[i].Scale = Vector3.One * R; _b[i].Visible = R < at && i != Under;

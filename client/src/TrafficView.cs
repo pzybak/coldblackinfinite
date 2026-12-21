@@ -20,25 +20,27 @@ public partial class TrafficView : Node3D
     /// <summary>The flyers' heights over the ground, m: along X one way and the other, then along Z.</summary>
     static readonly double[] Alt = { 78, 88, 118, 128 };
 
-    sealed class Found { public int Body; public D3 Origin; public float[] G = null!, A = null!; }
-    readonly MultiMeshInstance3D _g = new(), _a = new(); ShaderMaterial _mg = null!, _ma = null!; bool _busy; int _body = -1; D3 _origin; bool _got; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
+    /// <summary>Within these of the eye cars and flyers have their full bodies, m; beyond, a few boxes (they are a few pixels long there).</summary>
+    const double FineG = 320, FineA = 900;
+    sealed class Found { public int Body; public D3 Origin; public float[] G = null!, A = null!, Gf = null!, Af = null!; }
+    readonly MultiMeshInstance3D _g = new(), _a = new(), _gf = new(), _af = new(); ShaderMaterial _mg = null!, _ma = null!; bool _busy; int _body = -1; D3 _origin; bool _got; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
     public static int Count;
 
     public override void _Ready()
     {
         _mg = new ShaderMaterial { Shader = Mats.Sh("traffic") }; _ma = new ShaderMaterial { Shader = Mats.Sh("traffic") }; _ma.SetShaderParameter("air", true);
-        foreach (var (m, mat, mesh) in new[] { (_g, _mg, Car()), (_a, _ma, Flyer()) }) { m.Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh }; m.MaterialOverride = mat; m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; m.Visible = false; m.ExtraCullMargin = 200; AddChild(m); }
+        foreach (var (m, mat, mesh) in new[] { (_g, _mg, Car()), (_a, _ma, Flyer()), (_gf, _mg, CarFar()), (_af, _ma, FlyerFar()) }) { m.Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh }; m.MaterialOverride = mat; m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; m.Visible = false; m.ExtraCullMargin = 200; AddChild(m); }
     }
     public void Light(Vector3 sky, float night) { foreach (var m in new[] { _mg, _ma }) { m.SetShaderParameter("sky_light", sky); m.SetShaderParameter("eye_sun", SpaceView.EyeSun); m.SetShaderParameter("night", night); } }
 
     /// <summary>Takes in what was gathered, gathers again where the eye has gone, places the lanes and sets the clock.</summary>
     public void Sync(Body? body, D3 cam, D3 rel, Quat rot, double now)
     {
-        while (_done.TryDequeue(out var f)) { _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = true; _body = f.Body; _origin = f.Origin; Fill(_g.Multimesh, f.G); Fill(_a.Multimesh, f.A); }
+        while (_done.TryDequeue(out var f)) { _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = true; _body = f.Body; _origin = f.Origin; Fill(_g.Multimesh, f.G); Fill(_a.Multimesh, f.A); Fill(_gf.Multimesh, f.Gf); Fill(_af.Multimesh, f.Af); }
         bool any = body != null && body.Land.Cities.Any(c => (cam - c.C * body.R).Length < ReachA + c.Reach * City.Edge); Count = 0;
         if (any && !_busy && (_body != body!.Id || (_origin - cam).Length > Slack)) { _busy = true; var bd = body; var at = cam; System.Threading.Tasks.Task.Run(() => { Found? f = null; try { f = Gather(bd, at); } catch (Exception e) { GD.PrintErr(e); } _done.Enqueue(f); }); }
         bool on = any && _body == body!.Id && _got; var tr = on ? new Transform3D(new Basis(rot.Q()), (rel + rot * _origin).V()) : Transform3D.Identity;
-        foreach (var m in new[] { _g, _a }) { bool vis = on && m.Multimesh.InstanceCount > 0; if (m.Visible != vis) m.Visible = vis; if (vis) { m.Transform = tr; Count += m.Multimesh.InstanceCount; } }
+        foreach (var m in new[] { _g, _a, _gf, _af }) { bool vis = on && m.Multimesh.InstanceCount > 0; if (m.Visible != vis) m.Visible = vis; if (vis) { m.Transform = tr; Count += m.Multimesh.InstanceCount; } }
         if (!on) return;
         double pg = Math.Floor(now / Tg), pa = Math.Floor(now / Ta);   /* the beat: how far into it, and which it is (kept small, so a float holds it exactly) */
         _mg.SetShaderParameter("tau", (float)(now - pg * Tg)); _mg.SetShaderParameter("per", (float)(pg % 65536)); _ma.SetShaderParameter("tau", (float)(now - pa * Ta)); _ma.SetShaderParameter("per", (float)(pa % 65536));
@@ -48,7 +50,7 @@ public partial class TrafficView : Node3D
     /// <summary>The slots round the eye, as instance buffers. Runs on a worker.</summary>
     static Found Gather(Body body, D3 cam)
     {
-        var t = body.Land; var g = new List<float>(); var a = new List<float>(); const double P = StarSystem.CityPitch;
+        var t = body.Land; var g = new List<float>(); var a = new List<float>(); var gf = new List<float>(); var af = new List<float>(); const double P = StarSystem.CityPitch;
         foreach (var c in t.Cities)
         {
             if ((cam - c.C * body.R).Length > ReachA + c.Reach * City.Edge) continue; var (ex, ez) = c.Plane(cam.Norm()); double lim = c.Reach * City.Edge; var hs = new Dictionary<(long, long), double>();
@@ -57,7 +59,7 @@ public partial class TrafficView : Node3D
             uint salt = (uint)(c.Seed & 0xffffff);
             foreach (bool air in new[] { false, true })
             {
-                double reach = air ? ReachA : ReachG, seg = air ? Pa : P; int step = air ? 5 : 1; var list = air ? a : g;
+                double reach = air ? ReachA : ReachG, seg = air ? Pa : P; int step = air ? 5 : 1;
                 for (int axis = 0; axis < 2; axis++)   // 0: lanes along X (lines of constant Z); 1: along Z
                 {
                     double across = axis == 0 ? ez : ex, along = axis == 0 ? ex : ez;
@@ -72,7 +74,7 @@ public partial class TrafficView : Node3D
                             if (u < 0.03) continue;
                             long ia = axis == 0 ? (long)Math.Round(s0 / P) : line, ja = axis == 0 ? line : (long)Math.Round(s0 / P), ib = axis == 0 ? (long)Math.Round(s1 / P) : line, jb = axis == 0 ? line : (long)Math.Round(s1 / P);
                             double h0 = H(ia, ja), h1 = H(ib, jb); if (double.IsNaN(h0) || double.IsNaN(h1)) continue;
-                            var n0 = c.Dir(ia * P, ja * P); var n1 = c.Dir(ib * P, jb * P); var p0 = n0 * h0; var p1 = n1 * h1; if (((p0 + p1) * 0.5 - cam).Length > reach + seg) continue;
+                            var n0 = c.Dir(ia * P, ja * P); var n1 = c.Dir(ib * P, jb * P); var p0 = n0 * h0; var p1 = n1 * h1; double dm = ((p0 + p1) * 0.5 - cam).Length; if (dm > reach + seg) continue; var list = air ? (dm < FineA ? a : af) : (dm < FineG ? g : gf);
                             var up = (n0 + n1).Norm(); var dir = (p1 - p0); dir = (dir - up * dir.Dot(up)).Norm(); double slope = (h1 - h0) / seg;
                             uint ls = Mix(salt, (uint)axis, (uint)line);
                             for (int d = 0; d < 2; d++)   // d 0 runs the way the grid counts, d 1 back
@@ -96,7 +98,7 @@ public partial class TrafficView : Node3D
                 }
             }
         }
-        return new() { Body = body.Id, Origin = cam, G = g.ToArray(), A = a.ToArray() };
+        return new() { Body = body.Id, Origin = cam, G = g.ToArray(), A = a.ToArray(), Gf = gf.ToArray(), Af = af.ToArray() };
     }
     /// <summary>The stretch of a grid line closed by the port's grounds, in blocks along it: the line through the middle of the grounds each way.</summary>
     static (long b0, long b1, bool has) Blocked(City c, int axis, long line) => axis == 0 ? (line == c.PortJ ? (-1, 0, true) : (0, 0, false)) : (line == 0 ? (c.PortJ - 1, c.PortJ, true) : (0, 0, false));
@@ -127,6 +129,9 @@ public partial class TrafficView : Node3D
         foreach (var sz in new[] { -1f, 1f }) { k.Box(-1.6f, -0.2f, -0.12f, 0.06f, sz > 0 ? 0.9f : -2.4f, sz > 0 ? 2.4f : -0.9f, 0); k.Loft(-1.4f, -0.4f, 6, 12, 2.2f, 4, f => (0.18f, -0.2f, -0.12f), sz * 1.9f); }
         k.Box(3.3f, 3.42f, -0.12f, 0.12f, -0.4f, 0.4f, 2); k.Box(-3.62f, -3.5f, -0.15f, 0.15f, -0.5f, 0.5f, 3); k.Box(-2.4f, 2.4f, -0.6f, -0.54f, -0.5f, 0.5f, 4); return k.Mesh();
     }
+    /// <summary>The same, far off: a few boxes.</summary>
+    static ArrayMesh CarFar() { var k = new Parts(); k.Box(-2.2f, 2.2f, 0.25f, 0.95f, -0.9f, 0.9f, 0); k.Box(-1.3f, 1.1f, 0.95f, 1.4f, -0.75f, 0.75f, 1); k.Box(2.2f, 2.24f, 0.6f, 0.7f, -0.7f, 0.7f, 2); k.Box(-2.24f, -2.2f, 0.62f, 0.72f, -0.75f, 0.75f, 3); return k.Mesh(); }
+    static ArrayMesh FlyerFar() { var k = new Parts(); k.Box(-3.4f, 3.2f, -0.5f, 0.4f, -1.0f, 1.0f, 0); k.Box(-1.8f, -0.2f, -0.12f, 0.06f, -2.4f, 2.4f, 0); k.Box(3.2f, 3.4f, -0.15f, 0.15f, -0.5f, 0.5f, 2); k.Box(-3.6f, -3.4f, -0.2f, 0.2f, -1.2f, 1.2f, 3); k.Box(-2.6f, 2.6f, -0.56f, -0.5f, -0.8f, 0.8f, 4); return k.Mesh(); }
     /// <summary>1 along the middle of a length, easing to nought over the last a (fraction) at the back and b at the front.</summary>
     static float Edge(float f, float a, float b) { float r = f < a ? f / a : f > 1 - b ? (1 - f) / b : 1; return (float)Math.Sqrt(Math.Max(0, 1 - (1 - r) * (1 - r))); }
     sealed class Parts

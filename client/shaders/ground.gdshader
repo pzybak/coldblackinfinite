@@ -60,6 +60,19 @@ vec3 close_up(vec2 p, float px, float into, float kind, float u, vec3 col) {
 	} else { float gr = vn(p * 0.6) * 0.5 + vn(p * 5.0) * 0.3 + vn(p * 23.0) * 0.2; out_c *= 0.75 + 0.5 * gr; out_c = mix(out_c, out_c * vec3(1.15, 1.05, 0.7), step(0.7, vn(p * 0.2 + 7.0)) * 0.5); }   // lawn and planted yards
 	return mix(col, out_c, fade);
 }
+/* The light of the street lamps at p, 0 to about 1: lamps stand along both kerbs of every street, spaced evenly along each side of a block about 26 m apart (StreetView.Place), their heads 1.3 m in from the kerb over the road. */
+float lamp_line(float across, float along, float hw, float a0, float a1, vec4 g, vec2 at, vec2 ax) {
+	float L = a1 - a0; float n = max(1.0, floor(L / 26.0)), gap = L / n; float q = clamp(floor((along - a0) / gap), 0.0, n - 1.0); float s = 0.0;
+	for (float dq = -1.0; dq <= 1.0; dq += 1.0) { float qq = q + dq; if (qq < 0.0 || qq > n - 1.0) continue; float la = a0 + gap * (qq + 0.5);
+		for (float sd = -1.0; sd <= 1.0; sd += 2.0) { float lx = sd * (hw - 1.3); vec2 lp = at + ax * (la - along) + vec2(ax.y, ax.x) * (lx - across); if (lp.x > g.x + 3.0 && lp.x < g.y - 3.0 && lp.y > g.z + 3.0 && lp.y < g.w - 3.0) continue; vec2 d = vec2(la - along, lx - across); s += exp(-dot(d, d) / 32.0); } }
+	return s;
+}
+float lamp_pool(vec2 p, vec4 g) {
+	vec2 k = round(p / 120.0), c = p - k * 120.0, hw = vec2(line_w(k.x), line_w(k.y)) * 0.5; float s = 0.0; vec2 f = floor(p / 120.0);
+	if (abs(c.x) < hw.x + 14.0) s += lamp_line(c.x, p.y, hw.x, f.y * 120.0 + line_w(f.y) * 0.5, (f.y + 1.0) * 120.0 - line_w(f.y + 1.0) * 0.5, g, p, vec2(0.0, 1.0));
+	if (abs(c.y) < hw.y + 14.0) s += lamp_line(c.y, p.x, hw.y, f.x * 120.0 + line_w(f.x) * 0.5, (f.x + 1.0) * 120.0 - line_w(f.x + 1.0) * 0.5, g, p, vec2(1.0, 0.0));
+	return s;
+}
 float cover2(vec2 p, vec2 a, float h) { return 1.0 - (1.0 - st_cover(p.x, a.x, h)) * (1.0 - st_cover(p.y, a.y, h)); }
 void vertex() {
 	bdir = vec3(UV.x, UV.y, UV2.x); vis = UV2.y; bp = VERTEX + base; bn = NORMAL; town = CUSTOM0.xy; plane = CUSTOM1.xy; city = int(round(CUSTOM0.z * 255.0));   // how built up; where on which city's plane
@@ -68,7 +81,7 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * vec4(v, 1.0);
 }
 void fragment() {
-	vec3 col = lin(COLOR.rgb); vec3 n = NORMAL; float d = length(VERTEX) / scale; float sv = vis, alpha = COLOR.a; vec2 tw = town;
+	vec3 col = lin(COLOR.rgb); vec3 n = NORMAL; float d = length(VERTEX) / scale; float sv = vis, alpha = COLOR.a; vec2 tw = town; float pool = 0.0;
 	if (has_map) {
 		float w = smoothstep(map_from, map_full, d);
 		if (w > 0.0) {
@@ -84,7 +97,7 @@ void fragment() {
 		if (l.y > 0.5 || l.x < 0.0 && (abs(plane.x) < 16.0 && plane.y > port_g[city].z - 20.0 && plane.y < port_g[city].w)) { float fw = max(a.x, a.y) * 2.0; A = 1.0 - smoothstep(-fw, fw, l.x); K = 1.0 - smoothstep(0.25 - fw, 0.25 + fw, l.x); B = 1.0 - smoothstep(4.5 - fw, 4.5 + fw, l.x); }   /* the port's grounds, drawn as they are */
 		else { vec4 g = port_g[city]; vec2 c = clamp(plane, g.xz, g.yw); float inside = 1.0 - smoothstep(0.0, max(a.x, a.y) * 2.0 + 1.0, length(plane - c)); A = cover2(plane, a, 8.0); K = cover2(plane, a, 8.25); B = cover2(plane, a, 12.5); A *= 1.0 - inside; K *= 1.0 - inside; B *= 1.0 - inside; yard = mix(yard, lin(vec3(0.25, 0.34, 0.18)), inside); }
 		vec3 tc = asphalt * A + kerb * (K - A) + pave * (B - K) + yard * (1.0 - B); tc = close_up(plane, max(a.x, a.y) * 2.0, l.x, l.y, u, tc);
-		col = mix(col, tc, clamp(u * 5.0, 0.0, 1.0)); tw.y = A;
+		col = mix(col, tc, clamp(u * 5.0, 0.0, 1.0)); tw.y = A; if (night > 0.0 && u > 0.05) { float fk = smoothstep(1.0, 4.0, max(a.x, a.y) * 2.0); pool = mix(fk < 1.0 ? lamp_pool(plane, port_g[city]) : 0.0, 0.3 * B, fk); }   /* far off, the pools' mean over the street and pavement, not nothing */
 	}
 	float px = reg_px(dFdx(bp), dFdy(bp)); wet = sea ? smoothstep(0.502, 0.499, alpha) : 0.0; rough = 0.5; if (px < 1.2 && wet < 1.0) {   /* close enough to see the soil itself */
 		vec3 m = normalize(bn); vec4 r = regolith(bp, m, px, worn, sand); float soil = 1.0 - smoothstep(0.0, 0.25, tw.x); n = normalize(n - normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * (r.xyz + 1e-7)) * length(r.xyz) * soil); col *= mix(1.0, r.w, soil);   /* a city's ground is paved, not soil */
@@ -98,7 +111,7 @@ void fragment() {
 		col = mix(col, water, wet); n = normalize(mix(n, wn, wet)); shine = sky_light * fr * 1.2 * wet;
 	}
 	if (cover > 0.0) { vec3 p = normalize(bdir); float ms = max(dot(p, sun_body), 0.06); sv *= (1.0 - 0.8 * cl_cover(normalize(p + (sun_body - p * ms) * cloud_h / (radius * ms)), seed, cover, hours, radius, max(d * 0.000002, 0.4))) / max(eye_shade, 0.1); }
-	sun_vis = sv / max(eye_sun, 0.002); ALBEDO = col; NORMAL = n; ROUGHNESS = 1.0; METALLIC = 0.0; SPECULAR = 0.0; EMISSION = col * 0.0025 + col * sky_light * (0.55 + 0.45 * dot(n, up)) + shine + vec3(1.0, 0.64, 0.33) * (tw.y * 0.05 + tw.x * 0.012) * night;
+	sun_vis = sv / max(eye_sun, 0.002); ALBEDO = col; NORMAL = n; ROUGHNESS = 1.0; METALLIC = 0.0; SPECULAR = 0.0; EMISSION = col * 0.0025 + col * sky_light * (0.55 + 0.45 * dot(n, up)) + shine + vec3(1.0, 0.64, 0.33) * (tw.y * 0.012 + tw.x * 0.012) * night + col * vec3(1.0, 0.8, 0.58) * pool * night * 14.0;
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT); if (nl > 0.0) { float nv = max(dot(NORMAL, VIEW), 0.0); float brdf = mix(nl, 2.0 * nl / (nl + nv + 1e-4), mix(0.6, 0.15, worn));
