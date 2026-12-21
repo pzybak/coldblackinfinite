@@ -20,9 +20,11 @@ public sealed partial class Terrain
     public Arcology? ArcologyAt(City c, long i, long j)
     {
         long si = (long)Math.Floor(i / (double)ArcEvery), sj = (long)Math.Floor(j / (double)ArcEvery); ulong h = Rng.Hash(c.Seed, (ulong)si * 31 + 7, (ulong)sj * 17 + 3);
-        long ai = si * ArcEvery + 1 + (long)(h % 5), aj = sj * ArcEvery + 1 + (long)(h / 5 % 5); if (i < ai || i >= ai + ArcSpan || j < aj || j >= aj + ArcSpan) return null; int ci = Cities.IndexOf(c);
+        long ai = Inner(si * ArcEvery + 1, h % 5), aj = Inner(sj * ArcEvery + 1, h / 5 % 5); if (i < ai || i >= ai + ArcSpan || j < aj || j >= aj + ArcSpan) return null; int ci = Cities.IndexOf(c);
         if (_arcs.TryGetValue((ci, ai, aj), out var got)) return got; if (_arcs.Count > 20000) _arcs.Clear(); var a = MakeArc(c, ai, aj, h); _arcs[(ci, ai, aj)] = a; return a;
     }
+    /// <summary>The first block of an arcology from `from`, about `pick` blocks on: one whose two inner street lines are not avenues, so the flyers' lanes over the avenues (client/src/TrafficView.cs) never run into it.</summary>
+    static long Inner(long from, ulong pick) { for (int o = 0; o < 5; o++) { long a = from + (long)((pick + (ulong)o) % 5); if (((a + 1) % 5 + 5) % 5 != 0 && ((a + 2) % 5 + 5) % 5 != 0) return a; } return from; }
     /// <summary>How high a city's arcologies stand over their deck, m: four times its common height, within reason.</summary>
     public static double ArcHigh(City c) => Math.Clamp(c.Tall * 4, 280, 1400);
     /// <summary>Whether an arcology stands on the nine blocks from (ai, aj): only in the dense heart of a big city, away from the port, on level dry ground, and then about one site in two.</summary>

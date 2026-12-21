@@ -593,6 +593,7 @@ T("cities: on worlds with air, the capital the biggest, on dry land, the port on
             }
             var fresh = StarSystem.Generate(seed).Cities.First(x => x.Id == c.Id); for (int k = 0; k < 20; k++) { double x = r.Range(-c.Reach, c.Reach), z = r.Range(-c.Reach, c.Reach); var (i, j) = Terrain.BlockOf(x, z); Is(t.Block(c, i, j).SequenceEqual(fresh.Land.Block(fresh, i, j)), $"{c.Name}: block {i},{j} differs"); }
             Is(c.Sealed || built > 0, $"{c.Name}: nothing built in 60 blocks");
+            for (long i = -40; i < 40; i++) for (long j = -40; j < 40; j++) if (t.ArcologyAt(c, i, j) is { } ar && i == ar.I && j == ar.J) for (int k = 1; k < Terrain.ArcSpan; k++) Is(Terrain.LineW(ar.I + k) < Terrain.Avenue && Terrain.LineW(ar.J + k) < Terrain.Avenue, $"{c.Name}: an avenue, and the flyers' lanes over it, under the arcology at {ar.I}, {ar.J}");
         }
     }
     Console.WriteLine($"        {n} cities in 40 systems, {big} of over a million"); Is(n >= 30 && big > 3, $"{n} cities, {big} big");
