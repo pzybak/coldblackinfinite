@@ -1,7 +1,7 @@
 using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>The domes over the parks of a city sealed in from its air (art/street.py, st_dome): a geodesic half sphere of glass stretched over each park block inside its pavements, seen from far off as a sealed city's mark.
+/// <summary>The domes over the parks of a city sealed in from its air (art/street.py, st_dome): a geodesic half sphere of glass stretched over each park block inside its pavements, seen from far off as a sealed city's mark, with a glazed link from the gallery on each side into a doorway in it.
 /// Gathered on a worker thread from <see cref="Terrain.Dome"/> (where the sim keeps their air) as the eye moves, drawn as instances like the street furniture.</summary>
 public partial class DomeView : Node3D
 {
@@ -13,7 +13,7 @@ public partial class DomeView : Node3D
     Instanced _kit = null!; bool _busy, _got; int _body = -1; D3 _origin; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
     public static int Count;
 
-    public override void _Ready() => _kit = new Instanced(this, new[] { "st_dome" });
+    public override void _Ready() => _kit = new Instanced(this, new[] { "st_dome", "st_dome_link" });
 
     public void Sync(Body? body, D3 cam, D3 rel, Quat rot)
     {
@@ -26,7 +26,7 @@ public partial class DomeView : Node3D
     /// <summary>A dome over every park of a sealed city round the eye. Runs on a worker.</summary>
     static Found Gather(Body body, D3 cam)
     {
-        var t = body.Land; var near = new[] { new List<float>() }; var far = new[] { new List<float>() };
+        var t = body.Land; var near = new[] { new List<float>(), new List<float>() }; var far = new[] { new List<float>(), new List<float>() };
         foreach (var c in t.Cities)
         {
             if (!c.Sealed || (cam - c.C * body.R).Length > Reach + c.Reach * City.Edge) continue; var (ex, ez) = c.Plane(cam.Norm());
@@ -38,6 +38,11 @@ public partial class DomeView : Node3D
                 var at = n * (t.R + h - 0.3) - cam; double d = at.Length; if (d > Reach) continue;
                 var X = (c.X - n * c.X.Dot(n)).Norm(); var Z = X.Cross(n);   /* a right-handed frame: Z = X x Y */
                 Instanced.Put(d < Near ? near[0] : far[0], X * r, n * (r * Rise), Z * r, at);
+                var (x0, x1, z0, z1) = Terrain.BlockAt(i, j); double hx = (x1 - x0) / 2 - Terrain.Pavement, hz = (z1 - z0) / 2 - Terrain.Pavement;
+                foreach (var (o, deep) in new[] { (X, hx), (-X, hx), (Z, hz), (-Z, hz) })
+                {   /* a link from the gallery's back on each side in to the dome's doorway (art/street.py, st_dome_link): Z in from the building line, X across, Y up */
+                    var lz = -o; var lx = n.Cross(lz); var p = at + n * 0.3 + o * deep; Instanced.Put(d < Near ? near[1] : far[1], lx, n, lz * (deep - r + 0.3), p);
+                }
             }
         }
         return new() { Body = body.Id, Origin = cam, Near = near, Far = far };

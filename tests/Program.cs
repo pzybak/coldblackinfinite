@@ -212,7 +212,7 @@ T("the autopilot reaches every station in good time", () =>
     var w = World.Create(3, "T", false, true); var p = w.Players[0]; void Do(string l) { w.Submit("p1", new CCheat(l)); w.Tick(); } Do("god"); Do("fix"); var s = w.Ships[0]; var ids = w.Econ.Stations.Select(x => x.Id).Where(x => w.Site(x)!.Type != "City").ToList(); double worst = 0;   /* a city port is down through air no Kestrel flies in */
     foreach (var a in ids) foreach (var b in ids) if (a != b) { Do("dock " + a); Do("fill"); Run(w, 0.5); s.Target = b; double t0 = w.Now; w.Launch(s); Run(w, 14 + World.BayVent + 1); w.SetAutopilot(s, 1); for (int i = 0; i < 60 * 900 && s.Dock != DockState.Docked; i++) { if (s.Autopilot != 2 && s.Super == Sc.Off && (w.TargetPos(s) - s.Pos).Length < World.DockRange) w.SetAutopilot(s, 2); w.Tick(); } Is(s.DockedAt == b, $"{a} to {b} after {w.Now - t0:0} s: {s.ApNote}"); worst = Math.Max(worst, w.Now - t0); } Console.WriteLine($"        slowest trip {worst:0} s");
 });
-T("sealed cities: the air under the galleries is kept, their glass is solid, and the locks at the crossings let people through", () =>
+T("sealed cities: the air under the galleries is kept, their glass is solid, and the locks at the crossings let people through; a gallery's back is glass where no building fronts it; a park's links lead into its dome, whose glass is solid", () =>
 {
     var w = World.Create(1, "T", false, true); var p = w.Players[0]; var c = w.Sys.Cities[0]; var t = c.Land; Is(c.Sealed, "seed 1's capital is sealed");
     D3 L(double a, double b) { var g = w.Spot(p.Frame)!; var n = c.Dir(a, b); return g.Rot.Inv() * (n * (t.R + t.Height(n) + 0.1) - g.Origin); }
@@ -224,6 +224,20 @@ T("sealed cities: the air under the galleries is kept, their glass is solid, and
     Put(xm, z0 - 4); Run(w, 0.5); Is(!w.SealedAir(p) && !w.Breathable(p, out _, out _), "the road is out in the foul air");
     var to = L(xm, z0 + 2.5); Walk(w, p, to.X, to.Z, 6); Is(!w.SealedAir(p), $"walked through the glass: {(p.Pos - to).Length:0.0} m from the pavement");
     Put(x1 - Terrain.LockAt, z0 - 4); Run(w, 0.3); to = L(x1 - Terrain.LockAt, z0 + 2.5); Is(Walk(w, p, to.X, to.Z, 8) && w.SealedAir(p), $"not in through the lock: {(p.Pos - to).Length:0.0} m short");
+    {   // where no building fronts the gallery its back is glass: a yard is out in the foul air, and not walked into
+        var (yi, yj, ya, yb) = Enumerable.Range(1, 20).SelectMany(i => Enumerable.Range(-20, 30).Select(j => ((long)i, (long)j))).Where(q => t.Dome(c, q.Item1, q.Item2) == null)
+            .SelectMany(q => t.Backs(c, q.Item1, q.Item2).Where(b => b.k == 0 && b.b - b.a > 8).Select(b => (q.Item1, q.Item2, b.a, b.b))).First(); var (yx0, _, yz0, _) = Terrain.BlockAt(yi, yj); double ym = yx0 + (ya + yb) / 2;
+        Put(ym, yz0 + 2.5); Run(w, 0.3); Is(w.SealedAir(p), "in the gallery before a yard"); to = L(ym, yz0 + Terrain.Pavement + 4); Is(!Walk(w, p, to.X, to.Z, 6) && w.SealedAir(p), $"walked out through the gallery's back into a yard: {(p.Pos - to).Length:0.0} m from it");
+    }
+    {   // a park: from the gallery through the link into the dome, all in kept air; from the park's open ground, not through the dome's glass
+        var (pi, pj) = Enumerable.Range(-30, 60).SelectMany(i => Enumerable.Range(-30, 60).Select(j => ((long)i, (long)j))).First(q => t.Dome(c, q.Item1, q.Item2) != null && Terrain.Sides(c, q.Item1, q.Item2).Count() == 4);
+        var (cx, cz, r) = t.Dome(c, pi, pj)!.Value; var (_, _, pz0, _) = Terrain.BlockAt(pi, pj);
+        Put(cx, pz0 + 2.5); Run(w, 0.3); bool kept = w.SealedAir(p); var start = p.Frame;
+        foreach (var dz in new[] { Terrain.Pavement + 0.6, cz - r - pz0 + 0.8, cz - r - pz0 + 4 }) { to = L(cx, pz0 + dz); if (p.Frame != start || !Walk(w, p, to.X, to.Z, 8)) { kept = false; break; } kept &= w.SealedAir(p); }
+        Is(kept, $"not through the link into the dome, kept air all the way: {p.Frame} {(p.Pos - to).Length:0.0} m short");
+        double a = Math.PI / 4, ox = cx + Math.Cos(a) * (r + 3), oz = cz + Math.Sin(a) * (r + 3); Put(ox, oz); Run(w, 0.3); Is(!w.SealedAir(p), "the park's ground outside the dome is in the foul air");
+        to = L(cx + Math.Cos(a) * (r - 3), cz + Math.Sin(a) * (r - 3)); Is(!Walk(w, p, to.X, to.Z, 6) && !w.SealedAir(p), $"walked in through the dome's glass: {(p.Pos - to).Length:0.0} m from inside");
+    }
 });
 T("the autopilot never loops in and out of supercruise, between any two places", () =>
 {

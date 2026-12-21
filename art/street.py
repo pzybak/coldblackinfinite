@@ -121,30 +121,58 @@ def gallery_end():
     s.box(-0.06, 0.12, 0, 0.4, -GD, 0.0, "granite", 0.02); s.box(-0.01, 0.01, 0.4, GH, -GD, 0.0, "glass_gallery", 0); s.box(-0.07, 0.14, GH, GH + 0.2, -GD, 0.14, "steel_dark", 0.01)
     gal_door(s, -2.3, False); return s
 
+DW, DH = 0.034, 0.13   # the half width and the height of a dome's doorways, in its unit size (about 1.4 m and 2.8 m over a park): wider than the sim's gap (Terrain.LockHalf)
 def dome():
-    """A geodesic glass dome over a park, for a city sealed in from its air: a half sphere of radius 1 and 1 high (client/src/DomeView.cs stretches it over the park), steel struts along the edges of its triangles, glass in them, a stone ring at its foot with a lock at each quarter."""
+    """A geodesic glass dome over a park, for a city sealed in from its air: a half sphere of radius 1 and 1 high (client/src/DomeView.cs stretches it over the park), steel struts along the edges of its triangles, glass in them, a low stone sill at its foot,
+    and a doorway at each quarter (on X and Z) where the glazed link from the gallery comes in, framed in steel with a lit lintel."""
     s = new("st_dome", 314); s.limit, s.reach = 40.0, 40.0
     src = bmesh.new(); bmesh.ops.create_icosphere(src, subdivisions=3, radius=1.0)
     for v in src.verts:
         x, y, z = v.co.x, v.co.z, -v.co.y   # the poles up
         if -0.2 < y < 0.12: y = 0.0; l = math.hypot(x, z); x, z = x / l, z / l   # the ring of the foot flattened onto the ground
         v.co = V((x, y, z))
-    src.verts.index_update(); src.edges.index_update(); keep = [f for f in src.faces if max(v.co.y for v in f.verts) > 0.01]
+    src.verts.index_update(); keep = [f for f in src.faces if max(v.co.y for v in f.verts) > 0.01]
     glass = bmesh.new(); vm = {}
     for f in keep:
         vs = [vm.setdefault(v.index, glass.verts.new(v.co)) for v in f.verts]; glass.faces.new(vs)
-    bmesh.ops.recalc_face_normals(glass, faces=glass.faces); s.add(glass, "glass_gallery", 0)
-    done = set()
-    for f in keep:
-        for e in f.edges:
-            if e.index in done: continue
-            done.add(e.index); a, b = e.verts[0].co, e.verts[1].co
-            if a.y < 0.001 and b.y < 0.001: continue
-            s.cyl(tuple(a), tuple(b), 0.0035, "steel_dark", 6, 0)
-    s.lathe((0, 0, 0), (0, 1, 0), [(0, 1.02), (0.035, 1.02), (0.04, 1.005), (0.04, 0.99), (0, 0.99)], "granite", 64)
-    for k in range(4):
-        a = k * math.pi / 2; s.at = Matrix.Translation(V((math.cos(a), 0, math.sin(a)))) @ Matrix.Rotation(-a, 4, "Y")
-        s.box(-0.045, 0.045, 0, 0.15, -0.035, 0.035, "steel_dark", 0); s.box(-0.04, 0.04, 0.005, 0.13, -0.036, 0.036, "glass_smoke", 0); s.box(-0.04, 0.04, 0.132, 0.14, 0.035, 0.037, "glow_panel", 0)
-    s.at = Matrix.Identity(4); src.free(); return s
+    src.free()
+    quarters = [(V((1, 0, 0)), V((0, 0, 1))), (V((0, 0, 1)), V((-1, 0, 0))), (V((-1, 0, 0)), V((0, 0, -1))), (V((0, 0, -1)), V((1, 0, 0)))]
+    for d, t in quarters:   # cut each doorway out of the glass: split the faces along its sides and its head, then take away what is inside
+        for co, no in ((t * DW, t), (-t * DW, t), (V((0, DH, 0)), V((0, 1, 0)))):
+            bmesh.ops.bisect_plane(glass, geom=glass.verts[:] + glass.edges[:] + glass.faces[:], dist=1e-6, plane_co=co, plane_no=no)
+        gone = [f for f in glass.faces if (lambda c: c.dot(d) > 0.5 and abs(c.dot(t)) < DW and c.y < DH)(f.calc_center_median())]
+        bmesh.ops.delete(glass, geom=gone, context="FACES")
+    bmesh.ops.recalc_face_normals(glass, faces=glass.faces[:])
+    for e in glass.edges:
+        a, b = e.verts[0].co, e.verts[1].co
+        if a.y < 0.001 and b.y < 0.001: continue
+        s.cyl(tuple(a), tuple(b), 0.0035, "steel_dark", 6, 0)
+    s.add(glass, "glass_gallery", 0)
+    s.lathe((0, 0, 0), (0, 1, 0), [(0, 1.012), (0.004, 1.012), (0.005, 1.004), (0.005, 0.996), (0, 0.996)], "granite", 64)
+    for k, (d, t) in enumerate(quarters):
+        a = k * math.pi / 2; s.at = Matrix.Translation(d) @ Matrix.Rotation(-a, 4, "Y")
+        for z in (-DW - 0.005, DW): s.box(-0.012, 0.012, 0, DH + 0.012, z, z + 0.005, "steel_dark", 0)   # the jambs
+        s.box(-0.012, 0.012, DH, DH + 0.014, -DW - 0.005, DW + 0.005, "steel_dark", 0); s.box(-0.013, 0.013, DH + 0.002, DH + 0.006, -DW + 0.004, DW - 0.004, "glow_panel", 0)
+    s.at = Matrix.Identity(4); return s
+LH = 2.6   # a link's height (Terrain.LinkHigh)
+def dome_link():
+    """The glazed link from a park's gallery into its dome: 2.5 m wide and LH high, z from 0 at the gallery's back to 1 at the dome's doorway (client/src/DomeView.cs stretches it to the gap), with a glass header over it up to the gallery's roof,
+    steel portals at each end, a lit strip down each side of its roof, and a mat on the floor."""
+    s = new("st_dome_link", 315); W = 1.25
+    for x in (-W, W): s.box(x - 0.01, x + 0.01, 0.1, LH, 0, 1, "glass_gallery", 0); s.box(x - 0.05, x + 0.05, 0, 0.1, 0, 1, "granite", 0.01)
+    s.box(-W, W, LH, LH + 0.02, 0, 1, "glass_gallery", 0)
+    for x in (-W + 0.25, W - 0.25): s.box(x - 0.04, x + 0.04, LH - 0.05, LH - 0.02, 0, 1, "glow_street", 0)
+    for z in (0.0, 0.97): s.box(-W - 0.08, W + 0.08, LH, LH + 0.18, z, z + 0.03, "steel_dark", 0.004)
+    for x in (-W - 0.08, W + 0.02): s.box(x, x + 0.06, 0, GH, -0.05, 0.05, "steel_dark", 0.01)   # the posts at the gallery's back
+    s.box(-W, W, LH + 0.18, GH, -0.01, 0.01, "glass_gallery", 0)   # the header up to the gallery's roof
+    s.box(-W + 0.2, W - 0.2, 0, 0.012, 0.02, 0.98, "rubber", 0)
+    return s
+def gallery_back():
+    """The glass at the back of one bay of a gallery where no building fronts it: from a dark plinth up to the gallery's roof at z = -GD, with a mullion and a transom; laid out as gallery() is."""
+    s = new("st_gallery_back", 316)
+    s.box(0, GL, 0, 0.4, -GD - 0.12, -GD + 0.06, "granite", 0.02); s.box(0, GL, 0.4, GH - 0.42, -GD - 0.01, -GD + 0.01, "glass_gallery", 0)
+    s.box(GL / 2 - 0.025, GL / 2 + 0.025, 0.4, GH - 0.42, -GD - 0.05, -GD + 0.02, "steel_dark", 0.004); s.box(0, GL, 2.58, 2.62, -GD - 0.05, -GD + 0.02, "steel_dark", 0.004)
+    s.box(-0.06, 0.06, 0, GH - 0.42, -GD - 0.07, -GD + 0.07, "steel_dark", 0.01)
+    return s
 
-ALL = {"st_dome": dome, "st_gallery": gallery, "st_gallery_door": gallery_door, "st_gallery_end": gallery_end, "st_sign": sign, "st_lamp": lamp, "st_tree": tree, "st_tree_far": lambda: tree(True), "st_bench": bench, "st_bollard": bollard, "st_shelter": shelter, "st_pillar": pillar, "st_bin": bin_, "st_planter": planter}
+ALL = {"st_dome": dome, "st_dome_link": dome_link, "st_gallery_back": gallery_back, "st_gallery": gallery, "st_gallery_door": gallery_door, "st_gallery_end": gallery_end, "st_sign": sign, "st_lamp": lamp, "st_tree": tree, "st_tree_far": lambda: tree(True), "st_bench": bench, "st_bollard": bollard, "st_shelter": shelter, "st_pillar": pillar, "st_bin": bin_, "st_planter": planter}
