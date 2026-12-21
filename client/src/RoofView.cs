@@ -9,6 +9,8 @@ public partial class RoofView : Node3D
     /// <summary>How far off roofs are furnished, m; within Near of the eye what stands on them casts shadows; how far the eye may move before they are placed again.</summary>
     const double Reach = 1800, Near = 260, Slack = 120;
     static readonly (string name, double reach, double ex, double ez)[] Kinds = { ("rf_plant", Reach, 5.0, 2.2), ("rf_cool", Reach, 3.2, 1.3), ("rf_mast", Reach, 1.2, 1.2), ("rf_garden", 700, 5.2, 5.2), ("rf_pad", Reach, 11.7, 9.0), ("rf_solar", 1200, 4.0, 2.7), ("rf_tank", 1200, 1.6, 3.2), ("rf_glasshouse", 900, 5.2, 5.2) };
+    /// <summary>Beyond this, m, each model is drawn as its far version (art/roof.py, the same name with _far): a few boxes, the fine parts being smaller than a pixel there. They follow the near ones in the kit.</summary>
+    const double FarAt = 300;
     const int Plant = 0, Cool = 1, Mast = 2, Garden = 3, Pad = 4, Solar = 5, Tank = 6, GlassHouse = 7;   /* a garden under glass, where the city is sealed in from its air */
     /// <summary>The roof is cut into cells about this big, m, each holding one thing or nothing.</summary>
     const double Cell = 13;
@@ -28,7 +30,7 @@ public partial class RoofView : Node3D
     Instanced _kit = null!; bool _busy, _got; int _body = -1; D3 _origin; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
     public static int Count;
 
-    public override void _Ready() => _kit = new Instanced(this, Kinds.Select(k => k.name).ToArray());
+    public override void _Ready() => _kit = new Instanced(this, Kinds.Select(k => k.name).Concat(Kinds.Select(k => k.name + "_far")).ToArray());
 
     public void Sync(Body? body, D3 cam, D3 rel, Quat rot)
     {
@@ -41,7 +43,7 @@ public partial class RoofView : Node3D
     /// <summary>Everything on the roofs round the eye, as placements per model. Runs on a worker.</summary>
     static Found Gather(Body body, D3 cam)
     {
-        var t = body.Land; var near = Kinds.Select(_ => new List<float>()).ToArray(); var far = Kinds.Select(_ => new List<float>()).ToArray();
+        var t = body.Land; var near = Kinds.Concat(Kinds).Select(_ => new List<float>()).ToArray(); var far = Kinds.Concat(Kinds).Select(_ => new List<float>()).ToArray();
         foreach (var c in t.Cities)
         {
             if ((cam - c.C * body.R).Length > Reach + c.Reach * City.Edge) continue; var (ex, ez) = c.Plane(cam.Norm());
@@ -60,8 +62,8 @@ public partial class RoofView : Node3D
                         if (kind == Garden && c.Sealed) kind = GlassHouse; var (kx, kz) = turn ? (Kinds[kind].ez, Kinds[kind].ex) : (Kinds[kind].ex, Kinds[kind].ez); if (kx * 2 > ha * 2 || kz * 2 > hb * 2) return;
                         double px = Math.Clamp(u * ha, -ha + kx, ha - kx), pz = Math.Clamp(v * hb, -hb + kz, hb - kz);
                         foreach (var o in bl) if (o.Top > b.Top + 0.5 && Math.Abs(b.X + px - o.X) < o.A + kx && Math.Abs(b.Z + pz - o.Z) < o.B + kz) return;   /* a taller building stands there */
-                        var at = top + bx * px + bz * pz; double dd = at.Length; if (dd > Kinds[kind].reach) return;
-                        var X = turn ? bz : bx; var Z = turn ? bx : -bz;   /* a right-handed frame: Z = X x Y */ Instanced.Put(dd < Near ? near[kind] : far[kind], X, nb, Z, at);
+                        var at = top + bx * px + bz * pz; double dd = at.Length; if (dd > Kinds[kind].reach) return; int draw = dd > FarAt ? kind + Kinds.Length : kind;
+                        var X = turn ? bz : bx; var Z = turn ? bx : -bz;   /* a right-handed frame: Z = X x Y */ Instanced.Put(dd < Near ? near[draw] : far[draw], X, nb, Z, at);
                     }
                     double R(int k) => Rnd(Mix(h, (uint)k, 31)); bool T(int k) => R(k) < 0.5;
                     if (b.Kind == 0 && ha > 13 && hb > 13 && R(1) < 0.3) { Put(Pad, 0, 0, T(2)); continue; }   /* a tower with a pad has nothing else on top */
