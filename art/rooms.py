@@ -119,8 +119,9 @@ def cabin():
     return s
 
 # ---------------------------------------------------------------- life support
-def life():
-    s = Set("life", 41); shell(s, -2.4, -0.9, -1, 3); P = "paint_sage"
+def life(name="life", P="paint_sage", floor="dplate", extra=None):
+    """Life support: oxygen bottles and the electrolysis cell, the valve manifold, the water drum and filters, the heater. Other hulls keep them where they are and change the paint, the floor and what is fitted round them (extra)."""
+    s = Set(name, 41); shell(s, -2.4, -0.9, -1, 3)
     s.at = wf(-1); back(s, -2.4, -1.74); wall(s, -1.74, -0.9, 2, "flat", True, P); s.box(-2.17, -1.13, 2.03, 2.4, -0.004, 0.012, "paint_dark", 0.004)
     s.at = wb(3); back(s, 0.9, 2.4); s.plate(0.95, 1.7, 1.06, 1.94, 0.006, 0.02, P, 0.03, 0.005, (3, 3), 0.03); s.box(1.13, 2.17, 2.03, 2.4, -0.004, 0.012, "paint_dark", 0.004)
     s.at = wr(-0.9, 1.0); portal(s, 1.0); s.at = wr(-0.9); wall(s, -1, 0.442, 1, "metal", True, P); strip(s, 1.558, 1.7); wall(s, 1.7, 2.5, 0, "metal", True, P); back(s, 2.5, 3)
@@ -145,12 +146,14 @@ def life():
     s.at = wb(3); s.box(1.0, 1.6, 0.05, 0.9, 0.02, 0.36, "paint_grey", 0.016); [s.box(*q, 0, 0.05, 0.05, 0.33, "iron", 0.004) for q in ((1.04, 1.1), (1.5, 1.56))]; s.box(1.05, 1.55, 0.14, 0.8, 0.355, 0.362, "void", 0); ring(s, 1.03, 1.57, 0.12, 0.82, 0.03, 0.36, 0.4, "paint_dark", 0.006); [s.tube([(1.08, y, 0.372), (1.52, y, 0.372)], 0.009, "glow_heat", 8) for y in (0.2, 0.32, 0.44, 0.56, 0.68)]; [s.box(1.065 + i * 0.0335, 1.071 + i * 0.0335, 0.15, 0.79, 0.378, 0.398, "steel", 0.001) for i in range(15)]; s.knob(1.52, 0.86, 0.36, 0.014); s.box(1.02, 1.58, 0.9, 0.915, 0.0, 0.38, "iron", 0.004)
     s.tube([(1.3, 0.91, 0.1), (1.3, 1.02, 0.1), (1.3, 1.02, 0.03)], 0.03, "pipe", 12, 0.05)
     for q, m in ((0, wl(-2.4)), (1, wr(-0.9))): s.at = m; soffit(s, -3 if q == 0 else -1, 1 if q == 0 else 3, q)
-    ceiling(s, -2.17, -1.13, -1, 3, (-0.85, 2.85), ((-1.4, 1, 1.6),), ((-1.85, 0.4, 0.34, 0.6),), P); deck(s, -2.4, -0.9, -1, 3, 1, 4, "dplate")
+    ceiling(s, -2.17, -1.13, -1, 3, (-0.85, 2.85), ((-1.4, 1, 1.6),), ((-1.85, 0.4, 0.34, 0.6),), P); deck(s, -2.4, -0.9, -1, 3, 1, 4, floor)
+    if extra: extra(s)
     return s
 
 # ---------------------------------------------------------------- airlock
-def airlock():
-    s = Set("airlock", 51); shell(s, 0.9, 2.4, -1, 1.2); s.ghost = [g for g in s.ghost if g[0] != 2.41]; P = "paint_white"
+def airlock(name="airlock", P="paint_white", floor="dplate", extra=None):
+    """The airlock: the suit locker and its charging port, the cycle control, the long outer door. Other hulls keep them where they are and change the paint, the floor and what is fitted round them (extra)."""
+    s = Set(name, 51); shell(s, 0.9, 2.4, -1, 1.2); s.ghost = [g for g in s.ghost if g[0] != 2.41]
     s.at = wf(-1); back(s, 0.9, 1.82); wall(s, 1.82, 2.4, 0, "flat", False, P); s.box(1.13, 2.17, 2.03, 2.4, -0.004, 0.012, "paint_dark", 0.004)
     s.at = wb(1.2); wall(s, -2.4, -0.9, 1, "flat", True, P); s.box(-2.17, -1.13, 2.03, 2.4, -0.004, 0.012, "paint_dark", 0.004)
     s.at = wl(0.9, 0.1); portal(s, 1.0); s.at = wl(0.9); wall(s, 0.458, 1, 0, "metal", False, P); strip(s, -0.8, -0.658); wall(s, -1.2, -0.8, 2, "metal", False, P)
@@ -173,7 +176,7 @@ def airlock():
     s.gauge(-1.575, 1.31, 0.076, 0.045); s.tube([(-1.575, 1.2, 0.04), (-1.575, 1.04, 0.04), (-1.575, 1.04, 0.01)], 0.012, "pipe", 10, 0.03)
     s.at = wb(1.2); s.gauge(-2.1, 1.55, 0.022, 0.085); s.plate(-2.24, -1.96, 1.08, 1.4, 0.02, 0.05, "hazard", 0.02, 0.005); s.lathe((-2.1, 1.24, 0.05), (0, 0, 1), [(0, 0.03), (0.03, 0.024), (0.034, 0.012), (0.05, 0.012)], "iron", 16); s.box(-2.2, -2.0, 1.222, 1.258, 0.095, 0.115, "red", 0.008)   # manual dump handle
     for q, m in ((0, wl(0.9)), (1, wr(2.4))): s.at = m; soffit(s, -1.2 if q == 0 else -1, 1 if q == 0 else 1.2, q)
-    ceiling(s, 1.13, 2.17, -1, 1.2, (-0.88, 1.08), ((1.65, 0.1, 1.0),), ((1.65, 0.87, 0.5, 0.2),), P); deck(s, 0.9, 2.4, -1, 1.2, 1, 2, "dplate")
+    ceiling(s, 1.13, 2.17, -1, 1.2, (-0.88, 1.08), ((1.65, 0.1, 1.0),), ((1.65, 0.87, 0.5, 0.2),), P); deck(s, 0.9, 2.4, -1, 1.2, 1, 2, floor)
     for i in range(12): z = -0.48 + i * 0.1; s.box(2.2, 2.36, 0, 0.004, z, z + 0.05, "hazard", 0.001)
     # the suit, shown while it hangs here
     s.node("suit"); s.at = wf(-1) @ Matrix.Translation((1.27, 0, 0.2)); S = "suit"
@@ -183,11 +186,13 @@ def airlock():
         s.tube([(q * 0.17, 1.42, 0), (q * 0.25, 1.36, 0), (q * 0.255, 1.1, 0.02), (q * 0.235, 0.86, 0.05)], 0.06, S, 16, 0.1); s.lathe((q * 0.255, 1.12, 0.018), (0, 1, 0), [(0, 0.058), (0.006, 0.064), (0.026, 0.064), (0.032, 0.058)], "rubber", 16); s.lathe((q * 0.236, 0.87, 0.048), (-q * 0.08, -1, 0.1), [(0, 0.06), (0.01, 0.065), (0.03, 0.065), (0.035, 0.05)], "steel", 16); s.soft(*sorted((q * 0.19, q * 0.275)), 0.7, 0.85, 0.02, 0.1, "rubber", 0.035, 0.005, 6)
     s.lathe((0, 1.49, 0), (0, 1, 0), [(0, 0.13), (0.01, 0.145), (0.035, 0.145), (0.04, 0.135)], "steel", 28); s.lathe((0, 1.53, 0), (0, 1, 0), [(0, 0.125), (0.05, 0.145), (0.13, 0.15), (0.2, 0.13), (0.25, 0.085), (0.27, 0.03)], "white", 28); s.soft(-0.11, 0.11, 1.575, 1.72, 0.04, 0.155, "visor", 0.06, 0.02, 10); s.box(-0.1, 0.1, 1.2, 1.36, 0.12, 0.165, "plastic", 0.012); [s.button(-0.05 + i * 0.05, 1.3, 0.165, ("glow_green", "plastic", "red")[i], 0.026, 0.02) for i in range(3)]; s.tube([(0.07, 1.24, 0.16), (0.12, 1.1, 0.2), (0.16, 1.2, 0.1), (0.1, 1.5, 0.1)], 0.012, "rubber", 10, 0.06); s.box(-0.16, 0.16, 1.05, 1.5, -0.18, -0.1, "white", 0.03)
     s.at = wf(-1); s.box(1.56, 1.7, 0.28, 0.5, 0.1, 0.24, "paint_orange", 0.02); s.lathe((1.63, 0.28, 0.17), (0, -1, 0), [(0, 0.035), (0.03, 0.035), (0.04, 0.02), (0.15, 0.012), (0.17, 0.002)], "steel", 14); s.tube([(1.58, 0.49, 0.17), (1.58, 0.58, 0.17), (1.68, 0.58, 0.17), (1.68, 0.49, 0.17)], 0.011, "rubber", 10, 0.02)
+    if extra: s.node("body"); s.at = I; extra(s)
     return s
 
 # ---------------------------------------------------------------- workshop
-def workshop():
-    s = Set("workshop", 61); shell(s, 0.9, 2.4, 1.4, 3); P = "paint_blue"
+def workshop(name="workshop", P="paint_blue", floor="dplate", extra=None):
+    """The workshop: the tool board, the parts bins, the bench where a module slot is. Other hulls keep them where they are and change the paint, the floor and what is fitted round them (extra)."""
+    s = Set(name, 61); shell(s, 0.9, 2.4, 1.4, 3)
     s.at = wl(0.9, 2.2); portal(s, 1.0); s.at = wl(0.9); strip(s, -3.0, -2.758); strip(s, -1.642, -1.4)
     s.at = wf(1.4); wall(s, 0.9, 2.4, 1, "none", True, P); s.box(1.13, 2.17, 2.03, 2.4, -0.004, 0.012, "paint_dark", 0.004); s.plate(0.96, 1.72, 1.08, 1.93, 0.006, 0.02, "paint_dark", 0.02, 0.004, (2, 2), 0.02)
     for i in range(14):
@@ -202,7 +207,9 @@ def workshop():
         while u < -1.08: w = s.r.choice((0.1, 0.13, 0.16)); w = min(w, -0.98 - u); s.prism([(u, y + 0.015), (u + w - 0.008, y + 0.015), (u + w - 0.008, y + 0.16), (u, y + 0.16)], 0.02, 0.105, s.r.choice(("paint_orange", "paint_blue", "plastic", "red", "paint_grey")), 0.005); s.box(u + 0.02, u + w - 0.03, y + 0.07, y + 0.1, 0.105, 0.107, "label", 0.0005); u += w
     s.at = wr(2.4); back(s, 1.4, 3)
     for q, m in ((0, wl(0.9)), (1, wr(2.4))): s.at = m; soffit(s, -3 if q == 0 else 1.4, -1.4 if q == 0 else 3, q)
-    ceiling(s, 1.13, 2.17, 1.4, 3, (1.52, 2.88), ((1.3, 2.2, 0.9),), ((1.82, 2.2, 0.36, 0.7),), P); deck(s, 0.9, 2.4, 1.4, 3, 1, 2, "dplate"); s.at = facing((1.3, 0, 2.2), (0, 1, 0), (0, 0, -1)); s.prism(rrect(-0.36, 0.36, -0.6, 0.6, 0.04), 0, 0.01, "rubber", 0.003); return s
+    ceiling(s, 1.13, 2.17, 1.4, 3, (1.52, 2.88), ((1.3, 2.2, 0.9),), ((1.82, 2.2, 0.36, 0.7),), P); deck(s, 0.9, 2.4, 1.4, 3, 1, 2, floor); s.at = facing((1.3, 0, 2.2), (0, 1, 0), (0, 0, -1)); s.prism(rrect(-0.36, 0.36, -0.6, 0.6, 0.04), 0, 0.01, "rubber", 0.003)
+    if extra: s.at = I; extra(s)
+    return s
 
 # ---------------------------------------------------------------- engineering
 def engineering(name="engineering", P="paint_grey", floor="dplate", extra=None):

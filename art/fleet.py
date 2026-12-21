@@ -269,7 +269,49 @@ def pelican_hull():
     s.lathe((1.2, 2.9, -4.6), (0, 1, 0), [(0, 0.7), (0.06, 0.66), (0.14, 0.4), (0.16, 0.05)], "hull_b", 36)
     return s
 
+# ---------------------------------------------------------------- life support, airlocks and the workshop of each hull's own
+def merlin_life(s):
+    """A light hull's life support: a gas analyser on the aft panel with its sample line to the deckhead, a spare scrubber cartridge clipped above it, signal-orange floor lines."""
+    s.at = wb(3); s.box(0.98, 1.66, 1.1, 1.6, 0.02, 0.11, "paint_slate", 0.012); s.plate(1.04, 1.42, 1.3, 1.54, 0.11, 0.114, "glass_dark", 0.006, 0.002); s.plate(1.04, 1.42, 1.16, 1.24, 0.11, 0.113, "label", 0.004, 0.0005)
+    [s.button(1.53, 1.48 - i * 0.07, 0.11, m, 0.025, 0.012) for i, m in enumerate(("glow_green", "glow_amber", "plastic"))]; s.tube([(1.3, 1.6, 0.06), (1.3, 2.3, 0.06)], 0.008, "copper", 8); s.tube([(1.12, 1.1, 0.06), (1.12, 0.95, 0.06), (0.95, 0.95, 0.06)], 0.006, "rubber", 8, 0.03)
+    for x in (1.06, 1.56): s.box(x - 0.02, x + 0.02, 1.68, 1.9, 0.02, 0.15, "steel", 0.004)
+    s.lathe((0.98, 1.79, 0.09), (1, 0, 0), [(0, 0.03), (0.02, 0.06), (0.66, 0.06), (0.68, 0.03)], "paint_signal", 18); s.box(1.2, 1.4, 1.73, 1.85, 0.148, 0.152, "label", 0.002)
+    s.at = I
+    for a, b, c, d in ((-1.0, -0.96, -0.9, 0.4), (-1.0, -0.96, 1.6, 2.9)): s.box(a, b, 0, 0.003, c, d, "paint_signal", 0)
+
+def pelican_life(s):
+    """A heavy hull's life support, for a crew: an emergency mask cabinet on the aft panel, a pressure log board, grating underfoot."""
+    s.at = wb(3); s.box(0.98, 1.68, 1.1, 1.92, 0.02, 0.03, "paint_white", 0.004); ring(s, 0.98, 1.68, 1.1, 1.92, 0.03, 0.03, 0.15, "paint_white", 0.008); s.box(0.98, 1.68, 1.8, 1.88, 0.15, 0.154, "red", 0.002); s.prism(rrect(1.03, 1.63, 1.14, 1.76, 0.01), 0.15, 0.156, "glass_smoke", 0.002)
+    for i in range(4): u, y = 1.17 + (i % 2) * 0.32, 1.28 + (i // 2) * 0.28; s.lathe((u, y, 0.04), (0, 0, 1), [(0, 0.06), (0.03, 0.065), (0.07, 0.05), (0.09, 0.0)], "hazard", 16); s.tube([(u, y - 0.06, 0.06), (u + 0.04, y - 0.1, 0.06), (u + 0.1, y - 0.06, 0.05)], 0.008, "rubber", 6, 0.02)
+    s.knob(1.6, 1.45, 0.156, 0.014); s.at = wf(-1); s.plate(-1.68, -1.2, 1.2, 1.7, 0.0, 0.02, "paint_olive", 0.02, 0.004, (2, 2), 0.02); s.plate(-1.62, -1.26, 1.26, 1.62, 0.02, 0.024, "label", 0.004, 0.0005); s.tube([(-1.44, 1.7, 0.03), (-1.44, 1.76, 0.03)], 0.004, "steel", 6); s.at = I
+
+def merlin_lock(s):
+    """A prospector's airlock: core tubes and sample bags clipped beside the cycle control, signal-orange floor lines."""
+    s.at = wb(1.2); s.box(-1.33, -0.95, 0.95, 1.86, 0.0, 0.025, "paint_slate", 0.006)
+    for j in range(3): u = -1.25 + j * 0.11; s.box(u - 0.03, u + 0.03, 1.5, 1.53, 0.025, 0.08, "steel", 0.003); s.lathe((u, 1.02, 0.055), (0, 1, 0), [(0, 0.024), (0.48, 0.024), (0.5, 0.012)], "glass_smoke", 10); s.lathe((u, 1.04, 0.055), (0, 1, 0), [(0, 0.02), (0.18 + 0.12 * j, 0.02)], "rock", 10)
+    for j in range(3): u = -1.25 + j * 0.11; s.box(u - 0.006, u + 0.006, 1.78, 1.82, 0.025, 0.05, "steel", 0.002); s.soft(u - 0.045, u + 0.045, 1.58, 1.78, 0.03, 0.085, ("webbing", "paint_signal", "webbing")[j], 0.02, 0.008, 6)
+    s.at = I
+    for a, b, c, d in ((0.96, 1.0, -0.9, 1.1), (2.2, 2.36, 0.9, 1.1)): s.box(a, b, 0, 0.003, c, d, "paint_signal", 0)
+
+def pelican_lock(s):
+    """A heavy hull's airlock: a tether reel on the aft bulkhead with its hook clipped off, magnetic boots on a shelf below."""
+    s.at = wb(1.2); s.box(-1.34, -0.95, 1.2, 1.74, 0.0, 0.02, "paint_olive", 0.006); s.lathe((-1.145, 1.47, 0.02), (0, 0, 1), [(0, 0.19), (0.02, 0.19), (0.02, 0.13), (0.11, 0.13), (0.11, 0.19), (0.13, 0.19)], "paint_olive", 28); s.lathe((-1.145, 1.47, 0.04), (0, 0, 1), [(0, 0.14), (0.07, 0.14)], "hazard", 28)
+    s.lathe((-1.145, 1.47, 0.13), (0, 0, 1), [(0, 0.03), (0.03, 0.03)], "steel", 12); s.tube([(-1.0, 1.34, 0.08), (-0.99, 1.24, 0.09), (-1.02, 1.12, 0.08)], 0.008, "hazard", 6); s.box(-1.05, -0.99, 1.04, 1.12, 0.05, 0.11, "steel", 0.008)
+    s.box(-1.34, -0.95, 0.4, 0.43, 0.0, 0.26, "steel", 0.004); [s.soft(u, u + 0.15, 0.43, 0.68, 0.03, 0.25, "rubber", 0.03, 0.01, 6) for u in (-1.3, -1.12)]; [s.box(u + 0.01, u + 0.14, 0.43, 0.46, 0.02, 0.26, "iron", 0.006) for u in (-1.3, -1.12)]; s.at = I
+
+def pelican_shop(s):
+    """A heavy hull's workshop: a welding set strapped in the corner with its torch and goggles on the dark board, a lamp hung on a chain, grating underfoot."""
+    s.at = wf(1.4)
+    for u, m in ((2.1, "paint_olive"), (2.27, "red")): R.tank(s, (u, 0.02, 0.1), 0.78, 0.065, m, "hazard"); s.lathe((u, 0.86, 0.1), (0, 1, 0), [(0, 0.02), (0.08, 0.02)], "steel", 10)
+    s.box(2.0, 2.38, 0.5, 0.55, 0.0, 0.175, "webbing", 0.004); s.tube([(2.1, 0.94, 0.1), (2.1, 1.06, 0.12), (1.96, 1.3, 0.06), (2.04, 1.52, 0.03)], 0.009, "rubber", 8, 0.08); s.tube([(2.27, 0.94, 0.1), (2.24, 1.08, 0.12), (1.98, 1.32, 0.065), (2.05, 1.52, 0.035)], 0.009, "red", 8, 0.08)
+    s.box(2.0, 2.1, 1.52, 1.58, 0.02, 0.06, "iron", 0.004); s.lathe((2.05, 1.58, 0.06), (0, 1, 0), [(0, 0.014), (0.2, 0.012), (0.24, 0.005)], "steel", 10)
+    for u in (2.2, 2.31): s.lathe((u, 1.78, 0.02), (0, 0, 1), [(0, 0.042), (0.02, 0.042), (0.025, 0.036)], "glass_dark", 16)
+    s.box(2.24, 2.27, 1.77, 1.79, 0.02, 0.04, "rubber", 0.002); s.at = I
+    for k in range(6): s.lathe((1.65, 2.4 - k * 0.03, 2.2), (0, 1, 0), [(0, 0.008), (0.028, 0.008)], "iron", 6)
+    s.lathe((1.65, 2.2, 2.2), (0, -1, 0), [(0, 0.02), (0.02, 0.07), (0.07, 0.09), (0.075, 0.0)], "paint_olive", 18); s.lathe((1.65, 2.13, 2.2), (0, 1, 0), [(0, 0.06), (0.004, 0.06)], "glow_lamp", 18)
+
 ROOMS = ("merlin_cabin", "merlin_hold", "pelican_quarters", "pelican_mess", "pelican_hold")
 ALL = {"merlin_cockpit": lambda: KS.cockpit("merlin_cockpit", "paint_cool", "paint_slate", 0.9, merlin_flight), "pelican_cockpit": lambda: KS.cockpit("pelican_cockpit", "paint_white", "paint_olive", 1.35, pelican_flight),
+       "merlin_life": lambda: R.life("merlin_life", "paint_cool", "dplate", merlin_life), "pelican_life": lambda: R.life("pelican_life", "paint_white", "grate", pelican_life), "merlin_airlock": lambda: R.airlock("merlin_airlock", "paint_cool", "dplate", merlin_lock), "pelican_airlock": lambda: R.airlock("pelican_airlock", "paint_white", "grate", pelican_lock), "pelican_workshop": lambda: R.workshop("pelican_workshop", "paint_olive", "grate", pelican_shop),
        "merlin_engineering": lambda: R.engineering("merlin_engineering", "paint_cool", "dplate", merlin_engine), "pelican_engineering": lambda: R.engineering("pelican_engineering", "paint_olive", "grate", pelican_engine), "merlin_cabin": merlin_cabin, "merlin_hold": merlin_hold, "pelican_quarters": pelican_quarters, "pelican_mess": pelican_mess, "pelican_hold": pelican_hold, "merlin_hull": merlin_hull, "pelican_hull": pelican_hull,
        "merlin_gear": lambda: H.gear("merlin_gear", ((0, -5.4), (-1.9, 8.6), (1.9, 8.6)), 141), "pelican_gear": lambda: H.gear("pelican_gear", ((-2.6, -6.6), (2.6, -6.6), (-3.2, 11.8), (3.2, 11.8)), 143)}
