@@ -38,6 +38,8 @@ public partial class Tester
         await Shot("pt-night", (w, p, s) => In(w, p, s, new(21, 0.02, 14), new(40, 3, -14), -0.3), 60, Seed);
         await Shot("pt-out", (w, p, s) => Near(w, p, s, new(160, 90, -140), new(10, 5, 0)), 60, Seed);
         await Shot("pt-above", (w, p, s) => Near(w, p, s, new(10, 380, -330), new(20, 0, -40)), 60, Seed);
+        await Shot("pt-far", (w, p, s) => Near(w, p, s, new(200, 700, 1200), new(0, 0, -4000)), 60, Seed);
+        await Shot("pt-far-low", (w, p, s) => Near(w, p, s, new(200, 150, 400), new(0, 0, -4000)), 60, Seed);
         await Shot("pt-avenue", (w, p, s) => Near(w, p, s, new(33, 40, -420), new(33, 8, -30)), 60, Seed);
         await Shot("pt-street", (w, p, s) => Near(w, p, s, new(40, 3, -75), new(33, 4, -24)), 60, Seed);
         await Shot("ct-street", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, 0.6), 60, Seed);

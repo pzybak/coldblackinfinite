@@ -30,6 +30,10 @@ vec2 lay(vec2 p, int c) {
 	}
 	vec2 k = round(p / 120.0); vec2 dd = abs(p - k * 120.0) - vec2(line_w(k.x), line_w(k.y)) * 0.5; return vec2(min(dd.x, dd.y), 0.0);
 }
+/* How much of the stretch x-a..x+a lies within h of a line of the grid (streets every 120 m, and avenues every 600 m h+7 wide): the box filter of the streets, worked out exactly, so streets far off still show as the share of each pixel they cover. */
+float lines(float x, float a, float P, float h) { float lo = x - a + h, hi = x + a + h; float F1 = floor(hi / P) * 2.0 * h + clamp(hi - floor(hi / P) * P, 0.0, 2.0 * h), F0 = floor(lo / P) * 2.0 * h + clamp(lo - floor(lo / P) * P, 0.0, 2.0 * h); return clamp((F1 - F0) / (2.0 * a), 0.0, 1.0); }
+float st_cover(float x, float a, float h) { return clamp(lines(x, a, 120.0, h) + lines(x, a, 600.0, h + 7.0) - lines(x, a, 600.0, h), 0.0, 1.0); }
+float cover2(vec2 p, vec2 a, float h) { return 1.0 - (1.0 - st_cover(p.x, a.x, h)) * (1.0 - st_cover(p.y, a.y, h)); }
 void vertex() {
 	bdir = vec3(UV.x, UV.y, UV2.x); vis = UV2.y; bp = VERTEX + base; bn = NORMAL; town = CUSTOM0.xy; plane = CUSTOM1.xy; city = int(round(CUSTOM0.z * 255.0));   // how built up; where on which city's plane
 	vec3 v = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;   // once POSITION is written anywhere it must be written everywhere
@@ -46,12 +50,14 @@ void fragment() {
 			col = mix(col, mc, w); n = normalize(mix(n, mv, w)); sv = mix(sv, 1.0, w); float mu = textureGrad(normal_map, uv, gx, gy).a; tw = mix(tw, vec2(mu * mu, 0.4 * mu * mu), w);
 		}
 	}
-	if (tw.x > 0.0 && alpha >= 0.5) {   /* a city's streets, pavements and yards; where they are too fine to see, their mean */
-		vec2 l = lay(plane, city); float fw = max(length(fwidth(plane)), 0.01), u = tw.x;
+	if (tw.x > 0.0 && alpha >= 0.5) {   /* a city's streets, kerbs, pavements and yards: each pixel takes the share of each it covers, so they read the same near and far */
+		vec2 l = lay(plane, city); vec2 a = max(fwidth(plane) * 0.5, vec2(0.02)); float u = tw.x;
 		vec3 asphalt = lin(vec3(0.21, 0.21, 0.22)), pave = lin(vec3(0.55, 0.54, 0.51)), kerb = lin(vec3(0.62, 0.61, 0.58)), yard = l.y > 1.5 ? kerb : l.y > 0.5 ? lin(vec3(0.25, 0.34, 0.18)) : u > 0.55 ? lin(vec3(0.47, 0.46, 0.43)) : lin(vec3(0.29, 0.33, 0.22));
-		float st = 1.0 - smoothstep(-fw, fw, l.x); vec3 tc = mix(mix(mix(kerb, pave, smoothstep(0.25 - fw, 0.25 + fw, l.x)), yard, smoothstep(4.5 - fw, 4.5 + fw, l.x)), asphalt, st);
-		float far = smoothstep(6.0, 30.0, fw); tc = mix(tc, mix(mix(asphalt, pave, 0.45), lin(vec3(0.29, 0.33, 0.22)), 0.3), far); st = mix(st, 0.4, far);
-		col = mix(col, tc, clamp(u * 5.0, 0.0, 1.0)); tw.y = st;
+		float A, K, B;
+		if (l.y > 0.5 || l.x < 0.0 && (abs(plane.x) < 16.0 && plane.y > port_g[city].z - 20.0 && plane.y < port_g[city].w)) { float fw = max(a.x, a.y) * 2.0; A = 1.0 - smoothstep(-fw, fw, l.x); K = 1.0 - smoothstep(0.25 - fw, 0.25 + fw, l.x); B = 1.0 - smoothstep(4.5 - fw, 4.5 + fw, l.x); }   /* the port's grounds, drawn as they are */
+		else { vec4 g = port_g[city]; vec2 c = clamp(plane, g.xz, g.yw); float inside = 1.0 - smoothstep(0.0, max(a.x, a.y) * 2.0 + 1.0, length(plane - c)); A = cover2(plane, a, 8.0); K = cover2(plane, a, 8.25); B = cover2(plane, a, 12.5); A *= 1.0 - inside; K *= 1.0 - inside; B *= 1.0 - inside; yard = mix(yard, lin(vec3(0.25, 0.34, 0.18)), inside); }
+		vec3 tc = asphalt * A + kerb * (K - A) + pave * (B - K) + yard * (1.0 - B);
+		col = mix(col, tc, clamp(u * 5.0, 0.0, 1.0)); tw.y = A;
 	}
 	float px = reg_px(dFdx(bp), dFdy(bp)); wet = sea ? smoothstep(0.502, 0.499, alpha) : 0.0; rough = 0.5; if (px < 1.2 && wet < 1.0) {   /* close enough to see the soil itself */
 		vec3 m = normalize(bn); vec4 r = regolith(bp, m, px, worn, sand); float soil = 1.0 - smoothstep(0.0, 0.25, tw.x); n = normalize(n - normalize(mat3(VIEW_MATRIX) * mat3(MODEL_MATRIX) * (r.xyz + 1e-7)) * length(r.xyz) * soil); col *= mix(1.0, r.w, soil);   /* a city's ground is paved, not soil */
