@@ -134,27 +134,8 @@ public partial class TrafficView : Node3D
         foreach (var sz in new[] { -1f, 1f }) { k.Box(-1.6f, -0.2f, -0.12f, 0.06f, sz > 0 ? 0.9f : -2.4f, sz > 0 ? 2.4f : -0.9f, 0); k.Loft(-1.4f, -0.4f, 6, 12, 2.2f, 4, f => (0.18f, -0.2f, -0.12f), sz * 1.9f); }
         k.Box(3.3f, 3.42f, -0.12f, 0.12f, -0.4f, 0.4f, 2); k.Box(-3.62f, -3.5f, -0.15f, 0.15f, -0.5f, 0.5f, 3); k.Box(-2.4f, 2.4f, -0.6f, -0.54f, -0.5f, 0.5f, 4); return k.Mesh();
     }
-    /// <summary>A model from art/traffic.py as one mesh, each vertex marked (UV x) with the part its material names, as the shader reads it.</summary>
-    static ArrayMesh FromModel(string name)
-    {
-        var root = GD.Load<PackedScene>($"res://models/{name}.glb").Instantiate<Node3D>(); var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var idx = new List<int>();
-        var parts = new Dictionary<string, int> { ["tr_paint"] = 0, ["tr_glass"] = 1, ["tr_head"] = 2, ["tr_tail"] = 3, ["tr_under"] = 4, ["tr_trim"] = 5, ["tr_tyre"] = 6, ["tr_metal"] = 7 };
-        void Walk(Node x, Transform3D at)
-        {
-            var here = x is Node3D n3 && x != root ? at * n3.Transform : at;
-            if (x is MeshInstance3D { Mesh: ArrayMesh me })
-                for (int s = 0; s < me.GetSurfaceCount(); s++)
-                {
-                    var a = me.SurfaceGetArrays(s); var vs = a[(int)Godot.Mesh.ArrayType.Vertex].AsVector3Array(); var ns = a[(int)Godot.Mesh.ArrayType.Normal].AsVector3Array(); var ix = a[(int)Godot.Mesh.ArrayType.Index].AsInt32Array(); int b = v.Count;
-                    float part = parts.TryGetValue(me.SurfaceGetMaterial(s)?.ResourceName ?? "", out var p) ? p : 5;
-                    foreach (var q in vs) { v.Add(here * q); uv.Add(new(part, 0)); } foreach (var q in ns) n.Add((here.Basis * q).Normalized()); foreach (var q in ix) idx.Add(b + q);
-                }
-            foreach (var c in x.GetChildren()) Walk(c, here);
-        }
-        Walk(root, Transform3D.Identity); root.QueueFree();
-        var arr = new Godot.Collections.Array(); arr.Resize((int)Godot.Mesh.ArrayType.Max); arr[(int)Godot.Mesh.ArrayType.Vertex] = v.ToArray(); arr[(int)Godot.Mesh.ArrayType.Normal] = n.ToArray(); arr[(int)Godot.Mesh.ArrayType.TexUV] = uv.ToArray(); arr[(int)Godot.Mesh.ArrayType.Index] = idx.ToArray();
-        var m = new ArrayMesh(); m.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arr); return m;
-    }
+    static readonly Dictionary<string, int> TrafficParts = new() { ["tr_paint"] = 0, ["tr_glass"] = 1, ["tr_head"] = 2, ["tr_tail"] = 3, ["tr_under"] = 4, ["tr_trim"] = 5, ["tr_tyre"] = 6, ["tr_metal"] = 7 };
+    static ArrayMesh FromModel(string name) => PartMesh.Load(name, TrafficParts, 5);
     /// <summary>The same, far off: a few boxes.</summary>
     static ArrayMesh CarFar() { var k = new Parts(); k.Box(-2.2f, 2.2f, 0.25f, 0.95f, -0.9f, 0.9f, 0); k.Box(-1.3f, 1.1f, 0.95f, 1.4f, -0.75f, 0.75f, 1); k.Box(2.2f, 2.24f, 0.6f, 0.7f, -0.7f, 0.7f, 2); k.Box(-2.24f, -2.2f, 0.62f, 0.72f, -0.75f, 0.75f, 3); return k.Mesh(); }
     static ArrayMesh FlyerFar() { var k = new Parts(); k.Box(-3.4f, 3.2f, -0.5f, 0.4f, -1.0f, 1.0f, 0); k.Box(-1.8f, -0.2f, -0.12f, 0.06f, -2.4f, 2.4f, 0); k.Box(3.2f, 3.4f, -0.15f, 0.15f, -0.5f, 0.5f, 2); k.Box(-3.6f, -3.4f, -0.2f, 0.2f, -1.2f, 1.2f, 3); k.Box(-2.6f, 2.6f, -0.56f, -0.5f, -0.8f, 0.8f, 4); return k.Mesh(); }

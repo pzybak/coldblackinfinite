@@ -9,7 +9,7 @@ public partial class StreetView : Node3D
     /// <summary>How far off each model is drawn, m; within Near of the eye they cast shadows, and a tree has its full crown.</summary>
     const double Near = 140, Slack = 50;
     static readonly (string name, double reach)[] Kinds = { ("st_lamp", 750), ("st_tree", Near), ("st_tree_far", 700), ("st_bench", 260), ("st_bollard", 220), ("st_shelter", 400), ("st_pillar", 300), ("st_bin", 200), ("st_planter", 500) };
-    const int Lamp = 0, Tree = 1, TreeFar = 2, Bench = 3, Bollard = 4, Shelter = 5, Pillar = 6, Bin = 7, Planter = 8;
+    public const int Lamp = 0, Tree = 1, TreeFar = 2, Bench = 3, Bollard = 4, Shelter = 5, Pillar = 6, Bin = 7, Planter = 8;
     /// <summary>The pavement's width from the kerb to the building line, m (as the ground shader draws it); a lamp's spacing along a kerb, m.</summary>
     public const double Walk = Terrain.Pavement, LampGap = 26;
 
@@ -54,7 +54,7 @@ public partial class StreetView : Node3D
         }
         return new() { Body = body.Id, Origin = cam, Near = near, Far = far };
     }
-    static uint Mix(uint a, uint b, uint c) { uint h = a * 0x9E3779B1u ^ b * 0x85EBCA77u ^ c * 0xC2B2AE3Du; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; return h; }
+    public static uint Mix(uint a, uint b, uint c) { uint h = a * 0x9E3779B1u ^ b * 0x85EBCA77u ^ c * 0xC2B2AE3Du; h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; return h; }
     static double Rnd(uint h) => (h & 0xffffff) / 16777216.0;
     /// <summary>What stands along the four sides of block (i, j) and down the middle of an avenue beside it: put(kind, x, z, and the way out over the road as a unit (ox, oz)).</summary>
     public static void Place(City c, long i, long j, Action<int, double, double, double, double> put)

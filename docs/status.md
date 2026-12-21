@@ -132,7 +132,7 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 ## Next up
 In rough order; the user decides.
 1. Ask how the 18 December release (`playtest-2026-12-18` on GitHub) played, then read the user's next playtest notes (F8 notes in the game's user data folder, `playtest/notes.md` with PNG and JSON world snapshots beside it) and fix what they raise.
-2. Cities, the detail pass the user asked for ("make our city framework look great"): street surface, street furniture with lamp light, modelled ground floors and facades (rooms behind the windows, screens on podiums) modelled cars and flyers, and roofs are done (`ct-corner`, `ct-front`, `ct-flats`, `ct-street`, each with `-night`; `ct-roof`). After that: jobs within a city; arcologies and domes on sealed worlds.
+2. Cities, the detail pass the user asked for ("make our city framework look great"): street surface, street furniture with lamp light, modelled ground floors and facades (rooms behind the windows, screens on podiums) modelled cars and flyers, roofs and people walking the pavements are done (`ct-corner`, `ct-front`, `ct-flats`, `ct-street`, each with `-night`; `ct-roof`). After that: jobs within a city; arcologies and domes on sealed worlds.
 3. Listen to the sounds added on 20 December (flight, stations, pistol) and say what to change.
 4. Ship polish: life support, the airlock and the workshop of each hull's own.
 5. Outposts and planets, next steps in `docs/planets.md`: playtest the rover and the camp work; bikes and ground haulers.
