@@ -654,7 +654,8 @@ T("rovers: an extractor on the tray rides along, two canisters fit where a secon
     Behind(); Is(w.Look(p) is { Alt: var al } && al.Contains("off the tray"), $"no taking off offered: {w.Look(p)}"); Alt(w, p); Is(p.Load?.Big == "extractor" && v.Tray.Count == 0, $"not taken off: hands {p.Load?.Big}, tray {v.Tray.Count}");
     p.Load = null; foreach (var k in new[] { 0, 1 }) { p.Load = new Drop { Big = World.Canister, Items = { ["ferrite"] = 8 } }; Behind(); Hold(w, p, 0.1); } Is(v.Tray.Count == 2 && p.Load == null, $"two canisters: tray {v.Tray.Count}, hands {p.Load?.Big}");
     var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var near = gp.rot.Inv() * (s.Pos + side * (s.Def.Envelope.Max.X + 4) - gp.pos); v.Frame = s.LandedAt; v.Pos = near.With(1, w.Floor(v.Frame, near)); Behind(); Alt(w, p); Is(w.Rovers.Count == 1 && p.Load?.Big == World.Canister, $"loaded with things on the tray: {w.Rovers.Count} rovers");
-    Console.WriteLine($"        an extractor rode {moved:0} m on the tray; two canisters fit; a full tray stays out of the hold");
+    v.Battery = 40; Run(w, 60); Is(v.Battery > 42.5 && v.Battery < 44 && w.Look(p) is { Name: var cn } && cn.Contains("charging"), $"charging beside her: battery {v.Battery:0.0}%, {w.Look(p)?.Name}");
+    Console.WriteLine($"        an extractor rode {moved:0} m on the tray; two canisters fit; a full tray stays out of the hold; beside her it charged to {v.Battery:0.0}% in a minute");
 });
 T("air: gas and ice giants have no ground: no places, no landing, and a ship sinking through the cloud tops is crushed, not stopped", () =>
 {

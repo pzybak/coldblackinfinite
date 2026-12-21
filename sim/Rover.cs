@@ -26,6 +26,8 @@ public partial class World
     public static readonly D3 RoverEye = new(0, 1.72, 0.2);
     /// <summary>How near (m) a rover must stand to a ship's outline to be loaded into her hold.</summary>
     public const double RoverLoad = 9;
+    /// <summary>Minutes a parked rover takes to charge from empty on a lead from a landed ship of its owner's beside it.</summary>
+    public const double RoverCharge = 30;
     /// <summary>The cargo tray: how long it is along the rover, m, where it starts and its floor (art/rover.py). Things go on it one behind the other.</summary>
     public const double TrayLength = 0.9, TrayFront = 0.72, TrayFloor = 0.7;
     /// <summary>Whether something this big goes on the rover's tray beside what is there.</summary>
@@ -145,6 +147,10 @@ public partial class World
         if (v.Rider != "" || !May(p, v.Owner)) return; if (v.Tray.Count > 0) { Tell(p, "Take what is on the tray off first"); return; } var (vp, _) = RoverPose(v); var s = Ships.Where(x => x.Landed && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad).MinBy(x => EnvGap(x, vp)); if (s == null) { Tell(p, "Drive it up beside a landed ship of yours to load it"); return; }
         if (s.HoldMax - s.CargoBulk() < Items.Get("rover").Bulk) { Tell(p, $"No room in the hold of {s.Name}"); return; } Rovers.Remove(v); AddCargo(s, "rover", 1); Tidy(); Tell(p, $"Rover loaded into the hold of {s.Name}"); Event("rover_out", p.Id, 0.8);
     }
+    /// <summary>The landed ship a parked rover is near enough to charge from: its owner's, or one they share with, within loading distance.</summary>
+    public Ship? Charger(Rover v) { if (v.Rider != "" || v.Battery >= 100) return null; var (vp, _) = RoverPose(v); var o = Who(v.Owner); return Ships.FirstOrDefault(x => x.Landed && !x.Destroyed && (x.Owner == v.Owner || o != null && May(o, x.Owner)) && (x.Pos - vp).LengthSq < 80 * 80 && EnvGap(x, vp) < RoverLoad); }
+    /// <summary>Parked rovers beside a landed ship of their owner's take charge from her, seconds at a time.</summary>
+    void Charge(double dt) { foreach (var v in Rovers) if (Charger(v) != null) v.Battery = Math.Min(100, v.Battery + dt * 100 / (RoverCharge * 60)); }
     /// <summary>What is carried in both hands goes on the tray of a parked rover, behind what is there, if there is room.</summary>
     void OnTray(Player p, Rover v)
     {
@@ -160,7 +166,7 @@ public partial class World
     Aim RoverAim(Player p, string key)
     {
         if (RoverKey(key) is not { } v) return new(key, "", ""); var (vp, _) = RoverPose(v); bool near = Ships.Any(x => x.Landed && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad);
-        string name = $"Ground rover  battery {v.Battery:0}%" + (v.Tray.Count > 0 ? "  on the tray: " + string.Join(", ", v.Tray.Select(d => NameOf(d).ToLower())) : "");
+        string name = $"Ground rover  battery {v.Battery:0}%" + (Charger(v) is { } ch ? $", charging from {ch.Name}" : "") + (v.Tray.Count > 0 ? "  on the tray: " + string.Join(", ", v.Tray.Select(d => NameOf(d).ToLower())) : "");
         if (v.Rider != "") return new(key, name, "");
         if (p.Load is { } l) return TrayFits(v, l) ? new(key, name, "put it on the tray") : new(key, name, "", 0, "no room on the tray");
         return new(key, name, "drive", 0, v.Tray.Count > 0 ? $"{{key:alt}} take the {NameOf(v.Tray[^1]).ToLower()} off the tray" : near ? "{key:alt} load into the hold" : "");

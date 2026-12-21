@@ -129,7 +129,8 @@ The user's rule: a society trades through its stations, where ships come and go 
 - **Sound:** `rover_motor` (Kenney, CC0) rises with speed and throttle; `rover_roll` (rubberduck, CC0) is the wheels on the ground, felt through the seat. A thud for a bump or a hard landing.
 - **Tests and scenes:** "rovers: out of the hold of a landed ship …", "driving a rover is predicted …"; scenes `gr-rover-out`, `gr-rover-seat`.
 - **The cargo tray** (21 December, `Rover.Tray`, `World.OnTray`, `OffTray`): looking at a parked rover with something big in both hands, E puts it on the tray behind what is there; with free hands, the alternate use takes the last thing off. The tray is 0.9 m long: one extractor, or two canisters, or a canister and a small part. What is on it rides along, is saved and sent to the other players with the rover, and shows in the rover's name. A rover with things on its tray will not go into a hold. The model's painted-on crate is gone; `RoverView.Tray` draws what is there. Shots `gr-rover-tray`, `-tray2`.
-- **Not yet:** a passenger seat; a pressurised cab; charging away from the hold (a stowed rover comes out full); rovers at camps for hire.
+- **Charging** (21 December, `World.Charge`): a parked rover within loading distance of a landed ship of its owner's (or one they share with) charges from her, empty to full in 30 minutes (`RoverCharge`); its name says so while it does. A stowed rover still comes out full.
+- **Not yet:** a passenger seat; a pressurised cab; charging at camps; rovers at camps for hire.
 
 #### Cities (21 December 2026, first pass)
 - **Why** (the user, 20 December): worlds with air should be on a far larger scale than moons. If people live on a world they build cities and big populations, not camps.
