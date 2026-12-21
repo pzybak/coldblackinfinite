@@ -57,5 +57,7 @@ public partial class Tester
         await Shot("ct-front-night", (w, p, s) => Afoot(w, p, s, 127, -340, 160, -322, -0.3), 60, Seed);
         foreach (var (nm, kind) in new[] { ("ct-flats", 2), ("ct-works", 4) }) foreach (var (tn, el) in new[] { ("", 0.5), ("-night", -0.3) })
             await Shot(nm + tn, (w, p, s) => { var (x, z) = Find(w, kind); Afoot(w, p, s, x, z, x + 14, z + 30, el); }, 60, Seed);
+        foreach (var (nm, kind, up) in new[] { ("ct-roof", 2, 70.0), ("ct-roof-works", 4, 50.0), ("ct-roof-offices", 1, 130.0) })
+            await Shot(nm, (w, p, s) => { var (x, z) = Find(w, kind); Fly(w, p, s, x - 40, z - 40, up, x + 120, z + 120, 0.6); }, 60, Seed);
     }
 }

@@ -51,6 +51,13 @@ void fragment() {
 	vec3 pm = op * dims;   // metres from the middle of the footing
 	if (on.y > 0.6) {   // roofs: service decks, panel and solar
 		vec2 r = pm.xz; float g = h21(floor(r * 0.33) + look * 97.0); col = mix(lin(vec3(0.30, 0.31, 0.32)), lin(vec3(0.40, 0.41, 0.42)), g * 0.5);
+		float rpx = max(fwidth(r.x), fwidth(r.y)) + 1e-4, rm = smoothstep(0.2, 0.8, rpx);   // far off, the fine detail melts into its mean
+		vec2 sh = vec2(r.x, r.y + floor(r.x / 1.8) * 3.7); float lap = max(band(mod(sh.x, 1.8), 0.0, 0.05, rpx), band(mod(sh.y, 9.0), 0.0, 0.06, rpx));   // membrane in sheets, dark at the laps
+		col *= mix(1.0 - 0.35 * lap, 0.97, rm); col *= 0.92 + 0.16 * h21(floor(sh / vec2(1.8, 9.0)) + look * 13.0) * (1.0 - rm);
+		float walk = max(band(abs(r.x), 0.0, 0.6, rpx), band(abs(r.y), 0.0, 0.6, rpx)) * (1.0 - rm * 0.6);   // paving slabs to walk on, in a cross through the middle
+		float slab = band(mod(r.x + r.y * 0.0, 0.6), 0.0, 0.03, rpx) * band(abs(r.y), 0.0, 0.6, rpx) + band(mod(r.y, 0.6), 0.0, 0.03, rpx) * band(abs(r.x), 0.0, 0.6, rpx);
+		col = mix(col, lin(vec3(0.55, 0.54, 0.51)) * (1.0 - 0.3 * slab * (1.0 - rm)), walk);
+		float drain = 1.0 - smoothstep(0.12, 0.12 + rpx, length(mod(r + 6.0, 12.0) - 6.0)); col = mix(col, lin(vec3(0.08)), drain * (1.0 - rm));
 		if (kind == 3 || kind == 2 && look > 0.5) { float cell = step(0.12, fract(r.x * 0.6)) * step(0.12, fract(r.y * 0.9)); col = mix(col, lin(vec3(0.08, 0.10, 0.16)), cell * 0.85); rough = mix(0.8, 0.25, cell); glass = cell * 0.6; }
 		rough = max(rough, 0.6);
 	} else {

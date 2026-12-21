@@ -12,7 +12,7 @@ public partial class CityView : Node3D
     const double Slack = 220;
 
     /// <summary>The shapes buildings are made in: a plain block, a tower set back once as it rises, one tapering with its corners cut, a many-sided drum, the mast on a megatower, and a block cut in slices that the shader turns as it rises.</summary>
-    const int Forms = 6, Block = 0, Stepped = 1, Taper = 2, Drum = 3, Spire = 4, Twist = 5;
+    const int Forms = 6; public const int Block = 0, Stepped = 1, Taper = 2, Drum = 3, Spire = 4, Twist = 5;
     sealed class Found { public int Body; public D3 Origin; public float[][] Near = null!, Far = null!; public float Sealed; }
     readonly MultiMeshInstance3D[] _near = new MultiMeshInstance3D[Forms], _far = new MultiMeshInstance3D[Forms]; ShaderMaterial _mat = null!; bool _busy; int _body = -1; D3 _origin; Found? _got; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
     static ArrayMesh[]? _shapes;
@@ -76,7 +76,7 @@ public partial class CityView : Node3D
         uint k = b.Look >> 8; var set = shut && b.Kind != 0 ? panel : b.Kind switch { 0 => glass, 1 => concrete, 2 or 3 => plaster, 4 => sheet, _ => stone }; return set[k % (uint)set.Length];
     }
     /// <summary>Which shape a building is made in, from its kind and number: glass towers in every shape, offices plain or stepped, the rest plain blocks.</summary>
-    static int Form(Building b) { uint q = b.Look % 100; return b.Kind switch { 0 => q < 14 ? Block : q < 30 ? Stepped : q < 55 ? Taper : q < 75 ? Drum : Twist, 1 => q < 55 ? Block : q < 80 ? Stepped : Taper, _ => Block }; }
+    public static int Form(Building b) { uint q = b.Look % 100; return b.Kind switch { 0 => q < 14 ? Block : q < 30 ? Stepped : q < 55 ? Taper : q < 75 ? Drum : Twist, 1 => q < 55 ? Block : q < 80 ? Stepped : Taper, _ => Block }; }
     /// <summary>The shapes, each within -1 to 1 across and 0 to 1 up, flat faced so the shader can lay out floors and windows on each face.</summary>
     static ArrayMesh[] Shapes()
     {
