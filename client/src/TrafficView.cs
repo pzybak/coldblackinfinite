@@ -21,29 +21,34 @@ public partial class TrafficView : Node3D
     static readonly double[] Alt = { 78, 88, 118, 128 };
 
     /// <summary>Within these of the eye cars and flyers have their full bodies, m; beyond, a few boxes (they are a few pixels long there).</summary>
-    const double FineG = 320, FineA = 900;
+    const double FineG = 220, FineA = 700;
     sealed class Found { public int Body; public D3 Origin; public float[] G = null!, A = null!, Gf = null!, Af = null!; }
-    readonly MultiMeshInstance3D _g = new(), _a = new(), _gf = new(), _af = new(); ShaderMaterial _mg = null!, _ma = null!; bool _busy; int _body = -1; D3 _origin; bool _got; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
+    /// <summary>The modelled cars and flyers (art/traffic.py); each car picks one from its hash, in the shader.</summary>
+    static readonly string[] CarModels = { "tr_car_a", "tr_car_b", "tr_car_c" }, FlyerModels = { "tr_fly_a", "tr_fly_b" };
+    readonly List<MultiMeshInstance3D> _g = new(), _a = new(); readonly MultiMeshInstance3D _gf = new(), _af = new(); readonly List<ShaderMaterial> _mats = new(); ShaderMaterial _mg = null!, _ma = null!; bool _busy; int _body = -1; D3 _origin; bool _got; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
     public static int Count;
 
     public override void _Ready()
     {
-        _mg = new ShaderMaterial { Shader = Mats.Sh("traffic") }; _ma = new ShaderMaterial { Shader = Mats.Sh("traffic") }; _ma.SetShaderParameter("air", true);
-        foreach (var (m, mat, mesh) in new[] { (_g, _mg, Car()), (_a, _ma, Flyer()), (_gf, _mg, CarFar()), (_af, _ma, FlyerFar()) }) { m.Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh }; m.MaterialOverride = mat; m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; m.Visible = false; m.ExtraCullMargin = 200; AddChild(m); }
+        ShaderMaterial Mat(bool air, int model, int models) { var m = new ShaderMaterial { Shader = Mats.Sh("traffic") }; m.SetShaderParameter("air", air); m.SetShaderParameter("model", model); m.SetShaderParameter("models", models); _mats.Add(m); return m; }
+        MultiMeshInstance3D Mm(MultiMeshInstance3D m, ShaderMaterial mat, Mesh mesh) { m.Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh }; m.MaterialOverride = mat; m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; m.Visible = false; m.ExtraCullMargin = 400; AddChild(m); return m; }
+        _mg = Mat(false, -1, 1); _ma = Mat(true, -1, 1); Mm(_gf, _mg, CarFar()); Mm(_af, _ma, FlyerFar());
+        for (int k = 0; k < CarModels.Length; k++) _g.Add(Mm(new(), Mat(false, k, CarModels.Length), FromModel(CarModels[k])));
+        for (int k = 0; k < FlyerModels.Length; k++) _a.Add(Mm(new(), Mat(true, k, FlyerModels.Length), FromModel(FlyerModels[k])));
     }
-    public void Light(Vector3 sky, float night) { foreach (var m in new[] { _mg, _ma }) { m.SetShaderParameter("sky_light", sky); m.SetShaderParameter("eye_sun", SpaceView.EyeSun); m.SetShaderParameter("night", night); } }
+    public void Light(Vector3 sky, float night) { foreach (var m in _mats) { m.SetShaderParameter("sky_light", sky); m.SetShaderParameter("eye_sun", SpaceView.EyeSun); m.SetShaderParameter("night", night); } }
 
     /// <summary>Takes in what was gathered, gathers again where the eye has gone, places the lanes and sets the clock.</summary>
     public void Sync(Body? body, D3 cam, D3 rel, Quat rot, double now)
     {
-        while (_done.TryDequeue(out var f)) { _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = true; _body = f.Body; _origin = f.Origin; Fill(_g.Multimesh, f.G); Fill(_a.Multimesh, f.A); Fill(_gf.Multimesh, f.Gf); Fill(_af.Multimesh, f.Af); }
+        while (_done.TryDequeue(out var f)) { _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = true; _body = f.Body; _origin = f.Origin; foreach (var m in _g) Fill(m.Multimesh, f.G); foreach (var m in _a) Fill(m.Multimesh, f.A); Fill(_gf.Multimesh, f.Gf); Fill(_af.Multimesh, f.Af); }
         bool any = body != null && body.Land.Cities.Any(c => (cam - c.C * body.R).Length < ReachA + c.Reach * City.Edge); Count = 0;
         if (any && !_busy && (_body != body!.Id || (_origin - cam).Length > Slack)) { _busy = true; var bd = body; var at = cam; System.Threading.Tasks.Task.Run(() => { Found? f = null; try { f = Gather(bd, at); } catch (Exception e) { GD.PrintErr(e); } _done.Enqueue(f); }); }
         bool on = any && _body == body!.Id && _got; var tr = on ? new Transform3D(new Basis(rot.Q()), (rel + rot * _origin).V()) : Transform3D.Identity;
-        foreach (var m in new[] { _g, _a, _gf, _af }) { bool vis = on && m.Multimesh.InstanceCount > 0; if (m.Visible != vis) m.Visible = vis; if (vis) { m.Transform = tr; Count += m.Multimesh.InstanceCount; } }
+        foreach (var m in _g.Concat(_a).Append(_gf).Append(_af)) { bool vis = on && m.Multimesh.InstanceCount > 0; if (m.Visible != vis) m.Visible = vis; if (vis) { m.Transform = tr; Count += m.Multimesh.InstanceCount; } }
         if (!on) return;
         double pg = Math.Floor(now / Tg), pa = Math.Floor(now / Ta);   /* the beat: how far into it, and which it is (kept small, so a float holds it exactly) */
-        _mg.SetShaderParameter("tau", (float)(now - pg * Tg)); _mg.SetShaderParameter("per", (float)(pg % 65536)); _ma.SetShaderParameter("tau", (float)(now - pa * Ta)); _ma.SetShaderParameter("per", (float)(pa % 65536));
+        foreach (var m in _mats) { bool air = (bool)m.GetShaderParameter("air"); m.SetShaderParameter("tau", (float)(air ? now - pa * Ta : now - pg * Tg)); m.SetShaderParameter("per", (float)((air ? pa : pg) % 65536)); }
     }
     static void Fill(MultiMesh mm, float[] a) { int n = a.Length / 20; mm.InstanceCount = n; if (n > 0) mm.Buffer = a; }
 
@@ -128,6 +133,27 @@ public partial class TrafficView : Node3D
         k.Loft(0.2f, 2.6f, 8, 14, 2.4f, 1, f => { float e = (float)Math.Sin(Math.PI * f); return (0.7f * Math.Max(e, 0.05f), 0.2f, 0.25f + 0.55f * Math.Max(e, 0.05f)); });
         foreach (var sz in new[] { -1f, 1f }) { k.Box(-1.6f, -0.2f, -0.12f, 0.06f, sz > 0 ? 0.9f : -2.4f, sz > 0 ? 2.4f : -0.9f, 0); k.Loft(-1.4f, -0.4f, 6, 12, 2.2f, 4, f => (0.18f, -0.2f, -0.12f), sz * 1.9f); }
         k.Box(3.3f, 3.42f, -0.12f, 0.12f, -0.4f, 0.4f, 2); k.Box(-3.62f, -3.5f, -0.15f, 0.15f, -0.5f, 0.5f, 3); k.Box(-2.4f, 2.4f, -0.6f, -0.54f, -0.5f, 0.5f, 4); return k.Mesh();
+    }
+    /// <summary>A model from art/traffic.py as one mesh, each vertex marked (UV x) with the part its material names, as the shader reads it.</summary>
+    static ArrayMesh FromModel(string name)
+    {
+        var root = GD.Load<PackedScene>($"res://models/{name}.glb").Instantiate<Node3D>(); var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var idx = new List<int>();
+        var parts = new Dictionary<string, int> { ["tr_paint"] = 0, ["tr_glass"] = 1, ["tr_head"] = 2, ["tr_tail"] = 3, ["tr_under"] = 4, ["tr_trim"] = 5, ["tr_tyre"] = 6, ["tr_metal"] = 7 };
+        void Walk(Node x, Transform3D at)
+        {
+            var here = x is Node3D n3 && x != root ? at * n3.Transform : at;
+            if (x is MeshInstance3D { Mesh: ArrayMesh me })
+                for (int s = 0; s < me.GetSurfaceCount(); s++)
+                {
+                    var a = me.SurfaceGetArrays(s); var vs = a[(int)Godot.Mesh.ArrayType.Vertex].AsVector3Array(); var ns = a[(int)Godot.Mesh.ArrayType.Normal].AsVector3Array(); var ix = a[(int)Godot.Mesh.ArrayType.Index].AsInt32Array(); int b = v.Count;
+                    float part = parts.TryGetValue(me.SurfaceGetMaterial(s)?.ResourceName ?? "", out var p) ? p : 5;
+                    foreach (var q in vs) { v.Add(here * q); uv.Add(new(part, 0)); } foreach (var q in ns) n.Add((here.Basis * q).Normalized()); foreach (var q in ix) idx.Add(b + q);
+                }
+            foreach (var c in x.GetChildren()) Walk(c, here);
+        }
+        Walk(root, Transform3D.Identity); root.QueueFree();
+        var arr = new Godot.Collections.Array(); arr.Resize((int)Godot.Mesh.ArrayType.Max); arr[(int)Godot.Mesh.ArrayType.Vertex] = v.ToArray(); arr[(int)Godot.Mesh.ArrayType.Normal] = n.ToArray(); arr[(int)Godot.Mesh.ArrayType.TexUV] = uv.ToArray(); arr[(int)Godot.Mesh.ArrayType.Index] = idx.ToArray();
+        var m = new ArrayMesh(); m.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arr); return m;
     }
     /// <summary>The same, far off: a few boxes.</summary>
     static ArrayMesh CarFar() { var k = new Parts(); k.Box(-2.2f, 2.2f, 0.25f, 0.95f, -0.9f, 0.9f, 0); k.Box(-1.3f, 1.1f, 0.95f, 1.4f, -0.75f, 0.75f, 1); k.Box(2.2f, 2.24f, 0.6f, 0.7f, -0.7f, 0.7f, 2); k.Box(-2.24f, -2.2f, 0.62f, 0.72f, -0.75f, 0.75f, 3); return k.Mesh(); }

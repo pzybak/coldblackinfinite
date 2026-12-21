@@ -4,6 +4,7 @@
 shader_type spatial;
 render_mode ambient_light_disabled, cull_disabled;
 uniform bool air = false;
+uniform int model = -1; uniform int models = 1;   // which of the modelled bodies this set draws, of how many (each car picks one from its hash); -1 draws every car
 uniform float tau = 0.0;   // seconds into the beat
 uniform float per = 0.0;   // which beat (modulo 65536)
 uniform vec3 sky_light = vec3(0.0); uniform float eye_sun = 1.0; uniform float night = 0.0;
@@ -13,7 +14,7 @@ uint hsh(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca6
 void vertex() {
 	vec4 cu = INSTANCE_CUSTOM; float v = air ? 36.0 : 12.0;
 	float id = cu.y + cu.z * per; uint h = hsh(uint(int(id)) * 2654435761u ^ uint(int(COLOR.a * 4096.0)) * 40503u ^ uint(int(cu.x)) * 9176u); float r1 = float(h & 65535u) / 65535.0, r2 = float((h >> 16u) & 255u) / 255.0, r3 = float(h >> 24u) / 255.0;
-	float show = step(r1, COLOR.b * (air ? 0.55 : 1.15));
+	float show = step(r1, COLOR.b * (air ? 0.55 : 1.15)); if (model >= 0 && int(hsh(h ^ 0x9e3779b9u) % uint(models)) != model) show = 0.0;
 	float x = cu.x + v * tau, lat = COLOR.r * 16.0; vec2 pos = vec2(x, lat), fwd = vec2(1.0, 0.0);
 	if (cu.w < 1e5) {   /* turning round in the crossing at the end: a U across the street, then back down the other side, the same distance on */
 		float e = x - cu.w, L = 8.0;
@@ -31,6 +32,9 @@ void fragment() {
 	if (part > 0.5 && part < 1.5) { col = lin(vec3(0.05, 0.07, 0.09)); rough = 0.1; gl = 1.0; }
 	else if (part > 1.5 && part < 2.5) { col = vec3(0.9); em = vec3(1.0, 0.97, 0.9) * (0.4 + 5.0 * night); }
 	else if (part > 2.5 && part < 3.5) { col = vec3(0.3, 0.02, 0.02); em = vec3(1.0, 0.05, 0.03) * (0.2 + 2.5 * night); }
+	else if (part > 4.5 && part < 5.5) { col = lin(vec3(0.06, 0.065, 0.07)); rough = 0.5; }   // trim
+	else if (part > 5.5 && part < 6.5) { col = lin(vec3(0.035)); rough = 0.9; }   // tyres
+	else if (part > 6.5) { col = lin(vec3(0.55, 0.57, 0.6)); rough = 0.3; }   // hubs and fans
 	else if (part > 3.5) { col = vec3(0.05); em = (air ? vec3(0.3, 0.8, 1.0) : mix(vec3(0.3, 0.8, 1.0), vec3(1.0, 0.7, 0.35), step(0.5, glow))) * (0.05 + 1.6 * night); }
 	vec3 n = NORMAL; vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, VIEW), 0.0), 5.0);
 	sun_vis = 1.0 / max(eye_sun, 0.002); ALBEDO = col; ROUGHNESS = rough; METALLIC = 0.0; SPECULAR = 0.5;
