@@ -10,8 +10,8 @@ public partial class StreetView : Node3D
     const double Near = 140, Slack = 50;
     static readonly (string name, double reach)[] Kinds = { ("st_lamp", 750), ("st_tree", Near), ("st_tree_far", 700), ("st_bench", 260), ("st_bollard", 220), ("st_shelter", 400), ("st_pillar", 300), ("st_bin", 200), ("st_planter", 500), ("st_gallery", 900), ("st_gallery_door", 400), ("st_gallery_end", 700) };
     public const int Lamp = 0, Tree = 1, TreeFar = 2, Bench = 3, Bollard = 4, Shelter = 5, Pillar = 6, Bin = 7, Planter = 8, Gallery = 9, GalleryDoor = 10, GalleryEnd = 11;
-    /// <summary>A sealed city's gallery bay is so long, m (art/street.py, GL), and its glass stands so far in from the kerb.</summary>
-    const double Bay = 6.5, GalleryIn = 0.3;
+    /// <summary>A sealed city's gallery bay is so long, m (art/street.py, GL); its glass stands where the sim's does (<see cref="Terrain.Glass"/>).</summary>
+    const double Bay = 6.5, GalleryIn = Terrain.GalleryIn;
     /// <summary>The pavement's width from the kerb to the building line, m (as the ground shader draws it); a lamp's spacing along a kerb, m.</summary>
     public const double Walk = Terrain.Pavement, LampGap = 26;
 
@@ -75,7 +75,7 @@ public partial class StreetView : Node3D
             {   /* from the far side of the corner square it starts at, to its own end corner, which it closes */
                 double run = len - Walk - GalleryIn; int m = Math.Max(1, (int)Math.Round(run / Bay)); double seg = run / m;
                 for (int q = 0; q < m; q++) At(Gallery, Walk + seg * (q + 1), GalleryIn, seg / Bay);
-                At(GalleryEnd, len - GalleryIn, GalleryIn); At(GalleryDoor, len - 2.6, GalleryIn);
+                At(GalleryEnd, len - GalleryIn, GalleryIn); At(GalleryDoor, len - Terrain.LockAt, GalleryIn);   /* the end wall carries the lock at LockAt along the next side */
                 for (int q = 1; q < nl; q++) { double a = gap * q; if (Rnd(Mix(h, 4, (uint)q)) < 0.18) { At(Bench, a + 3.2, 3.3); if (Rnd(Mix(h, 5, (uint)q)) < 0.5) At(Bin, a + 5.0, 3.6); } }
                 foreach (var a in new[] { 1.2, 2.6, len - 2.6, len - 1.2 }) At(Bollard, a, 0.45);
                 if (Rnd(Mix(h, 6, 0)) < 0.25) At(Pillar, 6.5, 2.6);

@@ -210,6 +210,19 @@ T("the autopilot reaches every station in good time", () =>
     var w = World.Create(3, "T", false, true); var p = w.Players[0]; void Do(string l) { w.Submit("p1", new CCheat(l)); w.Tick(); } Do("god"); Do("fix"); var s = w.Ships[0]; var ids = w.Econ.Stations.Select(x => x.Id).Where(x => w.Site(x)!.Type != "City").ToList(); double worst = 0;   /* a city port is down through air no Kestrel flies in */
     foreach (var a in ids) foreach (var b in ids) if (a != b) { Do("dock " + a); Do("fill"); Run(w, 0.5); s.Target = b; double t0 = w.Now; w.Launch(s); Run(w, 14 + World.BayVent + 1); w.SetAutopilot(s, 1); for (int i = 0; i < 60 * 900 && s.Dock != DockState.Docked; i++) { if (s.Autopilot != 2 && s.Super == Sc.Off && (w.TargetPos(s) - s.Pos).Length < World.DockRange) w.SetAutopilot(s, 2); w.Tick(); } Is(s.DockedAt == b, $"{a} to {b} after {w.Now - t0:0} s: {s.ApNote}"); worst = Math.Max(worst, w.Now - t0); } Console.WriteLine($"        slowest trip {worst:0} s");
 });
+T("sealed cities: the air under the galleries is kept, their glass is solid, and the locks at the crossings let people through", () =>
+{
+    var w = World.Create(1, "T", false, true); var p = w.Players[0]; var c = w.Sys.Cities[0]; var t = c.Land; Is(c.Sealed, "seed 1's capital is sealed");
+    D3 L(double a, double b) { var g = w.Spot(p.Frame)!; var n = c.Dir(a, b); return g.Rot.Inv() * (n * (t.R + t.Height(n) + 0.1) - g.Origin); }
+    void Put(double a, double b) { p.Seated = p.AtTerminal = false; p.SuitOn = true; p.Frame = c.Frame(a, b); p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = L(a, b); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); }
+    var (bi, bj) = Enumerable.Range(1, 12).SelectMany(i => Enumerable.Range(-12, 10).Select(j => ((long)i, (long)j))).First(q => t.Furnished(c, q.Item1, q.Item2) && !t.Park(c, q.Item1, q.Item2) && Terrain.Sides(c, q.Item1, q.Item2).Count() == 4 && t.Block(c, q.Item1, q.Item2).Length > 0
+        && c.Frame(Terrain.BlockAt(q.Item1, q.Item2).x0 + 20, Terrain.BlockAt(q.Item1, q.Item2).z0 - 4) == c.Frame(Terrain.BlockAt(q.Item1, q.Item2).x1 - Terrain.LockAt, Terrain.BlockAt(q.Item1, q.Item2).z0 + 2.5));
+    var (x0, x1, z0, _) = Terrain.BlockAt(bi, bj); double xm = x0 + 20;
+    Put(xm, z0 + 2.5); Run(w, 0.5); Is(w.SealedAir(p) && w.Breathable(p, out var pr, out _) && pr > 0.9, "the air under the gallery is kept");
+    Put(xm, z0 - 4); Run(w, 0.5); Is(!w.SealedAir(p) && !w.Breathable(p, out _, out _), "the road is out in the foul air");
+    var to = L(xm, z0 + 2.5); Walk(w, p, to.X, to.Z, 6); Is(!w.SealedAir(p), $"walked through the glass: {(p.Pos - to).Length:0.0} m from the pavement");
+    Put(x1 - Terrain.LockAt, z0 - 4); Run(w, 0.3); to = L(x1 - Terrain.LockAt, z0 + 2.5); Is(Walk(w, p, to.X, to.Z, 8) && w.SealedAir(p), $"not in through the lock: {(p.Pos - to).Length:0.0} m short");
+});
 T("the autopilot never loops in and out of supercruise, between any two places", () =>
 {
     var w = World.Create(3, "T", false, true); void Do(string l) { w.Submit("p1", new CCheat(l)); w.Tick(); } Do("god"); Do("fix"); var s = w.Ships[0]; Do("dock " + w.Econ.Stations[0].Id); Do("fill"); Run(w, 0.5); w.Launch(s); for (int i = 0; i < 60 * 120 && s.Dock != DockState.Free; i++) w.Tick(); Is(s.Dock == DockState.Free, "never launched: " + s.Dock); Run(w, 5); var sites = w.Sys.Sites.Where(x => x.Type != "City").Select(x => x.Id).ToList(); int most = 0; string worst = ""; var r = new Random(5);

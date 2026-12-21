@@ -17,7 +17,7 @@ public partial class World
     void CityWalls(string frame, D3 at, double r)
     {
         var (i, n) = GroundDir(frame, at); if (i < 0) return; var land = Sys.Bodies[i].Land; if (land.Cities.Count == 0) return; var q = Box.At(at, r * 2, r * 2, r * 2);
-        foreach (var c in land.Cities) { if (!c.Near(n, r + 60)) continue; var (x, z) = c.Plane(n); _bl.Clear(); land.BuildingsNear(c, x, z, r + 1, _bl); foreach (var b in _bl) { var box = BuildingBox(frame, c, b); if (box.Hits(q)) _near.Add(box); } }
+        foreach (var c in land.Cities) { if (!c.Near(n, r + 60)) continue; var (x, z) = c.Plane(n); _bl.Clear(); land.BuildingsNear(c, x, z, r + 1, _bl); foreach (var b in _bl) { var box = BuildingBox(frame, c, b); if (box.Hits(q)) _near.Add(box); } if (c.Sealed) GlassWalls(frame, c, x, z, r, q); }
     }
     /// <summary>A building as a box in a ground frame's axes: round its eight corners, so it is exact in a district frame and a little large in one turned from the streets.</summary>
     public Box BuildingBox(string frame, City c, Building b)

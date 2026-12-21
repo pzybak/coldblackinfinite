@@ -2,12 +2,12 @@ using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
 /// <summary>The domes over the parks of a city sealed in from its air (art/street.py, st_dome): a geodesic half sphere of glass stretched over each park block inside its pavements, seen from far off as a sealed city's mark.
-/// Gathered on a worker thread from <see cref="Terrain.Park"/> as the eye moves, drawn as instances like the street furniture.</summary>
+/// Gathered on a worker thread from <see cref="Terrain.Dome"/> (where the sim keeps their air) as the eye moves, drawn as instances like the street furniture.</summary>
 public partial class DomeView : Node3D
 {
     // ---- tuning
     /// <summary>How far off domes are drawn, m; within Near of the eye they cast shadows; how far the eye may move before they are placed again; how high a dome rises for its radius.</summary>
-    const double Reach = 9000, Near = 500, Slack = 300, Rise = 0.5;
+    const double Reach = 9000, Near = 500, Slack = 300, Rise = Terrain.DomeRise;
 
     sealed class Found { public int Body; public D3 Origin; public List<float>[] Near = null!, Far = null!; }
     Instanced _kit = null!; bool _busy, _got; int _body = -1; D3 _origin; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
@@ -33,8 +33,7 @@ public partial class DomeView : Node3D
             var (i0, j0) = Terrain.BlockOf(ex - Reach, ez - Reach); var (i1, j1) = Terrain.BlockOf(ex + Reach, ez + Reach);
             for (long i = i0; i <= i1; i++) for (long j = j0; j <= j1; j++)
             {
-                if (!t.Park(c, i, j)) continue; var (x0, x1, z0, z1) = Terrain.BlockAt(i, j); double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-                double r = Math.Min(x1 - x0, z1 - z0) / 2 - StreetView.Walk - 1.5; if (r < 10) continue;
+                if (t.Dome(c, i, j) is not var (cx, cz, r)) continue;
                 var n = c.Dir(cx, cz); double h = t.Height(n, 1) - (t.Flats.Count > 0 ? t.Sink(n) : 0); if (t.HasSea && h < t.Sea + 0.5) continue;
                 var at = n * (t.R + h - 0.3) - cam; double d = at.Length; if (d > Reach) continue;
                 var X = (c.X - n * c.X.Dot(n)).Norm(); var Z = X.Cross(n);   /* a right-handed frame: Z = X x Y */
