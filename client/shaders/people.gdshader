@@ -50,7 +50,7 @@ void fragment() {
 	vec3 col = part < 0.5 ? c_skin : part < 1.5 ? c_hair : part < 2.5 ? c_top : part < 3.5 ? c_legs : part < 4.5 ? c_shoe : c_trim; float rough = part < 0.5 ? 0.55 : part < 1.5 ? 0.6 : 0.85;
 	vec3 n = NORMAL; vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	sun_vis = 1.0 / max(eye_sun, 0.002); ALBEDO = col; ROUGHNESS = rough; METALLIC = 0.0; SPECULAR = 0.35;
-	EMISSION = col * (0.0025 + sky_light * (0.55 + 0.45 * max(dot(n, up), 0.0)) + vec3(1.0, 0.82, 0.62) * 0.05 * night);
+	EMISSION = col * (0.0025 + sky_light * (0.55 + 0.45 * max(dot(n, up), 0.0)) + vec3(1.0, 0.82, 0.62) * 0.3 * night);   // the street lamps, which light the pavement in the ground shader rather than as lights
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT); if (nl > 0.0) DIFFUSE_LIGHT += LIGHT_COLOR / PI * nl * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sun_vis : 1.0);

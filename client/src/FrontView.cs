@@ -14,7 +14,12 @@ public partial class FrontView : Node3D
     /// <summary>A module's width along the face as modelled, m.</summary>
     const double Bay = 6;
 
-    sealed class Found { public int Body; public D3 Origin; public List<float>[] Near = null!, Far = null!; }
+    /// <summary>Within this of the eye the shops' names are written on their signs, m (beyond, letters would be a pixel high).</summary>
+    const double Read = 120;
+    /// <summary>A sign to write: which module, where its middle is and which way it faces (gathered coordinates), the bay's own number.</summary>
+    readonly record struct Sign(int Kind, D3 At, D3 X, D3 Up, D3 Out, uint H);
+    sealed class Found { public int Body; public D3 Origin; public List<float>[] Near = null!, Far = null!; public List<Sign> Signs = new(); }
+    readonly List<Label3D> _labels = new();
     Instanced _kit = null!; bool _busy, _got; int _body = -1; D3 _origin; readonly System.Collections.Concurrent.ConcurrentQueue<Found?> _done = new();
     /// <summary>Whether ground floors are placed and drawn now, round <see cref="Node3D.GlobalPosition"/>.</summary>
     public bool Live { get; private set; }
@@ -30,7 +35,7 @@ public partial class FrontView : Node3D
 
     public void Sync(Body? body, D3 cam, D3 rel, Quat rot)
     {
-        while (_done.TryDequeue(out var f)) { _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = true; _body = f.Body; _origin = f.Origin; _kit.Fill(f.Near, f.Far); }
+        while (_done.TryDequeue(out var f)) { _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = true; _body = f.Body; _origin = f.Origin; _kit.Fill(f.Near, f.Far); Write(f.Signs); }
         bool any = body != null && body.Land.Cities.Any(c => (cam - c.C * body.R).Length < Reach + 400 + c.Reach * City.Edge) && cam.Length - body.R < 900 + body.Land.Height(cam.Norm(), 30);
         if (any && !_busy && (_body != body!.Id || (_origin - cam).Length > Slack)) { _busy = true; var bd = body; var at = cam; System.Threading.Tasks.Task.Run(() => { Found? f = null; try { f = Gather(bd, at); } catch (Exception e) { GD.PrintErr(e); } _done.Enqueue(f); }); }
         Live = any && _body == body!.Id && _got; var tr = Live ? new Transform3D(new Basis(rot.Q()), (rel + rot * _origin).V()) : Transform3D.Identity; Transform = tr;
@@ -40,7 +45,7 @@ public partial class FrontView : Node3D
     /// <summary>The ground floors round the eye, as placements per module. Runs on a worker.</summary>
     static Found Gather(Body body, D3 cam)
     {
-        var t = body.Land; var near = Names.Select(_ => new List<float>()).ToArray(); var far = Names.Select(_ => new List<float>()).ToArray();
+        var t = body.Land; var near = Names.Select(_ => new List<float>()).ToArray(); var far = Names.Select(_ => new List<float>()).ToArray(); var signs = new List<Sign>();
         foreach (var c in t.Cities)
         {
             if ((cam - c.C * body.R).Length > Reach + 400 + c.Reach * City.Edge) continue; var (ex, ez) = c.Plane(cam.Norm());
@@ -62,12 +67,31 @@ public partial class FrontView : Node3D
                         {
                             int kind = Pick(b.Kind, street, arcade, q, n, Mix(h, 2, (uint)q)); double along = -half + w * (q + 0.5); var p = foot + O * deep + X * along;
                             double dq = p.Length; if (dq > Reach + 40) continue; Instanced.Put(dq < Near ? near[kind] : far[kind], X * (w / Bay), nb, O, p);
+                            if (dq < Read && SignAt(kind) is var (sy, sz, _, _)) signs.Add(new(kind, p + nb * sy + O * (sz + 0.006), X, nb, O, Mix(h, 3, (uint)q)));
                         }
                     }
                 }
             }
         }
-        return new() { Body = body.Id, Origin = cam, Near = near, Far = far };
+        return new() { Body = body.Id, Origin = cam, Near = near, Far = far, Signs = signs };
+    }
+    /// <summary>Where a module's sign is (as art/front.py builds it): the height of its middle, how far out its face is, its width and height, m; null for a module without one.</summary>
+    static (double y, double z, double w, double h)? SignAt(int kind) => kind switch { ShopA or ShopB or Cafe => (4.45, 0.09, 4.8, 0.6), Lobby => (5.55, 0.09, 2.3, 0.4), Arcade => (4.6, -2.56, 3.8, 0.5), HomeShop => (3.425, 0.09, 4.2, 0.45), _ => null };
+    /// <summary>Writes the names on the signs near the eye: each in its sign's light, in one of a few faces, sized to fit.</summary>
+    void Write(List<Sign> signs)
+    {
+        int used = 0;
+        foreach (var s in signs)
+        {
+            if (used == _labels.Count) { var nl = new Label3D { FontSize = 64, OutlineSize = 0, Shaded = false, DoubleSided = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(nl); _labels.Add(nl); }
+            var l = _labels[used++]; var (_, _, w, h) = SignAt(s.Kind)!.Value; int trade = s.Kind switch { ShopA => 0, ShopB => 1, Cafe => 2, Lobby => 3, HomeShop => 4, _ => (int)(s.H % 3) };
+            var text = ShopNames.Of(trade, s.H).ToUpperInvariant(); var font = ((s.H >> 8) % 4) switch { 0 => Type.Wide, 1 => Type.Bold, 2 => Type.Block, _ => trade == 2 ? Type.Serif : Type.Bold };
+            double wide = font == Type.Wide ? 0.82 : font == Type.Bold || font == Type.Block ? 0.46 : 0.5; float px = (float)Math.Min(h * 0.62 / 64, w * 0.78 / (text.Length * wide * 64));
+            l.Text = text; l.Font = font; l.PixelSize = px; l.Modulate = (s.Kind switch { ShopA or HomeShop => new Color("58e4ff"), ShopB => new Color("ff5aa0"), Lobby => new Color("e8f4ff"), _ => new Color("ffae48") }) * 1.15f;
+            double tw = text.Length * wide * 64 * px, shift = Math.Max(0, tw / 2 - (w / 2 - 0.7));   /* clear of the mark at the sign's left end */
+            l.Transform = new Transform3D(new Basis(s.X.Norm().V(), s.Up.V(), s.Out.V()), (s.At + s.X.Norm() * shift).V()); l.Visible = true;
+        }
+        for (int k = used; k < _labels.Count; k++) _labels[k].Visible = false;
     }
     /// <summary>Which module a bay gets: q of n along a face of a building of this kind, on a street or not, the face an arcade or not.</summary>
     static int Pick(int kind, bool street, bool arcade, int q, int n, uint h)

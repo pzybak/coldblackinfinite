@@ -40,13 +40,9 @@ def reveal(s, x0, x1, y0, y1, zg, mat):
     s.box(x0 - 0.12, x0, y0, y1, zg, 0.05, mat, 0); s.box(x1, x1 + 0.12, y0, y1, zg, 0.05, mat, 0); s.box(x0 - 0.12, x1 + 0.12, y1, y1 + 0.12, zg, 0.05, mat, 0)
     if y0 > 0.05: s.box(x0 - 0.12, x1 + 0.12, y0 - 0.12, y0, zg, 0.1, mat, 0)
 def sign(s, x0, x1, y0, y1, z, glow):
-    """A shop's name in light: a band of dark glass, letters as strokes of light on it, here and there a mark."""
-    r = s.r; s.box(x0, x1, y0, y1, z, z + 0.04, "glass_dark", 0); h = (y1 - y0) * 0.55; ym = (y0 + y1) / 2; n = r.randint(4, 8); w = min(0.32, (x1 - x0 - 0.4) / n); x = (x0 + x1) / 2 - w * n / 2
-    for i in range(n):
-        g = w * 0.72; a, b = x + w * 0.14, x + w * 0.14 + g; t = 0.035; z1 = z + 0.04
-        for (p, q, u, v) in [(a, a + t, ym - h / 2, ym + h / 2), (b - t, b, ym - h / 2, ym + h / 2), (a, b, ym + h / 2 - t, ym + h / 2), (a, b, ym - h / 2, ym - h / 2 + t), (a, b, ym - t / 2, ym + t / 2)]:
-            if r.random() < 0.62: s.box(p, q, u, v, z1, z1 + 0.02, glow, 0)
-        x += w
+    """A band of dark glass for a shop's name in light, a lit line under it, here and there a mark."""
+    r = s.r; s.box(x0, x1, y0, y1, z, z + 0.04, "glass_dark", 0); h = (y1 - y0) * 0.55; ym = (y0 + y1) / 2
+    s.box(x0, x1, y0 - 0.02, y0, z, z + 0.05, glow, 0)   # a line of light under it; the name itself is written on in the game (client/src/FrontView.cs)
     if r.random() < 0.6: cx = x0 + 0.25; s.lathe((cx, ym, z + 0.04), (0, 0, 1), [(0, h * 0.55), (0.02, h * 0.55)], glow, 12)
 def canopy(s, y, out, mat="steel_dark"):
     """A thin blade of a canopy over the pavement, a line of light under its edge."""
