@@ -65,7 +65,7 @@
 - **Star system:** generated from a seed; five stations and two outposts with interiors, derelicts, asteroid mining, 30 NPC traders, supply chains, contracts, the loan.
 
 ## Not built
-- Bikes and ground haulers, bases. People and traffic in cities.
+- Bikes and ground haulers, bases. People on foot in cities.
 - Ship-to-ship combat, boarding, armour, other weapons; people living in wrecks do not yet leave them or chase anyone outside.
 - Factions as a simulation: reputation, borders, wars, law.
 - Other star systems, gates, jump drives. The map therefore covers one system; there is no galaxy map yet.
@@ -132,7 +132,7 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 ## Next up
 In rough order; the user decides.
 1. Ask how the 18 December release (`playtest-2026-12-18` on GitHub) played, then read the user's next playtest notes (F8 notes in the game's user data folder, `playtest/notes.md` with PNG and JSON world snapshots beside it) and fix what they raise.
-2. Cities, continued: the user's view of the futuristic second pass; traffic in the air and on the streets; arcologies and domes on sealed worlds; jobs within a city.
+2. Cities, continued: the user's view of the traffic (`ct-street-night`, `pt-turn-`); jobs within a city; arcologies and domes on sealed worlds.
 3. Listen to the sounds added on 20 December (flight, stations, pistol) and say what to change.
 4. Ship polish: life support, the airlock and the workshop of each hull's own.
 5. Outposts and planets, next steps in `docs/planets.md`: playtest the rover and the camp work; bikes and ground haulers.
