@@ -38,7 +38,7 @@ public partial class GroundView
     }
     ShaderMaterial SeaMat(Body b)
     {
-        var m = new ShaderMaterial { Shader = Mats.Sh("sea") }; if (b.SurfaceP > 0) { var o = AirView.Of(b); m.SetShaderParameter("cover", (float)o.Cover); m.SetShaderParameter("cloud_h", (float)o.CloudH); m.SetShaderParameter("radius", (float)(b.R / 1000)); m.SetShaderParameter("seed", b.Seed % 1000 * 0.37f); }
+        var m = new ShaderMaterial { Shader = Mats.Sh("sea"), RenderPriority = -121 };   /* before the air (-120), which hazes it with the rest by the depth of the bed just under it: drawn after, it stayed clear and showed far off as a dark square */ if (b.SurfaceP > 0) { var o = AirView.Of(b); m.SetShaderParameter("cover", (float)o.Cover); m.SetShaderParameter("cloud_h", (float)o.CloudH); m.SetShaderParameter("radius", (float)(b.R / 1000)); m.SetShaderParameter("seed", b.Seed % 1000 * 0.37f); }
         return m;
     }
 }
