@@ -197,7 +197,22 @@ def outer():
             s.cyl((xc, 0, zc), (xc, 1.6, zc), 0.08, "hull_steel", 8)
     return s
 
-ALL = {"op_lock": lock, "op_ready": ready, "op_mess": mess, "op_bunk": bunk, "op_sick": sick, "op_out": outer, "op_bay": lambda: B.bay("op_bay", 105, PAL), "op_shutter": lambda: B.shutter("op_shutter", "paint_signal"),
+def charger():
+    """A charging point for rovers on the outside wall: a steel cabinet on standoffs, a status lamp and a meter, a heavy lead coiled on a hook below with its plug hung beside. Its back is on z = 0, its front faces +z."""
+    s = new("op_charger", 113, 1.0, 0.4)
+    s.box(-0.32, 0.32, 0.55, 1.55, 0.04, 0.24, "paint_signal", 0.02); s.box(-0.3, 0.3, 0.57, 1.53, 0.24, 0.255, "paint_dark", 0.01); s.box(-0.36, 0.36, 1.55, 1.6, 0.0, 0.3, "hull_steel", 0.01)
+    for x in (-0.25, 0.25):
+        for y in (0.7, 1.4): s.box(x - 0.03, x + 0.03, y - 0.03, y + 0.03, 0, 0.04, "steel", 0.004)
+    s.box(-0.2, 0.2, 1.18, 1.42, 0.255, 0.262, "glass_dark", 0.004); s.box(-0.17, 0.05, 1.26, 1.34, 0.262, 0.264, "glow_green", 0); s.lathe((0.13, 1.3, 0.255), (0, 0, 1), [(0, 0.035), (0.015, 0.035), (0.02, 0.025)], "glow_green", 16)
+    s.box(-0.22, 0.22, 0.98, 1.06, 0.255, 0.26, "hazard", 0.002); s.box(-0.18, 0.18, 0.66, 0.9, 0.255, 0.259, "label", 0.002)
+    s.lathe((0, 0.62, 0.14), (0, -1, 0), [(0, 0.05), (0.08, 0.05), (0.1, 0.03), (0.16, 0.03)], "rubber", 14)
+    s.box(-0.04, 0.04, 0.3, 0.38, 0.0, 0.2, "steel", 0.006); s.lathe((0, 0.3, 0.2), (0, 0, 1), [(-0.03, 0.04), (0.03, 0.04)], "steel", 12)
+    for k in range(5): r = 0.13 + k * 0.012; s.lathe((0, 0.18, 0.2), (0, 0, 1), [(-0.02 + k * 0.012, r + 0.012), (k * 0.012 - 0.008, r + 0.012)], "cable_blue", 24)
+    s.tube([(0, 0.46, 0.14), (0.02, 0.4, 0.18), (0.1, 0.3, 0.22)], 0.014, "cable_blue", 8); s.tube([(0.2, 0.2, 0.22), (0.26, 0.1, 0.22), (0.3, 0.3, 0.12)], 0.014, "cable_blue", 8)
+    s.box(0.26, 0.36, 0.3, 0.48, 0.05, 0.13, "paint_dark", 0.015); s.lathe((0.31, 0.3, 0.09), (0, -1, 0), [(0, 0.03), (0.04, 0.03)], "copper", 10)
+    return s
+
+ALL = {"op_charger": charger, "op_lock": lock, "op_ready": ready, "op_mess": mess, "op_bunk": bunk, "op_sick": sick, "op_out": outer, "op_bay": lambda: B.bay("op_bay", 105, PAL), "op_shutter": lambda: B.shutter("op_shutter", "paint_signal"),
        "op_leaf": lambda: leaf("op_leaf", 1.6, 2.6, "paint_slate", "glass_frost", "dplate"), "op_leaf_s": lambda: leaf("op_leaf_s", 0.7, 2.2, "paint_slate", "glass_frost", "dplate"),
        "op_leaf_l": lambda: leaf("op_leaf_l", 0.8, 2.2, "paint_signal", "dplate", "dplate")}
 ROOMS = ["op_ready", "op_mess", "op_bunk", "op_sick", "op_lock"]

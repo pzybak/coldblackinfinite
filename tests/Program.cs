@@ -647,15 +647,22 @@ T("rovers: an extractor on the tray rides along, two canisters fit where a secon
     p.Load = new Drop { Big = "extractor" }; Behind(); Is(w.Look(p) is { Use: "put it on the tray" }, $"no tray offered: {w.Look(p)}"); Hold(w, p, 0.1);
     Is(p.Load == null && v.Tray.Count == 1 && v.Tray[0].Big == "extractor", $"not on the tray: hands {p.Load?.Big}, tray {v.Tray.Count}"); Is(w.Look(p) is { Name: var nm } && nm.Contains("extractor"), $"the tray is not shown: {w.Look(p)?.Name}");
     p.Load = new Drop { Big = "extractor" }; Is(w.Look(p) is { Use: "" } && !World.TrayFits(v, p.Load), "a second extractor fits"); p.Load = null;
-    var at = w.RoverPose(v).pos; Stand(new(-2.4, 0, 0), new(0, 0.8, 0)); Hold(w, p, 0.2); Is(p.Rides == v.Id, $"not in the seat: {w.Look(p)} hands {p.Load?.Big} at {(p.Pos - v.Pos)} frames {p.Frame == v.Frame} walking {p.Walking} pitch {p.Pitch:0.00}");
+    D3 OnBody() => w.BodyRot(b.Id, w.Now).Inv() * (w.RoverPose(v).pos - w.BodyNow[b.Id]); var at = OnBody(); Stand(new(-2.4, 0, 0), new(0, 0.8, 0)); Hold(w, p, 0.2); Is(p.Rides == v.Id, $"not in the seat: {w.Look(p)} hands {p.Load?.Big} at {(p.Pos - v.Pos)} frames {p.Frame == v.Frame} walking {p.Walking} pitch {p.Pitch:0.00}");
     for (int k = 0; k < 60 * 6; k++) { w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); } for (int k = 0; k < 60 * 6 && p.Vel.With(1, 0).Length > 0.05; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); }
-    w.Submit(p.Id, new CInput(default)); w.Tick(); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3); double moved = (w.RoverPose(v).pos - at).Length;
+    w.Submit(p.Id, new CInput(default)); w.Tick(); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3); double moved = (OnBody() - at).Length;
     Is(p.Rides == "" && moved > 20 && v.Tray.Count == 1, $"drove {moved:0} m, out {p.Rides == ""}, tray {v.Tray.Count}"); var back = World.Load(w.Save()); Is(back.Rovers[0].Tray is [{ Big: "extractor" }], "the tray is not saved");
     Behind(); Is(w.Look(p) is { Alt: var al } && al.Contains("off the tray"), $"no taking off offered: {w.Look(p)}"); Alt(w, p); Is(p.Load?.Big == "extractor" && v.Tray.Count == 0, $"not taken off: hands {p.Load?.Big}, tray {v.Tray.Count}");
     p.Load = null; foreach (var k in new[] { 0, 1 }) { p.Load = new Drop { Big = World.Canister, Items = { ["ferrite"] = 8 } }; Behind(); Hold(w, p, 0.1); } Is(v.Tray.Count == 2 && p.Load == null, $"two canisters: tray {v.Tray.Count}, hands {p.Load?.Big}");
     var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var near = gp.rot.Inv() * (s.Pos + side * (s.Def.Envelope.Max.X + 4) - gp.pos); v.Frame = s.LandedAt; v.Pos = near.With(1, w.Floor(v.Frame, near)); Behind(); Alt(w, p); Is(w.Rovers.Count == 1 && p.Load?.Big == World.Canister, $"loaded with things on the tray: {w.Rovers.Count} rovers");
     v.Battery = 40; Run(w, 60); Is(v.Battery > 42.5 && v.Battery < 44 && w.Look(p) is { Name: var cn } && cn.Contains("charging"), $"charging beside her: battery {v.Battery:0.0}%, {w.Look(p)?.Name}");
     Console.WriteLine($"        an extractor rode {moved:0} m on the tray; two canisters fit; a full tray stays out of the hold; beside her it charged to {v.Battery:0.0}% in a minute");
+});
+T("rovers: a parked rover charges at an outpost, and not out on the plain", () =>
+{
+    var w = World.Create(7, "T", false, true); var p = w.Players[0]; var camp = w.Sys.Sites.First(x => x.Type == "Outpost"); var (gp, _, gr, _) = w.FramePose(camp.Ground); var (sp, _, sr, _) = w.FramePose(camp.Id);
+    Rover At(double d) { var wp = sp + sr * new D3(d, 0, 0); var l = gr.Inv() * (wp - gp); var v = new Rover { Id = "rv" + d, Owner = p.Id, Frame = camp.Ground, Pos = l.With(1, w.Floor(camp.Ground, l)), Battery = 20 }; w.Rovers.Add(v); return v; }
+    var near = At(40); var far = At(400); Run(w, 120); Console.WriteLine($"        40 m from {camp.Name}: {near.Battery:0.0}%; 400 m out: {far.Battery:0.0}%");
+    Is(near.Battery > 26 && far.Battery == 20 && w.Charger(near) == camp.Name, $"near {near.Battery:0.0}%, far {far.Battery:0.0}%");
 });
 T("air: gas and ice giants have no ground: no places, no landing, and a ship sinking through the cloud tops is crushed, not stopped", () =>
 {
