@@ -13,6 +13,8 @@ public partial class Tester
         D3 World_(World w, double x, double z, double up) { var c = C(w); var n = c.Dir(x, z); return w.BodyNow[c.Body] + w.BodyRot(c.Body, w.Now) * (n * (c.Land.R + c.Land.Height(n) + up)); }
         /// <summary>A spot on the pavement of the first block out from the middle that has a building of this kind.</summary>
         (double x, double z) Find(World w, int kind) { var c = C(w); for (long i = 1; i < 120; i++) for (long j = -2; j <= 2; j++) { var bl = c.Land.Block(c, i, j); if (bl.Any(b => b.Kind == kind)) { var (x0, _, z0, z1) = Terrain.BlockAt(i, j); return (x0 + 2, (z0 + z1) / 2 - 20); } } return (0, 0); }
+        /// <summary>The outline of the arcology nearest the middle of the city.</summary>
+        (double x0, double x1, double z0, double z1) Arc(World w) { var c = C(w); return Enumerable.Range(-40, 81).SelectMany(a => Enumerable.Range(-40, 81).Select(b => (a, b))).OrderBy(q => q.a * q.a + q.b * q.b).Select(q => c.Land.ArcologyAt(c, q.a, q.b)).First(a => a != null) is { } ar ? Terrain.ArcOutline(ar) : default; }
         void Afoot(World w, Player p, Ship s, double x, double z, double lx, double lz, double el)
         {
             Sun(w, p, el); var c = C(w); s.Dock = DockState.Free; s.Pos = World_(w, 0, 0, 4000); s.Vel = s.RefVel = w.SurfaceVel(c.Body, s.Pos, w.Now); s.Safe = true;
@@ -75,6 +77,12 @@ public partial class Tester
         await Shot("ct-sealed-lock", (w, p, s) => { var (x0, x1, z0, z1) = Terrain.BlockAt(1, -3); Afoot(w, p, s, x1 - Terrain.LockAt - 3, z0 - 5.5, x1 - Terrain.LockAt, z0 + 1, 0.5); }, 60, 1);
         await Shot("ct-sealed-lock-night", (w, p, s) => { var (x0, x1, z0, z1) = Terrain.BlockAt(1, -3); Afoot(w, p, s, x1 - Terrain.LockAt - 3, z0 - 5.5, x1 - Terrain.LockAt, z0 + 1, -0.3); }, 60, 1);
         await Shot("ct-sealed-low", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.5), 60, 1);
+        foreach (var (sd, nm) in new[] { (Seed, "ct-arc"), (1ul, "ct-sealed-arc") })
+        {
+            await Shot(nm, (w, p, s) => { var (x0, x1, z0, z1) = Arc(w); Fly(w, p, s, x1 + 700, z1 + 500, 380, (x0 + x1) / 2, (z0 + z1) / 2, 0.5); }, 60, sd);
+            await Shot(nm + "-under", (w, p, s) => { var (x0, x1, z0, z1) = Arc(w); double x = Math.Round((x0 + (x1 - x0) / 3) / StarSystem.CityPitch) * StarSystem.CityPitch + 4; Afoot(w, p, s, x, z0 - 40, x, z0 + 120, 0.5); }, 60, sd);
+            await Shot(nm + "-night", (w, p, s) => { var (x0, x1, z0, z1) = Arc(w); Fly(w, p, s, x1 + 700, z1 + 500, 380, (x0 + x1) / 2, (z0 + z1) / 2, -0.3); }, 60, sd);
+        }
         await Shot("ct-high", (w, p, s) => Fly(w, p, s, 9000, 14000, 3500, 0, 0, 0.45), 60, Seed);
         await Shot("ct-dusk", (w, p, s) => Fly(w, p, s, 900, 1800, 260, 0, 0, 0.02), 60, Seed);
         await Shot("ct-night", (w, p, s) => Fly(w, p, s, 3000, 6000, 900, 0, 0, -0.3), 60, Seed);

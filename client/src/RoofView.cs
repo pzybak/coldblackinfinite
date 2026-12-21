@@ -51,6 +51,7 @@ public partial class RoofView : Node3D
                 var bl = t.Block(c, i, j);
                 foreach (var b in bl)
                 {
+                    if (Terrain.BlockOf(b.X, b.Z) != (i, j)) continue;   /* an arcology's, taken on the block its middle is in */
                     double sc = CityView.Form(b) switch { CityView.Block => 1.0, CityView.Stepped => 0.8, CityView.Taper => 0.5, CityView.Drum => 0.68, _ => 0 }; if (sc == 0 || b.Kind is 3 or 6 || b.Kind >= Weights.Length) continue;
                     var nb = c.Dir(b.X, b.Z); var top = nb * (body.R + b.Top) - cam; double d = top.Length; if (d > Reach) continue;
                     var bx = (c.X - nb * c.X.Dot(nb)).Norm(); var bz = nb.Cross(bx); double ha = b.A * sc - 0.8, hb = b.B * sc - 0.8; uint h = b.Look;

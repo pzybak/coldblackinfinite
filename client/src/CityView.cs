@@ -1,7 +1,7 @@
 using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>The buildings of the cities round the eye, the same ones the server collides with (<see cref="Terrain.Block"/>): gathered on a worker thread out to <see cref="Reach"/>, again once the eye has moved a good part of the near reach,
+/// <summary>The buildings of the cities round the eye, the same ones the server collides with (<see cref="Terrain.Block"/>), arcologies among them (sim/CityArcology.cs): gathered on a worker thread out to <see cref="Reach"/>, again once the eye has moved a good part of the near reach,
 /// and drawn as instances of one box stretched to each building, its faces drawn by client/shaders/city.gdshader. Those near the eye cast shadows; the rest do not.</summary>
 public partial class CityView : Node3D
 {
@@ -47,13 +47,13 @@ public partial class CityView : Node3D
         {
             if ((cam - c.C * body.R).Length > Reach + c.Reach * City.Edge) continue; seal = c.Sealed ? 1 : 0; var (ex, ez) = c.Plane(cam.Norm()); double lim = c.Reach * City.Edge;
             double x0 = Math.Max(-lim, ex - Reach), x1 = Math.Min(lim, ex + Reach), z0 = Math.Max(-lim, ez - Reach), z1 = Math.Min(lim, ez + Reach); if (x0 > x1 || z0 > z1) continue;
-            var (i0, j0) = Terrain.BlockOf(x0, z0); var (i1, j1) = Terrain.BlockOf(x1, z1); for (long i = i0; i <= i1; i++) for (long j = j0; j <= j1; j++) { var bl = t.Block(c, i, j); if (bl.Length == 0) continue; var fr = Frontable(bl); for (int bk = 0; bk < bl.Length; bk++)
+            var (i0, j0) = Terrain.BlockOf(x0, z0); var (i1, j1) = Terrain.BlockOf(x1, z1); for (long i = i0; i <= i1; i++) for (long j = j0; j <= j1; j++) { var bl = t.Block(c, i, j); if (bl.Length == 0) continue; var fr = Frontable(bl); bool arc = t.ArcologyAt(c, i, j) != null; for (int bk = 0; bk < bl.Length; bk++)
             {
-                var b = bl[bk];
+                var b = bl[bk]; if (Terrain.BlockOf(b.X, b.Z) != (i, j)) continue;   /* a part of an arcology over this block, drawn from the block its middle is in */
                 var nb = c.Dir(b.X, b.Z); var bx = (c.X - nb * c.X.Dot(nb)).Norm(); var bz = nb.Cross(bx); var at = nb * (body.R + b.Base) - cam; double d = at.Length; if (d > Reach) continue;
-                var (x, y, z) = (bx * b.A, nb * b.High, bz * b.B); var col = Colour(b, c.Sealed); col.A = Form(b) == Twist ? 0.5f : fr[bk] ? 1f : 0.95f; bool sh = d < Shadows + b.High; int form = Form(b);
-                (sh ? near : far)[form].AddRange(new[] { (float)x.X, (float)y.X, (float)z.X, (float)at.X, (float)x.Y, (float)y.Y, (float)z.Y, (float)at.Y, (float)x.Z, (float)y.Z, (float)z.Z, (float)at.Z, col.R, col.G, col.B, 1, (float)b.A, (float)b.B, (float)b.High, b.Kind + (b.Look % 997) / 997f });
-                if (b.High > 1.4 * c.Tall && b.Kind == 0) { double sh2 = b.High * 0.1, sw = Math.Min(b.A, b.B) * 0.05; var top = at + nb * b.High; var (sx, sy, sz) = (bx * sw, nb * sh2, bz * sw); (sh ? near : far)[Spire].AddRange(new[] { (float)sx.X, (float)sy.X, (float)sz.X, (float)top.X, (float)sx.Y, (float)sy.Y, (float)sz.Y, (float)top.Y, (float)sx.Z, (float)sy.Z, (float)sz.Z, (float)top.Z, 0.7f, 0.72f, 0.75f, 1, (float)sw, (float)sw, (float)sh2, 7 + (b.Look % 997) / 997f }); }
+                var (x, y, z) = (bx * b.A, nb * b.High, bz * b.B); bool part = arc && b.Kind != 5; var col = part ? ArcColour(b) : Colour(b, c.Sealed); col.A = Form(b) == Twist ? 0.5f : fr[bk] ? 1f : part ? 0.92f : 0.95f; bool sh = d < Shadows + b.High; int form = Form(b);
+                (sh ? near : far)[form].AddRange(new[] { (float)x.X, (float)y.X, (float)z.X, (float)at.X, (float)x.Y, (float)y.Y, (float)z.Y, (float)at.Y, (float)x.Z, (float)y.Z, (float)z.Z, (float)at.Z, col.R, col.G, col.B, col.A, (float)b.A, (float)b.B, (float)b.High, b.Kind + (b.Look % 997) / 997f });
+                if (b.High > 1.4 * c.Tall && b.Kind == 0) { double sh2 = b.High * 0.1, sw = Math.Min(b.A, b.B) * 0.05; var top = at + nb * b.High; var (sx, sy, sz) = (bx * sw, nb * sh2, bz * sw); (sh ? near : far)[Spire].AddRange(new[] { (float)sx.X, (float)sy.X, (float)sz.X, (float)top.X, (float)sx.Y, (float)sy.Y, (float)sz.Y, (float)top.Y, (float)sx.Z, (float)sy.Z, (float)sz.Z, (float)top.Z, 0.7f, 0.72f, 0.75f, 0.95f, (float)sw, (float)sw, (float)sh2, 7 + (b.Look % 997) / 997f }); }
             } }
         }
         return new() { Body = body.Id, Origin = cam, Near = near.Select(x => x.ToArray()).ToArray(), Far = far.Select(x => x.ToArray()).ToArray(), Sealed = seal };
@@ -75,6 +75,8 @@ public partial class CityView : Node3D
         if (b.Kind == 6) return bridge[0];
         uint k = b.Look >> 8; var set = shut && b.Kind != 0 ? panel : b.Kind switch { 0 => glass, 1 => concrete, 2 or 3 => plaster, 4 => sheet, _ => stone }; return set[k % (uint)set.Length];
     }
+    /// <summary>The colour of a part of an arcology above its deck: pale ceramic, the same all through one arcology (its parts share the high digits of their number).</summary>
+    static Color ArcColour(Building b) { Color[] set = { new("e6e4de"), new("d4dce0"), new("dcd6cc"), new("c8d2d4") }; return set[(b.Look >> 20) % (uint)set.Length]; }
     /// <summary>Which shape a building is made in, from its kind and number: glass towers in every shape, offices plain or stepped, the rest plain blocks.</summary>
     public static int Form(Building b) { uint q = b.Look % 100; return b.Kind switch { 0 => q < 14 ? Block : q < 30 ? Stepped : q < 55 ? Taper : q < 75 ? Drum : Twist, 1 => q < 55 ? Block : q < 80 ? Stepped : Taper, _ => Block }; }
     /// <summary>The shapes, each within -1 to 1 across and 0 to 1 up, flat faced so the shader can lay out floors and windows on each face.</summary>
@@ -83,7 +85,7 @@ public partial class CityView : Node3D
         static (double, double)[] Ring(int n, double cut) { if (n == 4) return new[] { (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0) }; if (n == 8) { double c = 1 - cut; return new (double, double)[] { (1, c), (c, 1), (-c, 1), (-1, c), (-1, -c), (-c, -1), (c, -1), (1, -c) }; } return Enumerable.Range(0, n).Select(i => (Math.Cos(i * Math.Tau / n), Math.Sin(i * Math.Tau / n))).ToArray(); }
         return new[] { Prism(Ring(4, 0), (0, 1, 1, 1)), Prism(Ring(4, 0), (0, 0.66, 1, 1), (0.66, 1, 0.8, 0.8)), Prism(Ring(8, 0.3), (0, 0.15, 1, 1), (0.15, 1, 1, 0.58)), Prism(Ring(16, 0), (0, 1, 1, 1)), Prism(Ring(8, 0.3), (0, 1, 1, 0.08)), Prism(Ring(4, 0), Enumerable.Range(0, 16).Select(i => (i / 16.0, (i + 1) / 16.0, 1.0, 1.0)).ToArray()) };
     }
-    /// <summary>A shape from tiers stacked up: each from y0 to y1, its outline scaled from s0 at the bottom to s1 at the top, with a flat roof on each.</summary>
+    /// <summary>A shape from tiers stacked up: each from y0 to y1, its outline scaled from s0 at the bottom to s1 at the top, with a flat roof on each and a flat underside.</summary>
     static ArrayMesh Prism((double x, double z)[] ring, params (double y0, double y1, double s0, double s1)[] tiers)
     {
         var v = new List<Vector3>(); var n = new List<Vector3>(); var idx = new List<int>(); int k = ring.Length;
@@ -100,6 +102,8 @@ public partial class CityView : Node3D
             int c = v.Count; v.Add(new(0, (float)y1, 0)); n.Add(Vector3.Up); for (int i = 0; i < k; i++) { v.Add(new((float)(ring[i].x * s1), (float)y1, (float)(ring[i].z * s1))); n.Add(Vector3.Up); }
             for (int i = 0; i < k; i++) { int a = c + 1 + i, b = c + 1 + (i + 1) % k; var t = new[] { c, a, b }; if ((v[a] - v[c]).Cross(v[b] - v[c]).Dot(Vector3.Up) < 0) t = new[] { c, b, a }; idx.AddRange(t); }
         }
+        { int c = v.Count; var (y0, _, s0, _) = tiers[0]; for (int i = 0; i < k; i++) { v.Add(new((float)(ring[i].x * s0), (float)y0, (float)(ring[i].z * s0))); n.Add(Vector3.Down); }   /* a soffit underneath, seen where a deck spans a street */
+            for (int i = 1; i < k - 1; i++) { var t = new[] { c, c + i, c + i + 1 }; if ((v[t[1]] - v[c]).Cross(v[t[2]] - v[c]).Dot(Vector3.Down) < 0) t = new[] { c, c + i + 1, c + i }; idx.AddRange(t); } }
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arr[(int)Mesh.ArrayType.Normal] = n.ToArray(); arr[(int)Mesh.ArrayType.Index] = idx.ToArray(); var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); return m;
     }
 }

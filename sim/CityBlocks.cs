@@ -49,14 +49,14 @@ public sealed partial class Terrain
     /// <summary>Whether block (i, j) of a city is a park: inside the city, not the port's, and picked by the same first draw of its own numbers that <see cref="Build"/> makes. In a sealed city each park is under a dome (client/src/DomeView.cs).</summary>
     public bool Park(City c, long i, long j)
     {
-        var (x0, x1, z0, z1) = BlockAt(i, j); double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Density(c, cx, cz); if (d < 0.04 || c.PortBlock(i, j)) return false;
+        var (x0, x1, z0, z1) = BlockAt(i, j); double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Density(c, cx, cz); if (d < 0.04 || c.PortBlock(i, j) || ArcologyAt(c, i, j) != null) return false;
         return new Rng(Rng.Hash(c.Seed, (ulong)i, (ulong)j)).Unit() < ParkShare(d);
     }
     Building[] Build(City c, long i, long j)
     {
         var (x0, x1, z0, z1) = BlockAt(i, j); x0 += Pavement; x1 -= Pavement; z0 += Pavement; z1 -= Pavement;   /* buildings stand behind the pavement */
         double cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Density(c, cx, cz); if (d < 0.04) return None;
-        if (c.PortBlock(i, j)) return None; double cap = c.PortCap(cx, cz);   // the port's grounds; low near it
+        if (c.PortBlock(i, j)) return None; if (ArcologyAt(c, i, j) is { } arc) return ArcParts(arc, i, j); double cap = c.PortCap(cx, cz);   // the port's grounds; low near it
         var r = new Rng(Rng.Hash(c.Seed, (ulong)i, (ulong)j)); if (r.Unit() < ParkShare(d)) return None;   // a park
         // the ground under the block, on a three by three grid: buildings stand on the lowest of it under them, and none goes into the sea or onto a slope
         var g = new double[3, 3]; for (int a = 0; a < 3; a++) for (int e = 0; e < 3; e++) g[a, e] = Height(c.Dir(x0 + (x1 - x0) * a / 2, z0 + (z1 - z0) * e / 2), 2);
@@ -111,7 +111,7 @@ public sealed partial class Terrain
         return top;
     }
     /// <summary>How tall the tallest building that could be near unit direction n is, m over the ground: none outside a city.</summary>
-    public double Tallest(D3 n) { double t = 0; foreach (var c in Cities) if (c.Near(n, 200)) t = Math.Max(t, c.Tall * 2.6 + 20); return t; }   // megatowers stand up to two and a half times the common height
+    public double Tallest(D3 n) { double t = 0; foreach (var c in Cities) if (c.Near(n, 200)) t = Math.Max(t, Math.Max(c.Tall * 2.6, c.Tall >= ArcFrom ? ArcHigh(c) + ArcClear + 20 : 0) + 20); return t; }   // megatowers stand up to two and a half times the common height, arcologies higher
     /// <summary>Every building whose footprint comes within reach of a point on a city's plane.</summary>
     public void BuildingsNear(City c, double x, double z, double reach, List<Building> into)
     {

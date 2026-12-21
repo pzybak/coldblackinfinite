@@ -1,5 +1,5 @@
 using ColdBlack.Sim; using ColdBlack.Sim.Computer; using System.Diagnostics; using ColdBlack.Net;
-// A plain console runner: no packages, no network. `dotnet run --project tests [filter]`
+// A plain console runner: no packages, no network. `dotnet run --project tests [filter] [--part k/n]`
 if (args.Length == 2 && args[0] == "--solids")
 {   // for art/build.sh, which checks the models against what a player can bump into
     foreach (var (n, k) in new[] { ("kestrel", StructureDef.Kestrel), ("merlin", StructureDef.Merlin), ("pelican", StructureDef.Pelican), ("exchange", StructureDef.Exchange), ("smelter", StructureDef.Smelter), ("gardens", StructureDef.Gardens), ("works", StructureDef.Works), ("warren", StructureDef.Warren), ("outpost", StructureDef.Outpost), ("port", StructureDef.Port), ("wreck0", StructureDef.WreckOf("wk0")), ("wreck1", StructureDef.WreckOf("wk1")), ("wreck2", StructureDef.WreckOf("wk2")) }) File.WriteAllText(Path.Combine(args[1], n + ".json"), "[" + string.Join(",", k.Solids.Where(s => s.Mat != "canopy").Select(s => s.Box).Concat(k.Glass.Select(g => g.Box)).Concat(k.Doors.Select(d => d.Box)).Concat(k.Hot).Select(b => FormattableString.Invariant($"[{b.Min.X},{b.Min.Y},{b.Min.Z},{b.Max.X},{b.Max.Y},{b.Max.Z}]"))) + "]");
@@ -21,8 +21,10 @@ if (args.Length > 0 && args[0] == "--restarts") { var rb = Career.Restarts(args.
 if (args.Length > 0 && args[0] == "--career") return Career.Run(args.Length > 1 ? double.Parse(args[1]) : 3, args.Length > 2 ? ulong.Parse(args[2]) : 7, args.Length > 3 ? int.Parse(args[3]) : 1);
 if (args.Length > 0 && args[0] == "--soak") return Soak.Run(args.Length > 1 ? double.Parse(args[1]) : 10, args.Length > 2 ? int.Parse(args[2]) : 10, true).Count == 0 ? 0 : 1;
 if (args.Length >= 2 && args[0] == "--load") return Load.Run(args[1], args.Length > 2 ? int.Parse(args[2]) : 100, args.Length > 3 ? int.Parse(args[3]) : 40, args.Length > 4 ? args[4] : "");
-int bad = 0, ok = 0; var filter = args.FirstOrDefault() ?? "";
-void T(string name, Action f) { if (!name.Contains(filter)) return; var sw = Stopwatch.StartNew(); try { f(); ok++; Console.WriteLine($"  ok    {name}  ({sw.ElapsedMilliseconds} ms)"); } catch (Exception e) { bad++; Console.WriteLine($"  FAIL  {name}\n        {e.Message}\n{(e is Check ? "" : e.StackTrace)}"); } }
+/* `--part k/n` runs every n-th test from the k-th (from 0), so the suite can run as n processes side by side */
+int part = 0, parts = 1; { int pi = Array.IndexOf(args, "--part"); if (pi >= 0 && pi + 1 < args.Length) { var kn = args[pi + 1].Split('/'); part = int.Parse(kn[0]); parts = int.Parse(kn[1]); args = args.Where((_, i) => i != pi && i != pi + 1).ToArray(); } }
+int bad = 0, ok = 0, seen = 0; var filter = args.FirstOrDefault() ?? "";
+void T(string name, Action f) { if (!name.Contains(filter) || seen++ % parts != part) return; var sw = Stopwatch.StartNew(); try { f(); ok++; Console.WriteLine($"  ok    {name}  ({sw.ElapsedMilliseconds} ms)"); } catch (Exception e) { bad++; Console.WriteLine($"  FAIL  {name}\n        {e.Message}\n{(e is Check ? "" : e.StackTrace)}"); } }
 void Is(bool c, string m) { if (!c) throw new Check(m); }
 
 string RunLc(string src, int ms = 2000) { var c = new Cpu(Tier.Standard); var t = new Terminal(); c.Bus = new TermBus(t); c.Load(Assembler.Build(Compiler.ToAsm(src, true)).Words); c.Reset(); for (int i = 0; i < ms / 10; i++) c.Run(0.01); Is(c.Fault == null, "cpu fault " + c.Fault); return t.Text().TrimEnd(); }
@@ -587,7 +589,7 @@ T("cities: on worlds with air, the capital the biggest, on dry land, the port on
             for (int k = 0; k < 60; k++)
             {
                 double x = r.Range(-c.Reach, c.Reach), z = r.Range(-c.Reach, c.Reach); var (i, j) = Terrain.BlockOf(x, z); var a = t.Block(c, i, j); built += a.Length;
-                foreach (var q in a) { var d = c.Dir(q.X, q.Z); Is(t.Height(d) > t.Sea - 1 && q.High > 3 && q.Top > t.Height(d), $"{c.Name}: a {Terrain.Kinds[q.Kind]} {q.High:0} m high, {t.Height(d) - t.Sea:0.0} m over the sea"); var (bx0, bx1, bz0, bz1) = Terrain.BlockAt(i, j); Is(q.X - q.A >= bx0 - 1 && q.X + q.A <= bx1 + 1 || q.Kind == 6, $"{c.Name}: a building out in the street"); }
+                foreach (var q in a) { var d = c.Dir(q.X, q.Z); Is(t.Height(d) > t.Sea - 1 && q.High > 3 && q.Top > t.Height(d), $"{c.Name}: a {Terrain.Kinds[q.Kind]} {q.High:0} m high, {t.Height(d) - t.Sea:0.0} m over the sea"); var (bx0, bx1, bz0, bz1) = Terrain.BlockAt(i, j); Is(q.X - q.A >= bx0 - 1 && q.X + q.A <= bx1 + 1 || q.Kind == 6 || t.ArcologyAt(c, i, j) is { } arc && q.Base >= arc.Deck - 0.01, $"{c.Name}: a building out in the street"); }
             }
             var fresh = StarSystem.Generate(seed).Cities.First(x => x.Id == c.Id); for (int k = 0; k < 20; k++) { double x = r.Range(-c.Reach, c.Reach), z = r.Range(-c.Reach, c.Reach); var (i, j) = Terrain.BlockOf(x, z); Is(t.Block(c, i, j).SequenceEqual(fresh.Land.Block(fresh, i, j)), $"{c.Name}: block {i},{j} differs"); }
             Is(c.Sealed || built > 0, $"{c.Name}: nothing built in 60 blocks");

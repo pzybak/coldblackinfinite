@@ -9,11 +9,11 @@ uniform float sealed = 0.0;  // 1 where people are sealed in from the air: fewer
 uniform float fade = 20000.0;   // buildings sink into the ground at the edge of their reach rather than pop
 uniform float secs = 0.0;
 uniform vec3 front_c = vec3(0.0); uniform float front_r = 0.0;   // within front_r of front_c the ground storeys of buildings that can take them are modelled (client/src/FrontView.cs), so not drawn here
-varying vec3 op; varying vec3 on; varying flat vec4 own; varying flat float fronted; varying flat vec3 cam_o; varying flat float twisted; varying vec3 dims; varying float glassy; varying float sun_vis;
+varying vec3 op; varying vec3 on; varying flat vec4 own; varying flat float fronted; varying flat vec3 cam_o; varying flat float twisted; varying flat float arcp; varying vec3 dims; varying float glassy; varying float sun_vis;
 vec3 lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void vertex() {
-	op = VERTEX; on = NORMAL; cam_o = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz; twisted = COLOR.a < 0.9 ? 1.0 : 0.0;
+	op = VERTEX; on = NORMAL; cam_o = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz; twisted = COLOR.a < 0.9 ? 1.0 : 0.0; arcp = abs(COLOR.a - 0.92) < 0.01 ? 1.0 : 0.0;
 	if (COLOR.a < 0.9) {   // a turning tower: each floor turned a little on the one below, a quarter turn top to bottom, narrowed to keep within its plot
 		float an = (VERTEX.y - 0.5) * 1.2 * (fract(INSTANCE_CUSTOM.w * 7.0) < 0.5 ? 1.0 : -1.0); mat2 r = mat2(vec2(cos(an), sin(an)), vec2(-sin(an), cos(an)));
 		vec2 ab = INSTANCE_CUSTOM.xy; VERTEX.xz = r * (VERTEX.xz * ab) / ab * 0.72; NORMAL.xz = r * (NORMAL.xz / ab) * ab; }
@@ -60,6 +60,10 @@ void fragment() {
 		float drain = 1.0 - smoothstep(0.12, 0.12 + rpx, length(mod(r + 6.0, 12.0) - 6.0)); col = mix(col, lin(vec3(0.08)), drain * (1.0 - rm));
 		if (kind == 3 || kind == 2 && look > 0.5) { float cell = step(0.12, fract(r.x * 0.6)) * step(0.12, fract(r.y * 0.9)); col = mix(col, lin(vec3(0.08, 0.10, 0.16)), cell * 0.85); rough = mix(0.8, 0.25, cell); glass = cell * 0.6; }
 		rough = max(rough, 0.6);
+	} else if (on.y < -0.6) {   // a soffit, the underside of a deck over a street: composite panels, and long light strips that are always on
+		vec2 r = pm.xz; float rpx = max(fwidth(r.x), fwidth(r.y)) + 1e-4; float seam = max(band(mod(r.x, 3.0), 0.0, 0.06, rpx), band(mod(r.y, 12.0), 0.0, 0.08, rpx));
+		col = lin(vec3(0.58, 0.60, 0.62)) * (1.0 - 0.3 * seam); rough = 0.5; float strip = band(mod(r.x, 9.0), 4.2, 4.8, rpx) * band(mod(r.y, 12.0), 0.6, 11.4, rpx);
+		room_e = vec3(0.85, 0.92, 1.0) * strip * 1.5 + col * 0.06;   /* light of its own, by day as by night */
 	} else {
 		vec2 rn = normalize(vec2(on.x / max(dims.x, 0.01), on.z / max(dims.z, 0.01))); vec2 t = vec2(-rn.y, rn.x); float face = floor(atan(rn.y, rn.x) * 2.546 + 0.5);
 		float u = dot(pm.xz, t) + face * 37.0, v = pm.y - 2.5, H = dims.y - 2.5; float px = max(fwidth(u), fwidth(v)) * 0.75 + 1e-4;
@@ -99,7 +103,11 @@ void fragment() {
 		} else {   // a spire: plated, with the beacon at its tip
 			col = base; w = 0.0; float tip = smoothstep(dims.y * 0.93, dims.y * 0.95, pm.y); glow = tip * (0.5 + 0.5 * step(0.5, fract(secs * 0.5 + look))) * 3.0; glowc = vec3(1.0, 0.15, 0.1);
 		}
-		float share = mix(0.02, 0.22, night) * (kind == 4 ? 0.2 : 1.0);
+		if (arcp > 0.5) {   // a part of an arcology: a lit edge round every tier, a seam of light up its faces every 48 m, and by night more of it lived in
+			float edge = max(band(v, H - 3.4, H - 0.6, px), band(v, -2.3, -0.3, px)), seam = band(mod(u, 48.0), 0.0, 1.8, px);
+			if (max(edge, seam) > glow) { glow = max(edge * 4.0, seam * 2.5) * (1.0 + melt); glowc = vec3(0.6, 0.9, 1.0); }
+		}
+		float share = mix(0.02, arcp > 0.5 ? 0.45 : 0.22, night) * (kind == 4 ? 0.2 : 1.0);
 		// near the eye each window shows its room (interior mapping), the glass set back in a reveal; further off the windows keep their mean, lit or not, as before
 		vec3 inside = vec3(0.0); float ins = Wc > 0.0 && twisted < 0.5 ? 1.0 - smoothstep(0.1, 0.45, px) : 0.0, rev = 0.0, gl = w;
 		if (ins > 0.0 && w > 0.001) {
