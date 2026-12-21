@@ -98,8 +98,9 @@ public partial class World
     {
         var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * p.Pos;
         foreach (var s in Sys.Sites) { if (s.Ground == "" || DefOf(s) is not { OutLock: >= 0 }) continue; var (sp, _, sr, _) = FramePose(s.Id); if ((sr.Inv() * (wp - sp)).With(1, 0).Length > 300) continue; if (p.Frame != s.Ground) Carry(p, s.Ground); return; }
+        if ((long)Math.Round(Now / Dt) % 30 == 13 && CityFrame(p.Frame, p.Pos) is { } cf) { if (cf != p.Frame) Carry(p, cf); return; }
         if ((long)Math.Round(Now / Dt) % 30 == 11 && Spot(p.Frame) is { } pg) { var n = BodyRot(pg.Body, BodyAt).Inv() * (wp - BodyNow[pg.Body]).Norm(); foreach (var pl in PlacesNear(pg.Body, n, 400)) { if ((pl.N - n).Length * Sys.Bodies[pg.Body].R > ReachOf(pl)) continue; if (pl.Id != p.Frame) Carry(p, pl.Id); return; } }
-        if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward))); }
+        if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g && CityFrame(p.Frame, p.Pos) == null) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward))); }
     }
 
     /// <summary>Into the seat of a parked rover.</summary>

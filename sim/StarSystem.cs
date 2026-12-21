@@ -83,7 +83,7 @@ public partial class StarSystem
         for (int i = 0; i < 3; i++) { var b = i == 0 ? home : r.Pick(planets); s.Sites.Add(Site(ref r, s.Ref($"fd{i}"), $"Rock cluster {Word(ref r)}-{r.Int(10, 99)}", "Asteroids", "field", b, r.Int(36, 45) / 10.0)); }
         // the Warren has a roll of its own, so systems made before there was one keep everything else where it was
         { var q = new Rng(Rng.Hash(seed, "warren")); var b = order[^1]; var st = Site(ref q, s.Ref("st4"), $"{Word(ref q)} Warren", "Habitat", "station", b, q.Int(14, 22) / 10.0); double gap = Math.Abs((st.Sma - s.Sites.Where(x => x.Body == b.Id).Select(x => x.Sma).DefaultIfEmpty(0).MinBy(x => Math.Abs(x - st.Sma))) / b.R); if (gap < 0.02) st.Sma += b.R * 0.05; st.Faction = factions[2]; st.Companies = new[] { comp[3], comp[6], comp[9] }; s.Sites.Insert(4, st); }
-        Air.Fill(s); Outposts(s, seed); return s;
+        Air.Fill(s); Outposts(s, seed); PlaceCities(s, seed); return s;
     }
     public static readonly string[] Lost = { "Patient Margin", "Ninth Invoice", "Low Tithe", "Saint of Ballast", "Quiet Collateral", "Iron Remittance", "Second Mortgage", "Fair Copy", "Widow's Portion", "Net Thirty", "Honest Weight", "Cold Comfort", "Late Amendment", "Paid in Kind", "Long Division", "Small Print", "Good Faith", "Final Draft", "Kindly Remit", "Tare Weight", "Plain Tobacco", "Without Prejudice", "Salt and Iron", "Further Notice" };
     /// <summary>A wreck ("wk") or rock cluster ("fd") that was not there at the start: the same one every time for the same system, slot and turn.</summary>

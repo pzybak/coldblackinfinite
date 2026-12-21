@@ -6,7 +6,7 @@ public abstract partial class SiteView : Node3D { public SiteDef Site = null!; p
 public abstract partial class StationView : SiteView
 {
     /// <summary>The view for a kind of station.</summary>
-    public static StationView Of(SiteDef s) => s.Type switch { "Refinery" => new SmelterView(), "Agri-ring" => new GardensView(), "Foundry" => new WorksView(), "Habitat" => new WarrenView(), "Outpost" => new OutpostView(), _ => new ExchangeView() };
+    public static StationView Of(SiteDef s) => s.Type switch { "Refinery" => new SmelterView(), "Agri-ring" => new GardensView(), "Foundry" => new WorksView(), "Habitat" => new WarrenView(), "Outpost" => new OutpostView(), "City" => new PortView(), _ => new ExchangeView() };
     public static Action<string, float>? Sound;
     protected StructureDef D = null!; public StructureDef D_ => D; protected Node3D _in = null!, _out = null!; readonly List<(Person n, int room)> _npc = new(); protected readonly List<MeshInstance3D> _blink = new(); protected World _w = null!; public virtual float Haze => 0.012f; /// <summary>Floors wet enough to mirror what stands near them.</summary>
     public virtual bool Wet => false; protected readonly List<BayView> Bays = new(); protected double Clock_; protected Vector3 Eye_;

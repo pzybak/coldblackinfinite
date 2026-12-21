@@ -69,7 +69,7 @@ public partial class World
     }
     /// <summary>Whether somebody is already inside a box, so it can be put down on them without holding them fast.</summary>
     bool Underfoot(string frame, Box b, BerthDef? via) { foreach (var p in People) { if (p.Frame != frame && (via == null || Beside(p)?.Id != frame)) continue; var m = p.Walking ? Body(p.Pos, p.Up, 1.75) : Box.At(p.Pos, 0.7, 0.7, 0.7); if ((p.Frame == frame ? m : via!.In(m)).Grow(-1e-4).Hits(b)) return true; } return false; }
-    void GatherAt(string frame, D3 at, double r) { Gather(frame, at, r, null, true); if (IsGround(frame)) OutpostWalls(frame, at, r); if (Beside(frame, at) is { } s) Gather(s.Id, at, r, BayOf(s), false); else if (Site(frame) is { Def: "station" } st) Guests(st, at, r); }
+    void GatherAt(string frame, D3 at, double r) { Gather(frame, at, r, null, true); if (IsGround(frame)) { OutpostWalls(frame, at, r); CityWalls(frame, at, r); } if (Beside(frame, at) is { } s) Gather(s.Id, at, r, BayOf(s), false); else if (Site(frame) is { Def: "station" } st) Guests(st, at, r); }
     /// <summary>Traders' ships are shut to visitors: just their outlines, on their landing legs.</summary>
     void Guests(SiteDef st, D3 at, double r) { var q = Box.At(at, r * 2, r * 2, r * 2); foreach (var t in Econ.Traders) if (t.Port == st.Id && t.Call == Visit.Berthed && DefOf(st).Berths[t.Bay] is var b && (b.Ship - at).Length < 20) foreach (var x in StructureDef.Outline[t.Hull]) if (b.Out(x) is var o && o.Hits(q)) _near.Add(o); }
     void GatherAll(Player p, double r) { GatherAt(p.Frame, p.Pos, r); foreach (var b in Pinching(p)) _near.Remove(b); }

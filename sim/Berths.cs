@@ -284,7 +284,7 @@ public partial class World
             double close = -(want - ov).Dot(n), cap = Math.Max(1.2, gap * 0.22); if (close > cap) want += n * (close - cap);
             if (aside && gap < 25) want += n * (25 - gap) * 0.06;   // and drift apart, so two that meet head on do not stand nose to nose
         }
-        foreach (var o in Ships) if (o != s && !o.Destroyed && o.Dock is not (DockState.Stored or DockState.Recall or DockState.Docked) && o.Super != Sc.On) Give(o.Pos, o.Dock == DockState.Free ? o.Vel - sv : D3.Zero, o.Def.Envelope.Size.Length / 2 + 0.5 is var r && r > 14 ? r : 14);
+        bool moved = true; foreach (var o in Ships) { if (o == s) { moved = false; continue; } if (!o.Destroyed && o.Dock is not (DockState.Stored or DockState.Recall or DockState.Docked) && o.Super != Sc.On) Give(moved ? o.Pos - o.Vel * Dt : o.Pos, o.Dock == DockState.Free ? o.Vel - sv : D3.Zero, o.Def.Envelope.Size.Length / 2 + 0.5 is var r && r > 14 ? r : 14); }
         foreach (var tr in Econ.Traders) if (tr.Port == t.Id && tr.Call is Visit.Inbound or Visit.Lowering or Visit.Raising or Visit.Outbound) { var (p0, _) = CallerPose(tr, Now); var (p1, _) = CallerPose(tr, Now + 0.5); Give(sp + sr * p0, sr * (p1 - p0) * 2, tr.Hull == 0 ? 14 : 16); }
         return want;
     }

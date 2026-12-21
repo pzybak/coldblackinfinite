@@ -58,7 +58,7 @@ public sealed partial class Terrain
     /// <summary>The ground at unit direction n. Detail is the size in metres of the smallest thing wanted: a distant mesh asks for less and gets it faster.</summary>
     public Spot At(D3 n, double detail = 0)
     {
-        double h = 0, mare = 0, fresh = 0; var p = n * R;
+        double h = 0, mare = 0, fresh = 0; var p = n * R; double urb = Cities.Count > 0 ? Urban(n) : 0;   /* a city's ground was graded: its small bumps are gone */
         // great basins: shallow bowls hundreds of kilometres across; most were flooded flat with dark lava long after they formed
         foreach (var (c, ang, depth, rim, flood) in _basins)
         {
@@ -70,6 +70,7 @@ public sealed partial class Terrain
         double w = _wave0; for (int o = 0; o < _octaves && w >= Math.Max(FinestNoise, detail * 2); o++, w *= 0.5)
         {
             double v = Noise(p.X / w, p.Y / w, p.Z / w, (ulong)o); double amp = w * (Rough + (RoughMare - Rough) * mare) * (w < 400 ? 2.6 : 1);   /* metre-scale ground is rougher: regolith over rubble */
+            if (urb > 0 && w < 400) amp *= 1 - 0.85 * urb;
             if (o < 3) { double rr = 1 - Math.Abs(v) * 1.6; v = rr * rr * Math.Sign(rr) - 0.3; }
             if (w < 2000 && w > 200 && mare > 0) amp += w * 0.004 * mare * Math.Max(0, Noise(p.X / w * 0.5, p.Y / w * 0.5, p.Z / w * 0.5, 99UL) - 0.15);   // wrinkle ridges on the plains
             h += v * amp;
@@ -153,7 +154,7 @@ public sealed partial class Terrain
         ulong h = s + (ulong)x * 0x9E3779B97F4A7C15UL; h ^= h >> 29; h = (h + (ulong)y) * 0xBF58476D1CE4E5B9UL; h ^= h >> 31; h = (h + (ulong)z) * 0x94D049BB133111EBUL; h ^= h >> 32; h *= 0xD6E8FEB86659FD93UL; return h ^ (h >> 29);
     }
     static readonly double[] Gx = { 1, -1, 1, -1, 1, -1, 1, -1, 0, 0, 0, 0, 1, -1, 0, 0 }, Gy = { 1, 1, -1, -1, 0, 0, 0, 0, 1, -1, 1, -1, 1, 1, -1, -1 }, Gz = { 0, 0, 0, 0, 1, 1, -1, -1, 1, 1, -1, -1, 0, 0, 1, -1 };
-    double Noise(double x, double y, double z, ulong oct)
+    internal double Noise(double x, double y, double z, ulong oct)
     {
         uint s = (uint)(_seed ^ _seed >> 32) + (uint)oct * 0x9E3779B9u; double fx = Math.Floor(x), fy = Math.Floor(y), fz = Math.Floor(z); uint ix = (uint)(long)fx, iy = (uint)(long)fy, iz = (uint)(long)fz; x -= fx; y -= fy; z -= fz;
         double u = x * x * x * (x * (x * 6 - 15) + 10), v = y * y * y * (y * (y * 6 - 15) + 10), w = z * z * z * (z * (z * 6 - 15) + 10);

@@ -35,7 +35,7 @@ public sealed partial class Terrain
             for (long x = x0; x <= x1; x++) for (long y = y0; y <= y1; y++)
             {
                 ulong h = Hash(x, y, f, seed); double roll = U(h, 0); if (roll > 0.9) continue; double ca = -1 + 2 * (x + 0.1 + 0.8 * U(h, 13)) / cells, cb = -1 + 2 * (y + 0.1 + 0.8 * U(h, 26)) / cells;
-                var d = (fn + fu * Math.Tan(ca * Math.PI / 4) + fv * Math.Tan(cb * Math.PI / 4)).Norm(); if ((d - n).LengthSq > far2 || Flats.Count > 0 && Levelled(d)) continue;
+                var d = (fn + fu * Math.Tan(ca * Math.PI / 4) + fv * Math.Tan(cb * Math.PI / 4)).Norm(); if ((d - n).LengthSq > far2 || Flats.Count > 0 && Levelled(d) || Cities.Count > 0 && Urban(d) > 0.03) continue;
                 var s = At(d); var p = d * R; double clump = Noise(p.X / 90, p.Y / 90, p.Z / 90, 300UL + (ulong)cls); if (roll > Math.Min(0.9, share * Math.Max(0.15, 1 + 2.5 * clump) * (1 - 0.3 * s.Mare) + s.Fresh * 0.8)) continue;
                 ulong g = Hash(y, x, f, seed ^ 0x5bd1e995UL); double q = U(g, 0), w = min * Math.Pow(max / min, q * q) / 2 /* most are near the small end */, c = w * (0.5 + 0.35 * U(g, 13));
                 into.Add(new(d, s.H, w, w * (0.65 + 0.35 * U(g, 26)), c, U(g, 39) * Math.Tau, c * (0.45 * U(h, 39) - 0.05), (int)(g >> 52 & 0xFF), s.Fresh, s.Mare));
@@ -60,7 +60,7 @@ public sealed partial class Terrain
         return best;
     }
     /// <summary>What stops something coming straight down at unit direction n, as height above the mean radius: the ground, or a solid rock on it. For a ball, give its radius; the answer is for its lowest point.</summary>
-    public double Solid(D3 n, double r = 0) { double h = Height(n); return RockAt(n, r) is { } k && k.top > h ? k.top : h; }
+    public double Solid(D3 n, double r = 0) { double h = Height(n); if (RockAt(n, r) is { } k && k.top > h) h = k.top; return Cities.Count > 0 ? Math.Max(h, BuildingAt(n, r)) : h; }
     /// <summary>How high the tallest solid rock within reach stands over its ground, or 0: what somebody choosing a landing spot wants to know.</summary>
     public double Rubble(D3 n, double reach) { var l = new List<Boulder>(); for (int k = FirstSolid; k < RockClasses.Length; k++) Rocks(n, reach + RockClasses[k].max / 2, k, l); double m = 0; foreach (var s in l) m = Math.Max(m, s.Top - s.Ground); return m; }
 }

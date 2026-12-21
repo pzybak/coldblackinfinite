@@ -6,7 +6,7 @@ public partial class StructureDef
     static StructureDef? _exchange;
     public static StructureDef Exchange => _exchange ??= MakeExchange();
     /// <summary>Each kind of station has its own layout. Kinds without one yet share the first.</summary>
-    public static StructureDef StationOf(string type) => type switch { "Refinery" => Smelter, "Agri-ring" => Gardens, "Foundry" => Works, "Habitat" => Warren, "Outpost" => Outpost, _ => Exchange };
+    public static StructureDef StationOf(string type) => type switch { "Refinery" => Smelter, "Agri-ring" => Gardens, "Foundry" => Works, "Habitat" => Warren, "Outpost" => Outpost, "City" => Port, _ => Exchange };
 
     /// <summary>Gallery floor, and the edge of the opening it looks over.</summary>
     public const double GalY = 4.8, Well = 8.4;

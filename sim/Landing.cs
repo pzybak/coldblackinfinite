@@ -145,12 +145,20 @@ public partial class World
         Say(s, to != null ? $"Set-down: ground picked beside {to.Name}, {far / 1000:0.0} km off, {slope:0}° slope" : $"Set-down: ground picked {far:0} m off, {slope:0}° slope");
     }
     /// <summary>The flattest ground near the point under a position: six rings out to look, the slope at the scale of a hull and of a foot, with a little against distance. A direction in the body's axes, and its slope in degrees.</summary>
+    /// <summary>How far from any building a ship sets down in a city, m.</summary>
+    public const double CityClear = 18;
     public (D3 dir, double slope) FlatSpot(int i, D3 pos, double look = SetDownLook)
     {
         var b = Sys.Bodies[i]; var inv = BodyRot(i, Now).Inv(); var n0 = inv * (pos - BodyNow[i]).Norm(); var e1 = n0.Perp(); var e2 = n0.Cross(e1); var best = n0; double bs = double.MaxValue, bsl = 90; var keep = PlacesNear(i, n0, look + PlaceKeep + 40).Select(q => (q.N, PlaceKeep + PlaceDef(q).Envelope.Size.X / 2)).ToList();
-        for (double r = 0, step = look / 6; r <= look; r += step) for (int k = 0, m = r == 0 ? 1 : 12; k < m; k++)
+        var at = new List<D3>(); for (double r = 0, step = look / 6; r <= look; r += step) for (int k = 0, m = r == 0 ? 1 : 12; k < m; k++) { double a = Math.Tau * k / m; at.Add((n0 * b.R + (e1 * Math.Cos(a) + e2 * Math.Sin(a)) * r).Norm()); }
+        if (b.Land.Cities.Count > 0 && CityAt(i, n0) is { } city)
+        {   // in a city the open ground is where the streets cross, so those are looked at too
+            const double P = StarSystem.CityPitch; var (cx, cz) = city.Plane(n0); long ci = (long)Math.Round(cx / P), cj = (long)Math.Round(cz / P); int span = (int)Math.Ceiling(look / P);
+            for (long a = ci - span; a <= ci + span; a++) for (long e = cj - span; e <= cj + span; e++) at.Add(city.Dir(a * P, e * P));
+        }
+        foreach (var n in at)
         {
-            double a = Math.Tau * k / m; var n = (n0 * b.R + (e1 * Math.Cos(a) + e2 * Math.Sin(a)) * r).Norm(); if (b.Land.HasSea && b.Land.Height(n) < b.Land.Sea + 1 || keep.Any(q => (q.N - n).Length * b.R < q.Item2)) continue; double sl = 0;
+            double r = (n - n0).Length * b.R; if (r > look * 1.5) continue; if (b.Land.HasSea && b.Land.Height(n) < b.Land.Sea + 1 || keep.Any(q => (q.N - n).Length * b.R < q.Item2) || b.Land.Cities.Count > 0 && b.Land.BuildingAt(n, CityClear) > double.NegativeInfinity) continue;   /* in a city: a street or a yard, room for the hull clear of the walls, never a roof */ double sl = 0;
             foreach (var e in new[] { 10.0, 3.0 }) sl = Math.Max(sl, Math.Acos(Math.Clamp(b.Land.Normal(n, e, 1).Dot(n), -1, 1)) * 180 / Math.PI);
             double sc = sl + r * 1.2 / look; if (sc >= bs) continue; sc += b.Land.Rubble(n, 12) * 6; /* a metre of boulder where the hull would stand is as bad as six degrees */ if (sc < bs) { bs = sc; best = n; bsl = sl; }
         }
@@ -163,7 +171,8 @@ public partial class World
         s.Gear = true; var b = Sys.Bodies[i]; var c = BodyNow[i]; var rot = BodyRot(i, Now); var up = (s.Pos - c).Norm(); var aim = rot * s.LandAim; double r = (s.Pos - c).Length;
         var spot = c + aim * (b.R + b.Land.Height(s.LandAim)); var off = spot - s.Pos; var flat = off - up * off.Dot(up); double d = flat.Length;
         var slide = s.Vel - s.RefVel; slide -= up * slide.Dot(up); if (d > SetDownLook * 2 && slide.Length < 30 && !(PlaceOf(s.Target) is { } tp && tp.Body == i && (tp.N - s.LandAim).Length * b.R < SetDownLook * 2)) { (s.LandAim, _) = FlatSpot(i, s.Pos); if (b.Land.Wet(s.LandAim)) { s.Autopilot = 0; Say(s, "Set-down: nothing but water below. Holding"); s.Autopilot = 3; return; } aim = rot * s.LandAim; spot = c + aim * (b.R + b.Land.Height(s.LandAim)); off = spot - s.Pos; flat = off - up * off.Dot(up); d = flat.Length; }   /* from orbit she overshoots the first pick while she sheds speed: choose again under her once she has stopped sliding */
-        double alt = r - Math.Max(b.R + b.Land.Surf(rot.Inv() * up, 2), (spot - c).Length) + s.H.Feet[0].Y;
+        double floor = b.R + b.Land.Surf(rot.Inv() * up, 2); if (b.Land.Cities.Count > 0 && d > 15) foreach (var ahead in new[] { 0.0, 150, 300 }) { var q = (s.Pos + flat / d * Math.Min(ahead, d) - c).Norm(); floor = Math.Max(floor, b.R + b.Land.BuildingAt(rot.Inv() * q, 90)); }   /* over a city: over the roofs on the way, not between them */
+        double alt = r - Math.Max(floor, (spot - c).Length) + s.H.Feet[0].Y;
         double Down(double h) => h <= 20 ? SetDownSlow : Math.Max(SetDownSlow, Math.Min(Math.Min(h * SetDownRate, Math.Sqrt(6 * h)), b.SurfaceP > 0 ? SetDownAir : SetDownFast));
         double hold = Math.Clamp(d * 0.06, 60, 500); /* a long way across goes higher and faster */ double vs = d > 15 ? alt > hold ? -Down(alt - hold) : (hold - alt) * 0.5 : -Down(alt); double vh = d < 0.3 ? 0 : Math.Min(Math.Max(25, Math.Min(SetDownAcross, d * 0.05)), Math.Sqrt(2 * 1.0 * d));
         _apVel = (d < 0.3 ? D3.Zero : flat / d * vh) + up * vs;

@@ -91,6 +91,7 @@ public class Economy
         ["Foundry"] = new[] { ("machine", 6.5), ("electronics", 5), ("arms", 1.6), ("parts", 9), ("patch", 6), ("cable", 7), ("sealant", 6), ("drill", 0.4), ("suit", 0.3), ("torch", 0.4), ("icell", 3), ("extractor", 0.2), ("rover", 0.15), ("pistol", 0.3), ("rounds", 40) },
         ["Habitat"] = new[] { ("scrap", 9.0), ("textile", 7), ("parts", 5), ("feast", 4), ("spirits", 2), ("stim", 4), ("splint", 2), ("cell", 3) },
         ["Outpost"] = new[] { ("ferrite", 16.0), ("cuprite", 10), ("rareearth", 2.5), ("water", 10), ("scrap", 2) },
+        ["City"] = new[] { ("organics", 12.0), ("ration", 3), ("textile", 8), ("feast", 5), ("polymer", 5), ("spirits", 3), ("electronics", 2), ("parts", 4), ("medkit", 1.5), ("bandage", 4), ("water", 12) },
     };
     static readonly Dictionary<string, (string g, double perHour)[]> Use = new()
     {
@@ -99,6 +100,7 @@ public class Economy
         ["Agri-ring"] = new[] { ("chem", 5.0), ("polymer", 2), ("machine", 1.1), ("electronics", 0.6), ("spirits", 0.2), ("parts", 1.5), ("steel", 1) },
         ["Foundry"] = new[] { ("steel", 11.0), ("wire", 8), ("rareearth", 3.4), ("polymer", 3), ("ration", 8), ("water", 10), ("medkit", 0.5), ("electronics", 1.2), ("textile", 3), ("chem", 1.5), ("bandage", 2) },
         ["Outpost"] = new[] { ("ration", 3.0), ("parts", 1.8), ("cell", 1.5), ("o2can", 2), ("medkit", 0.3), ("spirits", 0.5), ("organics", 1.2) },
+        ["City"] = new[] { ("ferrite", 5.0), ("cuprite", 3), ("rareearth", 1.5), ("steel", 2), ("wire", 1.2), ("chem", 1.5), ("machine", 0.5), ("cell", 1.2), ("arms", 0.3) },   // ore and a little finished metal: a city on its own ground grows its food and makes most of what it needs
         ["Habitat"] = new[] { ("ration", 22.0), ("water", 30), ("organics", 8), ("polymer", 3), ("chem", 2), ("electronics", 1.1), ("medkit", 1.2), ("bandage", 4), ("patch", 2), ("sealant", 3), ("wire", 2), ("steel", 2) },
     };
     static readonly string[] Stocked = { "ration", "water", "feast", "bandage", "splint", "medkit", "patch", "cable", "sealant", "parts", "o2can", "cell", "icell", "suit", "drill", "torch", "pistol", "rounds", "ferrite", "cuprite", "rareearth", "scrap", "steel", "wire", "polymer", "chem", "organics", "textile", "electronics", "machine", "spirits" };
@@ -107,25 +109,26 @@ public class Economy
     static readonly Dictionary<string, double> Least = new() { ["rounds"] = 160, ["bandage"] = 16, ["ration"] = 24, ["water"] = 24 };
     /// <summary>What each kind of station deals in besides: extractors, and machinery out of wrecks.</summary>
     static readonly string[] Parts = { "pump", "avionics", "capacitor", "thruster" };
-    static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump", "rover" } };
+    static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump", "rover" }, ["City"] = new[] { "rover", "pump", "avionics", "capacitor" } };
 
     public static Economy Create(StarSystem sys)
     {
         var e = new Economy { R = new(Rng.Hash(sys.Seed, "economy")) };
-        foreach (var s in sys.Sites.Where(s => s.Def == "station")) e.Open(s);
+        foreach (var s in sys.Sites.Where(s => s.Def == "station")) e.Open(s, sys.CityOf(s.Id)?.Trade ?? 1);
         string[] names = { "Margin Call", "Second Wind", "Dry Tonnage", "Ketterick", "Long Haul Lucy", "Ansel 114", "Ansel 120", "Ansel 131", "Blue Ledger", "Orrery", "Tin Psalm", "Halfway Debt", "Nadir", "Wren", "Small Mercy", "Ansel 207", "Ansel 212", "Ansel 218", "Parson's Tare", "Kite", "Old Tom Ballast", "Third Notice", "Ansel 231", "Lark of Vex", "Two Kettles", "Ansel 240", "Marrow", "Plain Dealing", "Ansel 244", "Sixpence" };
         foreach (var n in names) { var at = e.R.Pick(e.Stations).Id; e.Traders.Add(new() { Name = n, Company = n.StartsWith("Ansel") ? "Ansel Freight" : "Independent", From = at, To = at, Hold = (int)e.R.Int(70, 190), Credits = e.R.Int(15000, 50000) }); }
         return e;
     }
     /// <summary>Starts the books of a station, for a new game or for one that was not there when the game was saved.</summary>
-    public void Open(SiteDef s)
+    public void Open(SiteDef s, double scale = 1)
     {
-        var st = new StationState { Id = s.Id }; Shelve(st, s.Type); Stations.Add(st);
+        var st = new StationState { Id = s.Id }; Shelve(st, s.Type, scale); Stations.Add(st);
     }
     /// <summary>Opens a shelf for everything the station deals in that it has none for, so goods added since a save was made are on sale in it.</summary>
-    public void Shelve(StationState st, string type)
+    /// <param name="scale">how much more than an orbital station a place trades: a city's port, by its people</param>
+    public void Shelve(StationState st, string type, double scale = 1)
     {
-            foreach (var (g, n) in Make[type]) st.Made.TryAdd(g, n); foreach (var (g, n) in Use[type]) st.Used.TryAdd(g, n);
+            foreach (var (g, n) in Make[type]) st.Made.TryAdd(g, n * scale); foreach (var (g, n) in Use[type]) st.Used.TryAdd(g, n * Math.Pow(scale, 0.4));   /* a big city makes most of what it needs on its own ground: what it takes from orbit grows slowly with it */
             foreach (var g in Stocked.Concat(st.Made.Keys).Concat(st.Used.Keys).Concat(Deals[type]).Distinct())
             {
                 if (st.Target.ContainsKey(g)) { if (st.Target[g] < Least.GetValueOrDefault(g)) st.Target[g] = Least[g]; continue; }
@@ -175,7 +178,8 @@ public class Economy
     /// <summary>A bulk lift down to a camp short of something this station makes or holds plenty of: enough to see it through for days, sized to a hold rather than a pack, and paid for the landing at the end of it. Camps are not sent small lots: nobody goes down through a gravity well for a crate.</summary>
     bool LiftDown(StarSystem sys, StationState s, SiteDef site, Contract c)
     {
-        var want = sys.Sites.Where(x => x.Type == "Outpost" && x.Id != s.Id).Select(x => (site: x, st: St(x.Id))).SelectMany(x => CampNeeds.Where(g => x.st.Used.ContainsKey(g) && x.st.Ratio(g) < 0.5 && (s.Made.ContainsKey(g) || s.Ratio(g) > 1.2)).Select(g => (x.site, g)))
+        if (site.Ground != "") return false;   // lifts down start in orbit
+        var want = sys.Sites.Where(x => x.Ground != "" && x.Def == "station" && x.Id != s.Id).Select(x => (site: x, st: St(x.Id))).SelectMany(x => (x.site.Type == "City" ? x.st.Used.Keys.Where(g => Items.Get(g).Freight) : CampNeeds).Where(g => x.st.Used.ContainsKey(g) && x.st.Ratio(g) < 0.5 && (s.Made.ContainsKey(g) || s.Ratio(g) > 1.2)).Select(g => (x.site, g)))
             .Where(x => !Stations.Any(o => o.Board.Any(b => b.Camp && b.To == x.site.Id && b.Good == x.g))).ToList();
         if (want.Count == 0) return false; var (camp, good) = R.Pick(want); var it = Items.Get(good); var cs = St(camp.Id);
         int q = (int)Math.Ceiling(cs.Target[good] * R.Range(1.1, 1.6) - cs.Stock[good]); q = Math.Clamp(q, (int)Math.Ceiling(LiftLeast / it.Bulk), (int)(HullDef.Pelican.Hold / it.Bulk));
@@ -185,9 +189,17 @@ public class Economy
     bool LiftUp(StarSystem sys, StationState s, SiteDef site, Contract c)
     {
         var goods = s.Made.Keys.Where(g => Items.Get(g).Freight && s.Ratio(g) > 0.5).ToList(); if (goods.Count == 0) return false; var good = R.Pick(goods); var it = Items.Get(good);
-        bool Orbit(StationState x) => x != s && sys.Sites.First(y => y.Id == x.Id).Type != "Outpost"; var to = Stations.Where(x => Orbit(x) && x.Used.ContainsKey(good)).ToList(); if (to.Count == 0) to = Stations.Where(x => Orbit(x) && x.Target.ContainsKey(good)).ToList(); if (to.Count == 0) return false;
-        var d = sys.Sites.First(x => x.Id == R.Pick(to).Id); int size = (int)R.Int(0, 9); double bulk = size < 2 ? R.Range(LiftLeast, 85) : size < 7 ? R.Range(95, HullDef.Kestrel.Hold) : R.Range(220, HullDef.Pelican.Hold);
+        bool Orbit(StationState x) => x != s && sys.Sites.First(y => y.Id == x.Id).Ground == ""; var to = Stations.Where(x => Orbit(x) && x.Used.ContainsKey(good)).ToList(); if (to.Count == 0) to = Stations.Where(x => Orbit(x) && x.Target.ContainsKey(good)).ToList(); if (to.Count == 0) return false;
+        var over = to.Where(x => sys.Sites.First(y => y.Id == x.Id).Body == site.Body).ToList(); if (over.Count > 0 && R.Chance(70)) to = over;   /* most go to a station over the same world */
+        var pick = R.Pick(to).Id; var d = sys.Sites.First(x => x.Id == pick); int size = (int)R.Int(0, 9); double bulk = size < 2 ? R.Range(LiftLeast, 85) : size < 7 ? R.Range(95, HullDef.Kestrel.Hold) : R.Range(220, HullDef.Pelican.Hold);
         c.Kind = "haul"; c.Good = good; c.To = d.Id; c.Qty = Math.Max(1, (int)(bulk / it.Bulk)); c.Pay = LiftPay(sys, site, good, c.Qty); c.Title = $"Bulk lift: {c.Qty}x {it.Name} up to {d.Name}"; return true;
+    }
+    /// <summary>A city short of something asks for it in bulk on its own board: bought wherever it can be found and brought down in a hold's worth, the landing paid on top.</summary>
+    bool BulkSupply(StarSystem sys, StationState s, SiteDef site, Contract c)
+    {
+        var shorts = s.Used.Keys.Where(g => Items.Get(g).Freight && s.Ratio(g) < 0.7 && !s.Board.Any(b => b.Kind == "supply" && b.Good == g)).ToList(); if (shorts.Count == 0) return false; var good = R.Pick(shorts); var it = Items.Get(good);
+        int q = Math.Clamp((int)Math.Ceiling(s.Target[good] * R.Range(0.6, 1.0) - s.Stock[good]), (int)Math.Ceiling(LiftLeast / it.Bulk), (int)(HullDef.Pelican.Hold / it.Bulk));
+        c.Kind = "supply"; c.Good = good; c.To = s.Id; c.Qty = q; c.Pay = (int)(s.Mid(good) * q * 1.15) + LiftPay(sys, site, good, q); c.Title = $"Bulk supply: {q}x {it.Name} down to {site.Name}"; return true;
     }
     /// <summary>The least a bulk lift carries, in hold space.</summary>
     public const double LiftLeast = 36;
@@ -202,6 +214,7 @@ public class Economy
     {
         var site = sys.Sites.First(x => x.Id == s.Id); var c = new Contract { Id = sys.Ref($"c{NextContract++}"), From = s.Id, Client = R.Pick(site.Companies), Expires = now + R.Int(20, 60) * 3600 }; int roll = (int)R.Int(0, 99);
         if (site.Type == "Outpost" && (roll < 40 ? LiftUp(sys, s, site, c) || CampWork(site, c) : CampWork(site, c) || LiftUp(sys, s, site, c))) return c;   // a camp's board: lifts up to orbit, and work on its own ground
+        if (site.Type == "City" && (roll < 35 ? LiftUp(sys, s, site, c) : roll < 55 ? BulkSupply(sys, s, site, c) || LiftUp(sys, s, site, c) : CampWork(site, c) || LiftUp(sys, s, site, c))) return c;   // a port's board: lifts up, its own shortfalls brought down in bulk, work out on the land round the city
         var shorts = s.Used.Keys.Where(g => s.Ratio(g) < 0.6 && Items.Get(g).Price >= 20).ToList();
         if (roll < 28 && shorts.Count > 0)
         {
@@ -219,7 +232,7 @@ public class Economy
         else if (roll >= 60 && roll < 72 && LiftDown(sys, s, site, c)) { }   // a camp on a moon running short of what this place makes
         else
         {
-            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id && x.Type != "Outpost").ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Freight).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), HullDef.Kestrel.Hold / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill a Kestrel's hold
+            var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id && x.Ground == "").ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Freight).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), HullDef.Kestrel.Hold / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill a Kestrel's hold
             c.Pay = (int)(700 + c.Qty * (30 + Items.Get(c.Good).Price * 0.22) + R.Int(0, 400)); if (R.Chance(5)) { c.Limit = R.Int(20, 35) * 60; c.Pay = (int)(c.Pay * 1.5); } c.Title = $"{(c.Limit > 0 ? "Rush" : "Haul")} {c.Qty}x {Items.Get(c.Good).Name} to {d.Name}";
         }
         return c;

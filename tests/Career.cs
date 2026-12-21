@@ -41,6 +41,9 @@ static class Career
         public string Line() => $"{P.Name,-5} credits {P.Credits,7}  debt {P.Loan.Debt,6:0}  missed {P.Loan.Missed}  trips {Trips,4}  mean {(Trips > 0 ? Flying / Trips : 0),4:0} s  longest {Longest,5:0} s  waited for a bay {Queued,5:0} s  jobs {Jobs,3} ({Earned} cr, goods {Supplied})  trade {Traded}  stuck {Stuck}";
         IEnumerable<bool> Wait(double sec) { for (int i = 0; i < sec * 60; i++) yield return true; }
         IEnumerable<bool> Say(Cmd c) { W.Submit(_id, c); yield return true; }
+        /// <summary>Whether the bot goes to a place: not the ports of cities, down on worlds with air its ship cannot fly in.</summary>
+        bool Go(string id) => W.Site(id)?.Type != "City";
+        List<StationState> Stops => W.Econ.Stations.Where(o => Go(o.Id)).ToList();
         string Here => S.DockedAt; int Room(string g) => (int)Math.Floor((S.HoldMax - S.CargoBulk()) / Items.Get(g).Bulk); StationState St(string id) => W.Econ.St(id);
 
         public IEnumerable<bool> Play()
@@ -61,21 +64,21 @@ static class Career
                 var loan = P.Loan; if (loan.Debt > 0 && (loan.NextDue - W.Now < 8 * 3600 || loan.Arrears > 0) && P.Credits >= loan.Payment + 300) foreach (var x in Say(new CTrade("pay", "", loan.Payment))) yield return x;
                 if (P.Loan.Debt > 0 && P.Credits > 20000) foreach (var x in Say(new CTrade("pay", "", P.Credits - 8000))) yield return x;   // spare money goes on the debt
                 // hauls from here, best pay per bulk first
-                foreach (var c in st.Board.Where(c => c.Kind == "haul" && c.To != Here).OrderByDescending(c => c.Pay / Math.Max(1, Items.Get(c.Good).Bulk * c.Qty)).ToList()) if (P.Jobs.Count < 5 && S.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty <= S.HoldMax) foreach (var x in Say(new CTrade("accept", c.Id))) yield return x;
+                foreach (var c in st.Board.Where(c => c.Kind == "haul" && c.To != Here && Go(c.To)).OrderByDescending(c => c.Pay / Math.Max(1, Items.Get(c.Good).Bulk * c.Qty)).ToList()) if (P.Jobs.Count < 5 && S.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty <= S.HoldMax) foreach (var x in Say(new CTrade("accept", c.Id))) yield return x;
                 // supply work. Buying the goods at the counter that wants them must not work.
                 if (st.Board.FirstOrDefault(c => c.Kind == "supply" && st.Stock.GetValueOrDefault(c.Good) >= 1) is { } sc) { int had = S.Cargo.GetValueOrDefault(sc.Good); foreach (var x in Say(new CTrade("buy", sc.Good, 1, true))) yield return x; if (S.Cargo.GetValueOrDefault(sc.Good) > had) Bad($"{Here} sold {sc.Good} while asking to be supplied with it"); }
-                foreach (var c in st.Board.Where(c => c.Kind == "supply" && W.Econ.Stations.Any(o => o.Id != Here && o.Stock.GetValueOrDefault(c.Good) >= c.Qty * 2)).ToList()) if (P.Jobs.Count < 5) foreach (var x in Say(new CTrade("accept", c.Id))) yield return x;
+                foreach (var c in st.Board.Where(c => c.Kind == "supply" && Go(c.To) && Stops.Any(o => o.Id != Here && o.Stock.GetValueOrDefault(c.Good) >= c.Qty * 2)).ToList()) if (P.Jobs.Count < 5) foreach (var x in Say(new CTrade("accept", c.Id))) yield return x;
                 foreach (var c in P.Jobs.Where(c => c.Kind == "supply" && c.To != Here).ToList()) { int need = c.Qty - S.Cargo.GetValueOrDefault(c.Good) - P.Bag.GetValueOrDefault(c.Good); if (need > 0 && st.Stock.GetValueOrDefault(c.Good) >= need && Room(c.Good) >= need) { long c0 = P.Credits; foreach (var x in Say(new CTrade("buy", c.Good, need, true))) yield return x; Supplied += c0 - P.Credits; } }
                 bool Ready(Contract c) => c.Kind != "supply" || S.Cargo.GetValueOrDefault(c.Good) + P.Bag.GetValueOrDefault(c.Good) >= c.Qty;
                 // where to: a contract that can be finished, then a place that sells what a supply job needs, else wherever the best trade goes
-                string? dest = P.Jobs.Where(c => c.To != Here && Ready(c)).OrderBy(c => c.Expires).FirstOrDefault()?.To ?? P.Jobs.Where(c => !Ready(c)).Select(c => W.Econ.Stations.Where(o => o.Id != c.To && o.Stock.GetValueOrDefault(c.Good) >= c.Qty).OrderBy(o => o.BuyCost(c.Good, c.Qty)).FirstOrDefault()?.Id).FirstOrDefault(x => x != null && x != Here);
+                string? dest = P.Jobs.Where(c => c.To != Here && Ready(c)).OrderBy(c => c.Expires).FirstOrDefault()?.To ?? P.Jobs.Where(c => !Ready(c)).Select(c => Stops.Where(o => o.Id != c.To && o.Stock.GetValueOrDefault(c.Good) >= c.Qty).OrderBy(o => o.BuyCost(c.Good, c.Qty)).FirstOrDefault()?.Id).FirstOrDefault(x => x != null && x != Here);
                 int Can(string g) => Math.Min(Math.Min((int)st.Stock[g], Room(g)), st.Afford(g, 999, Math.Max(0, P.Credits - P.Loan.Payment))); string? good = null, to = dest; double best = 0;
-                foreach (var o in W.Econ.Stations) if (o.Id != Here && (dest == null || o.Id == dest))
+                foreach (var o in Stops) if (o.Id != Here && (dest == null || o.Id == dest))
                     foreach (var g in st.Stock.Keys) { if (st.Stock[g] < 1 || o.Bid(g) <= 0 || !Items.Get(g).Freight || P.Jobs.Any(c => c.Good == g)) continue; int n = Can(g); if (n < 1) continue; double gain = o.SellValue(g, n) - st.BuyCost(g, n); if (gain > best) { best = gain; good = g; to = o.Id; } }
-                dest = to ?? W.Econ.Stations.Where(o => o.Id != Here).ElementAt(Trips % (W.Econ.Stations.Count - 1)).Id;   // nothing worth carrying: go and look somewhere else
+                dest = to ?? Stops.Where(o => o.Id != Here).ElementAt(Trips % (Stops.Count - 1)).Id;   // nothing worth carrying: go and look somewhere else
                 if (good != null && best > 200) { int n = Can(good); long c0 = P.Credits; foreach (var x in Say(new CTrade("buy", good, n, true))) yield return x; Traded += P.Credits - c0; }
                 Check(); Between = true; foreach (var x in Fly(dest, r => ok = r)) yield return x; Between = false;
-                if (!ok) { if (P.Dead || S.Destroyed) yield break; var near = W.Econ.Stations.MinBy(o => (W.SiteNow[o.Id].pos - S.Pos).Length)!; Bad("trying the nearest station instead: " + near.Id); foreach (var x in Fly(near.Id, r => ok = r)) yield return x; if (!ok) yield break; }
+                if (!ok) { if (P.Dead || S.Destroyed) yield break; var near = Stops.MinBy(o => (W.SiteNow[o.Id].pos - S.Pos).Length)!; Bad("trying the nearest station instead: " + near.Id); foreach (var x in Fly(near.Id, r => ok = r)) yield return x; if (!ok) yield break; }
             }
         }
         /// <summary>Launch, if docked, then the docking autopilot all the way in, asking again when it gives up, as a person would.</summary>
@@ -137,7 +140,7 @@ static class Career
             if (!p.Seated) { bad.Add($"{state}: could not sit down again"); continue; }
             string to = s.Target != "" && v.Econ.Stations.Any(x => x.Id == s.Target) ? s.Target : v.Econ.Stations[1].Id; v.Submit(id, new CShip("target", 0, to)); v.Submit(id, new CShip("auto", 2));
             double t = 0; while (t < 1500 && !(s.Dock == DockState.Docked && s.DockedAt == to && s.BayP >= 1) && !p.Dead) { for (int i = 0; i < 60; i++) v.Tick(); v.Events.Clear(); t++; if (s.Dock == DockState.Free && s.Autopilot == 0 && s.Super != Sc.On) { v.Submit(id, new CShip("target", 0, to)); v.Submit(id, new CShip("auto", 2)); } }
-            if (!(s.Dock == DockState.Docked && s.DockedAt == to)) bad.Add($"{state}: flying on after reconnecting, not docked at {to} after {t:0} s: {s.Dock} '{s.ApNote}' {(p.Dead ? p.Cause : "")}");
+            if (!(s.Dock == DockState.Docked && s.DockedAt == to)) bad.Add($"{state}: flying on after reconnecting, not docked at {to} after {t:0} s: {s.Dock} '{s.ApNote}' {(p.Dead ? p.Cause : "")}, target was {s.Target}, {(v.SiteNow[to].pos - s.Pos).Length / 1000:0} km off");
         }
         if (shots.Count < 1800 / every) bad.Add($"only {shots.Count} moments to restart at");
         Console.WriteLine($"  restarted at {shots.Count} moments: " + string.Join(", ", shots.GroupBy(x => string.Join(" ", x.state.Split(' ').Skip(2).Take(3)) + (x.state.Contains("super On") ? " super" : "") + (x.state.Contains("seated True") ? "" : " standing")).Select(g => $"{g.Key} x{g.Count()}")));

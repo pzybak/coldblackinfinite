@@ -46,7 +46,7 @@ public partial class World
             for (int k = 0; k < 4 && pl == null; k++)
             {
                 double ca = -1 + 2 * (x + r.Range(0.12, 0.88)) / cells, cb = -1 + 2 * (y + r.Range(0.12, 0.88)) / cells; var n = (fn + fu * Math.Tan(ca * Math.PI / 4) + fv * Math.Tan(cb * Math.PI / 4)).Norm(); double yaw = r.Range(-Math.PI, Math.PI);
-                if (t.HasSea && t.Height(n, 50) < t.Sea + 6 || Math.Acos(Math.Clamp(t.Normal(n, 25, 2).Dot(n), -1, 1)) > 0.16) continue;   /* dry and fairly flat */
+                if (t.Cities.Count > 0 && t.Urban(n) > 0 || t.HasSea && t.Height(n, 50) < t.Sea + 6 || Math.Acos(Math.Clamp(t.Normal(n, 25, 2).Dot(n), -1, 1)) > 0.16) continue;   /* dry and fairly flat */
                 var id = GroundId(i, n, yaw); var g = Spot(id); if (g == null) break; var q = new Rng(Rng.Hash(h, "name"));
                 if (crash && Lying(g, StructureDef.WreckOf(id)) is { } lift) { id = Raised(id, lift); pl = new() { Id = id, Kind = "crash", Body = i, N = g.Origin.Norm(), Seed = h, Name = $"Derelict: {StarSystem.Lost[q.Int(0, StarSystem.Lost.Length - 1)]}" }; pl.Site = new() { Id = id, Name = pl.Name, Type = "Crash site", Def = "wreck", Body = i, Seed = h }; break; }
                 pl = new() { Id = id, Kind = "outcrop", Body = i, N = g.Origin.Norm(), Seed = h }; pl.Name = $"Outcrop {StarSystem.Word(ref q)}-{q.Int(100, 999)}"; pl.Site = new() { Id = id, Name = pl.Name, Type = "Outcrop", Def = pl.Kind, Body = i, Seed = h };

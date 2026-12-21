@@ -117,6 +117,7 @@ public partial class World
         Legs(s, dt); bool power = s.D("flight").Powered; if (!power) { s.Autopilot = 0; s.CpuControl = false; }
         var near = Nearest(s.Pos, 40000); s.Ref = near?.Name ?? "free-fall frame";
         if (s.Autopilot > 0 && power) { Pilot(s, near, dt); if (near?.Def == "station" && s.Super == Sc.Off && s.ApNote != "Descending to pad" && (s.Pos - SiteNow[near.Id].pos).Length < 1200) _apVel = Traffic(s, _apVel, near, !s.ApNote.StartsWith("Clearing") && !s.ApNote.StartsWith("Going round")); }   /* near any station, coming, going or passing: give way */
+        if (s.Autopilot > 0 && power && s.Super == Sc.Off && !s.ApNote.StartsWith("Descending")) _apVel = Around(s, _apVel, near);
         var thr = power ? Math.Clamp(s.Throttle, -1, 1) : 0; var rate = power ? s.Rates : D3.Zero;
         // --- rotation
         if (s.Assist || s.Autopilot > 0)
@@ -173,6 +174,20 @@ public partial class World
     public const double OverAt = 1.1, OverRange = 250000, OverDrop = 6000;
     /// <summary>Where the autopilot stops for a target, in the target's own axes, and the radius it keeps clear of.</summary>
     static (D3 p, double clear) Standoff(SiteDef t) => t.Def switch { "station" => (new(0, 200, 0), 170), "wreck" => (new(34, 2, 6), 30), _ => (new(0, 85, 0), 70) };
+    /// <summary>Out on the way, a ship lying in the autopilot's path (one parked there, its owner gone, or simply stopped, or a trader coming or going that has stopped to let her by) is gone round rather than pushed against: slow toward it and slide sideways off its line.</summary>
+    D3 Around(Ship s, D3 want, SiteDef? near)
+    {
+        if (want.LengthSq < 1) return want; var dir = want.Norm(); double mine = s.Def.Envelope.Size.Length / 2;
+        void Past(D3 at, double size)
+        {
+            var r = at - s.Pos; if (r.LengthSq > 250 * 250) return; double along = r.Dot(dir); if (along < 0) return;
+            var lat = r - dir * along; double reach = mine + size + 8; if (lat.Length > reach) return;
+            var side = lat.Length > 0.5 ? -lat.Norm() : dir.Perp(); want = want.ClampLen(Math.Max(4, along * 0.25)) + side * Math.Min(25, (reach - lat.Length) * 1.5 + 3);
+        }
+        bool moved = true; foreach (var o in Ships) { if (o == s) { moved = false; continue; } if (!o.Destroyed && o.Dock == DockState.Free && !o.Landed) Past(moved ? o.Pos - o.Vel * Dt : o.Pos, o.Def.Envelope.Size.Length / 2); }   /* those before her in the list have already moved this tick: put them back to the same moment */
+        if (near?.Def == "station") foreach (var t in Econ.Traders) if (t.Port == near.Id && t.Call is Visit.Inbound or Visit.Outbound) { var (p, _) = CallerPose(t, Now); Past(SiteNow[near.Id].pos + SiteRot(near) * p, t.Hull == 0 ? 14 : 16); }   /* a trader on its way in or out, which waits for her as she waits for it */
+        return want;
+    }
     void Pilot(Ship s, SiteDef? near, double dt)
     {
         s.Strafe = D3.Zero; s.Assist = true; _apVel = D3.Zero; s.Throttle = 0; s.Rates = D3.Zero;

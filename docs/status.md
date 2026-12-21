@@ -65,7 +65,7 @@
 - **Star system:** generated from a seed; five stations and two outposts with interiors, derelicts, asteroid mining, 30 NPC traders, supply chains, contracts, the loan.
 
 ## Not built
-- Vehicles, bases.
+- Bikes and ground haulers, bases. The city port's art and interior; people and traffic in cities.
 - Ship-to-ship combat, boarding, armour, other weapons; people living in wrecks do not yet leave them or chase anyone outside.
 - Factions as a simulation: reputation, borders, wars, law.
 - Other star systems, gates, jump drives. The map therefore covers one system; there is no galaxy map yet.
@@ -108,6 +108,7 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 - **New ships:** buying a Merlin or Pelican at a shipyard desk (loan must be paid), storing and swapping at the berth desk, flying them.
 - **Since the 16 December evening playtest:** the controls page as a table and no H key; cockpit screens without key labels or the pilot's own needs, a seat key hint that fades; the bay's air on the flight screen while it fills or empties; pressure gauges over the airlock doors; man-page help on the ship computer; crouching that eases; the walk-through dropping lines a fast player has passed; holes only in outer plating; the ship on the zoomed-out map; supercruise kick, wash and NORMAL SPACE on the sight; the tube collar, its open end and its stowed fold; the controller flying with the right stick.
 - **Since the 18 December playtest:** standing up from a ship's computer puts you on the floor in front of it; a boat claim no longer opens the loan certificate; the seat hint names the map key. Pelican crates in the hold's stowage, its mess table along the wall, the Merlin's bunk clear of the cabin door. Outposts: the airlock worked from two wall panels (on the gauge inside it, and beside its inner door in the ready room), the doors only show state; the outer door drawn and solid from outside; no invisible wall past the hab, and the berms solid; the ground under a camp drawn a little lower so its floor does not flicker. Rounds stocked by the hundred. Flight assist holds a ship up near a camp (it gave up within 40 km of any station: the moon lift-off damage and the sink back onto the pad). The map fits the screen; only its side list scrolls. A ship's airlock pumps to the air outside on a world, not to vacuum, and purges foul outside air before it is filled; the gauge says EQUAL  UNFIT AIR. Near water, the sea is its own surface over the bed at its true depth (`client/src/GroundWater.cs`, `client/shaders/sea.gdshader`): shores follow the ground, the bed shows through the shallows. Crossing into a moon's shadow dims the sun on the ship over about a degree, and ground still in the sun stays lit. Work on the ground of worlds with air pays 3.5 to 5 times more (`World.GroundPay`), Pelican-only worlds get contracts, and their outcrops run to rare earth. Scenes `air-sea-wade`, `-shallows`, `-shore`, `gr-terminator-`.
+- **Cities** (21 December, `docs/planets.md`, unplayed): flying in over a city of millions, walking its streets, setting down in one, frame rate over the heart (about 20 to 25 ms of GPU time a frame in the `ct-` scenes). The look was asked to be far more futuristic: the second pass is in the scenes but not yet seen by the user. The port has no art yet.
 - **Busy stations** with traffic in the docking column: not met in either playtest; the career bot covers it.
 - **Network play** between two real computers, ideally over the internet: so far it has only run on one machine, with delay and loss simulated. How walking, flying and docking feel with 100 ms delay; two people aboard one ship, one flying and one walking about; docking side by side; sleeping together.
 
@@ -131,7 +132,8 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 ## Next up
 In rough order; the user decides.
 1. Ask how the 18 December release (`playtest-2026-12-18` on GitHub) played, then read the user's next playtest notes (F8 notes in the game's user data folder, `playtest/notes.md` with PNG and JSON world snapshots beside it) and fix what they raise.
-2. Listen to the sounds added on 20 December (flight, stations, pistol) and say what to change.
-3. Ship polish: life support, the airlock and the workshop of each hull's own.
-4. Outposts and planets, next steps in `docs/planets.md`: playtest the rover and the camp work; outposts on worlds with air; bikes and ground haulers.
+2. Cities, continued: the user's view of the futuristic second pass; then the port's art and interior (`art/port.py` after `art/outpost.py`, a real `PortView`); traffic in the air and on the streets; arcologies and domes on sealed worlds; jobs within a city.
+3. Listen to the sounds added on 20 December (flight, stations, pistol) and say what to change.
+4. Ship polish: life support, the airlock and the workshop of each hull's own.
+5. Outposts and planets, next steps in `docs/planets.md`: playtest the rover and the camp work; bikes and ground haulers.
 
