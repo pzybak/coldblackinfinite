@@ -61,4 +61,11 @@ def far():
     part(s, U(cap((0, 1.44, 0.01), (0, 1.56, 0.0), 0.045), ell((0, 1.655, 0.004), (0.08, 0.1, 0.097)), k=0.03), (-0.11, 1.38, -0.14), (0.11, 1.78, 0.13), "wk_skin", 0.05, 0.25)
     return s
 
-ALL = {"wk_a": jacket, "wk_b": tunic, "wk_c": suit, "wk_far": far}
+def dot():
+    """Anyone further off still (client/src/PeopleView.cs, beyond Mid): four boxes, legs, body and head, a few pixels high there; the shader swings the legs as it does the others'."""
+    s = new("wk_dot", 705)
+    for q in (-1, 1): s.box(q * 0.04, q * 0.15, 0.03, 0.95, -0.07, 0.07, "wk_legs", 0)
+    s.box(-0.18, 0.18, 0.9, 1.46, -0.12, 0.12, "wk_top", 0); s.box(-0.08, 0.08, 1.47, 1.76, -0.095, 0.095, "wk_skin", 0)
+    return s
+
+ALL = {"wk_a": jacket, "wk_b": tunic, "wk_c": suit, "wk_far": far, "wk_dot": dot}

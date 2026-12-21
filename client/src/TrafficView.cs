@@ -21,7 +21,7 @@ public partial class TrafficView : Node3D
     static readonly double[] Alt = { 78, 88, 118, 128 };
 
     /// <summary>Within these of the eye cars and flyers have their full bodies, m; beyond, a few boxes (they are a few pixels long there).</summary>
-    const double FineG = 220, FineA = 700;
+    const double FineG = 220, FineA = 450;
     sealed class Found { public int Body; public D3 Origin; public float[] G = null!, A = null!, Gf = null!, Af = null!; }
     /// <summary>The modelled cars and flyers (art/traffic.py); each car picks one from its hash, in the shader.</summary>
     static readonly string[] CarModels = { "tr_car_a", "tr_car_b", "tr_car_c" }, FlyerModels = { "tr_fly_a", "tr_fly_b" };
