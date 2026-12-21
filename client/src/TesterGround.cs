@@ -107,6 +107,11 @@ public partial class Tester
             await Shot($"air-{tag}-burn", (w, p, s) => { At(w, p, s, 45e3, 0.2, 0.5); s.Vel += s.Rot * D3.Forward * 3200; s.Skin = 1400; s.Assist = false; s.Safe = true; p.God = true; Float(p, w, s.Id, new(16, 8, -24), new(0, 1, 0)); }, 6, seed); await Shot($"air-{tag}-night", (w, p, s) => Down(w, p, s, -0.35, false, new(-17, 0, -26), new(0, 1, 1)), 40, seed);
             await Shot($"air-{tag}-out", (w, p, s) => Down(w, p, s, 0.6, false, new(-17, 0, -26), new(0, 1, 1)), 40, seed); await Shot($"air-{tag}-view", (w, p, s) => Down(w, p, s, 0.6, false, new(-17, 0, -26), new(-200, 8, -240)), 40, seed);
             await Shot($"air-{tag}-dusk", (w, p, s) => Down(w, p, s, 0.04, false, new(-17, 0, -26), D3.Zero, true), 40, seed); await Shot($"air-{tag}-seat", (w, p, s) => Down(w, p, s, 0.6, true, D3.Zero, D3.Zero), 40, seed);
+            await Shot($"air-{tag}-crash", (w, p, s) =>
+            {   /* the crash site nearest the landing, from behind her scar */
+                Down(w, p, s, 0.6, false, new(-17, 0, -26), D3.Zero); int i = B(w).Id; var pl = w.PlacesNear(i, w.BodyRot(i, w.BodyAt).Inv() * (s.Pos - w.BodyNow[i]).Norm(), 600000).FirstOrDefault(x => x.Kind == "crash"); if (pl == null) { GD.PrintErr("FAIL  no crash site near"); return; }
+                w.PlaceDef(pl); w.Charted.Add(pl.Id); var e = w.FrameDef(pl.Id).Envelope; p.Frame = pl.Id; var at = new D3(9, 0, e.Max.Z + 40); p.Pos = at.With(1, w.Floor(p.Frame, at)); p.Vel = D3.Zero; Aim2(p, new D3(0, e.Min.Y + 2, e.Center.Z));
+            }, 60, seed);
         }
     }
     /// <summary>The tester's ship set down on the first landing target, the sun low.</summary>
