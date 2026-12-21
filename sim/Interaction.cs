@@ -26,7 +26,7 @@ public partial class World
             foreach (var r in RigsAt(f)) { var fx = SeamOf(r); if ((fx.Box.Center - oo).LengthSq < 30) foreach (var (part, x, y, z, w) in RigParts) Try($"rig{r.Id}.{part}", Bit(fx, x, y, z, w), part == "body" ? 0 : 0.1); }
         }
         Frame(p.Frame, null); if (Beside(p) is { } docked) Frame(docked.Id, BayOf(docked));
-        foreach (var v in Rovers) if (v.Rider == "" && RoverRay(p.Frame, o, d, v) is var t && t < best && t <= wall + 0.06) { best = t; hit = ("rover" + v.Id, v.Frame); }
+        foreach (var v in Rovers) if ((v.Rider == "" || v.Passenger == "" && v.Rider != p.Id) && p.Rides != v.Id && RoverRay(p.Frame, o, d, v) is var t && t < best && t <= wall + 0.06) { best = t; hit = ("rover" + v.Id, v.Frame); }
         return hit;
     }
     /// <summary>Nothing left here to use.</summary>

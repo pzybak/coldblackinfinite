@@ -1,5 +1,5 @@
-"""The ground rover: an open four-wheeled runabout with one seat, a roll cage, a cargo tray and a scanner mast. Its origin is the ground under its middle; it faces -z.
-Each wheel is its own node, pivoting at its hub, so the game turns them as it rolls and steers. The dash screen's middle is at (0, 1.12, -.8), tilted .75 rad back; the headlights are at (+-.45, .86, -1.7): the game puts its text and lights there."""
+"""The ground rover: an open four-wheeled runabout with two seats side by side (the driver's on the left), a roll cage, a cargo tray and a scanner mast. Its origin is the ground under its middle; it faces -z.
+Each wheel is its own node, pivoting at its hub, so the game turns them as it rolls and steers. The dash screen's middle is at (-.27, 1.12, -.8), before the driver, tilted .75 rad back; the headlights are at (+-.45, .86, -1.7): the game puts its text and lights there."""
 import math
 from mathutils import Matrix
 from kit import *
@@ -36,13 +36,16 @@ def body(s, icon=False):
             s.at = Matrix.Identity(4); s.box(min(q * .58, x - q * .02), max(q * .58, x - q * .02), .98, 1.0, z - .03, z + .03, D, .004)
     # the battery box under the seat, the seat and its back
     s.box(-.48, .48, .63, .92, -.05, .6, "paint_dark", .012); s.box(-.44, .44, .92, .95, 0, .56, D, .004); [s.box(-.2 + .2 * i - .01, -.2 + .2 * i + .01, .7, .9, .6, .605, "hazard", 0) for i in range(3)]
-    s.soft(-.3, .3, .95, 1.05, -.05, .5, "leather", .03, .012); s.soft(-.3, .3, 1.05, 1.68, .46, .56, "leather", .03, .012); s.box(-.32, .32, 1.0, 1.7, .56, .6, D, .006)
-    for x in (-.34, .34): s.box(x - .015, x + .015, 1.05, 1.42, .1, .5, "webbing", .002)   # the harness straps down each side
+    for c in (-.27, .27):   # two seats, each with its harness straps down its sides
+        s.soft(c - .2, c + .2, .95, 1.05, -.05, .5, "leather", .03, .012); s.soft(c - .2, c + .2, 1.05, 1.68, .46, .56, "leather", .03, .012)
+        for x in (c - .17, c + .17): s.box(x - .015, x + .015, 1.05, 1.42, .1, .5, "webbing", .002)
+    s.box(-.5, .5, 1.0, 1.7, .56, .6, D, .006)
     # the dash: a post up from the floor, a console on it, the screen tilted up at the driver, a yoke in front of them
-    s.box(-.06, .06, .63, 1.0, -.86, -.74, D, .006); s.at = Matrix.Translation((0, 1.12, -.8)) @ Matrix.Rotation(-.75, 4, "X")
+    s.box(-.33, -.21, .63, 1.0, -.86, -.74, D, .006); s.at = Matrix.Translation((-.27, 1.12, -.8)) @ Matrix.Rotation(-.75, 4, "X")
     s.prism(rrect(-.3, .3, -.14, .14, .02, 3), -.06, .02, "paint_cool", .006); s.box(-.24, .24, -.11, .11, .02, .024, "void", .002); s.at = Matrix.Identity(4)
-    s.cyl((0, .98, -.7), (0, 1.1, -.48), .02, "steel", 12); s.tube([(-.17, 1.12, -.46), (-.19, 1.18, -.44), (.19, 1.18, -.44), (.17, 1.12, -.46)], .016, "rubber", 10, .03); s.box(-.05, .05, 1.08, 1.14, -.5, -.44, "plastic", .006)
-    s.box(-.3, .3, .63, .66, -.75, -.45, "rubber", .003)   # the foot well's mat
+    s.cyl((-.27, .98, -.7), (-.27, 1.1, -.48), .02, "steel", 12); s.tube([(-.44, 1.12, -.46), (-.46, 1.18, -.44), (-.08, 1.18, -.44), (-.1, 1.12, -.46)], .016, "rubber", 10, .03); s.box(-.32, -.22, 1.08, 1.14, -.5, -.44, "plastic", .006)
+    s.box(.1, .44, 1.0, 1.03, -.6, -.52, "steel", .004)   # a grab bar before the passenger
+    s.box(-.5, .5, .63, .66, -.75, -.45, "rubber", .003)   # the foot well's mat
     # the roll cage: a hoop behind the seat, a lower one ahead of the dash, rails between their tops
     for (z, top) in ((.62, 1.98), (-.95, 1.6)): s.tube([(-.56, .64, z), (-.56, top - .12, z), (-.44, top, z), (.44, top, z), (.56, top - .12, z), (.56, .64, z)], .028, "steel", 12, .12)
     for x in (-.5, .5): s.tube([(x, 1.97, .62), (x, 1.59, -.95)], .022, "steel", 10); s.tube([(x * 1.12, .64, .3), (x, 1.5, .62)], .018, "steel", 10)

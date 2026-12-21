@@ -40,11 +40,11 @@ public partial class Avatar : Node3D
     /// <summary>For the test pictures.</summary>
     public static bool ForceFar; float _owed; bool _isFar;
     /// <summary>Where the rover somebody drives stands, in the same axes as them; and where in it they sit, over the seat a ship's pilot sits on.</summary>
-    public Transform3D Seat = Transform3D.Identity; static readonly Vector3 SeatAt = new(0, 0.54f, 0.2f);
+    public Transform3D Seat = Transform3D.Identity; static readonly Vector3 SeatAt = new((float)World.RoverEye.X, 0.54f, 0.2f);   /* in the driver's seat; a passenger's own place is already moved over to theirs (World.SeatGap) */
     public void Sync(World w, float dt, Node3D? on)
     {
         if (on == null || P.Frame == "") { Visible = false; _seen = false; return; } if (GetParent() != on) Reparent(on, false); _t += dt; var p = P;
-        bool lies = p.Asleep || p.Dead && p.Walking, rides = w.Rovers.Any(r => r.Rider == p.Id); var pos = p.Pos.V(); var rot = p.Rot.Q().Normalized(); float tip = 0;
+        bool lies = p.Asleep || p.Dead && p.Walking, rides = w.Rovers.Any(r => r.Rider == p.Id || r.Passenger == p.Id); var pos = p.Pos.V(); var rot = p.Rot.Q().Normalized(); float tip = 0;
         if (p.Asleep && Bunk(w) is { } bunk) { pos = bunk.at; rot = new Quaternion(Vector3.Up, bunk.yaw); }
         if (!_seen || _frame != p.Frame || (pos - _at).Length() > 2.5f) { _at = pos; _turn = rot; _seen = true; } else { _at = _at.Lerp(pos, 1 - Mathf.Exp(-dt * 28)); _turn = _turn.Slerp(rot, 1 - Mathf.Exp(-dt * 24)); } _frame = p.Frame; Visible = true;
         var v = p.Vel.V(); if (p.Walking) v -= p.Up.V() * v.Dot(p.Up.V()); float sp = v.Length(), way = v.Dot(_turn * Vector3.Forward) < -0.2f ? -1 : 1, step = p.Walking && !p.Seated && !rides && !lies ? Mathf.Clamp(sp / 2.2f, 0, 1) : 0; _walk += way * sp * dt * (sp > 3.6f ? 3.3f : 4.1f);

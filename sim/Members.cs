@@ -62,7 +62,7 @@ public partial class World
     /// <summary>Why a player may not touch something, or null. Doors let people out of a ship, never in.</summary>
     string? Barred(Player p, string key, string frame)
     {
-        if (key.StartsWith("rover")) return RoverKey(key) is { } rv && !May(p, rv.Owner) ? $"belongs to {rv.OwnerName}" : null;
+        if (key.StartsWith("rover")) return RoverKey(key) is { } rv && !May(p, rv.Owner) && !(p.Load == null && rv.Passenger == "") ? $"belongs to {rv.OwnerName}" : null;   /* anyone may sit beside the driver */
         if (key.StartsWith("drop")) return Drops.FirstOrDefault(d => "drop" + d.Id == key) is { Owner: { Length: > 0 } o } && !May(p, o) ? $"belongs to {Who(o)?.Name}" : null;
         if (Ship_(frame) is not { } s || May(p, s.Owner)) return null; var x = key.StartsWith("leaf") || key.StartsWith("crate") || key.StartsWith("fire") || key.StartsWith("fault") ? null : s.Def.Fix(key); if (Open(key, x)) return null;
         if ((key.StartsWith("leaf") || x?.Kind is Fx.DoorPanel or Fx.AirlockPanel) && RoomOf(p) is var (inside, room) && inside == s && room >= 0) return null;

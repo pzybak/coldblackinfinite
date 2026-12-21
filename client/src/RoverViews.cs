@@ -9,7 +9,7 @@ public partial class RoverView : Node3D
     {
         _m = Models.Make("rover", this); string[] n = { "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr" }; for (int i = 0; i < 4; i++) _wheel[i] = Models.Part(_m, n[i]);
         for (int i = 0; i < 2; i++) { _lamp[i] = new SpotLight3D { SpotRange = 50, SpotAngle = 30, SpotAngleAttenuation = 0.9f, LightEnergy = 7, LightColor = new("f4efe2"), ShadowEnabled = i == 0, Position = new(i == 0 ? -0.45f : 0.45f, 0.86f, -1.72f), Rotation = new(-0.08f, 0, 0), Visible = false }; AddChild(_lamp[i]); }
-        var face = new Node3D { Position = new(0, 1.12f, -0.8f), Rotation = new(-0.75f, 0, 0) }; AddChild(face);   /* where art/rover.py puts the dash screen */
+        var face = new Node3D { Position = new((float)World.RoverEye.X, 1.12f, -0.8f), Rotation = new(-0.75f, 0, 0) }; AddChild(face);   /* where art/rover.py puts the dash screen */
         _screen = new Label3D { Font = Type.Text, FontSize = 30, PixelSize = 0.0009f, Modulate = new("9fe8c0"), OutlineSize = 0, Shaded = false, DoubleSided = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Position = new(-0.225f, 0.1f, 0.027f), VisibilityRangeEnd = 9, LineSpacing = -4 }; face.AddChild(_screen);
     }
     /// <summary>Moves the wheels and the lights, and every quarter second what the screen shows. driven: somebody is in the seat; mine: it is the local player.</summary>
@@ -64,7 +64,7 @@ public partial class Main
         foreach (var v in w.Rovers)
         {
             bool mine = P.Rides == v.Id; Node3D? on; Transform3D t;
-            if (mine) { on = _world; t = new Transform3D(new Basis(P.Rot.Q()), _setEye - (P.Rot * World.RoverEye).V()); }
+            if (mine) { on = _world; t = new Transform3D(new Basis(P.Rot.Q()), _setEye - (P.Rot * (World.RoverEye + (v.Passenger == P.Id ? World.SeatGap : D3.Zero))).V()); }
             else if (v.Rider != "" && _people.TryGetValue(v.Rider, out var a) && IsInstanceValid(a) && a.Visible && a.GetParent() is Node3D ap) { on = ap; t = a.Seat; }
             else { on = Holder(v.Frame); t = new Transform3D(new Basis(v.Rot.Q()), v.Pos.V()); }
             _rovers.TryGetValue(v.Id, out var have); if (on == null) { if (have != null) have.Visible = false; continue; }

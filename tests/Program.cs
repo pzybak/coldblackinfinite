@@ -684,6 +684,27 @@ T("rovers: out of the hold of a landed ship, driven across the ground, out of th
     Is(least > 0.3, $"drove into her: {least:0.00} m"); for (int k = 0; k < 120; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3);
     Beside(); Is(w.Look(p) is { Alt: var al } && al.Contains("load"), $"no loading offered: {w.Look(p)}"); Alt(w, p); Is(s.Cargo.GetValueOrDefault("rover") == 1 && w.Rovers.Count == 0, $"not loaded: {s.Cargo.GetValueOrDefault("rover")}");
 });
+T("rovers: a second player rides beside the driver, goes where the rover goes, gets out on the other side, and keeps it from being loaded", () =>
+{
+    var w = Landed(out var s, out var b, out var p); s.Cargo["rover"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3);
+    w.Submit(p.Id, new CItem("take", "rover")); w.Tick(); var v = w.Rovers[0]; var q = w.Join("Pal"); q.Online = true; q.SuitOn = true; q.Slot = -1;
+    D3 World_(Player x) { var (fp, _, fr, _) = w.FramePose(x.Frame); return fp + fr * x.Pos; }
+    void Face(Player x, D3 wp) { var (fp, _, fr, _) = w.FramePose(x.Frame); var aim = fr.Inv() * (wp - fp) - x.Eye; x.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); x.Pitch = Math.Asin(aim.Norm().Y); }
+    void Beside(Player x, double side) { x.Frame = v.Frame; x.Walking = true; x.Up = D3.Up; x.Vel = D3.Zero; x.Seated = false; x.Pos = v.Pos + v.Rot * new D3(side, 0, 0); x.Pos = x.Pos.With(1, w.Floor(x.Frame, x.Pos)); Run(w, 0.3); Face(x, w.RoverPose(v).pos + w.RoverPose(v).rot * new D3(0, 0.8, 0)); }
+    Beside(p, -2.4); Hold(w, p, 0.2); Is(p.Rides == v.Id && v.Rider == p.Id, "the owner is not in the driver's seat");
+    Beside(q, 2.4); Is(w.Look(q) is { Use: var u } && u.StartsWith("ride"), $"no ride offered: {w.Look(q)}"); Hold(w, q, 0.2); Is(q.Rides == v.Id && v.Passenger == q.Id && v.Rider == p.Id && !q.Walking, $"not in the seat beside: rides {q.Rides}, passenger {v.Passenger}");
+    var gap = World_(q) - World_(p); var right = w.FramePose(p.Frame).rot * (p.Rot * D3.Right); Is(Math.Abs(gap.Length - World.SeatGap.Length) < 0.05 && gap.Dot(right) > 0.5, $"not sat beside: {gap.Length:0.00} m, {gap.Dot(right):0.00} to the right");
+    var a = World_(q); for (int k = 0; k < 60 * 8; k++) { w.Submit(p.Id, new CInput(new() { Z = -1, X = k > 240 ? 0.6 : 0 })); w.Submit(q.Id, new CInput(new() { Z = -1, LookX = 0.002 })); w.Tick(); }
+    gap = World_(q) - World_(p); Is((World_(q) - a).Length > 30 && Math.Abs(gap.Length - World.SeatGap.Length) < 0.05 && q.Rides == v.Id, $"did not ride along: moved {(World_(q) - a).Length:0.0} m, {gap.Length:0.00} m from the driver");
+    w.Submit(q.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(q.Id, new CInput(default)); Run(w, 0.2); Is(q.Rides == v.Id, "got out going fast");
+    for (int k = 0; k < 60 * 20 && p.Vel.With(1, 0).Length > 0.05; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } w.Submit(p.Id, new CInput(default)); w.Tick();
+    w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3); Is(p.Rides == "" && v.Rider == "" && q.Rides == v.Id, $"driver out, passenger in: driver rides '{p.Rides}', passenger rides '{q.Rides}'");
+    Run(w, 1); gap = World_(q) - w.RoverPose(v).pos; Is(Math.Abs(gap.Length - World.SeatGap.Length) < 0.05, $"the passenger moved off the parked rover: {gap.Length:0.00} m");
+    Beside(p, -2.4); Alt(w, p); Is(w.Rovers.Count == 1 && q.Rides == v.Id, "loaded with somebody in it");
+    w.Submit(q.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(q.Id, new CInput(default)); Run(w, 0.3); var rt = w.FramePose(v.Frame).rot * (v.Rot * D3.Right); var off = World_(q) - w.RoverPose(v).pos;
+    Is(q.Rides == "" && v.Passenger == "" && q.Walking && off.Dot(rt) > 0.8 && Math.Abs(q.Pos.Y - w.Floor(q.Frame, q.Pos)) < 0.1, $"not out on the right: rides '{q.Rides}', {off.Dot(rt):0.00} m to the right");
+    var r = World.Load(w.Save()).Rovers[0]; Is(r.Passenger == "" && r.Rider == "", "not saved empty");
+});
 T("rovers: out of a docked ship onto her bay floor, out through the bay's gate onto a city port's grounds and back in, and loaded again; the bay pumped down for it where the air is unfit", () =>
 {
     foreach (ulong seed in new ulong[] { 5, 1 })
