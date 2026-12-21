@@ -10,7 +10,7 @@ public partial class World
 {
     public const string Canister = "canister"; public const int CanHolds = 10;
     /// <summary>How much room a big thing takes up, resting on the middle of its base.</summary>
-    public static D3 SizeOf(string big) => big switch { Canister => new(0.44, 0.62, 0.44), "extractor" => new(0.9, 0.8, 0.8), "pump" => new(0.9, 0.7, 0.6), "avionics" => new(0.6, 0.7, 0.5), "thruster" => new(0.8, 0.8, 0.8), "capacitor" => new(0.7, 0.7, 0.5), _ => new(0.6, 0.6, 0.6) };
+    public static D3 SizeOf(string big) => big switch { Canister => new(0.44, 0.62, 0.44), "extractor" => new(0.9, 0.8, 0.8), "pump" => new(0.9, 0.7, 0.6), "avionics" => new(0.6, 0.7, 0.5), "thruster" => new(0.8, 0.8, 0.8), "capacitor" => new(0.7, 0.7, 0.5), "crate" => new(0.7, 0.55, 0.42), _ => new(0.6, 0.6, 0.6) };
     public static Box BoxOf(Drop d) { var z = SizeOf(d.Big); return Box.At(d.Pos + new D3(0, z.Y / 2, 0), z.X, z.Y, z.Z); }
     public static string NameOf(Drop d) => d.Big == Canister && d.Items.Count > 0 ? $"{Items.Get(d.Items.Keys.First()).Name} canister, {d.Items.Values.First()} of {CanHolds}" : d.Big == "" ? "Dropped gear" : Items.Get(d.Big).Name;
     static double BulkOf(Drop d) => d.Items.Sum(i => Items.Get(i.Key).Bulk * i.Value);

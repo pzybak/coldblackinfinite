@@ -7,6 +7,10 @@ public partial class World
 {
     /// <summary>A courier's door lies between these distances from the port, m; how near the door one has to come with the parcel, m.</summary>
     public const double CourierNear = 400, CourierFar = 4000, CourierAt = 6;
+    /// <summary>Freight goes at least this far from the port, m: too far to carry a crate in both hands, so it wants a rover.</summary>
+    public const double FreightNear = 1500;
+    /// <summary>What a freight job's crates hold, for its title.</summary>
+    static readonly string[] Freights = { "machine parts", "medical stores", "seed stock", "printer feed", "cable drums", "filters", "lab glass", "pump spares", "cultures, kept cold", "data cores" };
 
     /// <summary>A parcel to deliver for a port's board, if a door can be found. False if none was.</summary>
     bool CityJob(SiteDef port, Rng r, Contract c)
@@ -27,6 +31,11 @@ public partial class World
             var n = city.Dir(dx, dz); if (t.HasSea && t.Height(n) < t.Sea + 0.5) continue;
             double km = Math.Sqrt((dx - City.PortX) * (dx - City.PortX) + (dz - city.PortZ) * (dz - city.PortZ)) / 1000; var from = city.Dir(City.PortX, city.PortZ);
             c.Good = "parcel"; c.Qty = 1; c.To = port.Id; c.Site = $"addr:{dx.ToString("R", CultureInfo.InvariantCulture)}:{dz.ToString("R", CultureInfo.InvariantCulture)}"; string where = $"{city.Address(dx, dz)}, {km:0.0} km {Compass(BearingDeg(from, n))} of the port";
+            if (d >= FreightNear && r.Chance(45))
+            {   // crates, loaded into the hold of a ship docked at the port; out of the bay on a rover's tray
+                c.Kind = "freight"; c.Good = "crate"; c.Qty = r.Chance(50) ? 2 : 1; c.Pay = (int)(c.Qty * (420 + km * 360) + r.Int(0, 200)); c.Limit = 2400 + km * 1500;
+                c.Title = $"Freight: {(c.Qty == 1 ? "a crate" : "two crates")} of {Freights[r.Int(0, Freights.Length - 1)]} to {where}"; return true;
+            }
             if (r.Chance(35)) { c.Kind = "pickup"; c.Pay = (int)(260 + km * 300 + r.Int(0, 150)); c.Limit = 1500 + km * 1800; c.Title = $"Pickup: collect a parcel at {where}, and bring it back"; return true; }
             c.Kind = "courier"; c.Pay = (int)(220 + km * 170 + r.Int(0, 120)); c.Limit = 1200 + km * 900; c.Title = $"Courier: a parcel to {where}"; return true;
         }
@@ -35,7 +44,7 @@ public partial class World
     /// <summary>Where a courier's door is: its city and its place on the city's plane; null for any other job.</summary>
     public (City city, double x, double z)? Door(Contract c)
     {
-        if (c.Kind is not ("courier" or "pickup") || !c.Site.StartsWith("addr:") || Sys.CityOf(c.To) is not { } city) return null; var f = c.Site.Split(':');
+        if (c.Kind is not ("courier" or "pickup" or "freight") || !c.Site.StartsWith("addr:") || Sys.CityOf(c.To) is not { } city) return null; var f = c.Site.Split(':');
         return (city, double.Parse(f[1], CultureInfo.InvariantCulture), double.Parse(f[2], CultureInfo.InvariantCulture));
     }
     /// <summary>The address a courier's parcel goes to.</summary>
@@ -54,6 +63,12 @@ public partial class World
         foreach (var c in p.Jobs.ToList())
         {
             if (Door(c) is not var (city, x, z) || city.Body != body || (city.Dir(x, z) - n).Length * city.Land.R > CourierAt) continue;
+            if (c.Kind == "freight")
+            {   // a crate carried to the door in both hands is signed for; the job is paid when the last is
+                if (p.Load is not { Big: "crate" }) continue; p.Load = null; c.Got++; Event("clunk", p.Id, 1);
+                if (c.Got < c.Qty) { Tell(p, $"Crate signed for at {city.Address(x, z)}: {c.Qty - c.Got} more to come"); continue; }
+                p.Jobs.Remove(c); p.Credits += c.Pay; Event("cash", p.Id, 1); Tell(p, $"Freight delivered to {city.Address(x, z)}: {c.Pay} cr paid"); Showed(p, "job"); Tidy(); continue;
+            }
             if (c.Kind == "pickup") { if (c.Got == 0) { c.Got = 1; p.Give("parcel"); Tell(p, $"Parcel collected from {city.Address(x, z)}. Take it to {NameOf(c.To)}"); Event("clunk", p.Id, 1); } continue; }
             if (!p.Has("parcel")) continue;
             p.Give("parcel", -1); p.Jobs.Remove(c); p.Credits += c.Pay; Event("cash", p.Id, 1); Tell(p, $"Parcel delivered to {city.Address(x, z)}: {c.Pay} cr paid"); Showed(p, "job"); Tidy();

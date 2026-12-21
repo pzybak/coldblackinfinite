@@ -25,7 +25,7 @@ public partial class World
 
     /// <summary>What giving up a job costs now, and whether the cargo can simply be handed back.</summary>
     /// <summary>Whether a job is ready to hand in.</summary>
-    public bool Done(Player p, Contract c) => c.Kind switch { "salvage" => Have(p, "recorder") > 0, "survey" or "stake" => c.Qty <= 0, "assay" => c.Got >= c.Qty && Have(p, c.Good) >= c.Qty, "courier" => false, "pickup" => c.Got > 0 && p.Has("parcel"), _ => Have(p, c.Good) >= c.Qty };
+    public bool Done(Player p, Contract c) => c.Kind switch { "salvage" => Have(p, "recorder") > 0, "survey" or "stake" => c.Qty <= 0, "assay" => c.Got >= c.Qty && Have(p, c.Good) >= c.Qty, "courier" or "freight" => false, "pickup" => c.Got > 0 && p.Has("parcel"), _ => Have(p, c.Good) >= c.Qty };
     /// <summary>The name of a station, place on the ground or body, by id.</summary>
     public string NameOf(string id) => Site(id)?.Name ?? PlaceOf(id)?.Name ?? Sys.BodyAt(id)?.Name ?? id;
     public (int cost, bool back) QuitCost(Player p, Contract c)
@@ -37,7 +37,8 @@ public partial class World
     void Untrack(Player p, Contract c) { if (c.Kind == "supply" && Needed(p, c.Good) == 0 && Have(p, c.Good) == 0) p.Tracked.Remove(c.Good); }
     void Quit(Player p, Contract c, string why)
     {
-        var (cost, back) = why == "" ? QuitCost(p, c) : (c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200, false); p.Jobs.Remove(c); Untrack(p, c); if ((c.Kind == "courier" || c.Kind == "pickup" && c.Got > 0) && p.Has("parcel")) p.Give("parcel", -1);   /* the parcel goes back to its sender */
+        var (cost, back) = why == "" ? QuitCost(p, c) : (c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200, false); p.Jobs.Remove(c); Untrack(p, c); if (c.Kind == "freight") { int left = c.Qty - c.Got; if (left > 0 && p.Load is { Big: "crate" }) { p.Load = null; left--; } foreach (var sh in Ships.Where(x => x.Owner == p.Id)) { int a = Math.Min(left, sh.Cargo.GetValueOrDefault("crate")); if (a > 0) { AddCargo(sh, "crate", -a); left -= a; } } }   /* its crates go back to the port */
+        if ((c.Kind == "courier" || c.Kind == "pickup" && c.Got > 0) && p.Has("parcel")) p.Give("parcel", -1);   /* the parcel goes back to its sender */
         if (back) { var s = ShipAt(p); int a = Math.Min(c.Qty, s?.Cargo.GetValueOrDefault(c.Good) ?? 0); if (a > 0) AddCargo(s!, c.Good, -a); if (c.Qty > a) p.Give(c.Good, a - c.Qty); var st = Econ.St(c.From); st.Stock[c.Good] = st.Stock.GetValueOrDefault(c.Good) + c.Qty; }
         int pay = Math.Min(cost, p.Credits); p.Credits -= pay; p.Loan.Debt += cost - pay; Tell(p, $"{(why == "" ? "Contract given up" : why)}: {c.Title}. {cost:#,0} cr charged{(cost > pay ? $", {cost - pay:#,0} of it added to your debt" : "")}{(c.Kind == "haul" && !back ? ". The cargo is yours now" : "")}"); Tidy();
     }
@@ -53,6 +54,7 @@ public partial class World
         if (c.Kind == "salvage") return $"Recover the flight recorder from {NameOf(c.Site)}, {left}{To(c.Site)}"; if (c.Kind == "survey") return $"Chart {c.Qty} more places on the ground of {NameOf(c.Site)}: fly lower than {ScanHigh / 1000:0} km over it, {left}{To(c.Site)}";
         string Ground(string id) => GroundBody(p.Frame) >= 0 ? "" : To(id);   /* on the ground it is driven or walked to, not flown */
         if (c.Kind == "pickup") return c.Got == 0 ? $"Collect a parcel at {AddressOf(c)}{(Towards(p, c) is { } tp ? ", " + tp : "")}, {left}" : $"The parcel from {AddressOf(c)} is lost. Give the job up on the contracts page";
+        if (c.Kind == "freight") { int n = c.Qty - c.Got; return $"Take {(n == 1 ? "the crate" : $"the {n} crates")} to {AddressOf(c)}{(Towards(p, c) is { } tf ? ", " + tf : "")}: they are in the hold, and ride on a rover's tray. {left}"; }
         if (c.Kind == "courier") return p.Has("parcel") ? $"Take the parcel to {AddressOf(c)}{(Towards(p, c) is { } tw ? ", " + tw : "")}, {left}" : $"The parcel for {AddressOf(c)} is lost. Give the job up on the contracts page";
         if (c.Kind == "stake") return $"Walk onto {NameOf(c.Site)} to stake the claim, then report to {NameOf(c.To)}, {left}{Ground(c.Site)}";
         if (c.Kind == "assay") return c.Got < c.Qty ? $"Dig {c.Qty - c.Got} more {Items.Get(c.Good).Name.ToLower()} at {NameOf(c.Site)}, {left}{Ground(c.Site)}" : $"Keep {c.Qty}x {Items.Get(c.Good).Name.ToLower()} for the assay at {NameOf(c.To)}, {left}";

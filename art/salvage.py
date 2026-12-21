@@ -138,6 +138,21 @@ def capacitor(s):
     for x in (-.328, .328): s.box(x - .012, x + .012, .665, .69, -.218, .218, "steel", .003)
     for z in (-.218, .218): s.box(-.328, .328, .668, .69, z - .012, z + .012, "steel", .003)
     s.box(-.12, .12, .27, .39, .23, .236, "hazard", .002); s.box(-.095, .095, .29, .37, .2362, .237, "label", 0); hose(s, [(.25, .6, .0), (.3, .62, 0), (.31, .5, .16), (.31, .34, .2)], .016, "red")
+def crate(s):
+    """70 x 55 x 42 (sim/Heavy.cs SizeOf): a freight case of ribbed teal composite, rubber corner guards, two drop handles on the ends, four latches, a label panel and a struck band."""
+    w, h, d = .35, .55, .21
+    s.box(-w + .02, w - .02, .02, h - .02, -d + .02, d - .02, "paint_teal", .02, wear=.6)
+    for y in (.14, .27, .40): s.box(-w + .01, w - .01, y - .012, y + .012, -d + .01, d - .01, "paint_teal", .006, wear=.8)   # ribs round it
+    s.box(-w + .015, w - .015, h - .05, h - .035, -d + .015, d - .015, "paint_dark", .004)   # the lid's seam
+    for x in (-w + .03, w - .03):
+        for z in (-d + .03, d - .03):
+            for y0, y1 in ((0, .09), (h - .09, h)): s.box(x - .035, x + .035, y0, y1, z - .035, z + .035, "rubber", .012)
+    for x in (-w, w):
+        s.box(x - .006 if x > 0 else x - .004, x + .004 if x > 0 else x + .006, .3, .4, -.1, .1, "steel_dark", .004); s.cyl((x * 1.03, .36, -.07), (x * 1.03, .36, .07), .012, "steel", 10)   # a handle each end
+    for x in (-.18, .18):
+        for z in (-d - .004, d + .004): s.box(x - .03, x + .03, h - .1, h - .02, z - .006, z + .006, "steel", .003)   # latches over the seam
+    s.box(-.16, .16, .17, .3, d - .002, d + .004, "label_pale", .002); s.box(-.14, .02, .2, .27, d + .004, d + .005, "label", 0)
+    s.box(-w + .02, w - .02, .44, .48, d - .002, d + .003, "hazard", 0); s.box(-w + .02, w - .02, .44, .48, -d - .003, -d + .002, "hazard", 0)
 BIG = dict(pump=(pump, .9, .7, .6), avionics=(avionics, .6, .7, .5), thruster=(thruster, .8, .8, .8), capacitor=(capacitor, .7, .7, .5), extractor=(folded, .9, .8, .8))
 def big(n, f, seed):
     def go(): s = new("big_" + n, seed); f(s); return s
@@ -237,8 +252,8 @@ def pic(f, k):
     return go
 def torch_(s, r): paste(s, torch(False), Matrix.Translation((.02, .42, .0)) @ Matrix.Rotation(-math.pi / 2, 4, "Y") @ Matrix.Scale(1.5, 4))
 def icell(s, r): cellbody(s, 0, 0, 0, 2.2)
-IT_ = dict(torch=torch_, icell=icell, **{n: pic(f, 1.02 / max(w, h)) for n, (f, w, h, d) in BIG.items()})
+IT_ = dict(torch=torch_, icell=icell, crate=pic(crate, 1.02 / 0.7), **{n: pic(f, 1.02 / max(w, h)) for n, (f, w, h, d) in BIG.items()})
 def can_():
     s = new("canister", 600); canister(s); return s
 ALL = {"canister": can_, "extractor": extractor, "clamp": clampy, "isolator": isolator, "hand_torch": torch, "carry_hands": carry, "strip0": strip("strip0", 620, 6, plates, ribs), "strip1": strip("strip1", 621, 6, loom, tray), "strip2": strip("strip2", 622, 6, lag, pipes_), "strip3": strip("strip3", 623, 2, board, cabinet),
-    **{"big_" + n: big(n, v[0], 660 + i) for i, (n, v) in enumerate(BIG.items())}, **{"mount_" + n: mount(n, 670 + i) for i, n in enumerate(BIG) if n != "extractor"}, **{"item_" + k: I_(k, 680 + i, f) for i, (k, f) in enumerate(IT_.items())}}
+    **{"big_" + n: big(n, v[0], 660 + i) for i, (n, v) in enumerate(BIG.items())}, "big_crate": big("crate", crate, 666), **{"mount_" + n: mount(n, 670 + i) for i, n in enumerate(BIG) if n != "extractor"}, **{"item_" + k: I_(k, 680 + i, f) for i, (k, f) in enumerate(IT_.items())}}

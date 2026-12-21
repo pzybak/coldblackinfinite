@@ -68,6 +68,8 @@ public partial class Tester
         await Shot("ct-sealed-front", (w, p, s) => Afoot(w, p, s, 127, -340, 160, -322, 0.5), 60, 1);
         await Shot("ct-sealed-in", (w, p, s) => Afoot(w, p, s, 130.5, -345, 131, -300, 0.5), 60, 1);
         await Shot("ct-sealed-night", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, -0.3), 60, 1);
+        await Shot("ct-freight", (w, p, s) => { var (x, z) = Find(w, 2); Afoot(w, p, s, x + 1.5, z - 7, x - 4.5, z + 1, 0.5); var c = C(w); var g = w.Spot(p.Frame)!; D3 L(double a, double b) { var n = c.Dir(a, b); var l = g.Rot.Inv() * (n * (c.Land.R + c.Land.Height(n)) - g.Origin); return l.With(1, w.Floor(p.Frame, l)); }
+            var v = new Rover { Id = "rv1", Owner = p.Id, Frame = p.Frame, Pos = L(x - 4.5, z), Battery = 64 }; v.Rot = Quat.Look((L(x - 4.5, z + 5) - v.Pos).With(1, 0).Norm(), D3.Up); for (int k = 0; k < 2; k++) v.Tray.Add(new Drop { Big = "crate", Pos = new(0, World.TrayFloor, World.TrayFront + 0.21 + k * 0.42) }); w.Rovers.Clear(); w.Rovers.Add(v); p.Load = new Drop { Big = "crate" }; }, 60, Seed);
         await Shot("ct-sealed-roof", (w, p, s) => { var (x, z) = Find(w, 2); Fly(w, p, s, x - 40, z - 40, 70, x + 120, z + 120, 0.6); }, 60, 1);
         await Shot("ct-sealed-dome", (w, p, s) => { var c = C(w); var (pi, pj) = Enumerable.Range(1, 30).SelectMany(a => Enumerable.Range(-30, 61).Select(b => ((long)a, (long)b))).First(q => c.Land.Park(c, q.Item1, q.Item2)); var (x0, x1, z0, z1) = Terrain.BlockAt(pi, pj); Fly(w, p, s, x0 - 160, z0 - 160, 90, (x0 + x1) / 2, (z0 + z1) / 2, 0.5); }, 60, 1);
         await Shot("ct-sealed-lock", (w, p, s) => { var (x0, x1, z0, z1) = Terrain.BlockAt(1, -3); Afoot(w, p, s, x1 - Terrain.LockAt - 3, z0 - 5.5, x1 - Terrain.LockAt, z0 + 1, 0.5); }, 60, 1);

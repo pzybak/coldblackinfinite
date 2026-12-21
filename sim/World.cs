@@ -140,13 +140,13 @@ public partial class World
             case "accept":
                 {
                     var c = st.Board.FirstOrDefault(x => x.Id == t.Id); if (c == null) return; if (p.Jobs.Count >= 5) { Tell(p, "Five contracts is the limit"); return; }
-                    if (c.Kind == "haul") { if (ship == null) { Tell(p, "Your ship has to be docked here to load cargo"); return; } if (ship.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty > ship.HoldMax) { Tell(p, "Not enough room in the hold"); return; } AddCargo(ship, c.Good, c.Qty); }
+                    if (c.Kind is "haul" or "freight") { if (ship == null) { Tell(p, "Your ship has to be docked here to load cargo"); return; } if (ship.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty > ship.HoldMax) { Tell(p, "Not enough room in the hold"); return; } AddCargo(ship, c.Good, c.Qty); }
                     st.Board.Remove(c); p.Jobs.Add(c); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind == "courier") p.Give("parcel"); if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); if (IsGround(c.Site)) Charted.Add(c.Site); /* the client says where she came down */ var go = c.Kind == "haul" ? c.To : c.Kind is "salvage" or "survey" or "stake" or "assay" ? c.Site : ""; bool set = ship != null && go != "" && (ship.Target == "" || ship.Target == sid); if (set) { ship!.Target = go; ship.Cleared = false; } Tell(p, $"Accepted: {c.Title}{(set ? ". Course set" : "")}"); Tidy(); break;
                 }
             case "deliver":
                 {
                     var c = p.Jobs.FirstOrDefault(x => x.Id == t.Id); if (c == null || c.To != sid) return;
-                    if (c.Kind == "courier") { Tell(p, $"The parcel goes to {AddressOf(c)}"); return; }
+                    if (c.Kind == "courier") { Tell(p, $"The parcel goes to {AddressOf(c)}"); return; } if (c.Kind == "freight") { Tell(p, $"The crates go to {AddressOf(c)}"); return; }
                     if (c.Kind == "pickup") { if (c.Got == 0 || !p.Has("parcel")) { Tell(p, $"The parcel is to be collected at {AddressOf(c)}"); return; } p.Give("parcel", -1); } else
                     if (c.Kind == "survey") { if (c.Qty > 0) { Tell(p, $"{c.Qty} more places to chart"); return; } }
                     else if (c.Kind == "stake") { if (c.Qty > 0) { Tell(p, $"The claim at {NameOf(c.Site)} is not staked yet"); return; } }

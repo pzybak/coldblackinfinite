@@ -679,6 +679,30 @@ T("rovers: out of a docked ship onto her bay floor, out through the bay's gate o
         Beside(); Is(w.Look(p) is { Alt: var al } && al.Contains("load"), $"no loading offered: {w.Look(p)}"); Alt(w, p); Is(s.Cargo.GetValueOrDefault("rover") == 1 && w.Rovers.Count == 0, $"not loaded: {s.Cargo.GetValueOrDefault("rover")}");
     }
 });
+T("city freight: crates loaded into the hold of a ship docked at the port, onto a rover's tray in her bay, off it at the address and carried to the door; paid for the last", () =>
+{
+    var w = World.Create(5, "T", false, true); var p = w.Players[0]; var c = w.Sys.Cities[0]; var t = c.Land; var port = w.Sys.Sites.First(x => x.Id == c.Id); var ps = w.Econ.St(port.Id); w.Submit(p.Id, new CCheat("dock " + port.Name)); Run(w, 3); p.Jobs.Clear();
+    var s = w.Ships.First(x => x.Owner == p.Id); Contract? job = null; for (int k = 0; k < 200 && job == null; k++) { ps.Board.Clear(); w.Econ.NextTick = w.Now; w.Tick(); job = ps.Board.FirstOrDefault(x => x.Kind == "freight" && x.Qty == 2); }
+    Is(job != null, "no freight posted"); var (_, x, z) = w.Door(job!)!.Value; double far = Math.Sqrt((x - City.PortX) * (x - City.PortX) + (z - c.PortZ) * (z - c.PortZ)); Console.WriteLine($"        {job!.Title}: {job.Pay} cr, {job.Limit / 60:0} min, {far:0} m out");
+    Is(far >= World.FreightNear - 1, $"only {far:0} m out"); s.Cargo.Remove("crate"); w.Submit(p.Id, new CTrade("accept", job.Id)); w.Tick(); Is(p.Jobs.Contains(job) && s.Cargo.GetValueOrDefault("crate") == 2, $"not loaded: {s.Cargo.GetValueOrDefault("crate")} crates in the hold");
+    s.Cargo["rover"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; void InHold() { p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3); } InHold();
+    w.Submit(p.Id, new CItem("take", "rover")); w.Tick(); Is(w.Rovers.Count == 1, "no rover out"); var v = w.Rovers[0];
+    void Face(D3 wp) { var (fp, _, fr, _) = w.FramePose(p.Frame); var aim = fr.Inv() * (wp - fp) - p.Eye; p.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p.Pitch = Math.Asin(aim.Norm().Y); }
+    void Behind() { p.Frame = v.Frame; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = v.Pos + v.Rot * new D3(2.2, 0, 1.2); if (double.IsFinite(w.Floor(p.Frame, p.Pos))) p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Run(w, 0.3); Face(w.RoverPose(v).pos + w.RoverPose(v).rot * new D3(0, 0.9, 1.2)); }   /* at its side, by the tray */
+    for (int k = 0; k < 2; k++) { InHold(); w.Submit(p.Id, new CItem("take", "crate")); w.Tick(); Is(p.Load is { Big: "crate" }, $"crate {k + 1} not in hand"); Behind(); Is(w.Look(p) is { Use: "put it on the tray" }, $"no tray offered for crate {k + 1}: {w.Look(p)}"); Hold(w, p, 0.1); }
+    Is(v.Tray.Count == 2 && v.Tray.All(d => d.Big == "crate") && s.Cargo.GetValueOrDefault("crate") == 0, $"not both on the tray: {v.Tray.Count}");
+    w.Submit(p.Id, new CTrade("deliver", job.Id)); w.Tick(); Is(p.Jobs.Contains(job), "paid at the port's desk");
+    /* at the address (the drive itself is tested with the gate): the rover parked in the street 12 m along from the door */
+    double ox = Math.Abs(x - Math.Round(x / StarSystem.CityPitch) * StarSystem.CityPitch) < Math.Abs(z - Math.Round(z / StarSystem.CityPitch) * StarSystem.CityPitch) ? 1 : 0;
+    D3 At(string id, double a, double b) { var g = w.Spot(id)!; var n = c.Dir(a, b); var l = g.Rot.Inv() * (n * (t.R + t.Height(n) + 0.1) - g.Origin); return l.With(1, w.Floor(id, l)); }
+    { double sx = ox * 8, sz = (1 - ox) * 8; if (Terrain.Lay(c, x + sx, z + sz).into > -1) (sx, sz) = (-sx, -sz); double ax = x + sx + (1 - ox) * 12, az = z + sz + ox * 12; var id = c.Frame(ax, az); v.Frame = id; v.Pos = At(id, ax, az); var ah = At(id, ax + (1 - ox) * 5, az + ox * 5) - v.Pos; v.Rot = Quat.Look(ah.With(1, 0).Norm(), D3.Up); }   /* out in the road, along it */
+    for (int k = 0; k < 2; k++)
+    {
+        Behind(); Alt(w, p); Is(p.Load is { Big: "crate" } && v.Tray.Count == 1 - k, $"crate {k + 1} not off the tray: tray {v.Tray.Count}, hands {p.Load?.Big}, look {w.Look(p)}, p {p.Frame} {p.Pos} v {v.Frame} {v.Pos}");
+        int cr = p.Credits; var id = c.Frame(x, z); p.Frame = id; p.Pos = At(id, x + (1 - ox) * 2, z + ox * 2); Run(w, 1.5);
+        Is(p.Load == null && job.Got == k + 1, $"crate {k + 1} not signed for at the door: got {job.Got}, hands {p.Load?.Big}"); Is(k == 0 ? p.Jobs.Contains(job) && p.Credits == cr : !p.Jobs.Contains(job) && p.Credits == cr + job.Pay, $"paid wrong after crate {k + 1}: {p.Credits - cr}");
+    }
+});
 T("rovers: an extractor on the tray rides along, two canisters fit where a second extractor does not, and a loaded tray keeps it out of the hold", () =>
 {
     var w = Landed(out var s, out var b, out var p); s.Cargo["rover"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3);
