@@ -32,8 +32,24 @@ public partial class PeopleView : Node3D
     }
     public void Light(Vector3 sky, float night) { _mat.SetShaderParameter("sky_light", sky); _mat.SetShaderParameter("eye_sun", SpaceView.EyeSun); _mat.SetShaderParameter("night", night); }
 
+    /// <summary>How loud the city is where the eye is, 0 to 1: its traffic, and the people on the pavement about it. Main sets the sounds from these.</summary>
+    public static float Traffic, Walkers;
+    static void Hear(Body? body, D3 cam)
+    {
+        Traffic = Walkers = 0; if (body == null) return; var t = body.Land; const double P = StarSystem.CityPitch;
+        foreach (var c in t.Cities)
+        {
+            if (c.Sealed || (cam - c.C * body.R).Length > c.Reach * City.Edge + 600) continue; var n = cam.Norm(); var (ex, ez) = c.Plane(n); double u = Math.Min(1, t.Density(c, ex, ez)); if (u <= 0) continue;
+            double h = cam.Length - t.R - t.Height(n, 1); long ki = (long)Math.Round(ex / P), kj = (long)Math.Round(ez / P);
+            double sx = Math.Abs(ex - ki * P) - Terrain.LineW(ki) / 2, sz = Math.Abs(ez - kj * P) - Terrain.LineW(kj) / 2, kerb = Math.Min(sx, sz);   /* m from the nearest kerb: negative in the road */
+            float tr = (float)(u * Math.Clamp(1 - h / 500, 0, 1) * (0.4 + 0.6 * Math.Exp(-Math.Max(0, kerb) / 35))), wk = (float)(u * Math.Clamp(1 - h / 50, 0, 1) * (0.35 + 0.65 * Math.Exp(-Math.Max(0, kerb - Terrain.Pavement) / 12)) * (c.InGrounds(ex, ez) ? 0.3 : 1));
+            Traffic = Math.Max(Traffic, tr); Walkers = Math.Max(Walkers, wk);
+        }
+    }
+
     public void Sync(Body? body, D3 cam, D3 rel, Quat rot, double now)
     {
+        Hear(body, cam);
         while (_done.TryDequeue(out var f)) { _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = true; _body = f.Body; _origin = f.Origin; for (int k = 0; k < _mm.Count; k++) { var a = k < 4 ? f.Sets[k] : f.Sets[0].Concat(f.Sets[1]).Concat(f.Sets[2]).ToList(); int n = a.Count / 20; _mm[k].Multimesh.InstanceCount = n; if (n > 0) _mm[k].Multimesh.Buffer = a.ToArray(); } }
         bool any = body != null && body.Land.Cities.Any(c => (cam - c.C * body.R).Length < Far + c.Reach * City.Edge) && cam.Length - body.R < 600 + body.Land.Height(cam.Norm(), 30); Count = 0;
         if (any && !_busy && (_body != body!.Id || (_origin - cam).Length > Slack)) { _busy = true; var bd = body; var at = cam; System.Threading.Tasks.Task.Run(() => { Found? f = null; try { f = Gather(bd, at); } catch (Exception e) { GD.PrintErr(e); } _done.Enqueue(f); }); }

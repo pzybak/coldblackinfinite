@@ -46,6 +46,11 @@ Judged only by description, length and spectrum, so all of them need a listen. I
 
 Still synthesised: wind (worlds with air), hum, fire, drill, torch, jet, breath, murmur, charge, boom, hurt, cash, msg, deny, pick, spray, repair, suit, key, trip/thud stand-ins, and the whole pistol.
 
+### 21 December: cities
+- **Traffic** (`city`, synthesised in `client/src/SfxCity.cs`): a low bed of traffic all round, swelling slowly, and nine electric cars in its 26 s loop going by close, tyres hissing and a motor whine a little high coming and low going. Louder where the city is dense and near a kerb; fades out by 500 m up; a third as loud from a seat or inside a ship.
+- **People on the pavement** (`street`, the station's `crowd.ogg` again): by the density and how near the eye is to a pavement; gone by 50 m up.
+- Both levels come from `PeopleView.Hear`. Not yet heard by anyone: the levels are a guess from the signal's RMS.
+
 ### Still to do
 - Recorded squelch for the radio, and the band-pass voice (step 3).
 - Breach hiss and airlock air from a recording (the steam hisses found were bursts, not continuous).
