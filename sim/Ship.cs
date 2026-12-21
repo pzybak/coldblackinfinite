@@ -89,6 +89,8 @@ public class Ship
     [JsonIgnore] public double LockTo => Dock == DockState.Docked ? 0 : ExtP;
     public double P(int room) => room < 0 ? ExtP : Rooms[room].Gas / Def.Rooms[room].Box.Volume;
     /// <summary>The air in the bay it stands in, 0 to 1 atm: pumped down before the lift moves and up again after it, while docked or on the pad.</summary>
+    /// <summary>The gate of her bay at a port on the ground (sim/BayGates.cs): 0 shut, 1 opening (the bay pumping down), 2 open, 3 shutting (filling again).</summary>
+    public int Gate;
     public double BayP = 1; /* set when it has asked to leave: the bay is being pumped down under it */ public bool Venting; /* how far a docking tube has reached out to it, 0 to 1 */ public double Tube; [JsonIgnore, Net] public bool Held;
     [JsonIgnore] public double ExtP => Dock == DockState.Docked ? BayP : Open;
     /// <summary>On the ground of a world with air fit to breathe: that air, 0 to 1 atm, which comes in through an open airlock. Air nobody can breathe counts as none: the lock keeps it out as it does vacuum. And how warm it is out there, °C.</summary>

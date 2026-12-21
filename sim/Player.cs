@@ -48,7 +48,7 @@ public partial class World
     {
         var q = p.Pos + p.Up * (p.Walking ? 0.6 : 0); if (Ship_(p.Frame) is { } s) return (s, s.Def.RoomAt(q)); if (Beside(p) is { } b && b.Def.RoomAt(BayOf(b).In(q)) is >= 0 and var r) return (b, r); return (null, -1);
     }
-    public bool DoorIsOpen(string frame, int i) => Ship_(frame) is { } s ? s.DoorOpen[i] : LockDoor(frame, i) is { } ld ? ld : FrameDef(frame).Doors[i] is var d && (d.Hole || BayOf(frame, d.B) is { } bay && (FrameDef(frame).Tubes ? TubeAir(frame, bay) : BayAir(frame, bay)) >= 0.98) || Wrecks.FirstOrDefault(w => w.Id == frame) is { VaultOpen: true };
+    public bool DoorIsOpen(string frame, int i) => Ship_(frame) is { } s ? s.DoorOpen[i] : LockDoor(frame, i) is { } ld ? ld : GateDoor(frame, i) is { } gd ? gd : FrameDef(frame).Doors[i] is var d && (d.Hole || BayOf(frame, d.B) is { } bay && (FrameDef(frame).Tubes ? TubeAir(frame, bay) : BayAir(frame, bay)) >= 0.98) || Wrecks.FirstOrDefault(w => w.Id == frame) is { VaultOpen: true };
     /// <summary>Which berth of a station a room is, if it is one.</summary>
     public int? BayOf(string frame, int room) { if (Site(frame)?.Def != "station") return null; var bs = DefOf(Site(frame)!).Berths; for (int k = 0; k < bs.Count; k++) if (bs[k].Room == room) return k; return null; }
 
@@ -217,7 +217,7 @@ public partial class World
     /// <summary>Keep the player attached to whichever structure they are nearest, carrying velocity across.</summary>
     void Reframe(Player p)
     {   // a copy leaves close calls to the server: it does not know exactly where far ships are
-        if (GroundFrames(p) || OutOfOutpost(p)) return;
+        if (GroundFrames(p) || OutOfOutpost(p) || OutOfGate(p)) return;
         if (Ship_(p.Frame) is { Dock: not DockState.Free } sh) { if (sh.Dock == DockState.Docked && !InShipEnvelope(p)) ToStationFrame(p, sh); return; }
         if (InStation(p)) return;
         if (Ship_(p.Frame) != null && InShipEnvelope(p)) return; var (fp, fv, fr, fa) = FramePose(p.Frame); var wp = fp + fr * p.Pos; string best = p.Frame; double cur = Gap(p.Frame, wp) * (Mirror ? 0.4 : 0.8) - 2, bd = cur;

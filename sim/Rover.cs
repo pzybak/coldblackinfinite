@@ -96,8 +96,8 @@ public partial class World
         if ((a1 + b1 + c1 + d1 - a0 - b0 - c0 - d0) / 4 > run * Math.Tan(RoverSlope * Math.PI / 180) + 0.002) return "slope";
         int gb = GroundBody(p.Frame); var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * to;
         if (gb >= 0 && Sys.Bodies[gb].Land is { HasSea: true } land && land.Height(BodyRot(gb, BodyAt).Inv() * (wp - BodyNow[gb]).Norm()) < land.Sea + 0.3) return "water";
-        GatherAt(p.Frame, to, 4); foreach (var z in new[] { -1.3, 0.0, 1.3 }) { var c = to + f * z + D3.Up * 0.75; foreach (var b in _near) if (b.Grow(RoverHalfTrack).Has(c)) return "wall"; }
-        foreach (var s in Ships) if (s.Landed && !s.Destroyed && (s.Pos - wp).LengthSq < 80 * 80) foreach (var z in new[] { -1.3, 0.0, 1.3 }) if (EnvGap(s, fp + fr * (to + f * z + D3.Up * 0.75)) < RoverHalfTrack) return "ship";
+        GatherAt(p.Frame, to, 4); foreach (var z in new[] { -1.3, 0.0, 1.3 }) { var c = to + f * z + D3.Up * 0.75; foreach (var b in _near) if (b.Max.Y > to.Y + RoverStep && b.Min.Y < to.Y + 2.2 && b.Grow(RoverHalfTrack).Has(c)) return "wall"; }   /* a floor under the wheels, or a ceiling over the driver, is no wall */
+        foreach (var s in Ships) if ((s.Landed || s.Dock == DockState.Docked) && !s.Destroyed && (s.Pos - wp).LengthSq < 80 * 80) foreach (var z in new[] { -1.3, 0.0, 1.3 }) if (EnvGap(s, fp + fr * (to + f * z + D3.Up * 0.75)) < RoverHalfTrack) return "ship";
         foreach (var o in Rovers) if (o != v && o.Rider == "" && RoverPose(o).pos is var op && (op - wp).Length < 3.2 && (op - wp).Dot(fr * f) > 0) return "rover";
         return null;
     }
@@ -105,7 +105,12 @@ public partial class World
     void RiderFrames(Player p)
     {
         var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * p.Pos;
-        foreach (var s in Sys.Sites) { if (s.Ground == "" || DefOf(s) is not { OutLock: >= 0 }) continue; var (sp, _, sr, _) = FramePose(s.Id); if ((sr.Inv() * (wp - sp)).With(1, 0).Length > 300) continue; if (p.Frame != s.Ground) Carry(p, s.Ground); return; }
+        foreach (var s in Sys.Sites)
+        {
+            if (s.Ground == "" || DefOf(s) is not { OutLock: >= 0 } d) continue; var (sp, _, sr, _) = FramePose(s.Id); if ((sr.Inv() * (wp - sp)).With(1, 0).Length > 300) continue;
+            if (p.Frame == s.Id) { OutOfGate(p); return; }   /* in the port's own frame, in a bay: out onto the ground past its gate */
+            if (p.Frame != s.Ground) Carry(p, s.Ground); else IntoGate(p, s, d); return;
+        }
         if ((long)Math.Round(Now / Dt) % 30 == 13 && CityFrame(p.Frame, p.Pos) is { } cf) { if (cf != p.Frame) Carry(p, cf); return; }
         if ((long)Math.Round(Now / Dt) % 30 == 11 && Spot(p.Frame) is { } pg) { var n = BodyRot(pg.Body, BodyAt).Inv() * (wp - BodyNow[pg.Body]).Norm(); foreach (var pl in PlacesNear(pg.Body, n, 400)) { if ((pl.N - n).Length * Sys.Bodies[pg.Body].R > ReachOf(pl)) continue; if (pl.Id != p.Frame) Carry(p, pl.Id); return; } }
         if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g && CityFrame(p.Frame, p.Pos) == null) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward))); }
@@ -130,7 +135,14 @@ public partial class World
     /// <summary>Out of the hold of a landed ship onto the ground beside her: by the airlock if there is room, else round her. True if it went.</summary>
     bool Deploy(Player p, Dictionary<string, int> from)
     {
-        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault("rover") < 1) return false; if (!s.Landed) { Tell(p, "The rover goes out with the ship on the ground"); return false; }
+        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault("rover") < 1) return false;
+        if (s.Dock == DockState.Docked && GateDeploy(s) is var (gat, gface))
+        {   // down her ramp onto the floor of the bay, facing its gate
+            var gv = new Rover { Id = $"rv{_nextRover++}", Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = s.DockedAt, Pos = gat, Rot = Quat.Look(gface, D3.Up) };
+            if (RoverBlocked(new Player { Frame = s.DockedAt, Pos = gat }, gv, gat + gface * 0.01, gface, gface.Cross(D3.Up)) is { } why) { Tell(p, $"No room on the bay floor to set the rover down ({why})"); return false; }
+            Rovers.Add(gv); Add(from, "rover", -1); Tell(p, $"Rover driven down onto the floor of {BayOf(s).Name.ToLower()}"); Event("rover_out", p.Id, 1); return true;
+        }
+        if (!s.Landed) { Tell(p, "The rover goes out with the ship on the ground, or docked in a bay with a gate"); return false; }
         var e = s.Def.Envelope; var (_, outward) = LadderAt(s); var sides = new List<D3> { outward, -outward, new D3(0, 0, 1), new D3(0, 0, -1) }; var (gp, _, gr, _) = FramePose(s.LandedAt); var ginv = gr.Inv(); var fwd = (ginv * (s.Rot * D3.Forward)).With(1, 0).Norm();
         foreach (var n in sides) foreach (var along in new[] { 0.0, 3, -3 })
         {
@@ -144,14 +156,14 @@ public partial class World
     /// <summary>A parked rover driven up beside a landed ship goes into her hold, if there is room.</summary>
     void LoadRover(Player p, Rover v)
     {
-        if (v.Rider != "" || !May(p, v.Owner)) return; if (v.Tray.Count > 0) { Tell(p, "Take what is on the tray off first"); return; } var (vp, _) = RoverPose(v); var s = Ships.Where(x => x.Landed && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad).MinBy(x => EnvGap(x, vp)); if (s == null) { Tell(p, "Drive it up beside a landed ship of yours to load it"); return; }
+        if (v.Rider != "" || !May(p, v.Owner)) return; if (v.Tray.Count > 0) { Tell(p, "Take what is on the tray off first"); return; } var (vp, _) = RoverPose(v); var s = Ships.Where(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad).MinBy(x => EnvGap(x, vp)); if (s == null) { Tell(p, "Drive it up beside a landed or docked ship of yours to load it"); return; }
         if (s.HoldMax - s.CargoBulk() < Items.Get("rover").Bulk) { Tell(p, $"No room in the hold of {s.Name}"); return; } Rovers.Remove(v); AddCargo(s, "rover", 1); Tidy(); Tell(p, $"Rover loaded into the hold of {s.Name}"); Event("rover_out", p.Id, 0.8);
     }
     /// <summary>What a parked rover is near enough to charge from, by name: a landed ship of its owner's (or one they share with) within loading distance, or the charging posts of an outpost (within <see cref="RoverPost"/> of it). Null for nothing, or when it is full.</summary>
     public string? Charger(Rover v)
     {
         if (v.Rider != "" || v.Battery >= 100) return null; var (vp, _) = RoverPose(v); var o = Who(v.Owner);
-        if (Ships.FirstOrDefault(x => x.Landed && !x.Destroyed && (x.Owner == v.Owner || o != null && May(o, x.Owner)) && (x.Pos - vp).LengthSq < 80 * 80 && EnvGap(x, vp) < RoverLoad) is { } s) return s.Name;
+        if (Ships.FirstOrDefault(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && (x.Owner == v.Owner || o != null && May(o, x.Owner)) && (x.Pos - vp).LengthSq < 80 * 80 && EnvGap(x, vp) < RoverLoad) is { } s) return s.Name;
         foreach (var st in Sys.Sites) { if (st.Type != "Outpost" || st.Ground != v.Frame) continue; var (sp, _, sr, _) = FramePose(st.Id); if ((sr.Inv() * (vp - sp)).With(1, 0).Length < RoverPost) return st.Name; }
         return null;
     }
@@ -173,7 +185,7 @@ public partial class World
     /// <summary>What a rover offers to somebody looking at it.</summary>
     Aim RoverAim(Player p, string key)
     {
-        if (RoverKey(key) is not { } v) return new(key, "", ""); var (vp, _) = RoverPose(v); bool near = Ships.Any(x => x.Landed && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad);
+        if (RoverKey(key) is not { } v) return new(key, "", ""); var (vp, _) = RoverPose(v); bool near = Ships.Any(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad);
         string name = $"Ground rover  battery {v.Battery:0}%" + (Charger(v) is { } ch ? $", charging from {ch}" : "") + (v.Tray.Count > 0 ? "  on the tray: " + string.Join(", ", v.Tray.Select(d => NameOf(d).ToLower())) : "");
         if (v.Rider != "") return new(key, name, "");
         if (p.Load is { } l) return TrayFits(v, l) ? new(key, name, "put it on the tray") : new(key, name, "", 0, "no room on the tray");

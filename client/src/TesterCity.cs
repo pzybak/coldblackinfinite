@@ -32,6 +32,15 @@ public partial class Tester
             p.Frame = st.Id; p.Walking = true; p.Seated = false; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = at; Aim2(p, look);
         }
         void Near(World w, Player p, Ship s, D3 at, D3 look, double el = 0.45) { Sun(w, p, el); var st = Port(w); var r = w.SiteRot(st); var c = w.SiteNow[st.Id].pos; s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.Pos = c + r * at; s.Vel = s.RefVel = w.SurfaceVel(C(w).Body, s.Pos, w.Now); s.Rot = Quat.Look(r * (look - at), r * D3.Up); s.Safe = true; p.Frame = s.Id; p.Seated = true; p.Pos = s.Def.Seat; p.Rot = Quat.Identity; p.Pitch = 0; }
+        /// <summary>A rover of the player's own in bay 1 or on the grounds outside its gate (port axes, which the ground frame there shares), and the player at its wheel or standing by.</summary>
+        Rover Rover_(World w, Player p, Ship s, bool inside, D3 at, D3 face, bool drive)
+        {
+            var st = Port(w); var f = inside ? st.Id : st.Ground; if (!inside) at = at.With(1, w.Floor(f, at)); var v = new Rover { Id = "rv1", Owner = p.Id, OwnerName = p.Name, Frame = f, Pos = at, Rot = Quat.Look(face, D3.Up), Battery = 77 }; w.Rovers.Clear(); w.Rovers.Add(v); s.Owner = p.Id;
+            if (drive) { p.Frame = f; p.Pos = at; p.Rot = v.Rot; p.Walking = false; p.Grounded = 3; p.Rides = v.Id; v.Rider = p.Id; p.Pitch = -0.05; p.Look = 0; } return v;
+        }
+        await Shot("pt-gate-drive", (w, p, s) => { In(w, p, s, new(-4, 0.02, -35), new(-20.4, 1.8, -44.45)); Rover_(w, p, s, true, new(-14, 0, -44.45), new(-1, 0, 0), true); }, 300, Seed);
+        await Shot("pt-gate-out", (w, p, s) => { In(w, p, s, new(-4, 0.02, -35), new(-20.4, 1.8, -44.45)); Rover_(w, p, s, false, new(-34, 0, -40), new(1, 0, 0.3), false); var st = Port(w); p.Frame = st.Ground; p.Walking = true; p.Pos = new D3(-48, 0, -26); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Aim2(p, new(-21, 3, -44)); }, 60, Seed);
+        await Shot("pt-gate-back", (w, p, s) => { In(w, p, s, new(-4, 0.02, -35), new(-20.4, 1.8, -44.45)); Rover_(w, p, s, false, new(-29.5, 0, -44.45), new(1, 0, 0), true); }, 300, Seed);
         await Shot("pt-concourse", (w, p, s) => In(w, p, s, new(15.5, 0.02, -28), new(11, 1.6, 10)), 60, Seed);
         await Shot("pt-hall", (w, p, s) => In(w, p, s, new(21, 0.02, 14), new(40, 3, -14)), 60, Seed);
         await Shot("pt-hall-city", (w, p, s) => In(w, p, s, new(30, 0.02, 10), new(36, 2.2, -30)), 60, Seed);

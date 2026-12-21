@@ -658,6 +658,27 @@ T("rovers: out of the hold of a landed ship, driven across the ground, out of th
     Is(least > 0.3, $"drove into her: {least:0.00} m"); for (int k = 0; k < 120; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3);
     Beside(); Is(w.Look(p) is { Alt: var al } && al.Contains("load"), $"no loading offered: {w.Look(p)}"); Alt(w, p); Is(s.Cargo.GetValueOrDefault("rover") == 1 && w.Rovers.Count == 0, $"not loaded: {s.Cargo.GetValueOrDefault("rover")}");
 });
+T("rovers: out of a docked ship onto her bay floor, out through the bay's gate onto a city port's grounds and back in, and loaded again; the bay pumped down for it where the air is unfit", () =>
+{
+    foreach (ulong seed in new ulong[] { 5, 1 })
+    {
+        var w = World.Create(seed, "T", false, true); var p = w.Players[0]; var c = w.Sys.Cities[0]; var port = w.Sys.Sites.First(x => x.Id == c.Id); var d = w.DefOf(port); w.Submit(p.Id, new CCheat("dock " + port.Name)); Run(w, 3);
+        var s = w.Ships.First(x => x.Owner == p.Id); Is(s.Dock == DockState.Docked && s.DockedAt == port.Id && s.Bay >= 0, $"not docked: {s.Dock} at {s.DockedAt}"); var bay = d.Berths[s.Bay];
+        s.Cargo["rover"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3);
+        w.Events.Clear(); w.Submit(p.Id, new CItem("take", "rover")); w.Tick(); Is(w.Rovers.Count == 1, $"not out: {w.Rovers.Count} rovers; {string.Join(" / ", w.Events.Select(e => e.Kind + " " + e.Text))}; room {w.RoomOf(p)}"); var v = w.Rovers[0]; Is(v.Frame == port.Id && d.RoomAt(v.Pos + D3.Up * 0.5) == bay.Room, $"not on the bay floor: {v.Frame} {v.Pos}");
+        void Face(D3 wp) { var (fp, _, fr, _) = w.FramePose(p.Frame); var aim = fr.Inv() * (wp - fp) - p.Eye; p.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p.Pitch = Math.Asin(aim.Norm().Y); }
+        void Beside() { p.Frame = v.Frame; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = v.Pos + v.Rot * new D3(2.4, 0, 0); if (double.IsFinite(w.Floor(p.Frame, p.Pos))) p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Run(w, 0.3); Face(w.RoverPose(v).pos + w.RoverPose(v).rot * new D3(0, 0.8, 0)); }
+        Beside(); Hold(w, p, 0.2); Is(p.Rides == v.Id, $"not in the seat: {w.Look(p)?.Key}; p {p.Frame} {p.Pos} rover {v.Frame} {v.Pos}, dead {p.Dead} asleep {p.Asleep} seated {p.Seated} terminal {p.AtTerminal} black {p.Blackout:0.0} walking {p.Walking}");
+        int opened = -1, tick = 0; double least = 1;
+        bool To(D3 at, double secs) { for (int k = 0; k < secs * 60; k++, tick++) { var to = (at - p.Pos).With(1, 0); if (to.Length < 1.2) { for (int q = 0; q < 90; q++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } return true; } p.Rot = Quat.Look(to.Norm(), D3.Up); w.Submit(p.Id, new CInput(new() { Z = p.Vel.Length > 4 ? 0 : -1 })); w.Tick(); if (s.Gate == 2 && opened < 0) opened = tick; least = Math.Min(least, s.BayP); } return false; }
+        var o = bay.Place(new D3(-12.5, 0, 5.95)); var lawn = bay.Place(new D3(-40, 0, 5.95));
+        Is(To(lawn, 40) && p.Frame == port.Ground, $"not out on the grounds: frame {p.Frame}, at {p.Pos}, gate {s.Gate}, bay air {s.BayP:0.00}"); Console.WriteLine($"        {(c.Sealed ? "sealed" : "open")} city: the gate open after {opened / 60.0:0.0} s, the bay air down to {least:0.00}");
+        Is(c.Sealed ? least < 0.05 : least > 0.99, $"the bay air went to {least:0.00}"); Run(w, c.Sealed ? 20 : 4); Is(s.Gate == 0 && s.BayP >= 1 && !w.DoorIsOpen(port.Id, d.Gates[s.Bay]), $"the gate not shut behind: {s.Gate}, bay air {s.BayP:0.00}");
+        Is(To(o, 40) && To(bay.Place(new D3(-7.5, 0, 5.95)), 20) && p.Frame == port.Id && d.RoomAt(p.Pos + D3.Up * 0.5) == bay.Room, $"not back in the bay: frame {p.Frame}, at {p.Pos}, gate {s.Gate}");
+        Run(w, c.Sealed ? 20 : 4); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.5); Is(p.Rides == "" && p.Walking, "not out of the seat");
+        Beside(); Is(w.Look(p) is { Alt: var al } && al.Contains("load"), $"no loading offered: {w.Look(p)}"); Alt(w, p); Is(s.Cargo.GetValueOrDefault("rover") == 1 && w.Rovers.Count == 0, $"not loaded: {s.Cargo.GetValueOrDefault("rover")}");
+    }
+});
 T("rovers: an extractor on the tray rides along, two canisters fit where a second extractor does not, and a loaded tray keeps it out of the hold", () =>
 {
     var w = Landed(out var s, out var b, out var p); s.Cargo["rover"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3);

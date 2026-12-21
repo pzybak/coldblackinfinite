@@ -5,6 +5,7 @@ import harbour as B, outpost as O
 C0, C1, Z, X, S, N, H = 8.0, 18.0, 67.0, 48.0, -24.0, 18.0, 9.0
 LX, LL = 33.0, 4.0; L1 = S - 0.4; L0 = L1 - LL   # the street airlock across the hall's south wall
 BAYS = (-50.4, -16.8, 16.8, 50.4)
+GZ0, GZ1, GH = 4.0, 7.9, 4.2   # the vehicle gate in each bay's back wall, bay axes (sim/BayGates.cs GateBox): x -13 to -12
 PAL = dict(deck="deck_grey", plate="dplate", low="concrete_pale", high="corr_white", belt="paint_teal", line="line_white", dark="hull_slate", pier="hull_pale", crane="paint_teal", frame="hull_slate")
 def new(name, seed, limit=1.3, reach=1.0): s = Set(name, seed); s.limit, s.reach = limit, reach; return s
 
@@ -119,6 +120,34 @@ def lock():
     O.fitting(s, LX - 0.5, LX + 0.5, (L0 + L1) / 2, 2.98)
     return s
 
+# ---------------------------------------------------------------- the vehicle gate
+def bay_walls(s, p):
+    """The bay's walls as every station has them, with the gate cut through the back one, a surround and a way through the wall to the grounds."""
+    for side, at, a, b in (("l", -12, -16, 16), ("r", 16, -16, 16), ("f", -16, -12, 16), ("b", 16, -12, 16)):
+        u0, u1 = on(s, side, at, a, b); H = B.HOLES if side == "r" else O.hol("l", (GZ0, GZ1, 0, GH)) if side == "l" else []
+        clad(s, u0, u1, 0.25, 2.9, p["low"], 1.4, 1.32, H, 0.012, 0.03, 0.006, wear=0.8); clad(s, u0, u1, 3.5, 10.4, p["high"], 2.0, 1.73, H, 0.014, 0.03, 0.006, wear=0.5); band(s, u0, u1, 0, 0.25, 0.06, "iron", 0.008, H); band(s, u0, u1, 2.9, 3.5, 0.045, p["belt"], 0.006, H); band(s, u0, u1, 2.9, 2.94, 0.055, p["line"], 0.003, H); band(s, u0, u1, 3.46, 3.5, 0.055, p["line"], 0.003, H); band(s, u0, u1, 10.4, 11, 0.12, p["dark"], 0.01)
+        for y, r, m in ((9.3, 0.13, "pipe"), (9.65, 0.07, "copper"), (8.95, 0.06, "steel")):
+            s.cyl((u0, y, 0.3), (u1, y, 0.3), r, m, 18); n = int((u1 - u0) / 4)
+            for i in range(n): x = u0 + 2 + i * 4; B.flange(s, (x, y, 0.3), (1, 0, 0), r, "iron", 8)
+        for i in range(int((u1 - u0) / 2)): x = u0 + 1 + i * 2; s.box(x - 0.03, x + 0.03, 8.8, 9.8, 0.02, 0.06, "iron", 0.004); s.box(x - 0.03, x + 0.03, 8.8, 8.86, 0.02, 0.36, "iron", 0.004)
+    u0, u1 = on(s, "l", -12, GZ0, GZ1); portalframe(s, u0, u1, 0, GH, p["frame"], p["line"], 0.3, 0.12, 0.2)
+    for a, b in ((u0 - 0.3, u0 - 0.06), (u1 + 0.06, u1 + 0.3)): s.box(a, b, 0, 1.2, 0.12, 0.14, "hazard_big", 0)   # struck jambs
+    s.box(u0 + 0.6, u1 - 0.6, GH + 0.42, GH + 0.72, 0.0, 0.1, p["dark"], 0.01); s.box(u0 + 0.7, u1 - 0.7, GH + 0.5, GH + 0.64, 0.1, 0.11, "glow_amber", 0)   # the lamp over it
+    off(s)
+    # the way through the wall: reveals, a lintel and a sill plate, and the lane painted in from it
+    for z in (GZ0, GZ1): s.box(-13, -12, 0, GH, z - 0.02 if z == GZ0 else z, z if z == GZ0 else z + 0.02, "hull_slate", 0.004)
+    s.box(-13, -12, GH, GH + 0.02, GZ0, GZ1, "hull_slate", 0.004); s.box(-13.02, -11.98, -0.01, 0.006, GZ0, GZ1, "dplate", 0.003); s.box(-12.02, -11.92, 0, 0.012, GZ0, GZ1, "hazard", 0)
+    for z in (GZ0 + 0.3, GZ1 - 0.45): s.box(-11.9, -4.2, -0.01, 0.003, z, z + 0.15, "line_white", 0)
+    for k in range(6): x = -11.4 + k * 1.2; s.box(x, x + 0.5, -0.01, 0.003, (GZ0 + GZ1) / 2 - 0.08, (GZ0 + GZ1) / 2 + 0.08, "line_white", 0)
+def gate():
+    """The gate's door, a shutter of ribbed slats with a rubber sill and a struck bottom rail, drawn in its own axes: across z, bottom at y 0, rising into the wall when it opens."""
+    s = new("pt_gate", 212, 1.4, 1.2); w = (GZ1 - GZ0) / 2 + 0.06; n = 14; h = (GH + 0.04) / n
+    for i in range(n): y = i * h; s.box(-0.04, 0.04, y + 0.01, y + h - 0.01, -w, w, "hull_pale", 0.012, wear=0.5); s.box(-0.055, 0.055, y + h - 0.035, y + h - 0.012, -w, w, "hull_slate", 0.004)
+    s.box(-0.07, 0.07, 0, 0.3, -w, w, "hazard_big", 0.01); s.box(-0.06, 0.06, -0.01, 0.02, -w, w, "rubber", 0.004)
+    for z in (-w + 0.04, w - 0.04): s.box(-0.06, 0.06, 0, GH, z - 0.04, z + 0.04, "steel", 0.004)
+    for z in (-0.9, 0.9): s.box(-0.045, 0.045, 1.6, 2.0, z - 0.5, z + 0.5, "glass_smoke", 0.004)   # two vision panes
+    return s
+
 # ---------------------------------------------------------------- outside
 def skin(s, x0, x1, z0, z1, y1, holes=None, sides="lrfb", mat="hull_pale", bay=3.2):
     """Outer walls of pale composite panel in tall bays, a slim dark joint between, a lit line under the parapet."""
@@ -129,7 +158,12 @@ def skin(s, x0, x1, z0, z1, y1, holes=None, sides="lrfb", mat="hull_pale", bay=3
         s.box(u0, u1, y1 - 0.5, y1, 0.0, 0.3, "hull_slate", 0.02); s.box(u0, u1, y1 - 0.62, y1 - 0.56, 0.06, 0.1, "glow_panel", 0); off(s)
 def outer():
     s = new("pt_out", 209, 12.0, 5.0); pads = [(-21.0, 5.0, z - 15, z + 17) for z in BAYS]
-    skin(s, -21.4, C0 + 0.2, -Z - 0.6, Z + 0.6, 14.9, bay=4.2)
+    skin(s, -21.4, C0 + 0.2, -Z - 0.6, Z + 0.6, 14.9, dict(l=[(z + GZ0, z + GZ1, -0.5, GH) for z in BAYS]), bay=4.2)
+    for z in BAYS:   # each bay's gate seen from the grounds: a deep surround struck with hazard paint, a lamp over it, and a concrete apron
+        u0, u1 = on(s, "r", -21.4, z + GZ0, z + GZ1); s.box(u0 - 0.5, u0, -0.5, GH + 0.5, 0, 0.35, "hull_slate", 0.02); s.box(u1, u1 + 0.5, -0.5, GH + 0.5, 0, 0.35, "hull_slate", 0.02); s.box(u0 - 0.5, u1 + 0.5, GH, GH + 0.5, 0, 0.35, "hull_slate", 0.02)
+        for a, b in ((u0 - 0.5, u0), (u1, u1 + 0.5)): s.box(a, b, 0, 1.4, 0.35, 0.36, "hazard_big", 0)
+        s.box(u0, u1, GH + 0.55, GH + 0.8, 0, 0.3, "hull_slate", 0.01); s.box(u0 + 0.2, u1 - 0.2, GH + 0.6, GH + 0.75, 0.3, 0.31, "glow_amber", 0); off(s)
+        s.box(-29.4, -21.4, -0.6, 0.0, z + GZ0 - 1.2, z + GZ1 + 1.2, "concrete_pale", 0.02); s.box(-21.6, -21.4, 0, 0.012, z + GZ0, z + GZ1, "hazard", 0)
     roof = [(-21.4, C0 + 0.2, -Z - 0.6, Z + 0.6)]; [s.box(a, b, 14.5, 14.9, c, d, "hull_pale", 0.02) for a, b, c, d in cut(roof, pads)]
     for a, b, c, d in pads:
         s.box(a, b, 14.5, 14.98, c, d, "pad_deck", 0.01); ring_(s, a, b, c, d, 1.0, 14.9, 15.1, "hull_slate", 0.04); ring_(s, a + 1.2, b - 1.2, c + 1.2, d - 1.2, 0.3, 14.98, 15.02, "line_big", 0.01)
@@ -151,6 +185,6 @@ def outer():
     c = (-20.0, 14.9, -Z); s.cyl(c, (c[0], 34, c[2]), 0.25, "hull_slate", 10); s.box(c[0] - 0.3, c[0] + 0.3, 34, 34.4, c[2] - 0.3, c[2] + 0.3, "glow_red", 0.02)
     return s
 
-ALL = {"pt_concourse": concourse, "pt_hall": hall, "pt_clinic": clinic, "pt_bar": bar, "pt_lock": lock, "pt_out": outer, "pt_bay": lambda: B.bay("pt_bay", 205, PAL), "pt_shutter": lambda: B.shutter("pt_shutter", "hull_pale"),
+ALL = {"pt_concourse": concourse, "pt_hall": hall, "pt_clinic": clinic, "pt_bar": bar, "pt_lock": lock, "pt_out": outer, "pt_bay": lambda: B.bay("pt_bay", 205, dict(PAL, walls=bay_walls)), "pt_gate": gate, "pt_shutter": lambda: B.shutter("pt_shutter", "hull_pale"),
        "pt_leaf_l": lambda: leaf("pt_leaf_l", 1.0, 2.6, "hull_pale", "glass_frost", "hull_slate")}
 ROOMS = ["pt_concourse", "pt_hall", "pt_clinic", "pt_bar", "pt_lock"]

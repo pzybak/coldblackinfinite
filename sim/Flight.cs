@@ -261,6 +261,7 @@ public partial class World
                     else if (s.BayP < 1 && Pump(s, 1, dt) && !Mirror) Arrive(s, st);
                     break;
                 }
+                if (s.Venting) s.Gate = 0; else if (Gate(s, st, dt)) break;   // the gate has the bay's air
                 if (s.Venting) { if (Pump(s, 0, dt)) { s.Venting = false; s.DoorOpen[s.Def.LockOut] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0; } }
                 else if (s.BayP < 1 && Pump(s, 1, dt) && !Mirror) Arrive(s, st);
                 break;

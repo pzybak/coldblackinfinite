@@ -15,7 +15,7 @@ public partial class StructureDef
     static StructureDef MakePort()
     {
         const double C0 = PtC0, C1 = PtC1, Z = PtZ, X = PtX, S = PtS, N = PtN, H = PtH, LX = PtLockX, L0 = S - 0.4 - PtLockLen, L1 = S - 0.4;
-        var d = new StructureDef { Id = "port", Gravity = true, Air = true, Envelope = Box.Of(-20.6, X + 0.2, -0.2, 11.6, L0 - 0.6, Z + 0.2), Clinic = new(25.2, 0.05, 25.2), ClinicYaw = Math.PI };
+        var d = new StructureDef { Id = "port", Gravity = true, Air = true, Envelope = Box.Of(-26.5, X + 0.2, -0.2, 11.6, -Z - 0.6, Z + 0.6)   /* every bay, and the ways out through their gates */, Clinic = new(25.2, 0.05, 25.2), ClinicYaw = Math.PI };
         d.Room("Concourse", C0, C1, 0, 6, -Z, Z);
         d.Room("Terminal hall", C1 + 0.4, X, 0, H, S, N);
         d.Room("Clinic", C1 + 0.4, 32, 0, 3.4, N + 0.4, 32);
@@ -31,7 +31,7 @@ public partial class StructureDef
         d.Prop("lockcall", Fx.AirlockPanel, Box.Of(LX + 1.4, LX + 1.8, 1.15, 1.65, S, S + 0.06), PZ, "Airlock control", 1, 1, false);
         // tall windows: the hall onto the street either side of the lock, and its east wall onto the city
         Box[] views = { Box.Of(20, 30.4, 1, 7.4, S - 0.4, S), Box.Of(35.6, 46, 1, 7.4, S - 0.4, S), Box.Of(X, X + 0.4, 1, 8, -20, 14) };
-        d.Shell(0.2, d.Doors.Select(x => x.Box).Concat(d.BayCuts()).Concat(views).ToList(), "station"); d.FitBays();
+        d.AddGates(); d.Shell(0.2, d.Doors.Select(x => x.Box).Concat(d.BayCuts()).Concat(views).ToList(), "station"); d.FitBays();
         foreach (var v in views) d.Glass.Add(new(v.Size.X < v.Size.Z ? Box.Of(v.Center.X - 0.02, v.Center.X + 0.02, v.Min.Y, v.Max.Y, v.Min.Z, v.Max.Z) : Box.Of(v.Min.X, v.Max.X, v.Min.Y, v.Max.Y, v.Center.Z - 0.02, v.Center.Z + 0.02), "glass"));
         void Sd(double x0, double x1, double y0, double y1, double z0, double z1, string m = "prop") => d.Solids.Add(new(Box.Of(x0, x1, y0, y1, z0, z1), m));
 
@@ -60,7 +60,7 @@ public partial class StructureDef
 
         // ---- outside: the hangar with the pads on its roof, the concourse along it, the hall standing taller, the low wing of clinic and bar, and the porch round the street lock
         void Ext(double x0, double x1, double y0, double y1, double z0, double z1) => d.Exterior.Add(new(Box.Of(x0, x1, y0, y1, z0, z1), "station_hull"));
-        Ext(-21.4, C0 + 0.2, -4, 14.9, -Z - 0.4, Z + 0.4); Ext(C0, C1 + 0.6, -4, 6.6, -Z - 0.4, Z + 0.4); Ext(C1 + 0.2, X + 0.6, -4, H + 0.6, S - 0.6, N + 0.6); Ext(C1 + 0.2, X + 0.6, -4, 4.6, N, 32.6);
+        foreach (var h in d.GatedHangar(-21.4, C0 + 0.2, -4, 14.9, -Z - 0.4, Z + 0.4)) d.Exterior.Add(new(h, "station_hull")); Ext(C0, C1 + 0.6, -4, 6.6, -Z - 0.4, Z + 0.4); Ext(C1 + 0.2, X + 0.6, -4, H + 0.6, S - 0.6, N + 0.6); Ext(C1 + 0.2, X + 0.6, -4, 4.6, N, 32.6);
         Ext(LX - 2.2, LX - 1, -4, 3.4, L0 - 0.4, S - 0.4); Ext(LX + 1, LX + 2.2, -4, 3.4, L0 - 0.4, S - 0.4); Ext(LX - 1, LX + 1, 2.6, 3.4, L0 - 0.4, S - 0.4);
         return d;
     }

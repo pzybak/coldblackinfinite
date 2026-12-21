@@ -35,7 +35,7 @@ public partial class RoverView : Node3D
     /// <summary>What the rover's own instruments know: its speed and charge, which way it heads, and the beacons it hears: the camps on this ground, and the places its driver's work is at.</summary>
     string Readout(World w, Player me)
     {
-        int b = w.GroundBody(me.Frame); if (b < 0) return ""; var (fp, _, fr, _) = w.FramePose(me.Frame); var inv = w.BodyRot(b, w.BodyAt).Inv(); var R = w.Sys.Bodies[b].R; D3 Dir(D3 wp) => inv * (wp - w.BodyNow[b]).Norm();
+        int b = w.GroundBody(me.Frame); if (b < 0 && w.Sys.Sites.FirstOrDefault(s => s.Id == me.Frame) is { Ground: not "" } st) b = w.GroundBody(st.Ground); if (b < 0) return "";   /* in a port's bay: on the ground it stands on */ var (fp, _, fr, _) = w.FramePose(me.Frame); var inv = w.BodyRot(b, w.BodyAt).Inv(); var R = w.Sys.Bodies[b].R; D3 Dir(D3 wp) => inv * (wp - w.BodyNow[b]).Norm();
         var here = Dir(fp + fr * me.Pos); var ahead = Dir(fp + fr * (me.Pos + (me.Rot * D3.Forward).With(1, 0).Norm() * 50)); double hdg = World.BearingDeg(here, ahead), sp = me.Vel.With(1, 0).Length * 3.6;
         string Beacon(string tag, D3 n) { double km = (n - here).Length * R / 1000, brg = World.BearingDeg(here, n); var nm = tag.Length > 12 ? tag[..12] : tag; return $"{nm,-12} {(km < 10 ? $"{km:0.0}" : $"{km:0}"),5} km {brg:000}"; }
         var lines = new List<string> { $"{sp,3:0} km/h   BAT {V.Battery:0}%", $"HDG {hdg:000} {World.Compass(hdg).ToUpper()}" };

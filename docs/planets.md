@@ -132,6 +132,14 @@ The user's rule: a society trades through its stations, where ships come and go 
 - **Tests and scenes:** "rovers: out of the hold of a landed ship …", "driving a rover is predicted …"; scenes `gr-rover-out`, `gr-rover-seat`.
 - **The cargo tray** (21 December, `Rover.Tray`, `World.OnTray`, `OffTray`): looking at a parked rover with something big in both hands, E puts it on the tray behind what is there; with free hands, the alternate use takes the last thing off. The tray is 0.9 m long: one extractor, or two canisters, or a canister and a small part. What is on it rides along, is saved and sent to the other players with the rover, and shows in the rover's name. A rover with things on its tray will not go into a hold. The model's painted-on crate is gone; `RoverView.Tray` draws what is there. Shots `gr-rover-tray`, `-tray2`.
 - **Charging** (21 December, `World.Charge`): a parked rover within loading distance of a landed ship of its owner's (or one they share with) charges from her, and one parked within 90 m of an outpost (`RoverPost`) from its posts (two charging points on the hangar wall beside the airlock porch, `op_charger`; shot `op-charger`), empty to full in 30 minutes (`RoverCharge`); its name says where from while it does. A stowed rover still comes out full.
+- **Out of a city port's bays** (21 December, `sim/BayGates.cs`, at the user's call that a rover should drive out of the dock, through an airlock if need be): each bay of a city port has a vehicle gate in its back wall, which faces the port's lawns (`StructureDef.Gates`, `GateBox`; models `pt_bay`, `pt_out`, the shutter `pt_gate`, drawn by `PortView`).
+  - Taken out of the hold of a ship docked there, the rover comes down onto the bay floor facing the gate (`GateDeploy`).
+  - A rover driven to within 10 m of the gate (`GateCall`) by somebody who may use the ship in the bay opens it, from inside or out. The gate stays open while anything stands in it.
+  - The bay is the airlock. Where the outside air is fit to breathe the gate just opens. Where it is not, the bay is pumped down first (held, as for a departure, while anybody unsuited is on its floor) and filled again once the gate shuts (`Ship.Gate`: 0 shut, 1 opening, 2 open, 3 shutting).
+  - Past the gate the driver goes from the port's frame to the ground frame it stands in (`OutOfGate`, `IntoGate`), and back.
+  - A docked ship takes a rover back into her hold, and charges one, as a landed one does.
+  - Test: "rovers: out of a docked ship onto her bay floor, out through the bay's gate …" (seeds 5, open air, and 1, sealed). Shots `pt-gate-drive`, `pt-gate-out`, `pt-gate-back`.
+  - Fixed on the way: the port's envelope covered only half its hangar, so bay 1 counted as outside; and boxes under a rover's wheels (a station's floor) counted as walls.
 - **Not yet:** a passenger seat; a pressurised cab; rovers at camps for hire.
 
 #### Cities (21 December 2026, first pass)

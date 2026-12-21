@@ -50,11 +50,23 @@ public partial class PortView : HallView
         base._Process(dt); if (_outL == null || W == null) return; float want = W.DoorIsOpen(Site.Id, D.OutOut) ? 1 : 0; if (want == _outO) return; _outO = _outO < 0 ? want : Mathf.MoveToward(_outO, want, (float)dt * 2.6f);
         float o = Mathf.SmoothStep(0, 1, _outO); _outL.Position = new(-0.5f - o * 1.0f * 0.97f, 0, 0); _outR!.Position = new(0.5f + o * 1.0f * 0.97f, 0, 0);
     }
+    readonly List<Node3D> _gates = new(); float[] _gateO = Array.Empty<float>();
+    /// <summary>Each bay's vehicle gate (sim/BayGates.cs): its shutter rises into the wall when the sim has it open, and while it is up the bay can be seen from the grounds.</summary>
+    void Gates()
+    {
+        foreach (var b in D.Berths) { var n = Models.Make("pt_gate", this); n.Position = b.Place(new D3((StructureDef.GateBox.Min.X + StructureDef.GateBox.Max.X) / 2, 0, StructureDef.GateBox.Center.Z)).V(); n.Rotation = new(0, b.Turn * Pi / 2, 0); _gates.Add(n); } _gateO = new float[_gates.Count];
+    }
+    public override void Sync(World w, float dt, Player p)
+    {
+        if (_gates.Count == 0 && D.Gates.Count > 0) Gates();
+        for (int k = 0; k < _gates.Count; k++) { float want = w.DoorIsOpen(Site.Id, D.Gates[k]) ? 1 : 0; _gateO[k] = Mathf.MoveToward(_gateO[k], want, dt * 0.55f); _gates[k].Position = _gates[k].Position with { Y = Mathf.SmoothStep(0, 1, _gateO[k]) * 4.15f }; Bays[k].Peek = _gateO[k] > 0.01f; }
+        base.Sync(w, dt, p);
+    }
     protected override void See(Vector3 e, int at, bool[] see) { for (int i = 0; i < see.Length; i++) see[i] = true; }
     protected override DockStyle Docks() => new("pt_bay", "eef4ff", "a0a8b0", 0.8f, "pt_shutter", Signs: bd =>
     {
         const float l = Pi / 2, r = -Pi / 2; bd.Sign(Art.StationId(Site), 4.8f, 6.0f, -15.955f, 0, 8.5f, 1.98f, 0.2f, 0.5f); bd.Sign(Number(bd.I + 1, "2fb8c0"), -2.6f, 7.6f, -15.955f, 0, 5.2f, 5.2f, 0.2f, 0.3f);
-        bd.Plaque(Art.Way(Tint, ("walk", "CONCOURSE", "up")), 15.82f, 3.72f, 0, r, 3.4f, 0.53f, 1.1f); bd.Sign(Art.Caution("LIFT MOVES", "When the light turns, stand behind the line.", "up"), -11.955f, 2.0f, 5.95f, l, 1.8f, 1.01f, 0.2f);
+        bd.Plaque(Art.Way(Tint, ("walk", "CONCOURSE", "up")), 15.82f, 3.72f, 0, r, 3.4f, 0.53f, 1.1f); bd.Sign(Art.Caution("LIFT MOVES", "When the light turns, stand behind the line.", "up"), -11.955f, 2.0f, -5.95f, l, 1.8f, 1.01f, 0.2f);   /* beside the gate's place, not in it */
         bd.Sign(Art.Logo(Site.Companies[0], 256, 4.2f, true), 0.4f, 6.0f, 15.955f, Pi, 6.4f, 1.5f, 0.2f, 0.12f);
     });
     protected override void Outside()

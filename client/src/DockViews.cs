@@ -7,7 +7,8 @@ public record DockStyle(string Model, string Light, string Tint, float Power = 1
 /// <summary>One bay with its shaft, doors, lift and pad, in the bay's own axes. Draws its inside only when somebody could see it.</summary>
 public partial class BayView : Node3D
 {
-    const float Drop = (float)StructureDef.ShaftDrop, Pi = Mathf.Pi; public BerthDef B = null!; public int I; public StationView At = null!; public DockStyle Style = null!; public Node3D In = null!, Pad = null!, Flat = null!; public string No => $"{I + 1:00}";
+    const float Drop = (float)StructureDef.ShaftDrop, Pi = Mathf.Pi; public BerthDef B = null!; public int I; /// <summary>Set while something lets the bay be seen from outside besides its roof: a gate open in its wall.</summary>
+    public bool Peek; public StationView At = null!; public DockStyle Style = null!; public Node3D In = null!, Pad = null!, Flat = null!; public string No => $"{I + 1:00}";
     Node3D _shL = null!, _shR = null!, _lift = null!, _blind = null!; OmniLight3D _warn = null!; readonly List<SpotLight3D> _flood = new(); readonly List<MeshInstance3D> _run = new(); readonly List<Light3D> _keys = new(); ReflectionProbe _probe = null!; int _settle; float _open, _t; Node3D? _hull; string _who = "";
     public override void _Ready()
     {
@@ -80,7 +81,7 @@ public partial class BayView : Node3D
         else if (t is { Call: Visit.Lowering or Visit.Raising or Visit.Berthed }) { down = (float)(w.CallerPose(t, now).pos.Y - B.Pad.Y); busy = t.Call != Visit.Berthed; }
         down = Mathf.Clamp(down, -Drop, 0); drop = -down / Drop; _lift.Position = new(0, down + (down < -14.9f ? 0.012f : 0), 0); foreach (var l in _flood) l.LightEnergy = 16 * Mathf.Clamp(1 + down / 8, 0, 1);
         _open = Mathf.MoveToward(_open, busy && drop < 0.8 ? 1 : 0, dt * 0.5f); if (busy) _open = Mathf.Max(_open, drop < 0.85 ? 1 : 0); _shL.Position = new(-_open * 9.2f, 0, 0); _shR.Position = new(_open * 9.2f, 0, 0); _warn.LightEnergy = busy ? 5 * Mathf.Max(0, Mathf.Sin(_t * 5)) : 0;
-        bool see = show || outside && _open > 0.01f; In.Visible = see; _blind.Visible = !see; Pad.Visible = outside; _lift.Visible = see || outside; foreach (var l in _keys) l.ShadowEnabled = here; if (see && _settle < 3 && ++_settle == 3) _probe.OriginOffset += new Vector3(0, 0.001f, 0);
+        bool see = show || outside && (_open > 0.01f || Peek); In.Visible = see; _blind.Visible = !see; Pad.Visible = outside; _lift.Visible = see || outside; foreach (var l in _keys) l.ShadowEnabled = here; if (see && _settle < 3 && ++_settle == 3) _probe.OriginOffset += new Vector3(0, 0.001f, 0);
         Pressure(w, dt, see, here);
         if (Pad.Visible) for (int i = 0; i < _run.Count; i++) _run[i].Visible = Mathf.PosMod(_t * 14 - i, 24) < 16;
         // a trader's ship, if one is calling

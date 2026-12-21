@@ -44,7 +44,7 @@ public partial class World
     /// <summary>A point in an outpost's axes measured from the middle of the outside of its outer door, with z pointing away from the building.</summary>
     static D3 Rel(StructureDef d, D3 l) { var b = d.Doors[d.OutOut].Box; return new D3(l.X - b.Center.X, l.Y - b.Min.Y, b.Min.Z - l.Z); }
     /// <summary>The air in an outpost frame where somebody stands, or null where it is the station's own: the lock's, or none outside its rooms.</summary>
-    double? OutpostAir(Player p) { if (Site(p.Frame) is not { Def: "station" } s || DefOf(s).OutLock < 0) return null; var d = DefOf(s); int r = d.RoomAt(p.Pos + p.Up * 0.6); return r == d.OutLock ? LockOf(s.Id)!.P : r < 0 ? 0 : null; }
+    double? OutpostAir(Player p) { if (Site(p.Frame) is not { Def: "station" } s || DefOf(s).OutLock < 0) return null; var d = DefOf(s); int r = d.RoomAt(p.Pos + p.Up * 0.6); return r == d.OutLock ? LockOf(s.Id)!.P : r < 0 ? (GroundBody(s.Ground) is >= 0 and var gb && Air.Fit(Sys.Bodies[gb]) ? 1 : 0) : null; }   /* out of its rooms (in a gate) it is the outside air */
     /// <summary>Out through the open outer door: into the ground frame the outpost stands in. True when it moved them.</summary>
     bool OutOfOutpost(Player p)
     {
@@ -58,7 +58,7 @@ public partial class World
             if (s.Ground == "" || DefOf(s) is not { OutLock: >= 0 } d) continue; var (fp, _, fr, _) = FramePose(s.Id); var l = fr.Inv() * (wp - fp); if (l.With(1, 0).Length > 300) continue;
             if (p.Frame != s.Ground) { Carry(p, s.Ground); return true; }
             var r = Rel(d, p.Pos); if (LockOf(s.Id)!.Out && r.Z < 0.05 && Math.Abs(r.X) < d.Doors[d.OutOut].Box.Size.X / 2 && r.Y < 1) { Carry(p, s.Id); return true; }
-            return false;
+            return IntoGate(p, s, d);
         }
         return false;
     }
@@ -67,5 +67,6 @@ public partial class World
     {
         if (OutpostIn(ground) is not { } s) return; var d = DefOf(s); var q = Box.At(at, r * 2, r * 2, r * 2); foreach (var b in d.Exterior) if (b.Box.Hits(q)) _near.Add(b.Box);
         if (d.OutOut >= 0 && LockOf(s.Id) is { Out: false } && d.Doors[d.OutOut].Box.Hits(q)) _near.Add(d.Doors[d.OutOut].Box);
+        foreach (var g in d.Gates) if (!DoorIsOpen(s.Id, g) && d.Doors[g].Box.Hits(q)) _near.Add(d.Doors[g].Box);   /* a shut gate */
     }
 }
