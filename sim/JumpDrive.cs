@@ -62,7 +62,7 @@ public partial class World
         s.SysId = to.Id; if (!s.Been.Contains(to.Id)) s.Been.Add(to.Id); _grav.Remove(s.Id); Enter(to.Id); var pos = Sys.Positions(Now); var sun = Sys.Bodies[0];
         var dir = (from.Ly - to.Ly).Norm(); if (dir.LengthSq < 0.5) dir = D3.Right; dir = (dir + new D3(0, 0.08, 0)).Norm(); s.Pos = dir * sun.R * JumpDrive.ArriveOut;
         for (int k = 0; k < 40 && InWell(s, pos) != null; k++) s.Pos *= 1.15;   /* a world close in to its star: out past its well */
-        var t = dir.Cross(D3.Up).Norm(); s.Vel = s.RefVel = t * Math.Sqrt(sun.Mu / s.Pos.Length); s.Rot = Quat.Look(-s.Pos, D3.Up); s.AngVel = D3.Zero; s.Throttle = 0; s.Strafe = s.Rates = D3.Zero;
+        var t = dir.Cross(D3.Up).Norm(); s.Vel = s.RefVel = t * Math.Sqrt(sun.Mu / s.Pos.Length); s.Rot = Quat.Look(-s.Pos, D3.Up); s.AngVel = D3.Zero; s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; Arrived(s);
     }
 
     /// <summary>The autopilot's jump: out of the gravity well in supercruise, the drive charged, the jump made; again at each star until the course's end.</summary>

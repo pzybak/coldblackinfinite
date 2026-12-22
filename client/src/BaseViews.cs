@@ -75,7 +75,7 @@ public partial class ModuleView : Node3D
         if (_term != null) { _term.Show(_lit && M.On ? M.Comp?.Term : null); _term.Poll(); }
         if (Mathf.Abs((float)M.Wear - _worn) > 0.01f || _drone != null && _away) Wear_();
         if (_beacon != null) { _blink = (_blink + dt) % 1.6f; _beacon.Visible = _lit && _blink < 0.25f; }
-        if ((_next -= dt) > 0) return; _next = 0.25f; var core = _core = w.CoreOf(M); var b = core != null ? w.BaseOf(core) : new() { M }; var (kwh, max) = w.Stored(b);
+        if ((_next -= dt) > 0) return; _next = 0.25f; var core = _core = w.CoreOf(M); var b = core != null ? w.BaseOf(core) : new() { M }; var (kwh, max) = w.Stored(b); _b = b; _kwh = kwh;
         if (_gauge != null) _gauge.Scale = new(Mathf.Max(0.001f, (float)(max > 0 ? kwh / max : 0)), 1, 1);
         for (int i = 0; i < 4; i++) if (_cells[i] != null) _cells[i]!.Visible = i < M.Cells;
         if (_screen != null) _screen.Text = Console_(w, b, kwh, max);
@@ -106,9 +106,9 @@ public partial class Main
         foreach (var (id, mv) in _modules.ToList()) if (!IsInstanceValid(mv) || w.Modules.All(x => x.Id != id)) { if (IsInstanceValid(mv)) mv.QueueFree(); _modules.Remove(id); }
         foreach (var m in w.Modules)
         {
-            var on = Holder(m.Frame); _modules.TryGetValue(m.Id, out var have); if (on == null) { if (have != null) have.Visible = false; continue; }
+            var on = Holder(m.Frame); _modules.TryGetValue(m.Id, out var have); if (on == null) { if (have != null) { have.Visible = false; have.Hush(); } continue; }
             if (have == null) { have = new ModuleView { M = m }; on.AddChild(have); _modules[m.Id] = have; } else if (have.GetParent() != on) have.Reparent(on, false);
-            have.M = m; have.Visible = true; have.Transform = new Transform3D(new Basis(Vector3.Up, m.Turn * Mathf.Pi / 2), m.Pos.V()); have.Tick(w, dt);
+            have.M = m; have.Visible = true; have.Transform = new Transform3D(new Basis(Vector3.Up, m.Turn * Mathf.Pi / 2), m.Pos.V()); have.Tick(w, dt); have.Hear(w, dt);
         }
         Ghost(w);
     }

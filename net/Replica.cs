@@ -59,7 +59,7 @@ public sealed class Replica
         var r = new Reader(data); var id = key.Length > 2 ? key[2..] : "";
         switch (key[0])
         {
-            case 'w': { var c = Codec<Common>.Read(ref r)!; W.Rules = c.Rules; W.Permadeath = c.Permadeath; W.Debug = c.Debug; W.Charted = c.Charted; W.Mined = c.Mined; _roam = c.Roaming; _roamIn = id == "" ? StarSystem.Home : id; Sweep(); break; }
+            case 'w': { var c = Codec<Common>.Read(ref r)!; W.Rules = c.Rules; W.Permadeath = c.Permadeath; W.Debug = c.Debug; W.Charted = c.Charted; W.Discovered = c.Discovered; W.Mined = c.Mined; _roam = c.Roaming; _roamIn = id == "" ? StarSystem.Home : id; Sweep(); break; }
             case 'r': { Roster = Codec<Roster>.Read(ref r)!; foreach (var s in Roster.L) { if (s.Id == Me) continue; var p = W.Who(s.Id); if (p == null) W.Players.Add(p = new Player { Id = s.Id }); p.Name = s.Name; p.Admin = s.Admin; } W.Players.RemoveAll(p => p != P && Roster.L.All(s => s.Id != p.Id)); break; }
             case 'b': Codec<Dictionary<string, Bulletin>>.Read(ref r, W.Prices); break; case 't': Codec<List<Trader>>.Read(ref r, W.SystemFor(id == "" ? StarSystem.Home : id).Econ.Traders); break;
             case 'm': Codec<Player>.Read(ref r, P); break; case 'v': W.TakeRovers(Codec<List<Rover>>.Read(ref r, W.Rovers.ToList())!); break; case 'u': W.TakeModules(Codec<List<Module>>.Read(ref r, W.Modules.ToList())!); break;

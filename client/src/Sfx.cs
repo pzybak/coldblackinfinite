@@ -29,10 +29,11 @@ public partial class Sfx : Node
         var g1 = Low(3200); var g2 = Low(240); var g3 = Low(180); _w["shot"] = Make(1.1, (t, i) => N() * Ex(t, 70) * 1.3 + g1(N()) * Ex(t, 20) * 1.1 + g2(N()) * Ex(t, 5) * 2.4 + Sin(62, t) * Ex(t, 10) * 0.8);
         _w["snap"] = Make(0.09, (t, i) => N() * Ex(t, 80) * 0.9 + Sin(2300, t) * Ex(t, 110) * 0.3); _w["dry"] = Make(0.06, (t, i) => N() * Ex(t, 220) * 0.6 + Sin(3100, t) * Ex(t, 160) * 0.3);
         _w["ping"] = Make(0.4, (t, i) => N() * Ex(t, 130) * 0.6 + Sin(1650, t) * Ex(t, 16) * 0.22 + Sin(2490, t) * Ex(t, 22) * 0.14); _w["thud"] = Make(0.2, (t, i) => g3(N()) * Ex(t, 30) * 3);
+        _w["discover"] = Make(1.4, (t, i) => (Sin(784, t) * 0.6 + Sin(1568, t) * 0.12) * Ex(t, 3.2) * Math.Min(1, t * 200) * 0.22 + (t < 0.16 ? 0 : (Sin(1175, t) * 0.6 + Sin(2350, t) * 0.1) * Ex(t - 0.16, 2.6) * Math.Min(1, (t - 0.16) * 200) * 0.2));   /* a soft rising fifth: something new on the chart */
         double Clk(double t, double t0, double k, double hz) => t < t0 ? 0 : N() * Ex(t - t0, k) * 0.5 + Sin(hz, t) * Ex(t - t0, k * 0.7) * 0.3; _w["reload"] = Make(2.4, (t, i) => Clk(t, 0.2, 140, 1900) + Clk(t, 0.55, 60, 420) + Clk(t, 1.55, 90, 700) + Clk(t, 1.62, 160, 2100) + Clk(t, 2.1, 70, 900) + Clk(t, 2.2, 120, 1500)); var su = Low(1800); _w["suit"] = Make(0.9, (t, i) => su(N()) * Ex(t, 4) * 0.6 + (t > 0.5 ? Sin(140, t) * Ex(t - 0.5, 25) * 0.5 : 0)); var ex = Low(3500); _w["spray"] = Make(0.9, (t, i) => ex(N()) * 0.5 * Math.Min(1, (0.9 - t) * 6)); _w["repair"] = Make(0.6, (t, i) => (Math.Sin(t * 60) > 0 ? N() * 0.2 : 0) + Sin(300 + t * 500, t) * 0.12);
-        MakeCity();
+        MakeCity(); MakeMachines();
         foreach (var (n, e) in SoundBank.All) { var f = e.Files.Select(x => SoundBank.Load(x, e.Loop)).ToArray(); if (f.All(x => x != null)) _files[n] = f!; else GD.Print($"sound {n}: no file, synthesised"); }
-        foreach (var n in new[] { "hum", "vent", "engine", "wind", "hiss", "fire", "warp", "station", "drill", "torch", "alarm", "jet", "breath", "static", "murmur", "crowd", "rover_motor", "rover_roll", "city", "street" }) { if (!_files.ContainsKey(n) && !_w.ContainsKey(n)) continue; var p = new AudioStreamPlayer { Stream = _files.TryGetValue(n, out var fs) ? fs[0] : _w[n], VolumeDb = -80, Bus = n is "breath" or "static" or "murmur" ? "Master" : "World" }; AddChild(p); _loops[n] = p; p.Play(); } for (int i = 0; i < 28; i++) { var p = new AudioStreamPlayer(); AddChild(p); _pool.Add(p); }
+        foreach (var n in new[] { "hum", "vent", "engine", "wind", "hiss", "fire", "warp", "station", "drill", "torch", "alarm", "jet", "breath", "static", "murmur", "crowd", "rover_motor", "rover_roll", "city", "street", "transit" }) { if (!_files.ContainsKey(n) && !_w.ContainsKey(n)) continue; var p = new AudioStreamPlayer { Stream = _files.TryGetValue(n, out var fs) ? fs[0] : _w[n], VolumeDb = -80, Bus = n is "breath" or "static" or "murmur" ? "Master" : "World" }; AddChild(p); _loops[n] = p; p.Play(); } for (int i = 0; i < 28; i++) { var p = new AudioStreamPlayer(); AddChild(p); _pool.Add(p); }
         int g = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(g, "Guns"); AudioServer.SetBusSend(g, "World"); AudioServer.AddBusEffect(g, _verb); AudioServer.AddBusEffect(g, new AudioEffectLimiter { CeilingDb = -0.5f, ThresholdDb = -4 });
         int s = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(s, "Suit"); AudioServer.AddBusEffect(s, new AudioEffectLowPassFilter { CutoffHz = 1400 });   // what comes through the hands and the suit, air or not
         int b = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(b, "Behind"); AudioServer.SetBusSend(b, "World"); AudioServer.AddBusEffect(b, new AudioEffectLowPassFilter { CutoffHz = 520, Resonance = 0.5f });   // through a shut door or a bulkhead: only the low part arrives
@@ -50,9 +51,9 @@ public partial class Sfx : Node
     public void Hold(bool on) { _held = on; foreach (var p in _loops.Values) p.StreamPaused = on; foreach (var p in _pool) if (p.Bus != "Master" || !on) p.StreamPaused = on; foreach (var p in _3d) if (IsInstanceValid(p)) p.StreamPaused = on; }
 
     // ---------------------------------------------------------------- sounds at a place
-    AudioStreamPlayer3D Player3D(Node3D where, Vector3 pos, AudioStream s, string bus)
-    {   // a ship is twenty metres long: full volume within three metres, about a third at ten; no Godot air filter, the buses do that from what the sim knows
-        var p = new AudioStreamPlayer3D { Stream = s, Position = pos, Bus = bus, UnitSize = 3, MaxDistance = 45, AttenuationFilterCutoffHz = 20500, DopplerTracking = AudioStreamPlayer3D.DopplerTrackingEnum.Disabled, PanningStrength = 0.8f };
+    AudioStreamPlayer3D Player3D(Node3D where, Vector3 pos, AudioStream s, string bus, float unit = 3, float max = 45)
+    {   // a ship is twenty metres long: full volume within three metres, about a third at ten; no Godot air filter, the buses do that from what the sim knows. Something big and far off (a lander overhead) is given a larger unit and reach
+        var p = new AudioStreamPlayer3D { Stream = s, Position = pos, Bus = bus, UnitSize = unit, MaxDistance = max, AttenuationFilterCutoffHz = 20500, DopplerTracking = AudioStreamPlayer3D.DopplerTrackingEnum.Disabled, PanningStrength = 0.8f };
         where.AddChild(p); _3d.Add(p); p.TreeExiting += () => _3d.Remove(p); return p;
     }
     /// <summary>A sound once, at a place in a ship or station (its local coordinates). Behind = heard through a shut door or the frame.</summary>
@@ -64,14 +65,14 @@ public partial class Sfx : Node
     public sealed class Spot
     {
         readonly AudioStreamPlayer3D _clear, _muffled; float _c, _m; public float Run; /* how far the machine is spun up, 0..1 */ public readonly string Name;
-        internal Spot(Sfx x, Node3D where, Vector3 pos, string n) { Name = n; float v = 1, pt = 1; var s = x.Pick(n, ref v, ref pt)!; Base = x._files.ContainsKey(n) ? SoundBank.All[n].Vol : 1; _clear = x.Player3D(where, pos, s, "World"); _muffled = x.Player3D(where, pos, s, "Behind"); float at = (float)(x._r.NextDouble() * s.GetLength()); foreach (var p in new[] { _clear, _muffled }) { p.VolumeDb = -80; p.Play(at); p.StreamPaused = x._held; } }   // both from the same moment, or the two would comb
+        internal Spot(Sfx x, Node3D where, Vector3 pos, string n, float unit = 3, float max = 45) { Name = n; float v = 1, pt = 1; var s = x.Pick(n, ref v, ref pt)!; Base = x._files.ContainsKey(n) ? SoundBank.All[n].Vol : 1; _clear = x.Player3D(where, pos, s, "World", unit, max); _muffled = x.Player3D(where, pos, s, "Behind", unit, max); float at = (float)(x._r.NextDouble() * s.GetLength()); foreach (var p in new[] { _clear, _muffled }) { p.VolumeDb = -80; p.Play(at); p.StreamPaused = x._held; } }   // both from the same moment, or the two would comb
         readonly float Base; public float Level;
         /// <summary>Volume straight through the air and through walls; eases there over a few frames.</summary>
         public void Set(float clear, float muffled, float pitch, float dt) { float k = 1 - Mathf.Exp(-dt * 6); _c = Mathf.Lerp(_c, clear * Base, k); _m = Mathf.Lerp(_m, muffled * Base, k); _clear.VolumeDb = _c < 0.002f ? -80 : Mathf.LinearToDb(_c); _muffled.VolumeDb = _m < 0.002f ? -80 : Mathf.LinearToDb(_m); _clear.PitchScale = _muffled.PitchScale = Mathf.Max(0.05f, pitch); }
         public bool Alive => IsInstanceValid(_clear) && IsInstanceValid(_muffled);
         public void Free() { if (IsInstanceValid(_clear)) _clear.QueueFree(); if (IsInstanceValid(_muffled)) _muffled.QueueFree(); }
     }
-    public Spot Place(Node3D where, Vector3 pos, string n) => new(this, where, pos, n);
+    public Spot Place(Node3D where, Vector3 pos, string n, float unit = 3, float max = 45) => new(this, where, pos, n, unit, max);
     public bool Has(string n) => _files.ContainsKey(n) || _w.ContainsKey(n);
 
     // ---------------------------------------------------------------- footsteps

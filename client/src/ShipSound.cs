@@ -6,7 +6,7 @@ namespace ColdBlack.Client;
 /// and each shut door on the way muffles it. In vacuum only what comes through the deck under your boots is left.</summary>
 public class ShipSound
 {
-    readonly Sfx _x; readonly Random _r = new(7); Ship? _s; ShipView? _v; bool[] _doors = Array.Empty<bool>(); bool[] _brk = Array.Empty<bool>(); int[] _k = Array.Empty<int>(); float _air; bool _touch; double _knock = 25; DockState _dock; bool _clamped; D3 _spin; float _puff; Vector3 _lo, _hi;
+    readonly Sfx _x; readonly Random _r = new(7); Ship? _s; ShipView? _v; bool[] _doors = Array.Empty<bool>(); bool[] _brk = Array.Empty<bool>(); int[] _k = Array.Empty<int>(); float _air; bool _touch; double _knock = 25; DockState _dock; bool _clamped; D3 _spin; float _puff, _jc; Vector3 _lo, _hi;
     readonly Dictionary<string, Sfx.Spot> _spots = new(); readonly HashSet<string> _seen = new();
     public ShipSound(Sfx x) => _x = x;
     /// <summary>Device id, its sound, its volume idle and working, its pitch idle and working. The files are levelled to -18 dB; these keep the ship's hum about where the synthesised one was.</summary>
@@ -63,6 +63,8 @@ public class ShipSound
             if (live && _dock == DockState.Raising && s.Dock == DockState.Free) One(under, "unclamp", uc, um * 1.8f, 0.9f);
             if (s.Dock == DockState.Free) _clamped = false; _dock = s.Dock;
         }
+        // the jump drive charging: spooling up in the engine room, louder and higher as the jump nears; cancelled or jumped, it runs down with its pitch sagging
+        if (s.Jumping == 1) _jc = Mathf.Clamp((float)(s.JumpT / JumpDrive.Charge), 0, 1); Run("spool", "spool", d.Rooms[d.Engine].Box.Center.V(), d.Engine, s.Jumping == 1, (0.05f + 0.2f * _jc * _jc) * k, 0.5f + 0.85f * _jc, dt, 1.5f, 3);   /* the pitch it reached, kept as it runs down */
         Run("lift", "lift", under, -1, s.Dock is DockState.Lowering or DockState.Raising, 0.35f * k, s.Dock == DockState.Raising ? 1.05f : 0.95f, dt, 0.5f, 0.6f);
     }
     /// <summary>For every room, the fewest shut doors between it and the listener. The last entry is outside.</summary>

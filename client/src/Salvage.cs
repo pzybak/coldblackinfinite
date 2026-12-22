@@ -58,10 +58,10 @@ public partial class FieldView
     }
     void Machines(World w, float dt, Player p)
     {
-        Hum = 0; var here = w.RigsAt(Site.Id); foreach (var id in _rigs.Keys.ToList()) if (here.All(r => r.Id != id)) { _rigs[id].N.QueueFree(); _rigs[id].Dust.QueueFree(); _rigs.Remove(id); }
+        Hum = 0; var here = w.RigsAt(Site.Id); RigsGone(here); foreach (var id in _rigs.Keys.ToList()) if (here.All(r => r.Id != id)) { _rigs[id].N.QueueFree(); _rigs[id].Dust.QueueFree(); _rigs.Remove(id); }
         foreach (var r in here)
         {
-            if (!_rigs.TryGetValue(r.Id, out var m)) _rigs[r.Id] = m = Build(r); var n = w.Read(r); bool run = n.State == RigState.Running; m.Spin = Mathf.MoveToward(m.Spin, run ? 1 : 0, dt); m.Bit.RotateY(-m.Spin * dt * 9); m.Dust.Emitting = run; float far = p.Frame == Site.Id ? (p.Pos.V() - m.N.Position).Length() : 99; if (far < 5) Hum = Mathf.Max(Hum, m.Spin * 0.07f * (1 - far / 5));
+            if (!_rigs.TryGetValue(r.Id, out var m)) _rigs[r.Id] = m = Build(r); var n = w.Read(r); bool run = n.State == RigState.Running; m.Spin = Mathf.MoveToward(m.Spin, run ? 1 : 0, dt); m.Bit.RotateY(-m.Spin * dt * 9); m.Dust.Emitting = run; if (Ground) RigHum(r.Id, m.N, m.Spin, dt); float far = p.Frame == Site.Id ? (p.Pos.V() - m.N.Position).Length() : 99; if (far < 5) Hum = Mathf.Max(Hum, m.Spin * 0.07f * (1 - far / 5));
             if (n.State != m.Was) { m.Was = n.State; var c = Lamps[(int)n.State]; m.Lamp.MaterialOverride = Mats.Glow(c, n.State == RigState.Off ? 0.2f : 3); m.Glow.LightColor = new(c); m.Glow.Visible = n.State != RigState.Off; } m.Cell.Visible = n.Power > 0;
             for (int i = 0; i < 4; i++) { int c = w.InCan(r, i, n); if (c != m.Had[i]) { Carry.Fill(m.Can[i], r.Kind, c > 0); m.Had[i] = c; } }
             if (w.Now < m.Next && run) continue; m.Next = w.Now + 0.5; var o = Items.Get(r.Kind switch { 1 => "cuprite", 2 => "rareearth", _ => "ferrite" }).Name; m.Line[0].Text = n.State switch { RigState.Running => "RUNNING", RigState.Off => "OFF", RigState.NoPower => "NO POWER", RigState.Full => "RACK FULL", RigState.WorkedOut => "WORKED OUT", _ => "WAITING" }; m.Line[0].Modulate = new(n.State == RigState.Off ? "9fb0a8" : Lamps[(int)n.State]); m.Line[1].Text = $"{o}  {n.Left} below"; m.Line[2].Text = $"Rack {n.Ore}/{World.Rack}    Cell {n.Power / 3600:0.0} h";

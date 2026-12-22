@@ -4,9 +4,9 @@ namespace ColdBlack.Client;
 public partial class Ui
 {
     public string StarSel = ""; string _starFind = "";
-    public void PickStar(string id) { StarSel = id == StarSel ? "" : id; Refill(); }
+    public void PickStar(string id) { StarSel = id == StarSel ? "" : id; M.Snd.Play("click", 0.35f, 1.15f, true); Refill(); }
     /// <summary>Sets the ship's jump course; the drive and the jump autopilot follow it one star at a time.</summary>
-    public void Course(string id) { M.Send(new CShip("course", 0, id)); StarSel = id; Refill(); }
+    public void Course(string id) { M.Send(new CShip("course", 0, id)); StarSel = id; M.Snd.Play("click", 0.5f, 0.9f, true); Refill(); }
     /// <summary>Points the chart at a star, keeping the zoom unless it is too wide to tell stars apart.</summary>
     public void Look(Star s, double ly = 0) { MapAt = s.Ly; if (ly > 0) MapLy = ly; }
     static string Owners(Claim c) => c.IsWild ? "unclaimed space" : c.Lawless ? "lawless space, the Drift's" : string.Join(" and ", c.Owners.Select(o => Civ.Of(o).Short.Replace("the ", "the "))) + (c.Contested ? " (contested)" : " space");
@@ -32,7 +32,7 @@ public partial class Ui
             var pl = Row(side); L(pl, "Plan by", Dim, 14); Choice(pl, "Least fuel", ship?.JumpFewest == false, () => { M.Send(new CShip("routeby", 0)); }); Choice(pl, "Fewest jumps", ship?.JumpFewest == true, () => { M.Send(new CShip("routeby", 1)); });
             if (StarSel != "" && StarSel != here.Id && W.Stars.Get(StarSel) is { } to)
             {
-                Head(to.Name, side); bool been = ship?.Been.Contains(to.Id) == true || to.Id == StarSystem.Home; Para(side, $"{to.Kind.Class} star, {to.Catalog}. {here.To(to):#,0.0} ly from here, in {Owners(to.Claim)}.{(been ? " Visited." : "")}", Dim, 13);
+                Head(to.Name, side); bool been = ship?.Been.Contains(to.Id) == true || to.Id == StarSystem.Home; Para(side, $"{to.Kind.Class} star, {to.Catalog}. {here.To(to):#,0.0} ly from here, in {Owners(to.Claim)}.{(been ? " Visited." : "")}", Dim, 13); Para(side, ChartLine(to), W.ChartedStar(to.Id) ? Dim : Amber, 13);
                 var route = RouteTo(to.Id, out bool ready);
                 if (!ready) Para(side, "Plotting the route...", Dim, 14);
                 else if (route == null) Para(side, $"No route at {mass:0} t: no chain of stars each within {range:0.0} ly reaches it, or it is further than the navigation computer can plot. A lighter ship jumps further: sell cargo, or carry less fuel.", Red, 14);
