@@ -69,7 +69,7 @@ public partial class World
             int pay = SurveyValue(v); got += pay; n++; p.Surveys.Remove(v);
             if (Record(p, v)) first.Add(StarOf(v.Star).Name);
         }
-        if (n == 0) return; p.Credits += got; Event("cash", p.Id, 1); Tell(p, $"Cartographers' guild: {n} survey{(n > 1 ? "s" : "")} bought for {got:#,0} cr" + (first.Count > 0 ? $". First to chart {string.Join(", ", first)}" : ""));
+        if (n == 0) return; Earn(p, got, $"{n} survey{(n > 1 ? "s" : "")} sold"); Tell(p, $"Cartographers' guild: {n} survey{(n > 1 ? "s" : "")} bought for {got:#,0} cr" + (first.Count > 0 ? $". First to chart {string.Join(", ", first)}" : ""));
         foreach (var f in first) Event("charted", p.Id, 0, f);
     }
 }

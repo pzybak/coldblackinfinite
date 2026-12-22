@@ -27,7 +27,7 @@ public partial class World
     public Fixture SeamOf(Rig r) => FrameDef(r.Site).Fix(r.Seam);
 
     /// <summary>Whether a player may work, empty or take something that belongs to somebody. The one place this is decided.</summary>
-    public bool May(Player p, string owner) => p.Id == owner || owner == "" || (owner.StartsWith(Squat) ? !Held(owner) : Who(owner) is { } o && o.Crew.Contains(p.Id) || Rules.Protect switch { Protection.PvP => true, Protection.OfflineSafe => Awake(owner), _ => false });
+    public bool May(Player p, string owner) => p.Id == owner || owner == "" || (owner.StartsWith(Squat) ? !Held(owner) : Who(owner) is { } o && (o.Crew.Contains(p.Id) || o.SynCrew && Mates(o.Id, p.Id)) || Rules.Protect switch { Protection.PvP => true, Protection.OfflineSafe => Awake(owner), _ => false });
     bool Awake(string owner) { foreach (var p in Players) if (p.Id == owner) return p.Online; return false; }
 
     /// <summary>What an extractor has done by now, without changing anything.</summary>

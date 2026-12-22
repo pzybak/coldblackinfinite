@@ -19,7 +19,7 @@ public partial class Ship
 public partial class World
 {
     /// <summary>The jumps from where a ship is to her course's end, worked out for her mass now; null when there is no course or no way.</summary>
-    public List<JumpDrive.Leg>? RouteOf(Ship s) => s.JumpDest == "" ? null : JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest, s.H.Drive, s.FuelMax, s.Fuel);
+    public List<JumpDrive.Leg>? RouteOf(Ship s) => s.JumpDest == "" ? null : ConvoyOf(s) is { } cv ? ConvoyRoute(cv, s) : JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest, s.H.Drive, s.FuelMax, s.Fuel);
     /// <summary>The planet or moon pulling hardest on her, if that pull is over <see cref="JumpDrive.Well"/>: she is still in its gravity well. Needs her system entered.</summary>
     public (string name, double pull, int body)? InWell(Ship s, D3[]? at = null)
     {
@@ -50,19 +50,25 @@ public partial class World
         if (s.Jumping == 1)
         {
             if (CantJump(s) is { } why) { s.Jumping = 0; s.JumpT = 0; Say(s, "Jump aborted: " + why); return false; } if (s.JumpT < JumpDrive.Charge) return false;
-            var leg = RouteOf(s)![0]; s.Fuel = Math.Max(0, s.Fuel - leg.Fuel); s.Jumping = 2; s.JumpT = 0; s.JumpHop = leg.To.Id; s.Super = Sc.Off; s.ScCharge = s.ScSpeed = 0; s.Target = ""; s.Cleared = false; s.Queued = ""; Event("jump", s.Id, 1);
-            s.Note(Now, $"Jumped from {StarOf(s.SysId).Name} to {leg.To.Name}, {leg.Ly:0.0} ly, {leg.Fuel:0} fuel"); Out(s, StarOf(s.SysId), leg.To); return true;
+            if (ConvoyOf(s) is { Ships.Count: > 1 }) { s.JumpT = JumpDrive.Charge; return false; }   /* charged: the convoy jumps together (ConvoyStep) */
+            Leap(s, 0); return true;
         }
         if (s.JumpT < JumpDrive.Transit) return true;
         s.Jumping = 0; s.JumpT = 0; Event("jump", s.Id, 0); Say(s, $"Arrived in the {Sys.Name} system. {(s.JumpDest == s.SysId ? "Course complete" : $"{RouteOf(s)?.Count ?? 0} jumps to go")}"); if (s.JumpDest == s.SysId) { s.JumpDest = ""; CourseOn(s); } return false;
     }
+    /// <summary>The moment of the jump, the drive charged: the fuel burned and the ship gone to the next star, in her place in a convoy's formation.</summary>
+    void Leap(Ship s, int slot, JumpDrive.Leg? leg = null)
+    {
+        leg ??= RouteOf(s)![0]; s.Fuel = Math.Max(0, s.Fuel - leg.Fuel); s.Jumping = 2; s.JumpT = 0; s.JumpHop = leg.To.Id; s.Super = Sc.Off; s.ScCharge = s.ScSpeed = 0; s.Target = ""; s.Cleared = false; s.Queued = ""; Event("jump", s.Id, 1);
+        s.Note(Now, $"Jumped from {StarOf(s.SysId).Name} to {leg.To.Name}, {leg.Ly:0.0} ly, {leg.Fuel:0} fuel"); Out(s, StarOf(s.SysId), leg.To, slot);
+    }
     /// <summary>Takes a ship to another system: <see cref="JumpDrive.ArriveOut"/> of its star's radii out from it, on the side facing the star she left, clear of every planet's well, on a circular orbit round the star and facing it.</summary>
-    void Out(Ship s, Star from, Star to)
+    void Out(Ship s, Star from, Star to, int slot = 0)
     {
         s.SysId = to.Id; if (!s.Been.Contains(to.Id)) s.Been.Add(to.Id); _grav.Remove(s.Id); Enter(to.Id); var pos = Sys.Positions(Now); var sun = Sys.Bodies[0];
         var dir = (from.Ly - to.Ly).Norm(); if (dir.LengthSq < 0.5) dir = D3.Right; dir = (dir + new D3(0, 0.08, 0)).Norm(); s.Pos = dir * sun.R * JumpDrive.ArriveOut;
         for (int k = 0; k < 40 && InWell(s, pos) != null; k++) s.Pos *= 1.15;   /* a world close in to its star: out past its well */
-        var t = dir.Cross(D3.Up).Norm(); s.Vel = s.RefVel = t * Math.Sqrt(sun.Mu / s.Pos.Length); s.Rot = Quat.Look(-s.Pos, D3.Up); s.AngVel = D3.Zero; s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; Arrived(s);
+        var t = dir.Cross(D3.Up).Norm(); s.Pos += Formation(slot, t, t.Cross(dir).Norm(), dir); s.Vel = s.RefVel = t * Math.Sqrt(sun.Mu / s.Pos.Length); s.Rot = Quat.Look(-s.Pos, D3.Up); s.AngVel = D3.Zero; s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; Arrived(s);
     }
 
     /// <summary>The autopilot's jump: out of the gravity well in supercruise, the drive charged, the jump made; again at each star until the course's end.</summary>
@@ -70,14 +76,14 @@ public partial class World
     {
         void Turn(Quat to) { var e = (s.Rot.Inv() * to).ToVec() * 1.5; s.Rates = new(Math.Clamp(e.X / 0.9, -1, 1), Math.Clamp(e.Y / 0.55, -1, 1), Math.Clamp(e.Z / 1.5, -1, 1)); }
         void Stop(string why) { s.Autopilot = 0; s.Throttle = 0; s.ApNote = ""; Say(s, "Autopilot: " + why); }
-        if (s.Jumping == 2) { s.ApNote = "Between the stars"; return; }
+        if (s.Jumping == 2) { s.ApNote = "Between the stars"; return; } if (ConvoyOf(s) is { } cv && LeadOf(cv) is { } lead && lead != s) s.JumpDest = lead.JumpDest;   /* the convoy's course is the leader's */
         if (s.JumpDest == "" || s.JumpDest == s.SysId) { Stop(s.JumpDest == "" && s.Jumping == 0 ? "course complete" : "already there"); return; }
         var legs = RouteOf(s); if (legs == null || legs.Count == 0) { Stop(CantJump(s) ?? $"{Stars.Get(s.JumpDest)?.Name ?? "that star"} is beyond reach"); return; }
         if (FillFirst(s, legs)) return;
         var aim = (legs[0].To.Ly - StarOf(s.SysId).Ly).Norm(); var up = s.Rot * D3.Up; var well = InWell(s);
         if (well == null)
         {
-            Turn(Quat.Look(aim, up)); s.ApNote = s.Jumping == 1 ? "Jump drive charging" : "Clear of the wells";
+            Turn(Quat.Look(aim, up)); s.ApNote = s.Jumping == 1 ? s.JumpT >= JumpDrive.Charge && ConvoyOf(s) != null ? "Charged: waiting for the convoy" : "Jump drive charging" : "Clear of the wells";
             if (s.Super == Sc.On) s.Throttle = 0; if (s.Jumping == 0) { if (CantJump(s) is { } why) Stop(why); else ToggleJump(s); } return;
         }
         var dir = ((s.Pos - BodyNow[well.Value.body]).Norm() + aim * 0.3).Norm(); double off = Math.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(dir), -1, 1)); Turn(Quat.Look(dir, up));

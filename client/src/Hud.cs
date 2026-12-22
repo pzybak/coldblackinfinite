@@ -13,13 +13,13 @@ public partial class Hud : Control
     public override void _Ready() { SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; }
     public override void _Process(double d) => _now += d;
     public void Msg(string t, bool ship = false) { if (_msg.Count > 0 && _msg[^1].t == t && _now - _msg[^1].at < 3) return; _msg.Add((t, _now, ship)); if (_msg.Count > 6) _msg.RemoveAt(0); }
-    readonly List<(string who, string t, double at, bool mine)> _chat = new(); /// <summary>Somebody said something: name, new line, words.</summary>
-    public void Heard(string t, bool mine) { int i = t.IndexOf('\n'); _chat.Add((i < 0 ? "" : t[..i], t[(i + 1)..], _now, mine)); if (_chat.Count > 60) _chat.RemoveAt(0); } public void Forget() { _chat.Clear(); _msg.Clear(); _taskAt = -99; _rText = ""; }
+    readonly List<(string who, string t, double at, bool mine, bool syn)> _chat = new(); /// <summary>Somebody said something: name, new line, words. On the syndicate's channel the name is in its colour.</summary>
+    public void Heard(string t, bool mine, bool syn = false) { int i = t.IndexOf('\n'); _chat.Add((i < 0 ? "" : t[..i], t[(i + 1)..], _now, mine, syn)); if (_chat.Count > 60) _chat.RemoveAt(0); } public void Forget() { _chat.Clear(); _msg.Clear(); _taskAt = -99; _rText = ""; }
     void Chat(float H)
     {
         bool open = M.Ui.Is("chat"); float y = H - (open ? 240 : 222); int n = 0; for (int i = _chat.Count - 1; i >= 0 && n < (open ? 12 : 6); i--)
         {
-            var c = _chat[i]; float a = open ? 1 : (float)Math.Clamp(14 - (_now - c.at), 0, 1); if (a <= 0) break; var ls = Wrap(c.who + ": " + c.t, 58); for (int k = ls.Count - 1; k >= 0; k--, n++) { DrawRect(new(20, y - 17, F.GetStringSize(ls[k], HorizontalAlignment.Left, -1, Z(14)).X + 16, 22), new Color(0.02f, 0.025f, 0.03f, 0.55f * a)); T(new(28, y), ls[k], 14, new Color(Ink, a)); if (k == 0) T(new(28, y), c.who, 14, new Color(c.mine ? Dim : Amber, a)); y -= 22; }
+            var c = _chat[i]; float a = open ? 1 : (float)Math.Clamp(14 - (_now - c.at), 0, 1); if (a <= 0) break; var ls = Wrap(c.who + ": " + c.t, 58); for (int k = ls.Count - 1; k >= 0; k--, n++) { DrawRect(new(20, y - 17, F.GetStringSize(ls[k], HorizontalAlignment.Left, -1, Z(14)).X + 16, 22), new Color(0.02f, 0.025f, 0.03f, 0.55f * a)); T(new(28, y), ls[k], 14, new Color(Ink, a)); if (k == 0) T(new(28, y), c.who, 14, new Color(c.syn ? new Color("6fe39a") : c.mine ? Dim : Amber, a)); y -= 22; }
         }
     }
     /// <summary>Names over the heads of people in plain sight.</summary>

@@ -45,7 +45,7 @@ public partial class World
     /// <summary>Puts a survey on everyone's chart: the first to sell or hand in a system charts it under their name. True if this one was the first.</summary>
     bool Record(Player p, Survey v)
     {
-        bool first = !Discovered.TryGetValue(v.Star, out var d); if (first) Discovered[v.Star] = d = new Discovery { By = p.Name, At = Now };
+        bool first = !Discovered.TryGetValue(v.Star, out var d); if (first) Discovered[v.Star] = d = new Discovery { By = SynOf(p.Id) is { } sy ? $"{p.Name} of {sy.Name}" : p.Name, At = Now };   /* the syndicate is credited with the person */
         foreach (var i in v.Seen) if (!d!.Seen.Contains(i)) d.Seen.Add(i); foreach (var i in v.Landed) if (!d!.Landed.Contains(i)) d.Landed.Add(i); return first;
     }
     /// <summary>The stations the chart shows in a system: all of them once it is charted (a faction's own, or a wild one somebody has sold), none while it is uncharted (null), whose only known fact is whether it sells fuel.</summary>

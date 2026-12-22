@@ -170,7 +170,7 @@ public partial class StarMapView : Control
         DrawLine(new(18, Size.Y - 22), new(18 + bl, Size.Y - 22), Ink, 2); DrawLine(new(18, Size.Y - 27), new(18, Size.Y - 17), Ink, 2); DrawLine(new(18 + bl, Size.Y - 27), new(18 + bl, Size.Y - 17), Ink, 2); T(Type.Text, $"{nice:#,0} ly", 18 + bl + 8, Size.Y - 17, 13, Ink);
         double up = U.MapAt.Y - G.Centre.Y; T(Type.Text, half >= 2500 ? "Looking down through the whole disc" : $"Stars from {up - half:#,0} to {up + half:#,0} ly above the galactic plane", 16, 26, 13, Dim);
         if (f is { Share: > 0 and < 0.999 }) T(Type.Text, $"{f.Dots.Count:#,0} of the brightest-ranked stars drawn; the glow is the rest", 16, 44, 12, Dim);
-        var cq = Scr(G.Centre); if (cq.X > 0 && cq.Y > 0 && cq.X < Size.X && cq.Y < Size.Y) T(Type.Bold, "Galactic core", cq.X, cq.Y - 12, 14, new Color(Ink, 0.8f), 0);
+        SynStars(); var cq = Scr(G.Centre); if (cq.X > 0 && cq.Y > 0 && cq.X < Size.X && cq.Y < Size.Y) T(Type.Bold, "Galactic core", cq.X, cq.Y - 12, 14, new Color(Ink, 0.8f), 0);
         else if (U.MapLy < 30000) { var dir = (cq - Size / 2).Normalized(); var e = Size / 2 + dir * (Mathf.Min(Size.X, Size.Y) / 2 - 30); T(Type.Text, "to the core", e.X, e.Y, 12, Dim, 0); }
     }
 }

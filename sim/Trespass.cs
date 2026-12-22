@@ -1,7 +1,7 @@
 namespace ColdBlack.Sim;
 
 /// <summary>Trespass: somebody on another player's base or claim without leave. The base warns them first; if they stay, the faction whose law holds on that ground fines them, and a fine left unpaid is a warrant as any other. There is no law in the Drift's space or the wild, so no crime: the base still warns.
-/// Leave is the owner's to give: their crew have it everywhere (<see cref="Player.Crew"/>), and each base keeps its own list (<see cref="Module.Allow"/>, set at the core's console). A claim (the ground round an extractor) is open to anyone on any of its owner's bases' lists.</summary>
+/// Leave is the owner's to give: their crew have it everywhere (<see cref="Player.Crew"/>), and so does their syndicate if they let it aboard (<see cref="Player.SynCrew"/>), and each base keeps its own list (<see cref="Module.Allow"/>, set at the core's console). A claim (the ground round an extractor) is open to anyone on any of its owner's bases' lists.</summary>
 public partial class World
 {
     /// <summary>How near (m) the edge of somebody's module, or the middle of their extractor's seam, counts as on their base or claim.</summary>
@@ -23,7 +23,7 @@ public partial class World
         foreach (var f in star.Claim.Owners) if (Civ.Of(f).Lawful) return f; return "";
     }
     /// <summary>Whether somebody has leave to be on an owner's ground: the owner, their crew, or on the base's own list (for a claim or a module outside a base, any of the owner's bases' lists).</summary>
-    public bool HasLeave(Player p, string owner, Module? core) => p.Id == owner || Who(owner) is { } o && o.Crew.Contains(p.Id) || (core != null ? core.Allow.Contains(p.Id) : Modules.Any(c => c.Kind == "core" && c.Owner == owner && c.Allow.Contains(p.Id)));
+    public bool HasLeave(Player p, string owner, Module? core) => p.Id == owner || Who(owner) is { } o && (o.Crew.Contains(p.Id) || o.SynCrew && Mates(o.Id, p.Id)) || (core != null ? core.Allow.Contains(p.Id) : Modules.Any(c => c.Kind == "core" && c.Owner == owner && c.Allow.Contains(p.Id)));
     /// <summary>The base or claim somebody stands on without leave, or null: a key for it, its name, and its owner.</summary>
     public (string key, string where, string owner)? Intruding(Player p)
     {

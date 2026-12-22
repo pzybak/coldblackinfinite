@@ -123,7 +123,7 @@ public partial class World
         var d = ModuleDef.All.First(x => x.Kit == kit); if (!IsGround(p.Frame) || !p.Walking) return ("set it down on open ground", D3.Zero, 0, p.Frame);
         var fw = (p.Rot * D3.Forward).With(1, 0); if (fw.Length < 0.1) fw = D3.Forward; fw = fw.Norm(); int turn = ((int)Math.Round(Math.Atan2(-fw.X, -fw.Z) / (Math.PI / 2)) % 4 + 4) % 4;   /* its front to the player */
         var m = new Module { Kind = d.Kind, Turn = turn }; var foot = BoxOf(m); double reach = Math.Max(foot.Size.X, foot.Size.Z) / 2 + 1.2; var at = p.Pos + fw * reach; var frame = p.Frame;
-        var mine = Modules.Where(o => o.Owner == p.Id && o.Kind == "core").ToList(); var wb = OnBody(p.Frame, at); var near = mine.FirstOrDefault(c => GroundBody(c.Frame) == GroundBody(p.Frame) && BaseOf(c).Any(o => (OnBody(o.Frame, o.Pos) - wb).Length <= LinkReach));
+        var mine = Modules.Where(o => o.Kind == "core" && Builds(p, o.Owner)).ToList(); var wb = OnBody(p.Frame, at); var near = mine.FirstOrDefault(c => GroundBody(c.Frame) == GroundBody(p.Frame) && BaseOf(c).Any(o => (OnBody(o.Frame, o.Pos) - wb).Length <= LinkReach));
         if (near != null && near.Frame != p.Frame && Spot(near.Frame) is { } hg)   /* the player stands in another ground frame than the base: the module goes in the base's */
         { frame = near.Frame; at = hg.Rot.Inv() * (wb - hg.Origin); var f2 = (hg.Rot.Inv() * (Spot(p.Frame)!.Rot * fw)).With(1, 0).Norm(); turn = ((int)Math.Round(Math.Atan2(-f2.X, -f2.Z) / (Math.PI / 2)) % 4 + 4) % 4; m.Turn = turn; foot = BoxOf(m); }
         var (lo, hi) = FootSpan(frame, at, foot.Size);
@@ -133,7 +133,7 @@ public partial class World
         foreach (var o in ModulesAt(frame)) if (BoxOf(o).Grow(0.3).Hits(box)) return ($"the {o.Def.Name.ToLower()} is in the way", at, turn, frame);
         foreach (var v in Rovers) if (v.Frame == frame && RoverBoxes(v).Any(rb => rb.Hits(box))) return ($"the {v.Def.Noun()} is in the way", at, turn, frame);
         foreach (var k in FrameDef(frame).Rocks) if (k.Touch(box.Center).gap < Math.Max(box.Size.X, box.Size.Z) / 2) return ("a rock is in the way", at, turn, frame);
-        if (d.Kind == "core") { if (near != null) return ("this base has a core already", at, turn, frame); if (mine.Count >= BasesEach) return ($"you have {BasesEach} bases already", at, turn, frame); }
+        if (d.Kind == "core") { if (near != null) return ("this base has a core already", at, turn, frame); if (mine.Count(c => c.Owner == p.Id) >= BasesEach) return ($"you have {BasesEach} bases already", at, turn, frame); }
         else if (near == null) return (mine.Count == 0 ? "set down a base core first" : $"too far from your base: within {LinkReach:0} m of one of its modules", at, turn, frame);
         return ("", at, turn, frame);
     }
@@ -142,8 +142,8 @@ public partial class World
     bool SetDown(Player p)
     {
         if (p.Load is not { } l || !ModuleDef.IsKit(l.Big)) return false; var (why, at, turn, frame) = Siting(p, l.Big); if (why != "") { Tell(p, char.ToUpper(why[0]) + why[1..]); return true; }
-        var d = ModuleDef.All.First(x => x.Kit == l.Big); var m = new Module { Id = NextModule++, Kind = d.Kind, Owner = p.Id, OwnerName = p.Name, Frame = frame, Pos = at, Turn = turn, At = Now };
-        if (d.Kind == "core") m.Name = $"{p.Name}'s base"; foreach (var c in Modules.Where(c => c.Kind == "core" && c.Owner == p.Id && c.Frame == frame).ToList()) RunBase(c);   /* the base it joins is worked out up to now first */
+        var d = ModuleDef.All.First(x => x.Kit == l.Big); var o = d.Kind == "core" ? p : BuildsFor(p, frame, at) ?? p; var m = new Module { Id = NextModule++, Kind = d.Kind, Owner = o.Id, OwnerName = o.Name, Frame = frame, Pos = at, Turn = turn, At = Now };
+        if (d.Kind == "core") m.Name = $"{p.Name}'s base"; foreach (var c in Modules.Where(c => c.Kind == "core" && c.Owner == o.Id && c.Frame == frame).ToList()) RunBase(c);   /* the base it joins is worked out up to now first */
         Modules.Add(m); p.Load = null; Event("clunk", p.Id, 1); Tell(p, d.Kind switch { "core" => "Base core set down. Modules within 30 m of it join its base", "battery" => "Battery bank set down. Fit industrial cells to charge it", "solar" => "Solar array set down. It charges the base's batteries by day", _ => $"{d.Name} set down" }); return true;
     }
 

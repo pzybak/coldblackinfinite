@@ -63,7 +63,7 @@ public partial class World
     }
     public void SetAutopilot(Ship s, int mode)
     {
-        s.Autopilot = mode is >= 0 and <= 5 ? mode : 0; s.ApNote = ""; if (mode == 0) { s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; return; } if (mode == 4) { StartSetDown(s); return; }
+        s.Autopilot = mode is >= 0 and <= 6 ? mode : 0; if (mode == 6 && Ship_(s.Follow) is not { Destroyed: false }) { s.Autopilot = 0; Say(s, "Autopilot: nobody to follow. Join a convoy, or set a course to a syndicate mate"); return; } s.ApNote = ""; if (mode == 0) { s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; return; } if (mode == 4) { StartSetDown(s); return; }
         if (mode == 2) { if (Site(s.Target)?.Def != "station") { s.Autopilot = 0; Say(s, "Docking needs a station selected"); } else if ((SiteNow[s.Target].pos - s.Pos).Length <= DockRange) RequestDock(s); else Say(s, $"Autopilot: flying to {Site(s.Target)!.Name}. Clearance is asked for within {DockRange / 1000:0} km"); }
         else if (mode == 1 && s.Target == "") { s.Autopilot = 0; Say(s, "No target selected"); }
     }
@@ -193,7 +193,7 @@ public partial class World
             var lat = r - dir * along; double reach = mine + size + 8; if (lat.Length > reach) return;
             var side = lat.Length > 0.5 ? -lat.Norm() : dir.Perp(); want = want.ClampLen(Math.Max(4, along * 0.25)) + side * Math.Min(25, (reach - lat.Length) * 1.5 + 3);
         }
-        bool moved = true; foreach (var o in Ships) { if (o == s) { moved = false; continue; } if (!o.Destroyed && o.Dock == DockState.Free && !o.Landed) Past(moved ? o.Pos - o.Vel * Dt : o.Pos, o.Def.Envelope.Size.Length / 2); }   /* those before her in the list have already moved this tick: put them back to the same moment */
+        bool moved = true; foreach (var o in Ships) { if (o == s) { moved = false; continue; } if (s.Autopilot == 6 && o.Id == s.Follow) continue; /* the ship it keeps station on */ if (!o.Destroyed && o.Dock == DockState.Free && !o.Landed) Past(moved ? o.Pos - o.Vel * Dt : o.Pos, o.Def.Envelope.Size.Length / 2); }   /* those before her in the list have already moved this tick: put them back to the same moment */
         if (near?.Def == "station") foreach (var t in Econ.Traders) if (t.Port == near.Id && t.Call is Visit.Inbound or Visit.Outbound) { var (p, _) = CallerPose(t, Now); Past(SiteNow[near.Id].pos + SiteRot(near) * p, t.Hull == 0 ? 14 : 16); }   /* a trader on its way in or out, which waits for her as she waits for it */
         return want;
     }
@@ -201,7 +201,7 @@ public partial class World
     {
         s.Strafe = D3.Zero; s.Assist = true; _apVel = D3.Zero; s.Throttle = 0; s.Rates = D3.Zero;
         void Turn(Quat to) { var e = (s.Rot.Inv() * to).ToVec() * 1.5; s.Rates = new(Math.Clamp(e.X / 0.9, -1, 1), Math.Clamp(e.Y / 0.55, -1, 1), Math.Clamp(e.Z / 1.5, -1, 1)); }
-        if (s.Autopilot == 5) { JumpPilot(s, dt); return; }
+        if (s.Autopilot == 5) { JumpPilot(s, dt); return; } if (s.Autopilot == 6) { FollowPilot(s, dt); return; }
         if (s.Autopilot == 3) { s.ApNote = "Holding position"; if (s.Super == Sc.On) ToggleSuper(s); return; }
         if (s.Autopilot == 4) { SetDown(s); return; }
         var t = Site(s.Target); var tp = TargetPos(s); var to = tp - s.Pos; double dist = to.Length; var up = s.Rot * D3.Up;

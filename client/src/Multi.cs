@@ -7,9 +7,9 @@ public partial class Ui
     LineEdit _say = null!; Finder? _find; VBoxContainer? _games; float _ask; string _shown = "", _addr = ""; static readonly Color Soft = new("a9a596");
     void InitMulti()
     {
-        _say = new LineEdit { Visible = false, MaxLength = World.MaxChat, PlaceholderText = "Say something to everybody here" }; AddChild(_say); _say.SetAnchorsPreset(LayoutPreset.BottomLeft); _say.OffsetLeft = 28; _say.OffsetRight = 640; _say.OffsetTop = -228; _say.OffsetBottom = -190; _say.AddThemeFontOverride("font", Type.Text); _say.AddThemeFontSizeOverride("font_size", 18); _say.AddThemeColorOverride("font_color", Ink); _say.TextSubmitted += t => { if (t.Trim() != "") M.Send(new CSay(t.Trim())); Close(); };
+        _say = new LineEdit { Visible = false, MaxLength = World.MaxChat, PlaceholderText = "Say something to everybody here" }; AddChild(_say); _say.SetAnchorsPreset(LayoutPreset.BottomLeft); _say.OffsetLeft = 28; _say.OffsetRight = 640; _say.OffsetTop = -228; _say.OffsetBottom = -190; _say.AddThemeFontOverride("font", Type.Text); _say.AddThemeFontSizeOverride("font_size", 18); _say.AddThemeColorOverride("font_color", Ink); _say.TextSubmitted += t => { SendSay(t); Close(); };
     }
-    public void Chat() { Current = "chat"; _say.Text = ""; _say.Visible = true; _say.CallDeferred(Control.MethodName.GrabFocus); }
+    public void Chat() { Current = "chat"; _sayToSyn = false; _say.PlaceholderText = "Say something to everybody here"; _say.Text = ""; _say.Visible = true; _say.CallDeferred(Control.MethodName.GrabFocus); }
     void MultiProcess(float dt)
     {
         if (Current == "multi")

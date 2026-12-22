@@ -19,6 +19,8 @@ public record CRespawn : Cmd;
 /// <summary>Lets somebody use your ship and machines, or stops them.</summary>
 public record CCrew(string Id, bool On) : Cmd;
 public record CSay(string Text) : Cmd;
+/// <summary>Syndicates, crew shares and convoys: found, invite, accept, decline, leave, remove, rank, share, say, ping, course, start, pay; convoy, cinvite, cjoin, cdecline, cdrop, cleave.</summary>
+public record CSyn(string What, string Id = "", string S = "", int N = 0) : Cmd;
 public record CCheat(string Line) : Cmd;                                                // debug mode only
 
 public record GameEvent(string Kind, string Who, double V, string Text = "");
