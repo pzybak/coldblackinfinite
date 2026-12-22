@@ -28,3 +28,11 @@ public partial class World
     /// <summary>Once a tick, at its end: the ground machines of every system, sleeping or not. (Hab locks run every tick everywhere, base computers only where somebody is: see the tick.) All of this is cheap enough to keep going everywhere.</summary>
     void Grounds() { var was = _here; if (_scan % 60 == 29 && !Mirror) { Charge(1); Hires(); } Rounds(); Bases(); _here = was; }
 }
+
+public partial class World
+{
+    /// <summary>The key a slot's turns are saved under: home's slots by themselves ("wk0"), as they always were; another system's with its id ("s1/wk0").</summary>
+    string TurnKey(string slot) => SysHere == StarSystem.Home ? slot : Sys.Ref(slot);
+    /// <summary>The current system's slots and how many times each has been replaced.</summary>
+    IEnumerable<(string slot, int turn)> TurnsHere() { foreach (var (k, t) in Turns) { var sys = StarSystem.SystemOf(k); if (sys == "" ? SysHere == StarSystem.Home : sys == SysHere) yield return (StarSystem.Local(k), t); } }
+}

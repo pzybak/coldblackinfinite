@@ -77,6 +77,17 @@ static class GroundSysTests
             w.ToClinic(p, w.Systems[StarSystem.Home].Sys.Ref("st0")); Run(w, 0.2); Is(!w.Systems["s1"].Awake, "the neighbour is awake with nobody in it"); v.HiredAt = w.Now - World.HireDeposit / World.HireHour * 3600 - 1; Run(w, 2);
             Is(w.HiredBy(p) == null && w.Drops.Count == drops + 1 && World.GroundSys(w.Drops[^1].Frame) == "s1", $"not fetched while asleep: {w.HiredBy(p) != null}, {w.Drops.Count - drops} set down");
         });
+        T("ground in every system: a mined-out rock field in the neighbour's system gives way to a new one while somebody is there, kept in a save; its wrecks have their squatters", () =>
+        {
+            var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; var s = w.Mine(p)!; Fix(s); var n = w.SystemFor("s1"); Is(w.Raiders.Any(r => StarSystem.SystemOf(r.Site) == "s1"), "nobody lives in the neighbour's wrecks");
+            var fd = n.Sys.Sites.First(x => World.SlotOf(x.Id) == ("fd0", 0)); foreach (var f in w.DefOf(fd).Fixtures.Where(f => f.Kind == Fx.Ore)) w.Mined[fd.Id + f.Id] = World.OreMax(f);
+            s.SysId = "s1"; s.Pos = new D3(0.3, 2.2, 0.1) * StarSystem.AU; s.Vel = s.RefVel = D3.Zero; w.Moved(s); Run(w, 62);
+            Is(w.Turns.GetValueOrDefault("s1/fd0") == 1 && n.Sys.Sites.Any(x => x.Id == "s1/fd0-1") && n.Sys.Sites.All(x => x.Id != fd.Id), $"not renewed: turns {string.Join(", ", w.Turns.Select(t => $"{t.Key} {t.Value}"))}");
+            Is(!w.Turns.ContainsKey("fd0") && w.Systems[StarSystem.Home].Sys.Sites.Any(x => x.Id == "home/fd0"), "home's field was renewed instead");
+            Run(w, 30 * 60); var jobs = n.Econ.Stations.Where(x => w.Site(x.Id)!.Ground != "").SelectMany(x => x.Board).GroupBy(c => c.Kind).ToDictionary(g => g.Key, g => g.Count()); Console.WriteLine("        jobs on the neighbour's ground boards after half an hour: " + string.Join(", ", jobs.Select(j => $"{j.Value} {j.Key}")));
+            Is(jobs.Keys.Any(k => k is "assay" or "stake" or "salvage" or "courier" or "freight" or "pickup"), "no ground jobs on the neighbour's camp and city boards");
+            var v = World.Load(w.Save()); Is(v.Systems["s1"].Sys.Sites.Any(x => x.Id == "s1/fd0-1") && v.Systems[StarSystem.Home].Sys.Sites.Any(x => x.Id == "home/fd0"), "the renewed field is not in the save");
+        });
         T("ground in every system: the server tells each client of the bases, rovers and extractors in its own system only", () =>
         {
             var w = World.Empty(7, false); var lan = new Lan(w); var r = lan.Add("Far"); var q = lan.Add("Near"); lan.Run(4); Is(r.Stage == Replica.Step.Playing && q.Stage == Replica.Step.Playing, "not playing");

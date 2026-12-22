@@ -95,7 +95,7 @@ public partial class World
         x = Systems[id] = new SysState { Id = id, Sys = StarSystem.Of(star), Awake = false, Slept = double.IsNaN(slept) ? Now : slept }; var was = _here; _here = x;
         try
         {
-            Clock(x);
+            if (!Mirror) Replace(); Clock(x);
             if (Mirror) { Econ = Economy.Create(Sys); foreach (var s in Sys.Sites) if (s.Def == "wreck" && WreckAt(s.Id) == null) Wrecks.Add(NewWreck(s)); }
             else
             {
