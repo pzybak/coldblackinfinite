@@ -183,6 +183,7 @@ public partial class Main : Node3D
             else { var d = w.Site(id) ?? w.PlaceOf(id)!.Site; if (!_sites.TryGetValue(id, out var v)) { v = d.Def switch { "station" => StationView.Of(d), "wreck" => new WreckView(), "outcrop" => new FieldView { Ground = true }, _ => new FieldView() }; v.Site = d; v.W = w; _world.AddChild(v); _sites[id] = v; } v.Transform = new Transform3D(new Basis(r.Q()), p.V()); v.Sync(w, dt, P); }
         }
         foreach (var id in _ships.Keys.Where(k => !_b.Rel.ContainsKey(k)).ToList()) { _ships[id].QueueFree(); _ships.Remove(id); } foreach (var id in _sites.Keys.Where(k => !_b.Rel.ContainsKey(k)).ToList()) { _sites[id].QueueFree(); _sites.Remove(id); }
+        GroundEar.Begin(Snd, w, P, _cam.GlobalPosition, (P.Seated ? 1 : (float)P.Env) * Lids.Ears, Set.Ambience * 2);   /* how base machines and extractors outside reach the ear */
         Dropped(w); Others(w, dt); Rovers(w, dt); Modules_(w, dt);
         // --- camera: eyes, terminal close-up, cockpit head movement, shake
         _term = Mathf.MoveToward(_term, P.AtTerminal && !Ui.Is("workbench") ? 1 : P.AtTerminal ? 1 : 0, dt * 3); var cp = eye.V() + settle; float sp = (float)P.Vel.Length; if (P.Walking && !P.Seated && P.Grounded > 0 && Set.Bob) { _bob += dt * sp * 3.6f; cp += P.Up.V() * Mathf.Sin(_bob) * 0.018f * Mathf.Min(1, sp / 3); } var q = view;
@@ -238,6 +239,7 @@ public partial class Main : Node3D
         // into supercruise and out of it: a kick you feel and hear, so nobody has to read a screen to know which side they are on
         var scNow = s?.Super ?? Sc.Off; if (s != null && s.Id == _scShip && (scNow == Sc.On) != (_scWas == Sc.On) && (P.Seated || W.RoomOf(P).ship == s)) { bool into = scNow == Sc.On; if (!into && !P.Seated) _shake = Mathf.Max(_shake, 0.45f); Snd.Play(into ? "boom" : "thud", into ? 0.55f : 0.9f); _fovKick = into ? 14 : -9; _punch.V += into ? new Vector3(-0.6f, 0, 0) : new Vector3(1.4f, (GD.Randf() * 2 - 1) * 0.4f, (GD.Randf() * 2 - 1) * 0.6f); Pad.Jolt(into ? 0.3f : 0.6f, into ? 0.4f : 0.9f, into ? 0.3f : 0.45f); Hud.Wash(into); } _scWas = scNow; _scShip = s?.Id ?? "";
         if (s != null && s.Super == Sc.Charging && s.ScCharge < 0.03 && !_chg) { _chg = true; Snd.Play("charge", 0.7f); } if (s == null || s.Super != Sc.Charging) _chg = false;
+        JumpSounds(s, live, amb);
     }
     /// <summary>How loud the people about the player are: each within 22 m adds a little, the nearest most, and a crowded hall tops out.</summary>
     float Crowd()

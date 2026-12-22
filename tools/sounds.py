@@ -12,7 +12,7 @@ SRC = sys.argv[1]; ONLY = sys.argv[2:]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "client", "sounds")
 
 def load(rel):
-    if ONLY and not os.path.exists(os.path.join(SRC, rel)): return np.zeros(SR // 10) + 1e-6   # building a few: what the others need may not be unpacked
+    if ONLY and not os.path.exists(os.path.join(SRC, rel)): return np.zeros(SR * 6) + 1e-6   # building a few: what the others need may not be unpacked
     raw = subprocess.run(["ffmpeg", "-v", "quiet", "-i", os.path.join(SRC, rel), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(raw, dtype=np.float32).astype(np.float64)
 
@@ -122,3 +122,27 @@ if not ONLY or any("crowd".startswith(o) for o in ONLY):
 # ---- the rover: its motors' whine and its wheels on the ground, both as the frame and the seat carry them to the driver
 save("rover_motor", rms_norm(loop(band(load(f"{K}/sci-fi-sounds/Audio/spaceEngineSmall_002.ogg")[int(0.3 * SR):], 120, 2400), 0.5)))
 save("rover_roll", rms_norm(loop(lowpass(lowpass(load(f"{O}/30-cc0-sfx-loops/rolling.ogg"), 700), 700), 0.3)))
+# ---- 22 December: the jump drive and base machines. All from the rubberduck packs already listed (30 CC0 SFX loops, 100 CC0 SFX, 100 CC0 SFX #2, 100 CC0 metal and wood SFX)
+L = f"{O}/30-cc0-sfx-loops"; V2 = f"{O}/100-cc0-sfx-2"; S1 = f"{O}/100-cc0-sfx"; MW = f"{O}/100-cc0-metal-and-wood-sfx"
+def pk(x): return x / (np.abs(x).max() + 1e-9)
+def fade(x, a=0.01, b=0.3): n = len(x); e = np.ones(n); i = min(n, int(a * SR)); j = min(n, int(b * SR)); e[:i] = np.linspace(0, 1, i); e[n - j:] *= np.linspace(1, 0, j) ** 2; return x * e
+if not ONLY or any(n.startswith(o) for o in ONLY for n in ("jump", "dropout")):
+    # the jump: the frame takes the drive's pull all at once (a low slam), plates flex and the hull rings, and a long low roll runs on through the structure
+    th = lowpass(lowpass(load(f"{V2}/sfx100v2_thunder_01.ogg"), 220), 220); sl = lowpass(lowpass(trim(load(f"{S1}/slam_02.ogg")), 900), 900)
+    sh = lowpass(trim(load(f"{MW}/metal_sheet_06.ogg")), 1800); gg = lowpass(lowpass(trim(load(f"{S1}/gong_02.ogg")), 700), 700)
+    save("jump", norm(fade(mix((pk(th), 0, 1.0), (pk(sl), 0, 0.9), (pk(sh), 0.12, 0.3), (pk(gg), 0.08, 0.22)), 0.002, 1.2)))
+    # dropping out: a shorter jolt, the hull settling with a plate's flex and a knock
+    sl = lowpass(lowpass(trim(load(f"{S1}/slam_03.ogg")), 1200), 1200); sh = lowpass(trim(load(f"{MW}/metal_sheet_03.ogg")), 2000); kn = lowpass(trim(load(f"{MW}/metal_hit_03.ogg")), 2500)
+    tl = th[int(2.2 * SR): int(4.0 * SR)]
+    save("dropout", norm(fade(mix((pk(sl), 0, 1.0), (pk(tl), 0.0, 0.55), (pk(sh), 0.09, 0.35), (pk(kn), 0.55, 0.25)), 0.002, 0.6)))
+# base machines, each a loop at its module, levelled to -18 dB like the ship's
+save("auger", rms_norm(loop(lowpass(lowpass(load(f"{V2}/sfx100v2_loop_machine_04.ogg"), 2600), 2600), 0.5)))   # the ice drill's auger grinding into the ground
+save("extractor", rms_norm(loop(lowpass(load(f"{L}/machine_08.ogg"), 2200), 0.5)))   # an extractor's drill on the ground, beating as it bites
+if not ONLY or any("melter".startswith(o) for o in ONLY):   # the melter: its heater's hum and the water boiling in it
+    bo = load(f"{L}/water_boiling.ogg")[: int(4.4 * SR)]; he = load(f"{L}/machine_11.ogg")[: int(4.4 * SR)]
+    save("melter", rms_norm(loop(mix((rms_norm(lowpass(bo, 3500)), 0, 0.8), (rms_norm(lowpass(he, 1500)), 0, 0.6)), 0.6)))
+if not ONLY or any("electrolyser".startswith(o) for o in ONLY):   # the electrolyser: gas bubbling up through its cells and the hum of its rectifier
+    wa = band(load(f"{V2}/sfx100v2_loop_water_01.ogg"), 150, 3000); t = np.arange(len(wa)) / SR; hum = np.sin(2 * np.pi * 100 * t) * 0.5 + np.sin(2 * np.pi * 200 * t) * 0.3 + np.sin(2 * np.pi * 300 * t) * 0.12
+    save("electrolyser", rms_norm(loop(mix((rms_norm(wa), 0, 0.8), (rms_norm(hum), 0, 0.35)), 0.6)))
+save("refinery", rms_norm(loop(lowpass(lowpass(load(f"{V2}/sfx100v2_loop_machine_02.ogg"), 3000), 3000), 1.0)))   # the refinery: crushers and rollers
+save("conveyor", rms_norm(loop(lowpass(load(f"{L}/machine_06.ogg"), 2500), 0.4)))   # an ore silo's conveyors running

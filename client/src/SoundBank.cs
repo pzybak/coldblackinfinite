@@ -25,6 +25,11 @@ public static class SoundBank
         // stations: the hall's air and machinery, and people talking
         ["station"] = new(F("station"), 1, 1, 1, true, "station"), ["crowd"] = new(F("crowd"), 1, 1, 1, true), ["street"] = new(F("crowd"), 1, 1, 1, true), ["rover_motor"] = new(F("rover_motor"), 1, 1, 1, true), ["rover_roll"] = new(F("rover_roll"), 1, 1, 1, true),
         ["pistol"] = new(V("pistol", 3), 1, 0.96f, 1.04f), ["pistol_far"] = new(V("pistol_far", 2), 1, 0.94f, 1.04f),
+        // the jump drive: the jump itself through the frame, and dropping out at the other star (its spool and the transit are synthesised, in SfxMachines.cs)
+        ["jump"] = new(F("jump"), 1, 0.95f, 1.03f, Synth: "boom"), ["dropout"] = new(F("dropout"), 1, 0.94f, 1.04f, Synth: "thud"),
+        // base machines, each at its module (BaseSound.cs): the ice drill's auger, an extractor on the ground, the melter, the electrolyser, the refinery, a silo's conveyors
+        ["auger"] = new(F("auger"), 1, 1, 1, true, "drill"), ["extractor"] = new(F("extractor"), 1, 1, 1, true, "drill"), ["melter"] = new(F("melter"), 1, 1, 1, true), ["electrolyser"] = new(F("electrolyser"), 1, 1, 1, true),
+        ["refinery"] = new(F("refinery"), 1, 1, 1, true), ["conveyor"] = new(F("conveyor"), 1, 1, 1, true),
     };
     /// <summary>Loads a file: imported by Godot when it can be, straight from disk when the project has not been imported yet.</summary>
     public static AudioStream? Load(string name, bool loop)

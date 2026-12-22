@@ -4,9 +4,9 @@ namespace ColdBlack.Client;
 public partial class Ui
 {
     public string StarSel = ""; string _starFind = "";
-    public void PickStar(string id) { StarSel = id == StarSel ? "" : id; Refill(); }
+    public void PickStar(string id) { StarSel = id == StarSel ? "" : id; M.Snd.Play("click", 0.35f, 1.15f, true); Refill(); }
     /// <summary>Sets the ship's jump course; the drive and the jump autopilot follow it one star at a time.</summary>
-    public void Course(string id) { M.Send(new CShip("course", 0, id)); StarSel = id; Refill(); }
+    public void Course(string id) { M.Send(new CShip("course", 0, id)); StarSel = id; M.Snd.Play("click", 0.5f, 0.9f, true); Refill(); }
     /// <summary>Points the chart at a star, keeping the zoom unless it is too wide to tell stars apart.</summary>
     public void Look(Star s, double ly = 0) { MapAt = s.Ly; if (ly > 0) MapLy = ly; }
     static string Owners(Claim c) => c.IsWild ? "unclaimed space" : c.Lawless ? "lawless space, the Drift's" : string.Join(" and ", c.Owners.Select(o => Civ.Of(o).Short.Replace("the ", "the "))) + (c.Contested ? " (contested)" : " space");
