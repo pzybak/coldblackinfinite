@@ -36,7 +36,7 @@ public partial class Loading : Control
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; Visible = false; ProcessMode = ProcessModeEnum.Always;
-        _mark = new Wordmark(); AddChild(_mark); _mark.Mat.SetShaderParameter("light", 0.55f); _mark.Mat.SetShaderParameter("sun", new Vector2(0.86f, 0.2f)); _line = (int)(GD.Randi() % Lines.Length);
+        _mark = new Wordmark(); AddChild(_mark); _mark.Mat.SetShaderParameter(Sn.Of("light"), 0.55f); _mark.Mat.SetShaderParameter(Sn.Of("sun"), new Vector2(0.86f, 0.2f)); _line = (int)(GD.Randi() % Lines.Length);
         _cancel = new Button { Text = "Cancel", Flat = true, Visible = false, FocusMode = FocusModeEnum.None }; _cancel.AddThemeFontOverride("font", Type.Menu); _cancel.AddThemeFontSizeOverride("font_size", 18); _cancel.AddThemeColorOverride("font_color", Soft); _cancel.Pressed += () => Cancel?.Invoke(); AddChild(_cancel);
     }
     /// <summary>Keys go nowhere while it is up: nothing under it may open a menu or pause the game unseen. Esc calls a join off.</summary>

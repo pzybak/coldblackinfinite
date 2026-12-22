@@ -25,13 +25,13 @@ public partial class CityView : Node3D
         for (int f = 0; f < Forms; f++) foreach (var (set, sh) in new[] { (_near, true), (_far, false) }) { var m = set[f] = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = _shapes[f] }, MaterialOverride = _mat, CastShadow = sh ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off, Visible = false }; AddChild(m); }
     }
     /// <summary>Light from the sky where there is air, and how dark it is: the windows light up at dusk.</summary>
-    public void Light(Vector3 sky, float night) { _mat.SetShaderParameter("sky_light", sky); _mat.SetShaderParameter("eye_sun", SpaceView.EyeSun); _mat.SetShaderParameter("night", night); }
+    public void Light(Vector3 sky, float night) { _mat.SetShaderParameter(Sn.Of("sky_light"), sky); _mat.SetShaderParameter(Sn.Of("eye_sun"), SpaceView.EyeSun); _mat.SetShaderParameter(Sn.Of("night"), night); }
 
     /// <summary>Takes in what was gathered, asks for more where the eye has gone, and places the buildings.</summary>
     /// <param name="cam">the eye in the body's axes, from its centre</param><param name="rel">the body's centre and</param><param name="rot">turn in frame axes, as drawn</param>
     public void Sync(Body? body, D3 cam, D3 rel, Quat rot)
     {
-        while (_done.TryDequeue(out var f)) { _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = f; _body = f.Body; _origin = f.Origin; for (int k = 0; k < Forms; k++) { Fill(_near[k].Multimesh, f.Near[k], f.Near[k].Length / 20); Fill(_far[k].Multimesh, f.Far[k], f.Far[k].Length / 20); } _mat.SetShaderParameter("sealed", f.Sealed); }
+        while (_done.TryDequeue(out var f)) { _busy = false; if (f == null || body == null || f.Body != body.Id) continue; _got = f; _body = f.Body; _origin = f.Origin; for (int k = 0; k < Forms; k++) { Fill(_near[k].Multimesh, f.Near[k], f.Near[k].Length / 20); Fill(_far[k].Multimesh, f.Far[k], f.Far[k].Length / 20); } _mat.SetShaderParameter(Sn.Of("sealed"), f.Sealed); }
         bool any = body != null && body.Land.Cities.Any(c => (cam - c.C * body.R).Length < Reach + c.Reach * City.Edge); Count = 0;
         if (any && !_busy && (_body != body!.Id || (_origin - cam).Length > Slack)) { _busy = true; var bd = body; var at = cam; System.Threading.Tasks.Task.Run(() => { Found? f = null; try { f = Gather(bd, at); } catch (Exception e) { GD.PrintErr(e); } _done.Enqueue(f); }); }
         bool on = any && _body == body!.Id && _got != null; var tr = on ? new Transform3D(new Basis(rot.Q()), (rel + rot * _origin).V()) : Transform3D.Identity;
@@ -66,7 +66,7 @@ public partial class CityView : Node3D
         return r;
     }
     /// <summary>Where the modelled ground floors are: buildings that can take them whose footing is within r of this point (in the world) are drawn without their own ground storey.</summary>
-    public void Front(Vector3 at, float r) { _mat.SetShaderParameter("front_c", at); _mat.SetShaderParameter("front_r", r); }
+    public void Front(Vector3 at, float r) { _mat.SetShaderParameter(Sn.Of("front_c"), at); _mat.SetShaderParameter(Sn.Of("front_r"), r); }
     /// <summary>A building's own colour, sRGB, from its kind and number: glass towers in steel greys, offices in concrete, flats and houses in plaster and brick, works in painted sheet, podiums in stone. Sealed cities are panelled in pale composites.</summary>
     static Color Colour(Building b, bool shut)
     {

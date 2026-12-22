@@ -32,7 +32,7 @@ public partial class PeopleView : Node3D
         /* the near bodies, then the rough one further off, the boxes further still, then the rough one again casting the near ones' shadows (a twelfth of the triangles in every shadow map) */
         for (int k = 0; k <= Bodies.Length; k++) { var m = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = meshes[k == Shadows ? 3 : k] }, MaterialOverride = _mat, CastShadow = k == Shadows ? GeometryInstance3D.ShadowCastingSetting.ShadowsOnly : GeometryInstance3D.ShadowCastingSetting.Off, Visible = false, ExtraCullMargin = 60 }; AddChild(m); _mm.Add(m); }
     }
-    public void Light(Vector3 sky, float night) { _mat.SetShaderParameter("sky_light", sky); _mat.SetShaderParameter("eye_sun", SpaceView.EyeSun); _mat.SetShaderParameter("night", night); }
+    public void Light(Vector3 sky, float night) { _mat.SetShaderParameter(Sn.Of("sky_light"), sky); _mat.SetShaderParameter(Sn.Of("eye_sun"), SpaceView.EyeSun); _mat.SetShaderParameter(Sn.Of("night"), night); }
 
     /// <summary>How loud the city is where the eye is, 0 to 1: its traffic, and the people on the pavement about it. Main sets the sounds from these.</summary>
     public static float Traffic, Walkers;
@@ -59,7 +59,7 @@ public partial class PeopleView : Node3D
         bool on = any && _body == body!.Id && _got; var tr = on ? new Transform3D(new Basis(rot.Q()), (rel + rot * _origin).V()) : Transform3D.Identity;
         foreach (var m in _mm) { bool vis = on && m.Multimesh.InstanceCount > 0; if (m.Visible != vis) m.Visible = vis; if (vis) { m.Transform = tr; if (m != _mm[Shadows]) Count += m.Multimesh.InstanceCount; } }
         if (!on) return;
-        double cyc = Math.Floor(now / T); _mat.SetShaderParameter("tau", (float)(now - cyc * T)); _mat.SetShaderParameter("cyc", (int)(cyc % 1048576));
+        double cyc = Math.Floor(now / T); _mat.SetShaderParameter(Sn.Of("tau"), (float)(now - cyc * T)); _mat.SetShaderParameter(Sn.Of("cyc"), (int)(cyc % 1048576));
     }
 
     /// <summary>The slots round the eye, as instance buffers per body. Runs on a worker.</summary>

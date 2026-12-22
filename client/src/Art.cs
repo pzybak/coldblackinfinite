@@ -61,7 +61,7 @@ public partial class Art : Node
         var vp = new SubViewport { Size = new(w, h), TransparentBg = true, Disable3D = flat, OwnWorld3D = !flat, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa2D = Viewport.Msaa.Msaa4X, Msaa3D = Viewport.Msaa.Msaa8X }; AddChild(vp); fill(vp);
         for (int i = 0; i < 3; i++) await ToSignal(RenderingServer.Singleton, RenderingServerInstance.SignalName.FramePostDraw); var img = vp.GetTexture().GetImage(); if (img != null && !img.IsEmpty()) { img.Convert(Image.Format.Rgba8); img.FixAlphaEdges(); img.GenerateMipmaps(); it.SetImage(img); } vp.QueueFree();
     }
-    public static ShaderMaterial Mat(Texture2D t, float wear = 0.4f, float glow = 0, float seed = 0, float flicker = 0) { var m = new ShaderMaterial { Shader = Mats.Sh("sign") }; m.SetShaderParameter("tex", t); m.SetShaderParameter("wear", wear); m.SetShaderParameter("glow", glow); m.SetShaderParameter("seed", seed); m.SetShaderParameter("flicker", flicker); return m; }
+    public static ShaderMaterial Mat(Texture2D t, float wear = 0.4f, float glow = 0, float seed = 0, float flicker = 0) { var m = new ShaderMaterial { Shader = Mats.Sh("sign") }; m.SetShaderParameter(Sn.Of("tex"), t); m.SetShaderParameter(Sn.Of("wear"), wear); m.SetShaderParameter(Sn.Of("glow"), glow); m.SetShaderParameter(Sn.Of("seed"), seed); m.SetShaderParameter(Sn.Of("flicker"), flicker); return m; }
     /// <summary>Put a flat graphic in the world, facing along +Z turned by yaw.</summary>
     public static MeshInstance3D Put(Node3D p, Texture2D t, Vector3 at, float yaw, float w, float h, float wear = 0.4f, float glow = 0, float flicker = 0) { var m = new MeshInstance3D { Mesh = new QuadMesh { Size = new(w, h) }, Position = at, Rotation = new(0, yaw, 0), MaterialOverride = Mat(t, wear, glow, (at.X * 7 + at.Z * 3) % 50, flicker), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; p.AddChild(m); return m; }
 
@@ -156,7 +156,7 @@ public class Live
     public static Live Make(Node3D p, Transform3D at, float w, float h, int px, int py, Action<Pen> draw, string shader = "screen")
     {
         var l = new Live(); l.Vp = new SubViewport { Size = new(px, py), Disable3D = true, TransparentBg = shader == "glasshud", RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Msaa2D = Viewport.Msaa.Msaa4X }; l.Pen = new Pen { D = draw, Size = new(px, py) }; l.Vp.AddChild(l.Pen); p.AddChild(l.Vp);
-        l.Mat = new ShaderMaterial { Shader = Mats.Sh(shader) }; l.Mat.SetShaderParameter("tex", l.Vp.GetTexture()); l.Mesh = new MeshInstance3D { Mesh = new QuadMesh { Size = new(w, h) }, Transform = at, MaterialOverride = l.Mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; p.AddChild(l.Mesh); return l;
+        l.Mat = new ShaderMaterial { Shader = Mats.Sh(shader) }; l.Mat.SetShaderParameter(Sn.Of("tex"), l.Vp.GetTexture()); l.Mesh = new MeshInstance3D { Mesh = new QuadMesh { Size = new(w, h) }, Transform = at, MaterialOverride = l.Mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; p.AddChild(l.Mesh); return l;
     }
-    public void Refresh() { Pen.QueueRedraw(); Vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once; } public void Power(float f) => Mat.SetShaderParameter("power", f);
+    public void Refresh() { Pen.QueueRedraw(); Vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once; } public void Power(float f) => Mat.SetShaderParameter(Sn.Of("power"), f);
 }

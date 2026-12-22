@@ -8,6 +8,13 @@ static partial class Career
     /// <summary>A save with every wreck in it, as saves were made before untouched ones were left out.</summary>
     static string All(World w) { w.SaveAll = true; try { return w.Save(); } finally { w.SaveAll = false; } }
     static string Books(Economy e) => System.Text.Json.JsonSerializer.Serialize(e, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+    /// <summary>Whose space a place is, worked out as it was before <see cref="Galaxy.ClaimAt"/> stopped making a dictionary for it.</summary>
+    static Claim OldClaim(Galaxy g, D3 at)
+    {
+        if (at.Length > Galaxy.Frontier + 70) return Claim.Wild; var inf = g.Influence(at); if (inf.Count == 0 || inf.Values.Max() < Galaxy.ClaimLeast) return at.Length < Galaxy.Frontier && inf.Values.Sum() >= Galaxy.Fringe ? new(new[] { Claim.Drift }, false) : Claim.Wild;
+        var l = inf.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal).ToList(); double top = l[0].Value;
+        var own = l.Where(x => x.Value >= Galaxy.ClaimLeast && x.Value >= top * Galaxy.ContestShare).Take(3).Select(x => x.Key).ToArray(); return new(own, own.Length > 1);
+    }
     public static int Fingerprint(ulong seed)
     {
         var w = World.Create(seed, "Bot1", false, true); var stars = w.Stars.Near(w.Stars.Home, 30).Select(x => x.s).Take(12).ToList();
@@ -15,6 +22,7 @@ static partial class Career
         Console.WriteLine($"  charts: {Hash(string.Concat(w.Stars.Near(w.Stars.Home, 30).Select(x => x.s).Skip(12).Take(20).Select(s => string.Join(";", w.Chart(s.Id)!.Sites.Where(x => x.Ground == "").Select(x => $"{x.Id} {x.Name} {x.Type} {x.Body} {x.Sma} {x.Faction}")))))}");
         w.SetClock(w.Now + 86400); foreach (var s in stars) { w.Rouse(w.Systems[s.Id]); w.Systems[s.Id].Awake = false; } Console.WriteLine($"  woken:  {Hash(string.Concat(stars.Select(s => Books(w.Systems[s.Id].Econ))))}");
         Console.WriteLine($"  world:  {Hash(All(w))}");
+        { var g = w.Stars; int bad = 0, n = 0; foreach (var (r, step) in new[] { (60000.0, 1500.0), (Galaxy.Frontier + 80, (Galaxy.Frontier + 80) / 60) }) for (double x = -r; x <= r; x += step) for (double z = -r; z <= r; z += step) { var at = g.Home.Ly + new D3(x, (x + z) % 40, z); n++; if (!g.ClaimAt(at).Equals(OldClaim(g, at))) bad++; } Console.WriteLine($"  claims: {(bad == 0 ? "same as before" : bad + " differ")} at {n} places"); }
         // bots across four systems, two of them wandering from star to star, as the load test plays them but without the network
         var v = World.Create(seed, "Bot1", false, true); for (int i = 2; i <= 8; i++) v.Join("Bot" + i).Online = true; var sys = new List<string> { StarSystem.Home }; foreach (var (s, _) in v.Stars.Near(v.Stars.Home, 60)) { if (sys.Count >= 4) break; if (Tradeable(v, s.Id)) sys.Add(s.Id); }
         var bots = new List<Bot>(); for (int i = 0; i < v.Players.Count; i++)

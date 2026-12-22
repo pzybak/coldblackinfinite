@@ -303,7 +303,7 @@ public partial class Tester : Node
     async Task Splash()
     {
         var vp = new SubViewport { Size = new(1920, 1080), TransparentBg = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Always }; AddChild(vp); vp.AddChild(new ColorRect { Color = Loading.Bg, Size = new(1920, 1080) });
-        var mk = new Wordmark(); vp.AddChild(mk); mk.Mat.SetShaderParameter("light", 0.55f); mk.Mat.SetShaderParameter("sun", new Vector2(0.86f, 0.2f)); float ww = Mathf.Min(980, 1920 * 0.62f); mk.Position = new(92, 1080 * 0.105f); mk.Size = new(ww, ww / Wordmark.Units * 14);
+        var mk = new Wordmark(); vp.AddChild(mk); mk.Mat.SetShaderParameter(Sn.Of("light"), 0.55f); mk.Mat.SetShaderParameter(Sn.Of("sun"), new Vector2(0.86f, 0.2f)); float ww = Mathf.Min(980, 1920 * 0.62f); mk.Position = new(92, 1080 * 0.105f); mk.Size = new(ww, ww / Wordmark.Units * 14);
         await Frames(10); vp.GetTexture().GetImage().SavePng(ProjectSettings.GlobalizePath("res://splash.png")); vp.QueueFree();
     }
     static void Aim2(Player p, D3 t) { var e = p.Pos + new D3(0, 1.62, 0); var d = t - e; p.Rot = Quat.Look(new D3(d.X, 0, d.Z), D3.Up); p.Pitch = Math.Atan2(d.Y, Math.Sqrt(d.X * d.X + d.Z * d.Z)); }

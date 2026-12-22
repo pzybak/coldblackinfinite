@@ -60,10 +60,16 @@ public sealed partial class Galaxy
     /// <summary>Whose space a place on the chart is: the powers that hold it, strongest first; the Drift in a weak gap inside the frontier; nobody beyond.</summary>
     public Claim ClaimAt(D3 at)
     {
-        if (at.Length > Frontier + 70) return Claim.Wild; var inf = Influence(at); if (inf.Count == 0 || inf.Values.Max() < ClaimLeast) return at.Length < Frontier && inf.Values.Sum() >= Fringe ? new(new[] { Claim.Drift }, false) : Claim.Wild;
-        var l = inf.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal).ToList(); double top = l[0].Value;
-        var own = l.Where(x => x.Value >= ClaimLeast && x.Value >= top * ContestShare).Take(3).Select(x => x.Key).ToArray(); return new(own, own.Length > 1);
+        if (at.Length > Frontier + 70) return Claim.Wild; var l = _inf ??= new(); l.Clear();   /* Influence without a dictionary: the chart asks this for every pixel */
+        foreach (var h in Holdings) { double v = Hold(h, (h.At - at).Length); if (v <= 0) continue; int i = 0; while (i < l.Count && l[i].f != h.Faction) i++; if (i < l.Count) l[i] = (h.Faction, l[i].v + v); else l.Add((h.Faction, v)); }
+        double max = double.NegativeInfinity, sum = 0; foreach (var (_, v) in l) { max = Math.Max(max, v); sum += v; }
+        if (l.Count == 0 || max < ClaimLeast) return at.Length < Frontier && sum >= Fringe ? new(new[] { Claim.Drift }, false) : Claim.Wild;
+        l.Sort((a, b) => a.v != b.v ? b.v.CompareTo(a.v) : string.CompareOrdinal(a.f, b.f)); double top = l[0].v; int n = 0; while (n < l.Count && n < 3 && l[n].v >= ClaimLeast && l[n].v >= top * ContestShare) n++;
+        if (n == 1) return _one.GetOrAdd(l[0].f, f => new(new[] { f }, false));   /* one power's: the same claim every time */
+        var own = new string[n]; for (int i = 0; i < n; i++) own[i] = l[i].f; return new(own, own.Length > 1);
     }
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Claim> _one = new();
+    [ThreadStatic] static List<(string f, double v)>? _inf;
     /// <summary>The owners for a star's stations: the powers of its claim, strongest first; the Drift's for a lawless or wild star. Home's are its own and not asked for. A system generator hands its main station to the first and the rest round them in turn.</summary>
     public static string[] Owners(Star s) => s.Claim.IsWild ? new[] { Claim.Drift } : s.Claim.Owners;
 

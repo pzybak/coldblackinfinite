@@ -37,6 +37,7 @@ public partial class StarMapView : Control
         if (_dirty || _since > 0.25) { _dirty = false; _since = 0; QueueRedraw(); }
     }
 
+    static readonly (int, int)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
     /// <summary>The worker: glow, territory and stars for a view, over a rectangle a little wider than it, so panning shows something at once.</summary>
     static Frame Make(Galaxy g, double cx, double cy, double cz, double ly, Vector2 size)
     {
@@ -72,7 +73,7 @@ public partial class StarMapView : Control
             var t = Image.CreateEmpty(gw, gh, false, Image.Format.Rgba8);
             for (int j = 0; j < gh; j++) for (int i = 0; i < gw; i++)
             {
-                var o = own[i, j]; if (o == "") { t.SetPixel(i, j, new Color(0, 0, 0, 0)); continue; } bool edge = false; foreach (var (di, dj) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) { int a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < gw && b < gh && own[a, b] != o) edge = true; }
+                var o = own[i, j]; if (o == "") { t.SetPixel(i, j, new Color(0, 0, 0, 0)); continue; } bool edge = false; foreach (var (di, dj) in Sides) { int a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < gw && b < gh && own[a, b] != o) edge = true; }
                 var c = Hex(Civ.Of(o).Colour); float al = o == Claim.Drift ? 0.05f : cont![i, j] ? 0.11f : 0.075f; if (edge) al = 0.42f; t.SetPixel(i, j, new Color(c, al));
             }
             f.Terr = t;

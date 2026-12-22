@@ -103,7 +103,7 @@ public abstract partial class HallView : StationView
         foreach (var b in D.Belts)
         {
             var c = b.Box.Center.V(); float bw = (float)b.Box.Size.X, l = (float)b.Box.Size.Z; var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); bool fwd = b.Vel.Z > 0; void V(float u, float v) { st.SetUV(new(u * bw, v * l)); st.SetNormal(Vector3.Up); float s = fwd ? 1 : -1; st.AddVertex(new(c.X + (u - 0.5f) * bw * s, (float)b.Box.Min.Y + 0.104f, c.Z + (v - 0.5f) * l * s)); }
-            foreach (var (u, v) in new[] { (0f, 0f), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1) }) V(u, v); var m = new ShaderMaterial { Shader = Mats.Sh("belt") }; m.SetShaderParameter("speed", (float)StructureDef.BeltSpeed); m.SetShaderParameter("grime", GD.Load<Texture2D>("res://textures/grime_col.jpg")); _room[room].AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            foreach (var (u, v) in new[] { (0f, 0f), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1) }) V(u, v); var m = new ShaderMaterial { Shader = Mats.Sh("belt") }; m.SetShaderParameter(Sn.Of("speed"), (float)StructureDef.BeltSpeed); m.SetShaderParameter(Sn.Of("grime"), GD.Load<Texture2D>("res://textures/grime_col.jpg")); _room[room].AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
         foreach (var b in D.Berths)
         {
@@ -128,8 +128,8 @@ public abstract partial class HallView : StationView
         for (int g = 0; g < _gates.Count; g++)
         {
             var (l, i, was, t) = _gates[g]; var (who, what, _) = State(i); var now = who + "|" + what;
-            if (now != was) { if (was != "" && Kind(now) != Kind(was)) { t = 0; l.Mat.SetShaderParameter("wipe", 0f); } l.Refresh(); was = now; }
-            else if (t < 1) { t = Mathf.Min(1, t + dt / 0.8f); l.Mat.SetShaderParameter("wipe", t); }
+            if (now != was) { if (was != "" && Kind(now) != Kind(was)) { t = 0; l.Mat.SetShaderParameter(Sn.Of("wipe"), 0f); } l.Refresh(); was = now; }
+            else if (t < 1) { t = Mathf.Min(1, t + dt / 0.8f); l.Mat.SetShaderParameter(Sn.Of("wipe"), t); }
             _gates[g] = (l, i, was, t);
         }
     }

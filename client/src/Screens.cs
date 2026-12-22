@@ -20,7 +20,7 @@ public partial class TermDraw : Control
     {
         var size = new Vector2I(Terminal.W * CW, Terminal.H * CH); if (crop is { } cr) size = new((int)(cr.Size.X * CW), (int)(cr.Size.Y * CH));
         var vp = new SubViewport { Size = size, RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Disable3D = true, TransparentBg = false }; var d = new TermDraw { T = t, Front = front, Size = size }; vp.AddChild(d); parent.AddChild(vp);
-        var m = new ShaderMaterial { Shader = Mats.Sh("crt") }; m.SetShaderParameter("tex", vp.GetTexture()); var mi = new MeshInstance3D { Mesh = new QuadMesh { Size = new(w, h) }, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var m = new ShaderMaterial { Shader = Mats.Sh("crt") }; m.SetShaderParameter(Sn.Of("tex"), vp.GetTexture()); var mi = new MeshInstance3D { Mesh = new QuadMesh { Size = new(w, h) }, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         parent.AddChild(mi); mi.Position = pos; mi.Basis = Basis.LookingAt(-face, Vector3.Up) * new Basis(Vector3.Right, tilt); return (mi, d, m);
     }
 }

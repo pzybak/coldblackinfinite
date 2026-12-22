@@ -8,7 +8,7 @@ public static class Models
     static Texture2D Tex(string n) => GD.Load<Texture2D>($"res://textures/{n}.jpg");
     static ShaderMaterial S(string scan, float size, string tint, params (string k, Variant v)[] o)
     {
-        var m = new ShaderMaterial { Shader = Mats.Sh("surf") }; foreach (var t in new[] { "col", "nrm", "orm" }) m.SetShaderParameter(t, Tex($"{scan}_{t}")); m.SetShaderParameter("grime", Tex("grime_col")); m.SetShaderParameter("size", size); m.SetShaderParameter("tint", new Color(tint)); foreach (var (k, v) in o) m.SetShaderParameter(k, v); return m;
+        var m = new ShaderMaterial { Shader = Mats.Sh("surf") }; foreach (var t in new[] { "col", "nrm", "orm" }) m.SetShaderParameter(t, Tex($"{scan}_{t}")); m.SetShaderParameter(Sn.Of("grime"), Tex("grime_col")); m.SetShaderParameter(Sn.Of("size"), size); m.SetShaderParameter(Sn.Of("tint"), new Color(tint)); foreach (var (k, v) in o) m.SetShaderParameter(k, v); return m;
     }
     static ShaderMaterial Paint(string tint, float chips = 0.5f, float dirt = 0.7f, params (string k, Variant v)[] o) { var m = S("paint", 1.1f, tint, ("paint", true), ("chips", chips), ("dirt", dirt), ("bump", 0.7f)); foreach (var (k, v) in o) m.SetShaderParameter(k, v); return m; }
     static ShaderMaterial Hull(string tint, float chips) => Paint(tint, chips, 0.9f, ("size", 2.6f));
@@ -30,7 +30,7 @@ public static class Models
     static StandardMaterial3D Plain(string c, float metal, float rough) => new() { AlbedoColor = new(c), Metallic = metal, Roughness = rough };
     /// <summary>A surface inside a lit room seen from the street: it gives back its own colour as light, since the room's lamps are not lights.</summary>
     static StandardMaterial3D Lit(string c, float e) => new() { AlbedoColor = new(c), Roughness = 0.5f, EmissionEnabled = true, Emission = new(c), EmissionEnergyMultiplier = e };
-    static ShaderMaterial Shade(string shader, params (string k, Variant v)[] o) { var m = new ShaderMaterial { Shader = Mats.Sh(shader) }; if (shader == "grate") m.SetShaderParameter("grime", Tex("grime_col")); foreach (var (k, v) in o) m.SetShaderParameter(k, v); return m; }
+    static ShaderMaterial Shade(string shader, params (string k, Variant v)[] o) { var m = new ShaderMaterial { Shader = Mats.Sh(shader) }; if (shader == "grate") m.SetShaderParameter(Sn.Of("grime"), Tex("grime_col")); foreach (var (k, v) in o) m.SetShaderParameter(k, v); return m; }
     static StandardMaterial3D Leaf(string c) => new() { AlbedoColor = new(c), Roughness = 0.62f, CullMode = BaseMaterial3D.CullModeEnum.Disabled, BacklightEnabled = true, Backlight = new Color(c) * 0.6f };
     /// <summary>The material of that name, made once. It carries its own name, so a mesh whose surfaces were already given it (meshes loaded from a model are shared) finds it again.</summary>
     public static Material Mat(string n) { if (C.TryGetValue(n, out var m)) return m; m = Make_(n); m.ResourceName = n; return C[n] = m; }

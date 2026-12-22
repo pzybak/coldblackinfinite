@@ -28,7 +28,7 @@ public partial class Avatar : Node3D
     public static Color Colour(string id) { if (id.StartsWith('r')) return new("4a3b33"); int n = 0; foreach (var c in id) if (char.IsAsciiDigit(c)) n = n * 10 + c - 48; return new(Colours[n % Colours.Length]); }
     public override void _Ready()
     {
-        var b = (ShaderMaterial)Models.Mat("crew_band").Duplicate(); b.SetShaderParameter("tint", Colour(P.Id)); _band = b; _farBand = new StandardMaterial3D { AlbedoColor = Colour(P.Id), Roughness = 0.85f }; _lamp = new SpotLight3D { SpotRange = 22, SpotAngle = 36, SpotAngleAttenuation = 1.1f, LightEnergy = 4, LightColor = new("f2f0e4"), ShadowEnabled = false, Visible = false, Position = new(0.13f, 0.23f, -0.2f) }; _arc = new OmniLight3D { LightColor = new("9fc4ff"), OmniRange = 4, Visible = false }; AddChild(_arc); Visible = false;
+        var b = (ShaderMaterial)Models.Mat("crew_band").Duplicate(); b.SetShaderParameter(Sn.Of("tint"), Colour(P.Id)); _band = b; _farBand = new StandardMaterial3D { AlbedoColor = Colour(P.Id), Roughness = 0.85f }; _lamp = new SpotLight3D { SpotRange = 22, SpotAngle = 36, SpotAngleAttenuation = 1.1f, LightEnergy = 4, LightColor = new("f2f0e4"), ShadowEnabled = false, Visible = false, Position = new(0.13f, 0.23f, -0.2f) }; _arc = new OmniLight3D { LightColor = new("9fc4ff"), OmniRange = 4, Visible = false }; AddChild(_arc); Visible = false;
     }
     static float Ease(float a, float b, float dt, float k) => a + (b - a) * (1 - Mathf.Exp(-dt * k));
     /// <summary>How closely somebody has to be followed: everybody in front of the camera, every frame; the rest less often. Returns the time to catch up on, or nothing for now.</summary>

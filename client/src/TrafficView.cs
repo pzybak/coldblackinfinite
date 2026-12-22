@@ -32,13 +32,13 @@ public partial class TrafficView : Node3D
 
     public override void _Ready()
     {
-        ShaderMaterial Mat(bool air, int model, int models) { var m = new ShaderMaterial { Shader = Mats.Sh("traffic") }; m.SetShaderParameter("air", air); m.SetShaderParameter("model", model); m.SetShaderParameter("models", models); _mats.Add(m); return m; }
+        ShaderMaterial Mat(bool air, int model, int models) { var m = new ShaderMaterial { Shader = Mats.Sh("traffic") }; m.SetShaderParameter(Sn.Of("air"), air); m.SetShaderParameter(Sn.Of("model"), model); m.SetShaderParameter(Sn.Of("models"), models); _mats.Add(m); return m; }
         MultiMeshInstance3D Mm(MultiMeshInstance3D m, ShaderMaterial mat, Mesh mesh) { m.Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = mesh }; m.MaterialOverride = mat; m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; m.Visible = false; m.ExtraCullMargin = 400; AddChild(m); return m; }
         _mg = Mat(false, -1, 1); _ma = Mat(true, -1, 1); Mm(_gf, _mg, CarFar()); Mm(_af, _ma, FlyerFar());
         for (int k = 0; k < CarModels.Length; k++) _g.Add(Mm(new(), Mat(false, k, CarModels.Length), FromModel(CarModels[k])));
         for (int k = 0; k < FlyerModels.Length; k++) _a.Add(Mm(new(), Mat(true, k, FlyerModels.Length), FromModel(FlyerModels[k])));
     }
-    public void Light(Vector3 sky, float night) { foreach (var m in _mats) { m.SetShaderParameter("sky_light", sky); m.SetShaderParameter("eye_sun", SpaceView.EyeSun); m.SetShaderParameter("night", night); } }
+    public void Light(Vector3 sky, float night) { foreach (var m in _mats) { m.SetShaderParameter(Sn.Of("sky_light"), sky); m.SetShaderParameter(Sn.Of("eye_sun"), SpaceView.EyeSun); m.SetShaderParameter(Sn.Of("night"), night); } }
 
     /// <summary>Takes in what was gathered, gathers again where the eye has gone, places the lanes and sets the clock.</summary>
     public void Sync(Body? body, D3 cam, D3 rel, Quat rot, double now)
@@ -50,9 +50,9 @@ public partial class TrafficView : Node3D
         foreach (var m in _g.Concat(_a).Append(_gf).Append(_af)) { bool vis = on && m.Multimesh.InstanceCount > 0; if (m.Visible != vis) m.Visible = vis; if (vis) { m.Transform = tr; Count += m.Multimesh.InstanceCount; } }
         if (!on) return;
         double pg = Math.Floor(now / Tg), pa = Math.Floor(now / Ta);   /* the beat: how far into it, and which it is (kept small, so a float holds it exactly) */
-        foreach (var m in _mats) { bool air = (bool)m.GetShaderParameter("air"); m.SetShaderParameter("tau", (float)(air ? now - pa * Ta : now - pg * Tg)); m.SetShaderParameter("per", (float)((air ? pa : pg) % 65536)); }
+        foreach (var m in _mats) { bool air = (bool)m.GetShaderParameter("air"); m.SetShaderParameter(Sn.Of("tau"), (float)(air ? now - pa * Ta : now - pg * Tg)); m.SetShaderParameter(Sn.Of("per"), (float)((air ? pa : pg) % 65536)); }
         var eye = GetViewport()?.GetCamera3D()?.GlobalPosition ?? Vector3.Zero; var near = RoverView.Live.Where(v => IsInstanceValid(v) && v.IsVisibleInTree()).Select(v => (v, d: (v.GlobalPosition - eye).LengthSquared())).Where(x => x.d < 400 * 400).OrderBy(x => x.d).Take(4).Select(x => new Vector4(x.v.GlobalPosition.X, x.v.GlobalPosition.Y, x.v.GlobalPosition.Z, (float)x.v.V.Def.Body.Max.X)).ToArray();
-        var ob = new Vector4[4]; Array.Copy(near, ob, near.Length); foreach (var m in _mats) { m.SetShaderParameter("obst", ob); m.SetShaderParameter("obsts", near.Length); }
+        var ob = new Vector4[4]; Array.Copy(near, ob, near.Length); foreach (var m in _mats) { m.SetShaderParameter(Sn.Of("obst"), ob); m.SetShaderParameter(Sn.Of("obsts"), near.Length); }
     }
     static void Fill(MultiMesh mm, float[] a) { int n = a.Length / 20; mm.InstanceCount = n; if (n > 0) mm.Buffer = a; }
 

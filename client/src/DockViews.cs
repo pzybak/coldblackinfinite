@@ -99,7 +99,7 @@ public static class Traders
         ["Lattice Systems"] = new[] { "44525f", "1f2a36", "4f93b0" }, ["Ansel Freight"] = new[] { "7a6a4c", "4b3a28", "b4511f" }, ["Gatewright Consortium"] = new[] { "2b3240", "191d26", "b98a3e" }, ["Pell & Okafor Credit"] = new[] { "21382e", "15221c", "c9b27a" }, ["Sunfall Power"] = new[] { "9a8a5a", "56492c", "c9a227" },
     };
     static readonly Dictionary<string, Material> Made = new();
-    static Material Tinted(string mat, string col) { var k = mat + col; if (Made.TryGetValue(k, out var m)) return m; m = (Material)Models.Mat(mat).Duplicate(); ((ShaderMaterial)m).SetShaderParameter("tint", new Color(col)); return Made[k] = m; }
+    static Material Tinted(string mat, string col) { var k = mat + col; if (Made.TryGetValue(k, out var m)) return m; m = (Material)Models.Mat(mat).Duplicate(); ((ShaderMaterial)m).SetShaderParameter(Sn.Of("tint"), new Color(col)); return Made[k] = m; }
     public static void Dress(Node3D n, Trader t)
     {
         var l = Livery.GetValueOrDefault(t.Company) ?? Livery["Tessaract Shipworks"]; var models = t.Hull == 0 ? new[] { "hull", "gear" } : new[] { "drover" };

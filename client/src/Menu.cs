@@ -25,7 +25,7 @@ public partial class MenuScene : Node3D
         var q = new Quaternion(Vector3.Up, Rd(2) + Mathf.Sin(_t * 0.05f) * 0.012f) * new Quaternion(Vector3.Right, Rd(3) + Mathf.Sin(_t * 0.037f + 1) * 0.008f) * new Quaternion(Vector3.Back, Rd(4)); Cam.Transform = new Transform3D(new Basis(q), Vector3.Zero); Cam.Fov = K[12];
         var turn = new Quaternion(Vector3.Up, Rd(9) + _t * 0.006f) * new Quaternion(Vector3.Right, Rd(10) + Mathf.Sin(_t * 0.11f) * 0.02f) * new Quaternion(Vector3.Back, Rd(11) + Mathf.Sin(_t * 0.08f) * 0.03f); _ship.Transform = new Transform3D(new Basis(q * turn), q * (new Vector3(K[6], K[7], K[8]) + new Vector3(Mathf.Sin(_t * 0.06f) * 0.5f, Mathf.Sin(_t * 0.09f) * 0.25f, 0))) * new Transform3D(Basis.Identity, new(0, -1.2f, -3));
         s.Felt = new(0, 0, -K[13] * (1 + 0.05 * Math.Sin(_t * 1.7))); _ship.Sync(_w, dt, ""); _space.Sync(_w, eye, inv, Vector3.Zero, null, dt); _space.Env.AmbientLightEnergy = 0.12f; _space.Env.VolumetricFogEnabled = false;
-        var sc = Cam.UnprojectPosition(new Vector3(0, 0, -1000)); var vs = GetViewport().GetVisibleRect().Size; SunUv = sc / vs; Light = Mathf.SmoothStep(0.4f, 4f, _t); _glare.SetShaderParameter("a", Light); foreach (var (l, e) in _lit) l.LightEnergy = e * (0.15f + 0.85f * Light);
+        var sc = Cam.UnprojectPosition(new Vector3(0, 0, -1000)); var vs = GetViewport().GetVisibleRect().Size; SunUv = sc / vs; Light = Mathf.SmoothStep(0.4f, 4f, _t); _glare.SetShaderParameter(Sn.Of("a"), Light); foreach (var (l, e) in _lit) l.LightEnergy = e * (0.15f + 0.85f * Light);
     }
     /// <summary>Screen goes from black to the scene over this.</summary>
     public float Fade => 1 - Mathf.SmoothStep(0.05f, 1.6f, _t);
@@ -95,7 +95,7 @@ public partial class Ui
     void FrontProcess(float dt)
     {
         if (!Front) { _front.Visible = false; return; } var sz = Size; float L0 = 92; var sc = M.Menu; bool main = List; float ww = Mathf.Min(980, sz.X * 0.62f); _mark.Position = new(L0, sz.Y * 0.105f); _mark.Size = new(ww, ww / Wordmark.Units * 14);
-        if (sc != null) { _mark.Mat.SetShaderParameter("sun", sc.SunUv); _mark.Mat.SetShaderParameter("light", sc.Light); }
+        if (sc != null) { _mark.Mat.SetShaderParameter(Sn.Of("sun"), sc.SunUv); _mark.Mat.SetShaderParameter(Sn.Of("light"), sc.Light); }
         if (main) { _panel.CustomMinimumSize = new(_panel.CustomMinimumSize.X, 0); _panel.ResetSize(); } var ps = _panel.Size; float top = InGame ? sz.Y * 0.105f : _mark.Position.Y + _mark.Size.Y + 46; _panel.Position = new(L0, main ? sz.Y - 84 - ps.Y : top); if (!main && Current is not ("confirm" or "error")) _panel.CustomMinimumSize = new(_panel.CustomMinimumSize.X, sz.Y - top - 60); _page = Mathf.MoveToward(_page, 1, dt * 7); _panel.Modulate = new(1, 1, 1, _page);
         _wide = Mathf.MoveToward(_wide, main ? 0 : 1, dt * 5); _scrim.Modulate = new(1, 1, 1, Mathf.Lerp(0.55f, 1, _wide)); _scrim.Size = new(Mathf.Lerp(760, Mathf.Max(1150, _panel.CustomMinimumSize.X + 420), _wide), sz.Y);
         if (GetViewport().GuiGetFocusOwner() is { } f && _panel.IsAncestorOf(f)) { var r = f.GetGlobalRect(); bool big = r.Size.Y > 44; var to = new Rect2(r.Position.X - (big ? 24 : 12), r.Position.Y + (big ? 9 : 7), big ? 7 : 4, r.Size.Y - (big ? 18 : 14)); if (!_cursor.Visible) { _cursor.Position = to.Position; _cursor.Size = to.Size; _cursor.Visible = true; } float k = 1 - Mathf.Exp(-dt * 26); _cursor.Position = _cursor.Position.Lerp(to.Position, k); _cursor.Size = _cursor.Size.Lerp(to.Size, k); } else _cursor.Visible = false;
