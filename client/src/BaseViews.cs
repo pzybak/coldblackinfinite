@@ -4,10 +4,10 @@ namespace ColdBlack.Client;
 /// <summary>A base module as drawn (art/base.py): the core's console showing its base, a battery bank's gauge, the cells in a charger's rack, a solar array's wings turned to the sun.</summary>
 public partial class ModuleView : Node3D
 {
-    public Module M = null!; Node3D _m = null!; Node3D? _gauge, _wing; Node3D?[] _cells = new Node3D?[4], _doors = new Node3D?[4]; Vector3[] _shut = new Vector3[4]; float[] _open = new float[4]; OmniLight3D? _lamp, _lockLamp; Label3D? _screen; float _next; Node3D? _auger, _fill, _level; bool _busy;
+    public Module M = null!; Node3D _m = null!; Node3D? _gauge, _wing; Node3D?[] _cells = new Node3D?[4], _doors = new Node3D?[4]; Vector3[] _shut = new Vector3[4]; float[] _open = new float[4]; OmniLight3D? _lamp, _lockLamp; Label3D? _screen; float _next; Node3D? _auger, _fill, _level, _lamps; bool _busy; Node3D? _belts; string _beltKey = "";
     public override void _Ready()
     {
-        _m = Models.Make("bm_" + M.Kind, this); _gauge = Models.Part(_m, "gauge"); _wing = Models.Part(_m, "wing"); for (int i = 0; i < 4; i++) _cells[i] = Models.Part(_m, "cell" + i); _auger = Models.Part(_m, "auger"); _fill = Models.Part(_m, "fill"); _level = Models.Part(_m, "level");
+        _m = Models.Make("bm_" + M.Kind, this); _gauge = Models.Part(_m, "gauge"); _wing = Models.Part(_m, "wing"); for (int i = 0; i < 4; i++) _cells[i] = Models.Part(_m, "cell" + i); _auger = Models.Part(_m, "auger"); _fill = Models.Part(_m, "fill"); _level = Models.Part(_m, "level"); _lamps = Models.Part(_m, "lamps");
         if (M.Kind == "hab")
         {
             string[] dn = { "door_in_l", "door_in_r", "door_out_l", "door_out_r" }; for (int i = 0; i < 4; i++) if ((_doors[i] = Models.Part(_m, dn[i])) is { } d) _shut[i] = d.Position;
@@ -15,6 +15,25 @@ public partial class ModuleView : Node3D
             _lockLamp = new OmniLight3D { Position = new(0, 2.3f, 1.65f), OmniRange = 2.6f, LightEnergy = 0.7f, LightColor = new("dcefff"), ShadowEnabled = false, Visible = false }; AddChild(_lockLamp);
         }
         if (M.Kind == "core") { _screen = new Label3D { Font = Type.Text, FontSize = 30, PixelSize = 0.0011f, Modulate = new("9fe8c0"), OutlineSize = 0, Shaded = false, DoubleSided = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Position = new(-0.36f, 1.72f, 0.73f) }; AddChild(_screen); }   /* on the console's glass (art/base.py, core) */
+    }
+    /// <summary>A silo's conveyors: a low belt on legs along the ground from its back to each extractor its base feeds, laid again when that set changes. They are drawn in the ground frame's own space (undoing this view's place and turn).</summary>
+    void Belts(World w, List<Rig> rigs)
+    {
+        string key = string.Join(",", rigs.Select(r => r.Id)) + M.Pos + M.Turn; if (key == _beltKey) return; _beltKey = key; _belts?.QueueFree(); _belts = new Node3D(); AddChild(_belts); _belts.Transform = new Transform3D(new Basis(Vector3.Up, M.Turn * Mathf.Pi / 2), M.Pos.V()).AffineInverse(); if (w.Spot(M.Frame) is not { } g) return;
+        var belt = new BoxMesh { Size = new(0.42f, 0.08f, 1) }; var leg = new BoxMesh { Size = new(0.05f, 1, 0.05f) }; var rail = new BoxMesh { Size = new(0.04f, 0.12f, 1) }; var steel = Models.Mat("steel_dark"); var top = Models.Mat("rubber");
+        void Put(Mesh mesh, Material mat, Vector3 at, Vector3 along, float len) { var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat }; _belts!.AddChild(mi); mi.Transform = new Transform3D(Basis.LookingAt(along.Normalized(), Vector3.Up) * Basis.FromScale(new(1, 1, len)), at); }
+        foreach (var r in rigs)
+        {
+            var q = g.Rot.Inv() * (w.OnBody(r.Site, w.SeamOf(r).Box.Center) - g.Origin); var from = M.Pos + World.Turned(M, new D3(0, 0, -1.2)); var d = (q - from).With(1, 0); double len = d.Length - 1.4; if (len < 1) continue; var dir = d.Norm(); int n = (int)Math.Ceiling(len / 2.0);
+            var side = new Vector3((float)-dir.Z, 0, (float)dir.X);
+            for (int i = 0; i <= n; i++)
+            {
+                var p0 = from + dir * (len * i / n); double y0 = w.Floor(M.Frame, p0); var a = new Vector3((float)p0.X, (float)y0 + 0.55f, (float)p0.Z);
+                foreach (var sd in new[] { -0.17f, 0.17f }) { var lg = new MeshInstance3D { Mesh = leg, MaterialOverride = steel, Scale = new(1, 0.6f, 1) }; _belts.AddChild(lg); lg.Position = new Vector3(a.X, (float)y0 + 0.27f, a.Z) + side * sd; }
+                if (i == n) break; var p1 = from + dir * (len * (i + 1) / n); var b1 = new Vector3((float)p1.X, (float)w.Floor(M.Frame, p1) + 0.55f, (float)p1.Z); var seg = b1 - a;
+                Put(belt, top, (a + b1) / 2, seg, seg.Length()); foreach (var sd in new[] { -0.23f, 0.23f }) Put(rail, steel, (a + b1) / 2 + side * sd, seg, seg.Length());
+            }
+        }
     }
     /// <summary>Every quarter second: what its parts show.</summary>
     public void Tick(World w, float dt)
@@ -28,6 +47,8 @@ public partial class ModuleView : Node3D
         if (_screen != null) _screen.Text = Console_(w, b, kwh, max);
         if (_fill != null) _fill.Scale = new(1, Mathf.Max(0.001f, (float)(M.Ice / World.HopperKg)), 1); if (_level != null) _level.Scale = new(1, Mathf.Max(0.001f, (float)(M.Water / World.MelterKg)), 1);
         if (_auger != null) _busy = M.On && kwh > 0 && core != null && M.Ice < World.HopperKg - 0.01 && w.IceUnder(M) > 0;
+        if (_lamps != null) _lamps.Visible = kwh > 0 && World.WetOf(b).water > 0.01;
+        if (M.Kind == "silo") Belts(w, core != null ? w.RigsOn(b) : new());
         if (_lamp != null) { _lamp.Visible = kwh > 0; _lockLamp!.Visible = kwh > 0; _lockLamp.LightColor = M.Goal != 0 ? new("ffb060") : new("dcefff"); }
     }
     D3 Unturn(D3 v) => (M.Turn & 3) switch { 0 => v, 1 => new(-v.Z, v.Y, v.X), 2 => new(-v.X, v.Y, -v.Z), _ => new(v.Z, v.Y, -v.X) };

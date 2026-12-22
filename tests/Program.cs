@@ -726,6 +726,22 @@ T("bases: an extractor within 30 m of a base runs from its power and needs no ce
     bat.Charge = 5; core.Charge = 0; r0.Power = 0; core.At = w.Now - 60; w.RunBase(core); Is(r0.Power == 0 && w.Stored(w.BaseOf(core)).kwh > 4.9, $"a base under a tenth fed its extractors: {w.Stored(w.BaseOf(core)).kwh:0.00} kWh left, extractor {r0.Power:0} s");
     bat.Charge = 20; r0.Power = 0; core.At = w.Now - 60; w.RunBase(core); Is(r0.Power > 0 && w.Stored(w.BaseOf(core)).kwh >= 0.1 * 68 - 0.01, $"kept less than a tenth: {w.Stored(w.BaseOf(core)).kwh:0.00} kWh left, extractor {r0.Power:0} s");
 });
+T("bases: a reactor carries a base through the night on a rod that lasts weeks; an ore silo's conveyors empty the extractors it feeds; a greenhouse grows greens and air from water", () =>
+{
+    var w = Landed(out var s, out var b, out var p); var g = w.Spot(s.LandedAt)!; var pl = w.PlacesNear(b.Id, g.Origin.Norm(), 40000).First(x => x.Kind == "outcrop" && w.FrameDef(x.Id).Fixtures.Any(f => f.Kind == Fx.Ore));
+    var f0 = w.FrameDef(pl.Id).Fixtures.First(f => f.Kind == Fx.Ore); var r0 = new Rig { Id = w.Rigs.Count + 1, Owner = p.Id, OwnerName = p.Name, Site = pl.Id, Seam = f0.Id, Kind = f0.Idx, At = w.Now }; w.Rigs.Add(r0);
+    Module M(string k, D3 off) { var at = f0.Box.Center + new D3(6, 0, 6) + off; var m = new Module { Id = w.NextModule++, Kind = k, Owner = p.Id, OwnerName = p.Name, Frame = pl.Id, Pos = at.With(1, w.Floor(pl.Id, at)), At = w.Now }; w.Modules.Add(m); return m; }
+    var core = M("core", D3.Zero); var bat = M("battery", new(3, 0, 0)); var re = M("reactor", new(0, 0, 4)); var si = M("silo", new(-4, 0, 0)); var gh = M("greenhouse", new(-4, 0, 5)); var me = M("melter", new(4, 0, 5)); var tk = M("tanks", new(7, 0, 0)); var bs = w.BaseOf(core);
+    Is(bs.Count == 7, $"base of {bs.Count}"); core.Charge = 0; bat.Charge = 0; me.Water = 30;
+    for (int h = 0; h < 6; h++) { w.Now += 3600; w.RunBase(core); } Is(w.Stored(bs).kwh < 0.01 || bs.Sum(m => m.Def.Sun) > 0, "power from nowhere");
+    Is(gh.Crop == 0 && w.Read(r0).Power == 0, $"an unpowered base worked: crop {gh.Crop:0.0}, extractor {r0.Power:0}");
+    re.Fuel = World.RodLife; for (int h = 0; h < 12; h++) { w.Now += 3600; w.RunBase(core); } double full = re.Fuel; for (int h = 0; h < 6; h++) { w.Now += 3600; w.RunBase(core); }
+    double used = full - re.Fuel; Console.WriteLine($"        18 h on the reactor, the last 6 counted: store {w.Stored(bs).kwh:0.0} of {w.Stored(bs).max:0} kWh, rod burnt {used / 3600:0.0} full-power hours, greens {gh.Crop:0.0}, water {me.Water:0.0} kg, air {tk.Air:0.0} m³, silo {si.Ore.Values.Sum()} ore, extractor holds {r0.Cans.Sum()}");
+    Is(w.Stored(bs).kwh > w.Stored(bs).max * 0.95, "the reactor did not fill the store"); Is(used > 0 && used < 6 * 3600 * 0.6, $"the rod burnt {used / 3600:0.0} h at full power in 6 h: it should follow the load");
+    Is(gh.Crop > 2 && tk.Air > 5 && me.Water < 30, $"greenhouse: {gh.Crop:0.0} greens, {tk.Air:0.0} m³, {me.Water:0.0} kg water"); Is(si.Ore.Values.Sum() > 0 && r0.Cans.Sum() == 0, $"the silo took nothing: {si.Ore.Values.Sum()}, extractor {r0.Cans.Sum()}");
+    int ore = si.Ore.Values.Sum(); var id = si.Ore.Keys.First(); int had = p.Bag.GetValueOrDefault(id); var chute = World.Turned(si, new D3(0, 0.95, 1.12)); var stand = si.Pos + World.Turned(si, new D3(0, 0, 2.0)); p.Seated = false; p.Frame = pl.Id; p.Walking = true; p.Vel = D3.Zero; p.Up = D3.Up; p.Pos = stand.With(1, w.Floor(pl.Id, stand)); p.Slot = -1; var aim = si.Pos + chute - p.Eye; p.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p.Pitch = Math.Asin(aim.Norm().Y); w.Tick();
+    Is(w.Look(p) is { Use: "empty into your pack" }, $"chute: {w.Look(p)}"); Hold(w, p, 0.7); Is(p.Bag.GetValueOrDefault(id) > had && si.Ore.Values.Sum() < ore, $"took nothing from the silo: {p.Bag.GetValueOrDefault(id) - had}");
+});
 T("bases: a hab fills from the base's tanks; in through its lock, breathing without a suit, and out again; its walls stand in the way; without power its air goes stale", () =>
 {
     var w = Landed(out var s, out var b, out var p); p.Seated = false; p.SuitOn = true; p.Slot = -1; var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var f = s.LandedAt;

@@ -164,7 +164,51 @@ def electrolyser():
     s.box(0.42, 0.78, 0.9, 1.15, 0.58, 0.6, "paint_dark", 0.01); s.box(0.45, 0.75, 0.93, 1.12, 0.6, 0.605, "glow_panel", 0)
     band(s, -0.86, 0.86, 1.28, 1.32, 0.59, "paint_sea"); handle(s, 0.6, 0.35, 0.62, 0.24); return s
 
-KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal", hab="paint_signal", tanks="paint_sea", icedrill="paint_sea", melter="paint_sea", electrolyser="paint_sea")
+def reactor():
+    """A reactor: a squat white containment vessel on a skid with a steel dome and a band of dark cooling fins, two radiator wings out to the sides, the fuel port at the front right behind a hatch with a lit ring, the pack-up handle at the front left."""
+    s = new("bm_reactor", 810); feet(s, 1.9, 1.9)
+    s.lathe((0, 0.22, 0), (0, 1, 0), [(0, 0.72), (1.5, 0.72), (1.75, 0.6), (1.95, 0.38), (2.05, 0.0)], "paint_white", 40); s.lathe((0, 2.0, 0), (0, 1, 0), [(0, 0.2), (0.14, 0.18), (0.2, 0.0)], "steel_dark", 16)
+    for y in (0.48, 1.32): s.lathe((0, y, 0), (0, 1, 0), [(0, 0.735), (0.04, 0.735)], "paint_ochre", 40)
+    for i in range(18): a = i * math.tau / 18; s.cyl((0.73 * math.cos(a), 0.55, 0.73 * math.sin(a)), (0.73 * math.cos(a), 1.25, 0.73 * math.sin(a)), 0.03, "steel_dark", 6)
+    for sx in (-1, 1):
+        a0, a1 = sorted((sx * 0.7, sx * 0.98)); s.box(a0, a1, 0.8, 0.9, -0.08, 0.08, "steel_dark", 0.01)
+        x0, x1 = (0.95, 1.0) if sx > 0 else (-1.0, -0.95); s.box(x0, x1, 0.4, 2.2, -0.9, 0.9, "paint_grey", 0.01)   # a radiator wing
+        for z in (-0.6, -0.2, 0.2, 0.6): s.box(x0 - 0.01, x1 + 0.01, 0.45, 2.15, z - 0.015, z + 0.015, "steel", 0.003)
+    s.box(0.35, 0.75, 0.9, 1.3, 0.62, 1.0, "paint_dark", 0.03); s.lathe((0.55, 1.1, 1.0), (0, 0, 1), [(0, 0.13), (0.02, 0.13), (0.02, 0.0)], "steel", 20); s.lathe((0.55, 1.1, 1.0), (0, 0, 1), [(0, 0.15), (0.012, 0.15), (0.012, 0.13), (0, 0.13)], "glow_cold", 20)
+    s.box(-0.85, -0.35, 0.2, 0.55, 0.6, 1.0, "paint_white", 0.03); band(s, -0.8, 0.8, 1.55, 1.6, 0.7, "paint_ochre"); handle(s, -0.6, 0.35, 1.02, 0.24); return s
+def silo():
+    """An ore silo: a tall ribbed bin on four legs with a cone below it, the chute at the front with a sliding gate and a lamp, a hatch and ladder up its back, and the conveyor head on top where the belts come in (node head)."""
+    s = new("bm_silo", 811); s.limit = 7.0
+    for x in (-0.85, 0.85):
+        for z in (-0.85, 0.85): s.box(x - 0.06, x + 0.06, 0, 1.6, z - 0.06, z + 0.06, "steel_dark", 0.01); s.cyl((x, 0, z), (x, 0.06, z), 0.14, "rubber", 12)
+    s.lathe((0, 1.0, 0), (0, 1, 0), [(0, 0.2), (0.6, 0.95), (0.62, 1.0), (2.9, 1.0), (3.0, 0.9), (3.1, 0.0)], "paint_white", 40)
+    for y in (1.8, 2.4, 3.0): s.lathe((0, y, 0), (0, 1, 0), [(0, 1.005), (0.05, 1.005)], "paint_grey", 40)
+    s.lathe((0, 2.0, 0), (0, 1, 0), [(0, 1.008), (0.08, 1.008)], "paint_orange", 40)
+    s.box(-0.32, 0.32, 0.72, 1.18, 0.9, 1.15, "paint_dark", 0.02); s.box(-0.26, 0.26, 0.76, 1.12, 1.15, 1.17, "steel", 0.01); s.box(-0.3, 0.3, 1.2, 1.24, 0.95, 1.15, "glow_amber", 0)   # the chute and its gate
+    s.cyl((0, 1.0, 0), (0, 0.85, 0.95), 0.18, "steel_dark", 14)
+    s.node("head", (0, 3.1, 0)); s.box(-0.35, 0.35, 3.1, 3.5, -0.35, 0.35, "paint_grey", 0.03); s.cyl((-0.35, 3.3, 0), (0.35, 3.3, 0), 0.12, "steel", 14); s.node("body")
+    for y in [0.3 + 0.3 * i for i in range(11)]: s.cyl((-0.2, y, -1.05), (0.2, y, -1.05), 0.018, "steel", 6)
+    for x in (-0.2, 0.2): s.cyl((x, 0.2, -1.05), (x, 3.4, -1.05), 0.022, "steel", 6)
+    handle(s, 0.75, 0.35, 1.12, 0.24); s.box(0.62, 0.88, 0.18, 0.52, 0.9, 1.06, "paint_white", 0.02); return s
+def greenhouse():
+    """A greenhouse: a long arched tunnel of frosted glass on ribs over a sealed base, rows of plant beds inside under lit lamps (node lamps), a water tank at one end, the picking hatch at the front right, the pack-up handle at the front left."""
+    s = new("bm_greenhouse", 812); s.limit = 7.0
+    s.box(-2.0, 2.0, 0, 0.45, -1.5, 1.5, "paint_white", 0.04); s.box(-2.02, 2.02, 0.3, 0.36, -1.52, 1.52, "paint_sea", 0)
+    pts = [(1.45 * math.cos(math.pi * k / 16), 0.45 + 1.9 * math.sin(math.pi * k / 16)) for k in range(17)]   # the arch over z, y
+    s.bar(pts + [(z * 0.985, 0.45 + (y - 0.45) * 0.985) for z, y in reversed(pts)], -1.95, 1.95, "glass_frost", 0.0)
+    for x0, x1 in ((-1.97, -1.95), (1.95, 1.97)): s.bar(pts, x0, x1, "glass_frost", 0.0)   # the end walls
+    for x in (-1.95, -0.98, 0.0, 0.98, 1.95): s.tube([(x, y, z) for z, y in pts], 0.035, "paint_white", 8, fillet=0.0)
+    for z in (-0.75, 0.0, 0.75):
+        s.box(-1.7, 1.4, 0.45, 0.75, z - 0.28, z + 0.28, "steel_dark", 0.02); s.box(-1.66, 1.36, 0.74, 0.78, z - 0.24, z + 0.24, "soil", 0)
+        for i in range(9): x = -1.5 + i * 0.33; s.soft(x - 0.13, x + 0.13, 0.78, 1.0, z - 0.17, z + 0.17, "paint_fern", 0.07, 0.02, 4)
+    s.node("lamps", (0, 1.9, 0))
+    for z in (-0.75, 0.0, 0.75): s.box(-1.6, 1.3, 1.85, 1.9, z - 0.05, z + 0.05, "glow_grow", 0)
+    s.node("body")
+    s.lathe((1.65, 0.45, -0.7), (0, 1, 0), [(0, 0.22), (1.1, 0.22), (1.2, 0.0)], "paint_sea", 20)
+    s.box(0.55, 1.25, 0.6, 1.25, 1.35, 1.5, "paint_dark", 0.02); s.box(0.62, 1.18, 0.68, 1.18, 1.5, 1.52, "glass_dark", 0); s.box(0.62, 1.18, 1.2, 1.23, 1.5, 1.52, "glow_grow", 0)
+    handle(s, -1.5, 0.35, 1.52, 0.24); return s
+
+KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal", hab="paint_signal", tanks="paint_sea", icedrill="paint_sea", melter="paint_sea", electrolyser="paint_sea", reactor="paint_ochre", silo="paint_orange", greenhouse="paint_fern")
 def kit(kind):
     """The crate a module comes in, 0.9 x 0.75 x 0.7 (sim/Heavy.cs SizeOf): white composite, rubber corners, two handles, a band in the module's colour and a stencil panel."""
     def go():
@@ -178,4 +222,4 @@ def kit(kind):
         return s
     return go
 
-ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, "bm_icedrill": icedrill, "bm_melter": melter, "bm_electrolyser": electrolyser, **{"big_kit_" + k: kit(k) for k in KITS}}
+ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, "bm_icedrill": icedrill, "bm_melter": melter, "bm_electrolyser": electrolyser, "bm_reactor": reactor, "bm_silo": silo, "bm_greenhouse": greenhouse, **{"big_kit_" + k: kit(k) for k in KITS}}

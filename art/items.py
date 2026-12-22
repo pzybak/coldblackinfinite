@@ -146,5 +146,17 @@ def airtank(s, r):
     s.lathe((0, 0, 0), Y, [(.02, 0), (0, .2), (.03, .27), (.08, .28), (.66, .28), (.76, .23), (.82, .12), (.84, .06), (.86, .06), (.86, 0)], "white", 44); s.lathe((0, .5, 0), Y, [(0, .281), (0, .283), (.1, .283), (.1, .281)], "paint_sea", 44)
     s.lathe((0, .16, 0), Y, [(0, .281), (0, .2825), (.24, .2825), (.24, .281)], "tag", 44); s.lathe((0, .86, 0), Y, [(0, .06), (.05, .06), (.07, .045), (.12, .04), (.12, 0)], "brass", 10); s.lathe((.03, .93, 0), (1, 0, 0), [(0, .03), (.08, .03), (.085, .038), (.11, .038), (.11, 0)], "steel", 16)
     s.lathe((0, .84, 0), Y, [(0, .17), (.015, .17), (.015, .155), (0, .155)], "steel", 24)
-FN = dict(ferrite=ore(ferrite), cuprite=ore(cuprite), rareearth=ore(rareearth), steel=steel_, wire=wire, polymer=polymer, chem=chem, organics=organics, textile=textile, electronics=electronics, machine=machine, arms=arms, spirits=spirits, scrap=scrap, ration=ration, water=water, feast=feast, bandage=bandage, splint=splint, medkit=medkit, trauma=trauma, stim=stim, patch=patch, cable=cable, sealant=sealant, parts=parts, o2can=o2can, cell=cell, suit=suit, drill=drill_, recorder=recorder, bp_fab=blue("glow_amber"), bp_elec=blue("glow_blue"), bp_med=blue("glow_med"), parcel=parcel, airtank=airtank)
+def fuelrod(s, r):
+    """A reactor fuel rod in its carrying cask: a long steel cylinder with black and yellow rings at each end, a lit window down its side, lifting lugs on its cap."""
+    s.lathe((0, 0, 0), Y, [(.02, 0), (0, .1), (.03, .12), (.9, .12), (.94, .1), (.96, .05), (.96, 0)], "steel", 32)
+    for y in (.1, .82): s.lathe((0, y, 0), Y, [(0, .121), (0, .123), (.06, .123), (.06, .121)], "hazard", 32)
+    s.box(-.02, .02, .3, .7, .118, .125, "glow_cold", 0)
+    for x in (-.06, .06): s.box(x - .012, x + .012, .96, 1.02, -.02, .02, "steel_dark", .004)
+    s.cyl((-.07, 1.01, 0), (.07, 1.01, 0), .012, "steel_dark", 8)
+def greens(s, r):
+    """Fresh greens from a base's greenhouse: a clear tray of leaves and sprouts."""
+    s.box(-.16, .16, 0, .06, -.11, .11, "glass_frost", .01)
+    for i in range(9):
+        a = r.uniform(0, 6.28); d = r.uniform(0, .08); x, z = d * math.cos(a) * 1.3, d * math.sin(a); s.soft(x - .04, x + .04, .05, .1 + r.uniform(0, .04), z - .03, z + .03, "paint_fern", .02, .01, 3)
+FN = dict(ferrite=ore(ferrite), cuprite=ore(cuprite), rareearth=ore(rareearth), steel=steel_, wire=wire, polymer=polymer, chem=chem, organics=organics, textile=textile, electronics=electronics, machine=machine, arms=arms, spirits=spirits, scrap=scrap, ration=ration, water=water, feast=feast, bandage=bandage, splint=splint, medkit=medkit, trauma=trauma, stim=stim, patch=patch, cable=cable, sealant=sealant, parts=parts, o2can=o2can, cell=cell, suit=suit, drill=drill_, recorder=recorder, bp_fab=blue("glow_amber"), bp_elec=blue("glow_blue"), bp_med=blue("glow_med"), parcel=parcel, airtank=airtank, fuelrod=fuelrod, greens=greens)
 ALL = {"item_" + k: I_(k, 600 + i, f) for i, (k, f) in enumerate(FN.items())}

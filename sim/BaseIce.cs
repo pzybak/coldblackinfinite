@@ -29,19 +29,20 @@ public partial class World
     List<(Module m, double kw)> Wanting(List<Module> b)
     {
         var (ice, water) = WetOf(b); var (air, amax) = AirOf(b); var l = new List<(Module, double)>();
-        foreach (var m in b) { if (!m.On) continue; double kw = m.Def.Work - m.Def.Idle; bool busy = m.Kind switch { "charger" => m.Cells < RackCells, "icedrill" => m.Ice < HopperKg - 0.01 && IceUnder(m) > 0, "melter" => ice > 0.01 && m.Water < MelterKg - 0.01, "electrolyser" => water > 0.01 && air < amax - 0.01, _ => false }; if (busy && kw > 0) l.Add((m, kw)); }
+        foreach (var m in b) { if (!m.On) continue; double kw = m.Def.Work - m.Def.Idle; bool busy = m.Kind switch { "charger" => m.Cells < RackCells, "icedrill" => m.Ice < HopperKg - 0.01 && IceUnder(m) > 0, "melter" => ice > 0.01 && m.Water < MelterKg - 0.01, "electrolyser" => water > 0.01 && air < amax - 0.01, "greenhouse" => water > 0.01 && m.Crop < CropMax, _ => false }; if (busy && kw > 0) l.Add((m, kw)); }
         return l;
     }
     /// <summary>What a base's machines make in dt seconds when they run at the share run (0 to 1) of full power: cells, ice, water and air, in that order, so ice dug this minute can be melted in it.</summary>
     void Work(List<Module> b, List<(Module m, double kw)> busy, double run, double dt)
     {
-        double h = run * dt / 3600;
+        double h = run * dt / 3600; if (h <= 0) return;
         foreach (var (m, _) in busy) switch (m.Kind)
         {
             case "charger": m.Part += (m.Def.Work - m.Def.Idle) * h / CellKwh; while (m.Part >= 1 && m.Cells < RackCells) { m.Part -= 1; m.Cells++; } if (m.Cells >= RackCells) m.Part = 0; break;
             case "icedrill": m.Ice = Math.Min(HopperKg, m.Ice + DrillRate * IceUnder(m) * h); break;
         }
         foreach (var (m, _) in busy) if (m.Kind == "melter") m.Water += TakeIce(b, Math.Min(MeltRate * h, MelterKg - m.Water));
+        foreach (var (m, _) in busy) if (m.Kind == "greenhouse") Grow(b, m, h);
         foreach (var (m, _) in busy) if (m.Kind == "electrolyser") { var (air, amax) = AirOf(b); double kg = TakeWater(b, Math.Min(LyseRate * h, Math.Max(0, amax - air) / AirPerKg)); Draw_(b, -kg * AirPerKg); }
     }
 }
