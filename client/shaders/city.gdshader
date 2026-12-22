@@ -92,12 +92,19 @@ void fragment() {
 		} else if (kind == 5) {   // the podium: a glazed street front, then a deep blank band where its signs run
 			bool media = fl == 0.0 && look < 0.55;   // over the shops, half the podiums carry a wall of screens; the rest are glazed in ribbons
 			if (v < gnd - 0.8) w = 1.0 - band(mod(u, 6.0), 0.0, 0.12, px);
-			else if (media) {   // each screen 12 m wide shows one advert at a time: a dark ground in its own colour, a soft shape drifting, lines of text, changing every half minute
+			else if (media) {   // each screen 12 m wide shows one advert at a time, changing every half minute: in one of four layouts (a lit shape and its ring, stripes sliding by a headline, a world and its ring, a grid of tiles), in two colours, with lines of text
 				float pan = band(mod(u, 12.0), 0.15, 11.85, px) * band(fv, 0.3, 3.6, px); float sl = floor(u / 12.0), ad = floor(secs / 30.0 + h21(vec2(sl, look)) * 7.0); float hh = h21(vec2(sl, ad) + look);
 				vec3 hue = hh < 0.25 ? vec3(0.15, 0.45, 1.0) : hh < 0.5 ? vec3(1.0, 0.55, 0.15) : hh < 0.7 ? vec3(0.1, 0.9, 0.75) : hh < 0.85 ? vec3(0.95, 0.25, 0.55) : vec3(0.9, 0.92, 1.0);
-				vec2 q = vec2(mod(u, 12.0), fv); vec2 cen = vec2(3.0 + 6.0 * h21(vec2(ad, sl + 3.0)) + sin(secs * 0.2 + sl) * 0.8, 1.9); float blob = smoothstep(1.6, 0.4, length((q - cen) * vec2(0.6, 1.0)));
-				float txt = band(q.y, 0.7, 0.95, px) * band(q.x, 1.0, 1.0 + 3.0 + 4.0 * hh, px) + band(q.y, 1.15, 1.3, px) * band(q.x, 1.0, 4.0 + 3.0 * fract(hh * 7.0), px);
-				vec3 sc = hue * (0.12 + 0.9 * blob) + vec3(1.0) * txt * 0.9; col = mix(col, lin(vec3(0.03)), pan); glow = max(glow, pan * (1.0 - melt * 0.4) * (4.0 - 3.0 * night)); glowc = mix(glowc, sc, pan); }
+				vec2 q = vec2(mod(u, 12.0), fv); float h2 = h21(vec2(ad + 5.0, sl - look)); int lay = int(h2 * 4.0); vec3 hue2 = hue.zxy * 0.8 + 0.1;   /* four layouts, a second colour from the first */
+				float t = secs - (ad - h21(vec2(sl, look)) * 7.0) * 30.0, swap = smoothstep(0.0, 0.5, t) * smoothstep(30.0, 29.5, t);   /* seconds into this advert; dark for a moment between adverts */
+				float txt = band(q.y, 0.7, 0.95, px) * band(q.x, 1.0, 1.0 + 3.0 + 4.0 * hh, px) + band(q.y, 1.15, 1.3, px) * band(q.x, 1.0, 4.0 + 3.0 * fract(hh * 7.0), px); vec3 sc;
+				if (lay == 0) { vec2 cen = vec2(3.0 + 6.0 * h21(vec2(ad, sl + 3.0)) + sin(secs * 0.2 + sl) * 0.8, 1.9); float r = length((q - cen) * vec2(0.6, 1.0)); float ring = smoothstep(0.12, 0.0, abs(r - 1.1 - 0.08 * sin(secs * 1.3))); sc = mix(hue * 0.1, hue2 * 0.25, q.y / 3.6) + hue * (smoothstep(1.4, 0.3, r) * 0.9 + ring * 1.2); }
+				else if (lay == 1) { float st = step(0.5, fract((q.x + q.y * 0.7 - secs * 0.6) / 1.4)) * band(q.x, 6.5, 11.6, px); sc = hue * 0.08 + hue2 * st * 0.55; txt = band(q.y, 1.6, 2.5, px) * band(q.x, 0.9, 5.8, px) * (0.7 + 0.3 * step(0.15, fract(q.x / 0.55))) + band(q.y, 0.8, 1.0, px) * band(q.x, 0.9, 4.0, px); sc += hue * band(q.y, 2.75, 3.25, px) * band(q.x, 0.9, 1.4, px); }
+				else if (lay == 2) { vec2 pl = vec2(8.0 + sin(secs * 0.15 + sl), 2.0); float r = length(q - pl); float disc = smoothstep(1.05, 0.95, r), lit = clamp(dot(normalize(q - pl + 1e-4), vec2(-0.7, 0.7)) * 0.5 + 0.5, 0.0, 1.0); vec2 e = (q - pl) * vec2(0.45, 2.6); float ringe = smoothstep(0.1, 0.0, abs(length(e) - 0.75)) * step(0.0, (q.y - pl.y) + (r > 1.0 ? 9.0 : 0.0));
+					sc = mix(hue2 * 0.35, hue * 0.06, smoothstep(0.0, 3.6, q.y)) * (1.0 - disc) + hue * disc * (0.15 + 1.1 * lit) + vec3(1.0) * ringe * 0.8 * (1.0 - disc * step(q.y, pl.y)); }
+				else { vec2 cell = floor((q - vec2(6.2, 0.4)) / vec2(1.4, 1.5)); float in_ = band(q.x, 6.2, 11.8, px) * band(q.y, 0.4, 3.4, px) * band(fract((q.x - 6.2) / 1.4), 0.06, 0.94, px) * band(fract((q.y - 0.4) / 1.5), 0.06, 0.94, px); float lt = step(0.5, fract(h21(cell + ad) + secs * 0.25));
+					sc = hue * 0.07 + mix(hue, hue2, h21(cell + 9.0)) * in_ * (0.25 + 0.75 * lt); }
+				sc = (sc + vec3(1.0) * txt * 0.9) * swap * (0.94 + 0.06 * step(0.5, fract(q.y * 9.0)));   /* and the faint lines of the panel */ col = mix(col, lin(vec3(0.03)), pan); glow = max(glow, pan * (1.0 - melt * 0.4) * (4.0 - 3.0 * night)); glowc = mix(glowc, sc, pan); }
 			else { w = wmask(5, vec2(mod(u, 6.0), fv), fh, px); Wc = 6.0; rec = 0.4; D = 8.0; wy0 = 0.8; wy1 = 3.3; }
 			avg = 0.4; float strip = band(v, gnd - 0.55, gnd - 0.25, px) * 0.8; if (strip > glow) { glow = strip; glowc = mix(vec3(1.0, 0.72, 0.42), vec3(0.6, 0.9, 1.0), step(0.5, look)); }
 		} else {   // a spire: plated, with the beacon at its tip
