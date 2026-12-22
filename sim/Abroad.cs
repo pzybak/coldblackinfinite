@@ -34,7 +34,9 @@ public partial class Trader
 public partial class Contract
 {
     /// <summary>Whether it sends somebody to another system than the board it was posted on.</summary>
-    [JsonIgnore] public bool Abroad => From.IndexOf('/') > 0 && To.IndexOf('/') > 0 && StarSystem.SystemOf(From) != StarSystem.SystemOf(To);
+    [JsonIgnore] public bool Abroad => Kind == "explore" || From.IndexOf('/') > 0 && To.IndexOf('/') > 0 && StarSystem.SystemOf(From) != StarSystem.SystemOf(To);
+    /// <summary>The other system it sends somebody to: where it is handed in, or for a guild survey the wild system to survey.</summary>
+    [JsonIgnore] public string FarSys => Kind == "explore" ? Site : StarSystem.SystemOf(To);
 }
 
 public partial class Economy
@@ -49,6 +51,8 @@ public partial class Economy
     [JsonIgnore] public Func<StarSystem, Trader, StationState, double, bool>? Abroad; [JsonIgnore] public Action<Economy, Trader, double>? Gone; [JsonIgnore] public Action<Economy, StarSystem, double>? Landing; [JsonIgnore] public Action<StarSystem, StationState, double>? Far;
     /// <summary>Whether a kind of station uses a good: what a trader without news guesses a far station will buy.</summary>
     public static bool Uses(string type, string g) => Use.TryGetValue(type, out var u) && u.Any(x => x.g == g);
+    /// <summary>What a kind of station makes, most first: what its market sells, as the chart tells it.</summary>
+    public static string[] Makes(string type) => Make.TryGetValue(type, out var m) ? m.OrderByDescending(x => x.perHour).Select(x => x.g).ToArray() : Array.Empty<string>();
 
 }
 
@@ -96,7 +100,7 @@ public partial class World
     /// <summary>The jumps and fuel from where a ship is to a contract's system, for her mass with its cargo aboard; null with no ship, no way, or a contract in her own system.</summary>
     public (int jumps, double fuel)? JumpsFor(Ship? s, Contract c)
     {
-        if (s == null || StarSystem.SystemOf(c.To) is var to && (to == "" || to == s.SysId)) return null; double m = JumpDrive.Mass(s);
+        if (s == null || c.FarSys is var to && (to == "" || to == s.SysId)) return null; double m = JumpDrive.Mass(s);
         if (c.Kind == "haul" && s.Cargo.GetValueOrDefault(c.Good) < c.Qty) m += Items.Get(c.Good).Bulk * c.Qty * JumpDrive.CargoTonnes;   /* still to be loaded */
         var r = JumpDrive.Route(Stars, s.SysId, to, m); return r == null ? null : (r.Count, r.Sum(x => x.Fuel));
     }
@@ -104,15 +108,16 @@ public partial class World
     public string FarName(string id) => StarSystem.SystemOf(id) is var k && k != "" && k != SysHere ? $"{NameOf(id)}, in {StarOf(k).Name}" : NameOf(id);
 
     // ---- contracts to other systems
-    /// <summary>Keeps <see cref="FarTrade.Slots"/> jobs on an orbital station's board that go to stations in other systems within <see cref="FarTrade.Jumps"/> jumps: long hauls of what it makes, sealed dispatches, and supply runs for shortages heard of in the news. A faction with stations at both ends posts some as its own.</summary>
+    /// <summary>Keeps <see cref="FarTrade.Slots"/> jobs on a board, in orbit or on the ground (a city port or a camp), that go to orbital stations in other systems within <see cref="FarTrade.Jumps"/> jumps: long hauls of what it makes, sealed dispatches, and supply runs for shortages heard of in the news. A faction with stations at both ends posts some as its own. A guild desk also keeps survey work to the wild (sim/GuildJobs.cs).</summary>
     void FarPosts(StarSystem sys, StationState s, double now)
     {
-        if (Mirror || Site(s.Id) is not { Ground: "" } site) return; var e = Econ;
-        for (int tries = 0; tries < 4 && s.Board.Count(c => c.Abroad) < FarTrade.Slots; tries++)
+        if (Mirror || Site(s.Id) is not { } site || site.Companies.Length == 0) return; var e = Econ;
+        for (int tries = 0; tries < 4 && s.Board.Count(c => c.Abroad && c.Kind != "explore") < FarTrade.Slots; tries++)
         {
             int n = e.NextFar++; var r = new Rng(Rng.Hash(Seed, s.Id + "/x" + n)); var c = new Contract { Id = sys.Ref($"x{n}"), From = s.Id, Client = r.Pick(site.Companies) };
             if (FarJob(sys, site, s, ref r, c, now)) s.Board.Add(c);
         }
+        GuildPosts(sys, s, now);
     }
     bool FarJob(StarSystem sys, SiteDef site, StationState s, ref Rng r, Contract c, double now)
     {

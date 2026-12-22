@@ -22,7 +22,7 @@ public partial class World
         while (m.Part >= 1 && m.Bin.Values.Sum() < BinHolds && NextRecipe(b) is var (ore, n, good)) { m.Part -= 1; int need = n; foreach (var s in b.Where(x => x.Kind == "silo")) { int k = Math.Min(need, s.Ore.GetValueOrDefault(ore)); if (k <= 0) continue; s.Ore[ore] -= k; if (s.Ore[ore] == 0) s.Ore.Remove(ore); need -= k; } m.Bin[good] = m.Bin.GetValueOrDefault(good) + 1; }
         if (NextRecipe(b) == null || m.Bin.Values.Sum() >= BinHolds) m.Part = Math.Min(m.Part, 0.99);
     }
-    /// <summary>A landing pad's freight hand: hours between its calls; what it pays for what it takes, as a share of the list price where no station of its system buys it (else see <see cref="SellFreight"/>), and charges for what it brings.</summary>
+    /// <summary>A landing pad's freight hand: hours between its calls; what it pays for what it takes, as a share of the list price where no station of its system buys it (else see <see cref="SellFreight"/>); and what it charges for what it brings, over what it costs at the system's cheapest station (<see cref="FreightPrice"/>), or over list price where none has it.</summary>
     public const double FreightHours = 6, FreightSells = 0.7, FreightBuys = 1.3;
     /// <summary>A reactor's rod is reordered with less than this many seconds of full power left; air bottles when the tanks hold less than this share and nothing makes air.</summary>
     public const double ReorderRod = 5 * 86400, ReorderAir = 0.25;
@@ -34,8 +34,8 @@ public partial class World
         foreach (var m in b) foreach (var bin in m.Kind switch { "refinery" => new[] { m.Bin }, "silo" => new[] { m.Ore }, _ => Array.Empty<Dictionary<string, int>>() })
             foreach (var (k, n) in bin.ToList()) { if (n <= 0) continue; got += SellFreight(k, n); sold.Add($"{n} {Items.Get(k).Name.ToLower()}"); bin.Remove(k); }
         p.Credits += got;
-        foreach (var r in b.Where(m => m.Kind == "reactor" && m.Fuel < ReorderRod)) { int c = (int)(Items.Get("fuelrod").Price * FreightBuys); if (p.Credits < c) break; p.Credits -= c; paid += c; r.Fuel += RodLife; }
-        var (air, amax) = AirOf(b); if (amax > 0 && air < amax * ReorderAir && !b.Any(m => m.Kind is "electrolyser" or "greenhouse")) { int n = (int)((amax - air) / BottleAir), c = (int)(Items.Get("airtank").Price * FreightBuys); n = Math.Min(n, p.Credits / Math.Max(1, c)); if (n > 0) { p.Credits -= n * c; paid += n * c; Draw_(b, -n * BottleAir); } }
+        foreach (var r in b.Where(m => m.Kind == "reactor" && m.Fuel < ReorderRod)) { var (k, c) = BuyFreight("fuelrod", 1, p.Credits); if (k < 1) break; p.Credits -= c; paid += c; r.Fuel += RodLife; }   /* at the system's own prices (sim/GroundAll.cs) */
+        var (air, amax) = AirOf(b); if (amax > 0 && air < amax * ReorderAir && !b.Any(m => m.Kind is "electrolyser" or "greenhouse")) { var (n, c) = BuyFreight("airtank", (int)((amax - air) / BottleAir), p.Credits); if (n > 0) { p.Credits -= c; paid += c; Draw_(b, -n * BottleAir); } }
         pad.Gen = got; pad.Draw = paid; if (got > 0 || paid > 0) { Tell(p, $"The freight hand called at {CoreOf(pad)?.Name ?? "your base"}: {(got > 0 ? $"sold {string.Join(", ", sold)} for {got} cr" : "nothing to sell")}{(paid > 0 ? $", brought supplies for {paid} cr" : "")}"); Event("cash", p.Id, 1); }
     }
     /// <summary>Whether a refinery has work: ore for a piece in the silos and room in its bin.</summary>

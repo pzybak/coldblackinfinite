@@ -16,13 +16,13 @@ static class AbroadTests
         static World Debug() { var w = World.Create(7, "Tester", false, true); Quiet(w); return w; }
         static void Do(World w, string c) { w.Submit(w.Players[0].Id, new CCheat(c)); w.Tick(); }
         static string Name(World w, string id) => w.Site(id)!.Name;
-        T("abroad: orbital boards keep jobs to the next star beside their own, priced for the jumps, with time for them, and the ordinary board unchanged", () =>
+        T("abroad: boards in orbit and on the ground (city ports, camps) keep jobs to the next star beside their own, priced for the jumps, with time for them, and the ordinary board unchanged", () =>
         {
-            var w = New(); Quiet(w); Run(w, 61); int far = 0;
+            var w = New(); Quiet(w); Run(w, 61); int far = 0, ground = 0;
             foreach (var st in w.Econ.Stations)
             {
                 var site = w.Site(st.Id)!; Is(st.Board.Count(c => c.Faction == "" && !c.Abroad) == 6, $"{site.Name}: ordinary board is not six");
-                var jobs = st.Board.Where(c => c.Abroad).ToList(); if (site.Ground != "") { Is(jobs.Count == 0, $"{site.Name} on the ground posts work to other stars"); continue; } Is(jobs.Count == FarTrade.Slots, $"{site.Name}: {jobs.Count} far jobs");
+                var jobs = st.Board.Where(c => c.Abroad && c.Kind != "explore").ToList(); Is(jobs.Count == FarTrade.Slots, $"{site.Name}{(site.Ground != "" ? ", on the ground," : "")}: {jobs.Count} far jobs"); if (site.Ground != "") ground += jobs.Count;
                 foreach (var c in jobs)
                 {
                     far++; var to = w.Site(c.To); Is(to != null && to.Def == "station" && to.Ground == "", $"{c.Title}: not to an orbital station"); var sys = StarSystem.SystemOf(c.To); var legs = JumpDrive.Route(w.Stars, StarSystem.Home, sys, HullDef.Kestrel.Mass + (c.Kind == "dispatch" ? 0 : HullDef.Kestrel.Hold * JumpDrive.CargoTonnes) + HullDef.Kestrel.Fuel * JumpDrive.FuelTonnes);   /* as the board reckons it: a dispatch for an empty hold */
@@ -31,7 +31,7 @@ static class AbroadTests
                     if (c.Kind == "haul") Is(Items.Get(c.Good).Bulk * c.Qty <= HullDef.Kestrel.Hold, $"{c.Title}: does not fit a Kestrel");
                 }
             }
-            Is(far >= 4, $"only {far} far jobs");
+            Is(far >= 4 && ground >= 2, $"only {far} far jobs, {ground} of them from the ground");
             var plain = New(); Quiet(plain); Run(plain, 61); var a = string.Join("|", w.Econ.Stations.SelectMany(x => x.Board.Where(c => !c.Abroad).Select(c => c.Title))); Is(a == string.Join("|", plain.Econ.Stations.SelectMany(x => x.Board.Where(c => !c.Abroad).Select(c => c.Title))), "boards not the same twice");
         });
         T("abroad: a long haul to the next star sets the jump course on accepting; on arrival the course is laid for the station; delivered there it pays", () =>

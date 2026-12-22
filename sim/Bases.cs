@@ -60,6 +60,8 @@ public class Module
     public double Wear; public int Tend;
     /// <summary>A base computer: its CPU, screen and program (sim/BaseBus.cs).</summary>
     public Computer_? Comp;
+    /// <summary>A core: the players its owner has given leave to come onto the base (sim/Trespass.cs). The owner's crew have it always.</summary>
+    public HashSet<string> Allow = new();
     public ModuleDef Def => ModuleDef.Of(Kind);
 }
 
@@ -169,7 +171,7 @@ public partial class World
         if (m.Kind == "computer") return new(key, $"Base computer{(core == null ? "" : $"  {core.Name}")}", part == "screen" && may && free && core != null ? "use the terminal" : "", 0, part != "screen" ? "" : !may ? $"belongs to {m.OwnerName}" : core == null ? "not joined to a base" : !(Stored(b).kwh > 0) ? "no power" : "");
         switch (m.Kind)
         {
-            case "core": return new(key, $"{core?.Name ?? m.Name}  {power}", "", 0, $"{Kw(m.Gen)} in, {Kw(m.Draw)} out, {b.Count} modules");
+            case "core": return new(key, $"{core?.Name ?? m.Name}  {power}", part == "console" && p.Id == m.Owner && free ? "who may come onto the base" : "", 0, $"{Kw(m.Gen)} in, {Kw(m.Draw)} out, {b.Count} modules");
             case "battery": { bool has = p.InHand == "icell", room = kwh < max - CellKwh * 0.5; return new(key, $"Battery bank  {power}", part == "port" && has && room && core != null ? "fit industrial cell" : "", 0.8, part != "port" ? "" : core == null ? "not joined to a base" : !room ? "full" : has ? "" : Want(p, "icell"), Tool: true); }
             case "solar": { double sun = core != null && Spot(m.Frame) is { } g ? Math.Max(0, SunOver(g.Body, (g.Origin + g.Rot * m.Pos).Norm()).sin) : 0; return new(key, $"Solar array  {Kw(m.Def.Sun * sun)} of {Kw(m.Def.Sun)}", "", 0, sun <= 0 ? "the sun is down" : core == null ? "not joined to a base" : ""); }
             case "hab": { var lg = HabGoal(m, part); string st = $"Airlock  {(m.In ? RoomP(m) : m.LockP) * 100:0}% atm{(m.Goal < 0 ? ", pumping out" : m.Goal > 0 ? ", filling" : m.Out ? ", outer door open" : m.In ? ", inner door open" : "")}";
@@ -191,6 +193,7 @@ public partial class World
         if (part == "base") { if (!May(p, m.Owner) || p.Load != null || m.Kind == "core" && core != null && BaseOf(core).Count > 1) return; if (m.Kind == "charger" && m.Cells > 0 || m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0) return; Modules.Remove(m); if (core != null && m != core) { var b = BaseOf(core); Share(b, Math.Min(Stored(b).kwh, Stored(b).max)); } p.Load = new() { Big = m.Def.Kit, Items = new() { [m.Def.Kit] = 1 } }; Event("clunk", p.Id, 1); return; }
         if (m.Kind == "battery" && part == "port") { if (core == null || !p.Has("icell")) return; var b = BaseOf(core); var (kwh, max) = Stored(b); if (kwh > max - CellKwh * 0.5) return; p.Give("icell", -1); Share(b, Math.Min(max, kwh + CellKwh)); Event("clunk", p.Id, 0.8); return; }
         if (DoMend(p, m, part) || DoMachine(p, m, part)) return;
+        if (m.Kind == "core" && part == "console" && p.Id == m.Owner && p.Load == null) { Event("ui", p.Id, m.Id, "base"); return; }
         if (m.Kind == "computer" && part == "screen" && May(p, m.Owner) && p.Load == null) { CompOf(m); p.AtTerminal = true; p.TermAt = ModuleTerm + m.Id; p.TermIdx = 0; return; }
         if (m.Kind == "hab") { if (part == "bunk") { if (HabAir(p) is { ok: true }) p.Asleep = true; return; } if (part.StartsWith("panel") && HabGoal(m, part) is { } g && core != null && Stored(BaseOf(core)).kwh > 0) Ask(m, g); return; }
         if (m.Kind == "tanks" && part == "valve") { if (!p.Has("airtank")) return; var b = core != null ? BaseOf(core) : new() { m }; var (air, amax) = AirOf(b); if (air > amax - BottleAir * 0.5) return; p.Give("airtank", -1); Draw_(b, -BottleAir); Event("pump", p.Id, 0.6); return; }

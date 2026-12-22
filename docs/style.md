@@ -56,6 +56,20 @@ A home to every hand that built it: tile in jade, bone and pink, distempered con
 
 Solids, rooms, doors and fixtures go in `sim/` (see `sim/Exchange.cs`), returned by `StructureDef.StationOf`. Shared parts such as rails, panels, benches, columns and cameras are in `art/station.py`; the type's own rooms get their own script. The client side is a subclass of `HallView` (doors, boards, cameras, signs, light) chosen in `StationView.Of`; `art/harbour.py` makes its docking bays. Add a walking test that reaches every counter.
 
+## Starlight
+
+Each star lights its own system (`client/src/StarLight.cs`, used by `SpaceView` and `AirView`). One light comes from the star: the sun light on ships, stations, the ground and through the canopy, the planets seen from space, and the sky and sunsets of worlds with air, which scatter the star's own colour.
+
+- **Colour** from the star's temperature: its blackbody colour, pushed a little further from the sun's warm white (fff2e0) so the difference shows the moment you arrive. Red dwarfs give deep orange light, K stars amber, G stars the warm white, F stars white, A and B stars blue-white.
+- **Strength** is the flux where the eye is (luminosity over distance squared), squeezed the way an eye adapts: within 1.5 doublings of what a habitable world gets nothing changes; past that it changes by a fifth of the doublings. Then it is scaled by how much of the light an eye sees for its heat (`StarLight.Seen`): about 0.4 to 0.6 for red dwarfs, 1 for the sun, up to 1.3 for B stars. Never under 0.3 of the sun's light nor over 2.2, so a red dwarf's worlds are dim and warm but always readable.
+- **Ambient** in space is home's blue-grey, half tinted by the star: thin under red dwarfs (about 0.7 of home's), a little thinner under hard white stars.
+- **Shadows** soften with the star's angular size from where you are (0.4 degrees for the sun at 1 AU, 0.08 to 1 degree): soft close in to a red dwarf or a giant, sharp from a small hot star far off.
+- **The disc and glare** follow the kind and the distance: a red dwarf is a deep orange ember with little glare (wide in the sky only from its close-in worlds), a hot star a hard blue-white point (never drawn smaller than the sun from about 1 AU, so it still reads as the sun from far out) with a glare that grows with its heat, a giant a big soft orange disc in a thick glow (drawn two and a half times its true size: its swollen outer layers have no hard edge, and its worlds lie far out). Most of what reads as glare is the picture's bloom on the disc, so the disc's brightness is set by kind too.
+- **A companion star** (one system in five that is not a giant or a white dwarf, `SystemGen.Worlds`) is drawn as a bright point with its own colour, and gives a faint second light from its quarter of the sky, with no shadows.
+- **Home** keeps the look the user approved, whatever its star: the old banded colours (`SpaceView.StarCol`), one strength everywhere, 0.4 degree shadows, the same ambient. A G star elsewhere at its habitable distance looks the same as a sun-like home.
+
+Scenes: `tools/shots.sh OUT star-` (a station from the cockpit, the star, and on foot, for a red dwarf, K, G, F, A and B star, a giant, a white dwarf and a binary, and the binary's companion; skies by day and dusk under a red dwarf, a G and an A star).
+
 ## How a model gets into the game
 
 1. A script in `art/` builds it with the shapes in `art/kit.py`, in the game's own coordinates. Anything that stands out from a wall also needs a solid in `sim/Structures.cs` (or the place's own file); `art/build.sh` prints `no collision` for every part a player could walk into.
