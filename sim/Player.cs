@@ -1,7 +1,7 @@
 using System.Text.Json.Serialization;
 namespace ColdBlack.Sim;
 
-public class Player
+public partial class Player
 {
     public string Id = "", Name = ""; [NoNet] public string Frame = "";          // structure this position is measured in
     /// <summary>The ship of theirs they are using now. The others wait in storage. Empty in saves from before anyone could own two: then it is their only one.</summary>

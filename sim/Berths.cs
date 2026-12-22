@@ -100,6 +100,7 @@ public partial class World
         if (Mirror) return;
         var st = Site(s.Target); if (st?.Def != "station") st = Nearest(s.Pos, DockRange); if (st?.Def != "station") { Say(s, "No station in range"); return; }
         if ((SiteNow[st.Id].pos - s.Pos).Length > DockRange) { Say(s, $"Too far from {st.Name}. Clearance is given within {DockRange / 1000:0} km"); return; }
+        if (Barred(Who(s.Owner), st) is { } no) { if (!Recent(s.Id + "barred", 20)) Say(s, no); return; }
         if (s.Cleared && s.ClearedBy == st.Id) return; s.Cleared = false; if (s.Queued == st.Id) return; s.Queued = st.Id; s.QueuedAt = Now; Assign(st.Id);
         if (!s.Cleared) Say(s, $"{st.Name} control: every berth is taken. You are number {Queue(st.Id).FindIndex(x => x == s) + 1} in the queue. Hold outside.");
     }

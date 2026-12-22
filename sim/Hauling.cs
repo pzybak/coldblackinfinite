@@ -25,7 +25,7 @@ public partial class World
 
     /// <summary>What giving up a job costs now, and whether the cargo can simply be handed back.</summary>
     /// <summary>Whether a job is ready to hand in.</summary>
-    public bool Done(Player p, Contract c) => c.Kind switch { "salvage" => Have(p, "recorder") > 0, "survey" or "stake" => c.Qty <= 0, "assay" => c.Got >= c.Qty && Have(p, c.Good) >= c.Qty, "courier" or "freight" => false, "pickup" => c.Got > 0 && p.Has("parcel"), _ => Have(p, c.Good) >= c.Qty };
+    public bool Done(Player p, Contract c) => c.Kind switch { "salvage" => Have(p, "recorder") > 0, "survey" or "stake" => c.Qty <= 0, "assay" => c.Got >= c.Qty && Have(p, c.Good) >= c.Qty, "courier" or "freight" => false, "patrol" or "clear" => c.Qty <= 0, "pickup" => c.Got > 0 && p.Has("parcel"), _ => Have(p, c.Good) >= c.Qty };
     /// <summary>The name of a station, place on the ground or body, by id.</summary>
     public string NameOf(string id) => Site(id)?.Name ?? PlaceOf(id)?.Name ?? Sys.BodyAt(id)?.Name ?? id;
     public (int cost, bool back) QuitCost(Player p, Contract c)
@@ -37,7 +37,7 @@ public partial class World
     void Untrack(Player p, Contract c) { if (c.Kind == "supply" && Needed(p, c.Good) == 0 && Have(p, c.Good) == 0) p.Tracked.Remove(c.Good); }
     void Quit(Player p, Contract c, string why)
     {
-        var (cost, back) = why == "" ? QuitCost(p, c) : (c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200, false); p.Jobs.Remove(c); Untrack(p, c); if (c.Kind == "freight") { int left = c.Qty - c.Got; if (left > 0 && p.Load is { Big: "crate" }) { p.Load = null; left--; } foreach (var sh in Ships.Where(x => x.Owner == p.Id)) { int a = Math.Min(left, sh.Cargo.GetValueOrDefault("crate")); if (a > 0) { AddCargo(sh, "crate", -a); left -= a; } } }   /* its crates go back to the port */
+        var (cost, back) = why == "" ? QuitCost(p, c) : (c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200, false); p.Jobs.Remove(c); Untrack(p, c); Dropped(p, c); if (c.Kind == "freight") { int left = c.Qty - c.Got; if (left > 0 && p.Load is { Big: "crate" }) { p.Load = null; left--; } foreach (var sh in Ships.Where(x => x.Owner == p.Id)) { int a = Math.Min(left, sh.Cargo.GetValueOrDefault("crate")); if (a > 0) { AddCargo(sh, "crate", -a); left -= a; } } }   /* its crates go back to the port */
         if ((c.Kind == "courier" || c.Kind == "pickup" && c.Got > 0) && p.Has("parcel")) p.Give("parcel", -1);   /* the parcel goes back to its sender */
         if (back) { var s = ShipAt(p); int a = Math.Min(c.Qty, s?.Cargo.GetValueOrDefault(c.Good) ?? 0); if (a > 0) AddCargo(s!, c.Good, -a); if (c.Qty > a) p.Give(c.Good, a - c.Qty); var st = Econ.St(c.From); st.Stock[c.Good] = st.Stock.GetValueOrDefault(c.Good) + c.Qty; }
         int pay = Math.Min(cost, p.Credits); p.Credits -= pay; p.Loan.Debt += cost - pay; Tell(p, $"{(why == "" ? "Contract given up" : why)}: {c.Title}. {cost:#,0} cr charged{(cost > pay ? $", {cost - pay:#,0} of it added to your debt" : "")}{(c.Kind == "haul" && !back ? ". The cargo is yours now" : "")}"); Tidy();
@@ -48,6 +48,8 @@ public partial class World
     public string? Job(Player p)
     {
         if (p.Jobs.Count == 0) return null; var here = StationOf(p); var ship = Mine(p); bool Ready(Contract c) => Done(p, c);
+        if (p.Jobs.FirstOrDefault(c => c.To == here && c.Kind is "patrol" or "clear" && Ready(c)) is { } fj) return $"{(fj.Kind == "patrol" ? "Report the patrol" : "Claim the bounty")} at the contracts desk here for {fj.Pay:#,0} cr.";
+        if (!p.Jobs.Any(c => c.To == here && Ready(c)) && p.Jobs.MinBy(c => c.Expires) is { Kind: "patrol" or "clear" } fc) return $"{FactionTodo(fc)}, {Left(fc.Expires - Now)} left.{(ship == null || ship.Target == (fc.Qty > 0 ? fc.Site : fc.To) ? "" : " Set the course on the map from the pilot seat.")}";
         if (p.Jobs.FirstOrDefault(c => c.To == here && Ready(c)) is { } now) return $"{(now.Kind == "salvage" ? "Hand in the flight recorder" : now.Kind == "survey" ? "Hand in the survey" : now.Kind == "stake" ? "Report the claim" : now.Kind == "assay" ? $"Hand in the {now.Qty} assay samples" : $"Hand in {now.Qty}x {Items.Get(now.Good).Name}")} at the contracts desk here for {now.Pay:#,0} cr.";
         var c = p.Jobs.MinBy(c => c.Expires)!; string To(string id) => ship?.Target == id ? "" : " Set the course on the map from the pilot seat."; var left = $"{Left(c.Expires - Now)} left.";
         if (Ready(c)) return $"{(c.Kind == "stake" ? "Report the claim" : "Deliver " + (c.Kind == "salvage" ? "the flight recorder" : c.Kind == "survey" ? "the survey" : c.Kind == "assay" ? "the assay samples" : $"{c.Qty}x {Items.Get(c.Good).Name}"))} to {Site(c.To)!.Name}, {left}{To(c.To)}";

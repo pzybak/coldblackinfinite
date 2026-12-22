@@ -17,7 +17,7 @@ public partial class World
         if (Mirror || p.Dead || p.Seated || p.AtTerminal || p.Reload > 0 || p.ShotT > 0) return;
         if (p.Mag <= 0) { if (p.Has("rounds")) StartReload(p); else { Event("dry", p.Id, 1); Tell(p, "No rounds. Markets sell them"); } return; }
         var d = p.View * D3.Forward; double wobble = 0.004 + (1 - p.Arms) * 0.05 + (p.Walking ? Math.Min(0.02, p.Vel.Length * 0.004) : 0.012) + (p.StimT > 0 ? 0 : (100 - p.Head) * 0.0002);
-        Fire(p, p.Frame, p.Eye, Spread(d, wobble));
+        Fire(p, p.Frame, p.Eye, Spread(d, wobble)); Fired(p);
     }
     /// <summary>A round leaves the gun. Used by players and by the people who live in wrecks alike.</summary>
     void Fire(Player p, string frame, D3 from, D3 dir)
@@ -74,7 +74,7 @@ public partial class World
         {
             bool shielded = !IsRaider(who) && !IsRaider(hit) && Rules.Protect == Protection.PvE;   // a protected server: players cannot hurt each other
             if (shielded) { kind = "glance"; if (!_toldShield.Contains(who.Id)) { _toldShield.Add(who.Id); Tell(who, "This server protects players from each other"); } }
-            else { Hurt(hit, part, Wound(part), "a gunshot"); if (hit.SuitOn) { hit.SuitHull = Math.Max(0, hit.SuitHull - 15); if (hit.SuitHull <= 0) { kind = "suit"; Tell(hit, "Your suit is holed and losing air. The jets still work: get inside."); } } Startle(hit, who, o); }
+            else { Hurt(hit, part, Wound(part), "a gunshot"); Assaulted(who, hit, frame); if (hit.SuitOn) { hit.SuitHull = Math.Max(0, hit.SuitHull - 15); if (hit.SuitHull <= 0) { kind = "suit"; Tell(hit, "Your suit is holed and losing air. The jets still work: get inside."); } } Startle(hit, who, o); }
         }
         else if (kind == "wall" && pierce >= HullStops && Puncture(frame, end, d)) kind = "hull";
         Event("shot", frame, kind switch { "flesh" or "suit" => 2, "hull" => 3, "wall" => 1, _ => 0 }, FormattableString.Invariant($"{who.Id} {o.X:0.###} {o.Y:0.###} {o.Z:0.###} {end.X:0.###} {end.Y:0.###} {end.Z:0.###} {part}"));

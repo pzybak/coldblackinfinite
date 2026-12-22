@@ -86,7 +86,7 @@ public class Trader { public string Name = "", Company = "", From = "", To = "",
     [System.Text.Json.Serialization.JsonIgnore] public int Hull => Hold > 115 ? 1 : 0;
 }
 /// <summary>A job. The station has it on its board, or a player has taken it.</summary>
-public class Contract
+public partial class Contract
 {
     public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires, Limit; /* rush jobs: seconds allowed from pickup */ public bool Loaded, Warned; /* a haul out to a camp short of it */ public bool Camp; /* assay samples dug so far at the place */ public int Got;
 }
@@ -98,7 +98,7 @@ public class Loan
     public string Standing => Debt <= 0 ? "PAID IN FULL" : Missed switch { 0 => "Good standing", 1 => "Overdue: fees applied", 2 => "Delinquent: services refused", _ => "Default: impound on docking" };
 }
 
-public class Economy
+public partial class Economy
 {
     public List<StationState> Stations = new(); public List<Trader> Traders = new(); public Rng R; public double NextTick; public int NextContract = 1;
     // what each kind of station makes and uses per hour: (inputs) -> outputs, plus what its people consume
@@ -189,7 +189,7 @@ public class Economy
             if (good == null) { if (R.Chance(4)) { t.To = R.Pick(Stations).Id; t.Eta = now + R.Int(1800, 5400); t.Leaves = now + 300; } else t.Leaves = t.Eta = now + 300; t.Credits = Math.Max(t.Credits, 8000); continue; }
             t.Credits -= here.BuyCost(good, qty); here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; t.Eta = now + R.Int(2400, 6600); t.Leaves = now + Math.Min(2400, (t.Eta - now) * 0.42);
         }
-        foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600 || c.Kind == "supply" && c.Qty > 1 && s.Ratio(c.Good) >= 1 || c.Kind == "haul" && c.Camp && St(c.To).Ratio(c.Good) >= 0.8);   /* a shortage the traders, or somebody, have made up is no longer worth posting */ while (s.Board.Count < 6) s.Board.Add(MakeContract(sys, s, now)); }
+        foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600 || c.Kind == "supply" && c.Faction == "" && c.Qty > 1 && s.Ratio(c.Good) >= 1 || c.Kind == "haul" && c.Camp && St(c.To).Ratio(c.Good) >= 0.8);   /* a shortage the traders, or somebody, have made up is no longer worth posting */ while (s.Board.Count(c => c.Faction == "") < 6) s.Board.Add(MakeContract(sys, s, now)); Posts?.Invoke(sys, s, now); }
     }
 
     /// <summary>What a camp cannot do without: a shortage of these is worth a run out to it.</summary>
