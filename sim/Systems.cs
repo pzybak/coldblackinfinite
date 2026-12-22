@@ -41,6 +41,8 @@ public partial class World
     public Galaxy Stars = null!;
     /// <summary>Every system the world has built so far, home first. Others are built when something first goes there.</summary>
     public readonly Dictionary<string, SysState> Systems = new();
+    /// <summary>Counts every system built or let go, so work done ahead can tell whether the set has changed under it.</summary>
+    internal int SysVer;
     SysState _here = null!;
     /// <summary>The system being worked on now. Between ticks it is the viewer's; during a tick, the system of whatever is being moved. Everything that reads bodies, sites or the economy by number reads this one.</summary>
     public StarSystem Sys => _here.Sys;
@@ -95,14 +97,15 @@ public partial class World
     internal SysState Build(string id, Economy? books = null, double slept = double.NaN)
     {
         if (Systems.TryGetValue(id, out var x)) return x; var star = Stars.Get(id); if (star == null) return Systems[StarSystem.Home];
-        _charts.Remove(id); x = Systems[id] = new SysState { Id = id, Sys = StarSystem.Of(star), Awake = false, Slept = double.IsNaN(slept) ? Now : slept }; var was = _here; _here = x;
+        var made = Mirror || books != null ? null : Made(id); _charts.Remove(id); SysVer++;
+        x = Systems[id] = new SysState { Id = id, Sys = made?.Sys ?? StarSystem.Of(star), Awake = false, Slept = double.IsNaN(slept) ? Now : slept }; var was = _here; _here = x;
         try
         {
             if (!Mirror) Replace(); Clock(x);
             if (Mirror) { Econ = Economy.Create(Sys); foreach (var s in Sys.Sites) if (s.Def == "wreck" && WreckAt(s.Id) == null) Wrecks.Add(NewWreck(s)); }
             else
             {
-                Econ = books ?? Prime(Sys); foreach (var s in Sys.Sites.Where(s => s.Def == "station")) if (Econ.Stations.All(e => e.Id != s.Id)) Econ.Open(s, Sys.CityOf(s.Id)?.Trade ?? 1);
+                Econ = books ?? (made != null && made.T0 == PrimeFrom(Now) && !TurnsHere().Any() ? Primed(made.Econ) : Prime(Sys)); foreach (var s in Sys.Sites.Where(s => s.Def == "station")) if (Econ.Stations.All(e => e.Id != s.Id)) Econ.Open(s, Sys.CityOf(s.Id)?.Trade ?? 1);
                 foreach (var s in Sys.Sites) if (s.Def == "wreck" && WreckAt(s.Id) == null) { Wrecks.Add(NewWreck(s)); Occupy(s); }
                 if (books == null) Traffic(true);
             }
@@ -111,11 +114,16 @@ public partial class World
         return x;
     }
     /// <summary>A new economy for a system, run through the ten hours before now so its shelves are stocked and its traders under way, as a new world's is.</summary>
-    internal Economy Prime(StarSystem sys)
+    internal Economy Prime(StarSystem sys) => Primed(Primer(sys, PrimeFrom(Now)));
+    /// <summary>When the ten hours of a new system's economy begin, for a system built at a time.</summary>
+    static double PrimeFrom(double now) => Math.Floor(now / 60) * 60 - 36000;
+    /// <summary>The ten hours themselves, from the system alone (no hooks into the world are set yet), so a worker can run them ahead (<see cref="Forward"/>).</summary>
+    static Economy Primer(StarSystem sys, double t0)
     {
-        var e = Economy.Create(sys); double t0 = Math.Floor(Now / 60) * 60 - 36000; foreach (var t in e.Traders) t.Eta = t.Leaves = t0 + e.R.Int(0, 3600);
-        for (int i = 0; i < 600; i++) e.Tick(sys, t0 + i * 60); e.NextTick = t0 + 36000; while (e.NextTick < Now) e.NextTick += 60; foreach (var t in e.Traders) t.Eta = Math.Max(Now, t.Eta); return e;
+        var e = Economy.Create(sys); foreach (var t in e.Traders) t.Eta = t.Leaves = t0 + e.R.Int(0, 3600);
+        for (int i = 0; i < 600; i++) e.Tick(sys, t0 + i * 60); e.NextTick = t0 + 36000; return e;
     }
+    Economy Primed(Economy e) { while (e.NextTick < Now) e.NextTick += 60; foreach (var t in e.Traders) t.Eta = Math.Max(Now, t.Eta); return e; }
     /// <summary>Where a system's bodies and sites are now and a tick from now.</summary>
     void Clock(SysState x)
     {
@@ -147,18 +155,24 @@ public partial class World
             Clock(x);
             foreach (var (s, site, body, rel) in drift) { var (p, v) = site != "" ? SiteNow[site] : (BodyNow[body], Sys.BodyVel(body, Now)); s.Pos = p + rel; s.Vel = s.RefVel = v; _grav.Remove(s.Id); if (s.Jumping == 1) { s.Jumping = 0; s.JumpT = 0; } }
             foreach (var s in Ships) if (s.SysId == x.Id && s.Dock != DockState.Free && Site(s.DockedAt) != null) Seat(s);
-            if (!Mirror && gone > 60) { CatchUp(x.Econ, gone); Traffic(true); News(); }
+            if (!Mirror && gone > 60) { CatchUp(x, gone); Traffic(true); News(); }
         }
         finally { _here = was; }
     }
     /// <summary>The economy's missing time, run again by the rules it would have run by awake (see <see cref="Replay"/>): there is no shortcut that settles shelves faster than trade and production would, so leaving a system to sleep after selling into it gains nothing.</summary>
-    void CatchUp(Economy e, double gone)
+    /// <remarks>Part of it may have been done already, while a ship charged her drive to come here (<see cref="Forward"/>): then it goes on from there.</remarks>
+    void CatchUp(SysState x, double gone)
     {
-        double skip = Math.Floor(Math.Max(0, Math.Min(gone, Now - e.NextTick) - Replay - Coarse) / 60) * 60;
-        if (skip > 0) { foreach (var t in e.Traders) { t.Eta += skip; t.Leaves += skip; t.CallT += skip; t.WaitT += skip; } e.NextTick += skip; }   /* the oldest time is left out: nothing moves in it, trade or recovery */
+        bool begun = Resume(x); var e = x.Econ; if (!begun) Skip(e, gone, Now);
         Hooks();
         while (e.NextTick + CoarseMin * 60 <= Now - Replay) { e.Tick(Sys, e.NextTick, CoarseMin); e.NextTick += CoarseMin * 60; }
         while (e.NextTick <= Now) { e.Tick(Sys, e.NextTick); e.NextTick += 60; }
+    }
+    /// <summary>The oldest time of a catch-up to <paramref name="now"/> is left out: nothing moves in it, trade or recovery. Only the trader timers move on.</summary>
+    static void Skip(Economy e, double gone, double now)
+    {
+        double skip = Math.Floor(Math.Max(0, Math.Min(gone, now - e.NextTick) - Replay - Coarse) / 60) * 60;
+        if (skip > 0) { foreach (var t in e.Traders) { t.Eta += skip; t.Leaves += skip; t.CallT += skip; t.WaitT += skip; } e.NextTick += skip; }
     }
 
     // ---- the parts of a tick that go system by system
@@ -174,7 +188,7 @@ public partial class World
     void Onward() { foreach (var x in Running) { x.BodyNow = x.BodyNext; x.BodyAt = Now + Dt; } SiteNow = SiteNext; }
 
     // ---- saving
-    List<SysSave> SaveSystems() => Systems.Values.Where(x => x.Id != StarSystem.Home).Select(x => new SysSave { Id = x.Id, Econ = x.Econ, Slept = x.Awake ? Now : x.Slept }).ToList();
+    List<SysSave> SaveSystems() => Systems.Values.Where(x => x.Id != StarSystem.Home).Select(x => new SysSave { Id = x.Id, Econ = Untouched(x), Slept = x.Awake ? Now : x.Slept }).ToList();
     /// <summary>Builds the systems a save has books for, and any a ship or person is in.</summary>
     void Unpack(List<SysSave>? l)
     {

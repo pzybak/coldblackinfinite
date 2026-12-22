@@ -53,7 +53,7 @@ public partial class World
     // ================================================================== the server tick: fixed 60 Hz
     public void Tick()
     {
-        Wake(); while (_in.TryDequeue(out var q)) { if (Who(q.Item1) is { Online: true } p) { Enter(SysOf(p)); if (Fault == null) Handle(p, q.Item2); else try { Handle(p, q.Item2); } catch (Exception e) { Fault(p, q.Item2, e); } } }
+        Wake(); Forward(); while (_in.TryDequeue(out var q)) { if (Who(q.Item1) is { Online: true } p) { Enter(SysOf(p)); if (Fault == null) Handle(p, q.Item2); else try { Handle(p, q.Item2); } catch (Exception e) { Fault(p, q.Item2, e); } } }
         Ahead();
         foreach (var s in Ships)
         {

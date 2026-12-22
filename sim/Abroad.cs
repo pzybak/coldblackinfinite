@@ -80,10 +80,15 @@ public partial class World
     /// <param name="only">if given, only stars it passes are planned for (the rest are left out before any route is worked out)</param>
     public List<(Star star, List<JumpDrive.Leg> legs)> Within(string from, double mass, int jumps, Func<Star, bool>? only = null)
     {
-        var a = StarOf(from); double reach = JumpDrive.Range(mass) * jumps;
         if (only == null && _within.TryGetValue((from, mass, jumps), out var kept)) return kept.ToList();
-        var l = new List<(Star, List<JumpDrive.Leg>)>(); foreach (var (s, _) in Stars.Near(a, reach)) if ((only == null || only(s)) && JumpDrive.Route(Stars, from, s.Id, mass) is { Count: > 0 } r && r.Count <= jumps) l.Add((s, r));
-        if (only == null) { if (_within.Count > 4000) _within.Clear(); _within[(from, mass, jumps)] = l.ToList(); } return l;
+        var l = WithinOf(Stars, StarOf(from), mass, jumps, only); if (only == null) Keep(from, mass, jumps, l); return l;
+    }
+    void Keep(string from, double mass, int jumps, List<(Star, List<JumpDrive.Leg>)> l) { if (_within.Count > 4000) _within.Clear(); _within[(from, mass, jumps)] = l.ToList(); }
+    /// <summary>The same from the galaxy alone, for a worker thread.</summary>
+    static List<(Star star, List<JumpDrive.Leg> legs)> WithinOf(Galaxy g, Star a, double mass, int jumps, Func<Star, bool>? only = null)
+    {
+        var l = new List<(Star, List<JumpDrive.Leg>)>(); double reach = JumpDrive.Range(mass) * jumps;
+        foreach (var (s, _) in g.Near(a, reach)) if ((only == null || only(s)) && JumpDrive.Route(g, a.Id, s.Id, mass) is { Count: > 0 } r && r.Count <= jumps) l.Add((s, r)); return l;
     }
     /// <summary>The stars within so many jumps of a star for a mass, kept: the galaxy never changes, and boards ask every minute.</summary>
     readonly Dictionary<(string, double, int), List<(Star, List<JumpDrive.Leg>)>> _within = new();
@@ -156,8 +161,8 @@ public partial class World
     /// <summary>A trader that has just sold up at a port weighs a run to another star already built (somebody has been there): always home again if it is abroad, otherwise now and then, if the run would clear its fuel by <see cref="FarTrade.TraderGain"/> at the prices last heard (or a guess where none are). True if it goes.</summary>
     bool TraderOut(StarSystem sys, Trader t, StationState here, double now)
     {
-        if (Mirror) return false; var e = Econ; bool homeward = t.Home != "" && t.Home != sys.Id; var r = new Rng(Rng.Hash(Seed, $"{t.Name}/{sys.Id}/{now:0}"));
-        if (!homeward && (!r.Chance(FarTrade.TraderLook) || Away(sys.Id) >= FarTrade.TradersAway)) return false;
+        if (Mirror) return false; var e = Econ; bool homeward = t.Home != "" && t.Home != sys.Id;
+        if (!homeward && (!Looks(sys.Id, t, now) || Away(sys.Id) >= FarTrade.TradersAway)) return false;
         double mass = (t.Hull == 1 ? HullDef.Pelican.Mass : HullDef.Kestrel.Mass) + t.Hold * JumpDrive.CargoTonnes; string? good = null, dest = null; int qty = 0; double best = FarTrade.TraderGain;
         HashSet<string>? wanted = null; foreach (var (star, legs) in Within(sys.Id, mass, FarTrade.TraderJumps, s => !(homeward && s.Id != t.Home || !Systems.ContainsKey(s.Id))))
         {
@@ -177,15 +182,19 @@ public partial class World
         if (good != null) { t.Credits -= here.BuyCost(good, qty); here.Stock[good] -= qty; t.Good = good; t.Qty = qty; } else { t.Good = ""; t.Qty = 0; }
         if (t.Home == "") t.Home = sys.Id; t.Abroad = dest; t.To = ""; t.Leaves = now + 600; t.Eta = now + FarTrade.OutTime; return true;
     }
+    /// <summary>Whether a trader that has sold up in a system looks at the next star this time: <see cref="FarTrade.TraderLook"/> in a hundred, from its own roll. Only one that looks, or one abroad, reads anything outside its system.</summary>
+    bool Looks(string sys, Trader t, double now) => new Rng(Rng.Hash(Seed, $"{t.Name}/{sys}/{now:0}")).Chance(FarTrade.TraderLook);
     /// <summary>How many of a system's own traders are away from it or on their way.</summary>
-    int Away(string sys) => Systems.Values.Sum(x => x.Econ.Traders.Count(t => t.Home == sys && (x.Id != sys || t.To == "")) + x.Econ.Inbound.Count(v => v.T.Home == sys));
+    int Away(string sys) => Systems.Values.Sum(x => x.Econ.Traders.Count(t => t.Home == sys && (x.Id != sys || t.To == "")) + x.Econ.Inbound.Count(v => v.T.Home == sys)) + (_stepping?.Sent.Count(v => v.v.T.Home == sys) ?? 0);   /* and those sent off in a catch-up being done ahead, not yet in their inbound lists */
+    /// <summary>The part of <see cref="Away"/> that is kept in other systems' books.</summary>
+    int AwayElsewhere(string sys) => Systems.Values.Where(x => x.Id != sys).Sum(x => x.Econ.Traders.Count(t => t.Home == sys) + x.Econ.Inbound.Count(v => v.T.Home == sys));
     /// <summary>A trader out of the wells jumps: it leaves this system's books for the inbound list of the system it is bound for, with this system's prices and what news was heard here.</summary>
     void TraderGone(Economy e, Trader t, double now)
     {
         var to = StarSystem.SystemOf(t.Abroad); var from = SysHere; double mass = (t.Hull == 1 ? HullDef.Pelican.Mass : HullDef.Kestrel.Mass) + t.Hold * JumpDrive.CargoTonnes; var legs = JumpDrive.Route(Stars, from, to, mass);
         var v = new Transit { T = t, From = from, To = t.Abroad, Arrive = now + (legs?.Count ?? 1) * FarTrade.JumpTime + FarTrade.InTime }; t.Credits -= JumpDrive.Fuel(mass, legs?.Sum(x => x.Ly) ?? 5) * FuelPrice;
         foreach (var st in e.Stations) v.News[st.Id] = Board(st, now, t.Name); foreach (var (k, b) in e.Heard) if (now - b.At < FarTrade.NewsAge) v.News[k] = b;
-        e.Exported += t.Qty; SystemFor(to).Econ.Inbound.Add(v);
+        e.Exported += t.Qty; if (_stepping != null) _stepping.Sent.Add((to, v)); else { SystemFor(to).Econ.Inbound.Add(v); if (_ahead.TryGetValue(to, out var f) && v.Arrive <= f.Done) f.Spoiled = true; }   /* a catch-up done ahead sends it on when the system wakes; one done ahead there has stepped past its arrival */
     }
     /// <summary>A station's price list as a bulletin: what news is made of.</summary>
     static Bulletin Board(StationState st, double now, string via) { var b = new Bulletin { At = now, Via = via }; foreach (var g in st.Target.Keys) b.P[g] = new[] { st.Ask(g), st.Bid(g), (int)st.Stock[g] }; return b; }
@@ -198,6 +207,7 @@ public partial class World
             e.Inbound.Remove(v); Learn(e.Heard, v.News, sys.Id); var t = v.T; var port = e.Stations.FirstOrDefault(x => x.Id == v.To) ?? e.Stations[(int)(Rng.Hash(Seed, t.Name) % (ulong)e.Stations.Count)];
             t.Abroad = ""; t.From = t.To = port.Id; t.Eta = now + 60; t.Leaves = now; t.Call = Visit.Away; t.Port = ""; t.Bay = -1; t.Wait = 0; e.Imported += t.Qty; e.Traders.Add(t);
         }
+        if (_stepping != null) return;   /* ahead of waking: nobody is docked there, and the boards are marked again in the minute steps on waking */
         foreach (var p in People) if (StationOf(p) is { } sid && StarSystem.SystemOf(sid) == sys.Id) { Learn(e.Heard, Prices, sys.Id); Learn(Prices, e.Heard, sys.Id); }
         foreach (var (k, b) in Prices) if (b.Live && StarSystem.SystemOf(k) != sys.Id && !People.Any(p => StationOf(p) == k)) b.Live = false;   /* a board read live is only live while somebody stands at it */
     }
