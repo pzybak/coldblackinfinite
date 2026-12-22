@@ -42,16 +42,16 @@ public partial class World
     /// <summary>On arriving in a system: an uncharted one starts a survey, and the first time this pilot has seen it says so.</summary>
     void Arrived(Ship s)
     {
-        if (Mirror || ChartedStar(s.SysId) || Who(s.Owner) is not { } p) return; bool fresh = p.Surveys.All(x => x.Star != s.SysId); SurveyOf(p, s.SysId);
-        if (fresh) Event("discover", p.Id, 0, StarOf(s.SysId).Name);
+        if (Mirror || Who(s.Owner) is not { } p) return; bool charted = ChartedStar(s.SysId); if (charted && !Surveying(p, s.SysId)) return; bool fresh = p.Surveys.All(x => x.Star != s.SysId); SurveyOf(p, s.SysId);   /* a guild survey job surveys a system charted since it was taken */
+        if (fresh && !charted) Event("discover", p.Id, 0, StarOf(s.SysId).Name);
     }
     /// <summary>Every second in each running system: owned ships in an uncharted system scan the worlds they pass and survey those they set down on.</summary>
     void Scans()
     {
-        if (Mirror || _scan % 60 != 0 || ChartedStar(Sys.Id)) return;
+        if (Mirror || _scan % 60 != 0) return; bool charted = ChartedStar(Sys.Id); if (charted && !Players.Any(p => Surveying(p, Sys.Id))) return;
         foreach (var s in Ships)
         {
-            if (s.SysId != Sys.Id || s.Jumping == 2 || Who(s.Owner) is not { } p) continue; Survey? v = null;
+            if (s.SysId != Sys.Id || s.Jumping == 2 || Who(s.Owner) is not { } p || charted && !Surveying(p, Sys.Id)) continue; Survey? v = null;
             for (int i = 1; i < Sys.Bodies.Count && i < BodyNow.Length; i++)
             {
                 var b = Sys.Bodies[i]; double d = (BodyNow[i] - s.Pos).Length;
@@ -67,8 +67,7 @@ public partial class World
         foreach (var v in p.Surveys.Where(x => star == "" || x.Star == star).ToList())
         {
             int pay = SurveyValue(v); got += pay; n++; p.Surveys.Remove(v);
-            if (!Discovered.TryGetValue(v.Star, out var d)) { Discovered[v.Star] = d = new Discovery { By = p.Name, At = Now }; first.Add(StarOf(v.Star).Name); }
-            foreach (var i in v.Seen) if (!d.Seen.Contains(i)) d.Seen.Add(i); foreach (var i in v.Landed) if (!d.Landed.Contains(i)) d.Landed.Add(i);
+            if (Record(p, v)) first.Add(StarOf(v.Star).Name);
         }
         if (n == 0) return; p.Credits += got; Event("cash", p.Id, 1); Tell(p, $"Cartographers' guild: {n} survey{(n > 1 ? "s" : "")} bought for {got:#,0} cr" + (first.Count > 0 ? $". First to chart {string.Join(", ", first)}" : ""));
         foreach (var f in first) Event("charted", p.Id, 0, f);

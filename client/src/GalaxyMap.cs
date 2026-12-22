@@ -136,6 +136,11 @@ public partial class StarMapView : Control
             if (a > 0.5f) _hits.Add((s, q));
             if (names && a > 0.5f && s.Id != here.Id) { double ly = here.To(s); T(Type.Text, s.Name, q.X + rr + 4, q.Y + 5, 13, ly <= range ? Ink : new Color(Ink, 0.6f)); if (near && ly <= range * 3) T(Type.Text, $"{ly:0.0} ly, {JumpDrive.Fuel(mass, ly):0} fuel", q.X + rr + 4, q.Y + 20, 11, Dim); }
             if (been.Contains(s.Id)) DrawArc(q, rr + 4, 0, Mathf.Tau, 24, Green, 1.5f, true); else if (known.Contains(s.Id)) DrawArc(q, rr + 4, 0, Mathf.Tau, 24, new Color(Green, 0.45f), 1, true);
+            if (s.Claim.IsWild && W.Discovered.TryGetValue(s.Id, out var dv))   /* a wild star somebody has charted: a small diamond, and close in the discoverer's name */
+            {
+                float k = rr + 6.5f; DrawPolyline(new[] { q + new Vector2(0, -k), q + new Vector2(k, 0), q + new Vector2(0, k), q + new Vector2(-k, 0), q + new Vector2(0, -k) }, new Color(Violet, 0.55f), 1, true);
+                if (near && a > 0.5f && s.Id != here.Id) T(Type.Text, $"charted by {dv.By}", q.X + rr + 4, q.Y - 9, 11, new Color(Violet, 0.85f));   /* above the name: the distance and the route's sum go below */
+            }
         }
         // the drive's reach round here
         var hq = Scr(here.Ly); if (range * px > 3) { DrawArc(hq, (float)(range * px), 0, Mathf.Tau, 128, new Color(Cyan, 0.55f), 1.5f, true); if (range * px > 60) T(Type.Text, $"reach {range:0.0} ly at {mass:0} t", hq.X + (float)(range * px) * 0.71f + 6, hq.Y - (float)(range * px) * 0.71f, 13, Cyan); }
@@ -158,7 +163,7 @@ public partial class StarMapView : Control
         if (here.Id != StarSystem.Home) Mark(G.Home, U.MapLy > 2000 ? "" : G.Home.Name + " (home)", Ink, 3);
         Mark(here, U.MapLy > 2000 ? "" : here.Name + ", you are here", Cyan, 4);
         if (ship is { JumpDest.Length: > 0 } && G.Get(ship.JumpDest) is { } dest) { Mark(dest, "", Violet, 4); DrawArc(Scr(dest.Ly), 12, 0, Mathf.Tau, 40, Violet, 2, true); }
-        if (sel != "" && G.Get(sel) is { } ss) { var q = Scr(ss.Ly); DrawArc(q, 9, 0, Mathf.Tau, 40, Amber, 2, true); if (!names || f?.Dots.All(x => x.s.Id != ss.Id) != false) T(Type.Bold, ss.Name, q.X + 12, q.Y + 16, 14, Amber); }
+        if (sel != "" && G.Get(sel) is { } ss) { var q = Scr(ss.Ly); DrawArc(q, 9, 0, Mathf.Tau, 40, Amber, 2, true); if (!names || f?.Dots.All(x => x.s.Id != ss.Id) != false) T(Type.Bold, ss.Name, q.X + 12, q.Y + 16, 14, Amber); if (ss.Claim.IsWild && W.Discovered.TryGetValue(ss.Id, out var sd) && !near) T(Type.Text, $"charted by {sd.By}", q.X + 12, q.Y - 6, 12, Violet); }
         if (_hover != "" && G.Get(_hover) is { } hv) { var q = Scr(hv.Ly); DrawArc(q, 8, 0, Mathf.Tau, 32, new Color(Ink, 0.7f), 1.5f, true); T(Type.Bold, hv.Name, q.X + 12, q.Y - 10, 14, Ink); T(Type.Text, $"{hv.Kind.Class}, {here.To(hv):0.0} ly", q.X + 12, q.Y + 6, 12, Dim); }
         // the scale, the plane, the centre
         double nice = new[] { 1.0, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000 }.LastOrDefault(v => v * px <= 160, 1); float bl = (float)(nice * px);

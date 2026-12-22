@@ -179,6 +179,7 @@ Written for many stars. Contracts go to any orbital station within two jumps (ch
   - It loads, casts off and climbs out (`OutTime` = 30 min, its `To` empty and `Abroad` the station it is bound for), then leaves the books (`Economy.Exported`) for the destination's `Economy.Inbound` with its news, arriving after `JumpTime` a jump and `InTime` in from the edge.
   - It lands in the first minute the destination runs at or after its time (`Economy.Imported`), sells and trades there, and later comes home. A trader bound for a sleeping system waits in its inbound list and lands when it wakes, in the catch-up's steps.
   - The ship movements board names the star a trader is leaving for; the contract screen in the hall marks jobs to other systems with their star.
+  - Since 23 December city ports and camps on the ground keep far jobs too, by the same rules (still to orbital stations at the far end).
 - **No profit from sleep** (tests in `tests/Abroad.cs`, beside "sleeping is no shortcut" in `tests/Galaxy.cs`):
   - prices: a waking system reruns its economy (the lead's catch-up), so a shelf bought out (or flooded) and left to sleep refills (or clears) no faster than awake;
   - contracts: a job held expires on the world's clock whatever its system is doing, cannot be handed in a moment late, and a board's lapsed work is gone when its system wakes;
@@ -188,7 +189,7 @@ Written for many stars. Contracts go to any orbital station within two jumps (ch
 ## Saves and network
 - **Saves.** `SaveData.Systems` holds every system except home: its id, its books and when it fell asleep. Home's books stay in `Econ` as before. Systems are rebuilt from their seed. Ships and players bring theirs back on load, even from a save without the list.
 - **Saves (22 December):** contracts to other systems are ordinary contracts with a `To` in another system; news (`Economy.Heard`), traders between the stars (`Economy.Inbound`) and the counts in and out are saved with each system's books.
-- **Network (protocol 15: ships carry `JumpFewest` and `Been`; 14 before the galaxy, 13 before trade across systems).** Traders carry `Abroad` and `Home`, price lists `Via`.
+- **Network (protocol 17 since 23 December: a base core's leave list, guild survey jobs; 15: ships carry `JumpFewest` and `Been`; 14 before the galaxy, 13 before trade across systems).** Traders carry `Abroad` and `Home`, price lists `Via`.
   - The server enters each client's system before it builds that client's update. It sends only that system's ships, people, rovers, modules, traders (`t:sys`) and world blob (`w:sys`).
   - A client's mirror runs only the system it is looking at.
 - **Traffic control.** Each power's traffic control hails a ship arriving in its space, keyed by system and power. Coming up on a Charter station at the neighbour is a new hail even after Charter space at home.
@@ -249,7 +250,7 @@ What changed, every part checked by the fingerprint:
 
 **The client at scale** (`client/src/TesterPerf.cs`, `tools/shots.sh OUT perf-`): the chart panned across the whole disc, zoomed from the disc to 30 ly, panned across settled space and near home, the sky turned, and arriving at another star. Each prints the time between frames, the world's ticks and our drawing each frame, what the main thread allocates and what is allocated most. Under xvfb the frame time is the software renderer's (60 to 200 ms, shared with whatever else is running), so only our own code's numbers mean much: the world's ticks take about 0.5 ms a frame and our drawing about 1.2 ms. Fixed: the chart's worker made a dictionary and sorted lists for every pixel's claim (`Galaxy.ClaimAt`, now checked against the old way at 20,961 places in `--fingerprint`) and an array for every pixel's edge; panning near home made 1,100 collections of the young heap in 300 frames, now 40. Shader parameter names were made anew on every call, several every frame (`Sn.Of`). The main thread's allocation went from about 68 to 45 KB a frame (20 in the world's ticks, 16 in our drawing).
 
-Still open: a station's first ground jobs place outcrops and crashes on the ground (20 to 60 ms the first time, `PlacesNear`; it reads the world's caches, so it cannot simply go to a worker); the save is still written out on the server's main thread (about 35 ms at 32 players); bases in sleeping systems (now run for a week) are not in the load test; real frame times need a run on a desktop with a GPU of its own.
+Still open: a station's first ground jobs place outcrops and crashes on the ground (20 to 60 ms the first time; it reads the world's caches, so it cannot simply go to a worker). Measured 23 December: `PlacesNear` over a camp's 30 km takes 1 to 4 ms warm (10 to 16 places); most of the rest is building each chosen outcrop's rocks and seams (`Outcrop`, 1.5 to 4 ms each, for an assay job's ores), once per job on the board. Not changed: making it cheaper without changing what is generated needs the outcrop's terrain sampling made cheaper or moved off the tick, which is not a small change; the save is still written out on the server's main thread (about 35 ms at 32 players); bases in sleeping systems (now run for a week) are not in the load test; real frame times need a run on a desktop with a GPU of its own.
 
 ## Open
 - **The galaxy is not played.** Its scale, the kinds' shares, the territory layout and the planner's weights are first guesses.
@@ -260,7 +261,7 @@ Still open: a station's first ground jobs place outcrops and crashes on the grou
 - **Far bright stars.** The sky shows real stars to 80 ly. Brighter ones further off (giants, B stars) are left to the shader's background.
 - **The Milky Way lies along the ecliptic** of every system, because the chart's axes are the systems' axes. Tilting the galaxy against the systems would make the sky more natural, but every place that uses chart directions would have to turn with it.
 - **Ground work in a sleeping system** stops after 24 h. A player with a base in each system has to visit to keep both going: by design for now, worth a playtest.
-- **Freight hand** supplies (rods, air bottles) are still bought at list price × 1.3, not from the system's books.
+- **Freight hand** supplies (rods, air bottles): bought at the system's own prices since 23 December (`World.FreightPrice`); list price × 1.3 only where no station there has them.
 - **Base computers** do not run while their system sleeps.
 - **Threads.** With systems split across clients, the client's worker threads (ground, cities) read `World.Sys`, which follows the context. That is safe while one system is shown, but it is worth a look if a host shows one system and serves another.
 - **Pose anchor.** The client's pose anchor may jump for a frame at the moment of a jump. The tunnel hides it.

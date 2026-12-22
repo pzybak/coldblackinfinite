@@ -11,4 +11,15 @@ public partial class Ui
         if (!s.Claim.IsWild) return $"Charted by its claimants. {fuel}";
         return mine != null ? $"Uncharted: your survey, {mine.Seen.Count} world{(mine.Seen.Count == 1 ? "" : "s")} scanned, not yet sold. {fuel}" : $"Uncharted. Nothing is known of it but its light. {fuel}";
     }
+    /// <summary>A charted system's stations and what their markets trade in, from the chart (never run), with the age of any price list heard from them. An uncharted one shows nothing here.</summary>
+    void ChartSites(Container side, Star s)
+    {
+        if (W.ChartedSites(s.Id) is not { } sts) return; if (sts.Count == 0) { Para(side, "No stations charted.", Dim, 13); return; }
+        foreach (var st in sts.Take(8))
+        {
+            var heard = W.Prices.GetValueOrDefault(st.Id); string what = Economy.Makes(st.Type) is { Length: > 0 } t ? string.Join(", ", t.Take(5).Select(g => Items.Get(g).Name.ToLower())) : "";
+            Para(side, $"{st.Name}: {st.Type.ToLower()}{(st.Faction != "" ? $", {Civ.Of(st.Faction).Short}" : "")}{(what != "" ? $". Sells {what}" : "")}{(heard != null ? $". Prices heard {World.Left(W.Now - heard.At)} ago" : "")}.", Ink, 13);
+        }
+        if (sts.Count > 8) Para(side, $"... and {sts.Count - 8} more.", Dim, 13);
+    }
 }

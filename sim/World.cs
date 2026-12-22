@@ -73,7 +73,7 @@ public partial class World
         foreach (var x in Running.ToList()) { if (x.Id == StarSystem.Home) continue; _here = x; Hooks(); while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); } }   /* every other system with somebody in it */
         Enter(StarSystem.Home); if (!Ticking(StarSystem.Home)) { if (_scan % 3600 == 0) { if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); } }   /* home asleep: only what is everybody's runs, once a minute */
         else { Hooks(); while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); } }
-        if (_scan % 30 == 0) Inspect(); if (_scan % 60 == 0) Brief(); if (_scan % 60 == 17) { Civics(); FactionWork(); }
+        if (_scan % 30 == 0) Inspect(); if (_scan % 60 == 0) Brief(); if (_scan % 60 == 17) { Civics(); Trespasses(); FactionWork(); }
         foreach (var p in People)
         {
             var d = p.Loan; if (d.Debt <= 0) d.NextDue = Math.Max(d.NextDue, Now + Loan.Period);  // a debt taken on later starts with a full day to pay
@@ -143,12 +143,13 @@ public partial class World
                 {
                     var c = st.Board.FirstOrDefault(x => x.Id == t.Id); if (c == null) return; if (p.Jobs.Count >= 5) { Tell(p, "Five contracts is the limit"); return; } if (Closed(p, c) is { } shut) { Tell(p, shut); return; }
                     if (c.Kind is "haul" or "freight") { if (ship == null) { Tell(p, "Your ship has to be docked here to load cargo"); return; } if (ship.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty > ship.HoldMax) { Tell(p, "Not enough room in the hold"); return; } AddCargo(ship, c.Good, c.Qty); }
-                    st.Board.Remove(c); p.Jobs.Add(c); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind is "courier" or "dispatch") p.Give("parcel"); if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); if (IsGround(c.Site)) Charted.Add(c.Site); /* the client says where she came down */ var go = c.Abroad || c.Kind == "haul" ? c.To : c.Kind is "salvage" or "survey" or "stake" or "assay" or "patrol" or "clear" ? c.Site : ""; bool set = CourseFor(ship, go, sid); Tell(p, $"Accepted: {c.Title}{(set ? c.Abroad ? $". Jump course set for {StarOf(StarSystem.SystemOf(c.To)).Name}" : ". Course set" : "")}"); Tidy(); break;
+                    st.Board.Remove(c); p.Jobs.Add(c); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind is "courier" or "dispatch") p.Give("parcel"); if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); if (IsGround(c.Site)) Charted.Add(c.Site); /* the client says where she came down */ var go = c.Kind == "explore" ? c.Site + "/" : c.Abroad || c.Kind == "haul" ? c.To : c.Kind is "salvage" or "survey" or "stake" or "assay" or "patrol" or "clear" ? c.Site : ""; bool set = CourseFor(ship, go, sid); Tell(p, $"Accepted: {c.Title}{(set ? c.Abroad ? $". Jump course set for {StarOf(c.FarSys).Name}" : ". Course set" : "")}"); Tidy(); break;
                 }
             case "deliver":
                 {
-                    var c = p.Jobs.FirstOrDefault(x => x.Id == t.Id); if (c == null || c.To != sid) return; if (c.Expires > 0 && c.Expires < Now) { Quit(p, c, "Contract expired"); return; }   /* not a moment after it ran out, whatever the clock of the place it was taken in */
+                    var c = p.Jobs.FirstOrDefault(x => x.Id == t.Id); if (c == null || !HandsInAt(c, sid)) return; if (c.Expires > 0 && c.Expires < Now) { Quit(p, c, "Contract expired"); return; }   /* not a moment after it ran out, whatever the clock of the place it was taken in */
                     if (c.Kind == "courier") { Tell(p, $"The parcel goes to {AddressOf(c)}"); return; } if (c.Kind == "freight") { Tell(p, $"The crates go to {AddressOf(c)}"); return; }
+                    if (c.Kind == "explore") { if (!HandInSurvey(p, c)) return; } else
                     if (c.Kind == "pickup") { if (c.Got == 0 || !p.Has("parcel")) { Tell(p, $"The parcel is to be collected at {AddressOf(c)}"); return; } p.Give("parcel", -1); } else
                     if (c.Kind == "survey") { if (c.Qty > 0) { Tell(p, $"{c.Qty} more places to chart"); return; } }
                     else if (c.Kind is "patrol" or "clear") { if (c.Qty > 0) { Tell(p, FactionTodo(c)!); return; } }
@@ -248,6 +249,7 @@ public partial class World
             case "use": UseItem(p, c.Id); break; case "suit": ToggleSuit(p); break; case "lamp": p.Lamp = c.N > 0; break; case "reload": Reload(p); break;
             case "boots": if (p.SuitOn) { p.Boots = !p.Boots; Event("boots", p.Id, p.Boots ? 1 : 0); } else Tell(p, "Magnetic boots are part of the suit"); break;
             case "putdown": PutDown(p); break;
+            case "leave": GiveLeave(p, c.Id, c.N > 0); break;
             case "stow": case "take":
                 {
                     if (ship == null || !May(p, ship.Owner) || RoomOf(p).room != ship.Def.HoldRoom || !Items.Has(c.Id)) return; bool stow = c.What == "stow"; if (!stow && Items.Get(c.Id).Heavy) { Unstow(p, ship.Cargo, c.Id); return; } int n = Math.Min(Math.Max(1, c.N), stow ? p.Bag.GetValueOrDefault(c.Id) : ship.Cargo.GetValueOrDefault(c.Id)); var b = Items.Get(c.Id).Bulk; n = Math.Min(n, (int)((stow ? ship.HoldMax - ship.CargoBulk() : Player.BagMax - p.Bulk()) / b + 1e-6)); if (n < 1) { Tell(p, "No room"); return; }

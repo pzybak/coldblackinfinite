@@ -42,6 +42,8 @@ A base is a set of **modules** set down on the ground near one another. Every mo
 ## The rules
 
 - A base and its modules belong to the player who set down the core, under the same protection rules as extractors (`World.May`).
+- Coming onto somebody else's base (within 10 m of one of its modules) or claim (20 m round an extractor's seam) without leave is trespass (`sim/Trespass.cs`, `docs/civilizations.md`): a warning, then fines where a faction's law holds. The core's console has a page of who has leave; the owner's crew always do.
+- The freight hand buys what it brings (fuel rods, air bottles) at the price of the cheapest station of the base's system that has them on its shelves, plus its cut (`FreightBuys`, 1.3), and takes them off that shelf; at list price plus its cut where none has enough.
 - A base only runs while its owner is in the world (like extractors). Its flows are worked out once a minute in steps; it never needs anyone near it.
 - Every module has health. Dust, cold and meteorites (later) wear it; worn modules work worse until mended with a repair kit. A late base keeps itself in repair with a maintenance drone.
 - Kits are bought at outposts and cities, and later made at a base's own refinery and fabricator.
