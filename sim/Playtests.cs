@@ -22,6 +22,7 @@ public partial class World
         new("outcrop", "Ore on the ground", "In the seat, 1.5 km over the first moon you can land on, with a drill, an extractor and a cell aboard. Fly low and watch the sensors chart outcrops, pick one as the target on the map and press {key:landauto} to be set down beside it. Walk over, drill a seam, anchor the extractor. Are outcrops easy to find? Is it worth the trip?"),
         new("air", "Down through the air", "In a Pelican where supercruise ends, over a world with air. Fly her down nose first, or press {key:landauto} to be set down. Does the air feel like air: the slowing, the roar, the light? Is it too long?"),
         new("ashore", "On a world with air", "Set down by daylight in a Pelican. Look at the sky, then go out and walk. Do the ground, the haze and the wind look and sound right? Watch the frame rate."),
+        new("base", "A base on a moon", "Set down on the first moon you can land on in a Pelican, standing in her hold with the kits for a base: a core, two battery banks, two solar arrays and a cell charger, with industrial cells and an extractor. Take each kit out from the hold's screen and set it down outside: does the ghost show plainly where it will go, and why not when it cannot? Charge a battery by hand, read the core's console, anchor the extractor on an outcrop within 30 m of the base and see it run with no cell. Pack a module up again."),
         new("vehicles", "Rover, bike and hauler", "Set down on the first moon you can land on in a Pelican, standing in her hold with a rover, a bike and a hauler in it. Take each out from the hold's screen and drive it: does each feel its own, the bike quick and light, the hauler slow and heavy? In a shared game, ride beside somebody in the rover. Load them back."),
         new("freight", "Bulk freight in a city", "In the hold of a Pelican docked at a city port, with a hauler and a bulk freight job of crates aboard. Take the hauler out (it is set down outside the bay's gate), load the crates with its tail lift (the second use key at its side), drive to the address and carry them to the door. Can you find the way from the cab? Are the streets wide enough?"),
         new("hire", "A rover for hire", "At a city port's berth desk with money to spend. Hire a rover, find it outside the gates and drive the streets. Hand it in at the desk when you are done: is the price fair?"),
@@ -87,6 +88,11 @@ public partial class World
                     if (name == "air") { s.Pos = BodyNow[i] + up * (b.R + ScFloorOf(i) - 500); s.RefVel = SurfaceVel(i, s.Pos, Now); s.Vel = s.RefVel + along * 120; s.Rot = Quat.Look(along - up * 0.35, up); s.Assist = true; s.Throttle = 0.5; _grav.Remove(s.Id); }
                     else if (!PutDown(s, i, up, along)) { Out("Could not find ground to stand her on"); return; }
                     Board(p, s); PutAboard(p, s, s.Def.Seat); p.Seated = true; break;
+                }
+            case "base":
+                {
+                    if (FirstLanding() is not { } b) { Out("No body in this system can be landed on"); return; } s = Lend(p, "pelican"); Jump(p, s, Sys.Ref(b)); var (up, along) = LowSun(b);
+                    if (!PutDown(s, b.Id, up, along)) { Out("Could not find ground to stand her on"); return; } Modules.RemoveAll(m => m.Owner == p.Id); foreach (var (k, n) in new[] { ("kit_core", 1), ("kit_battery", 2), ("kit_solar", 2), ("kit_charger", 1), ("extractor", 1) }) Stow(k, n); p.Give("icell", 4 - p.Bag.GetValueOrDefault("icell")); InHold(); break;
                 }
             case "vehicles":
                 {
