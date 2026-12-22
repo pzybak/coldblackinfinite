@@ -18,7 +18,7 @@ public static class SaveUpgrade
     /// <summary>1 to 2: places were "st0" and contracts were 12. Now both name their system: "home/st0", "home/c12". Ships ("ship1") belong to no system and keep their names.</summary>
     static void Addresses(JsonObject d)
     {
-        static string Full(string id) => id == "" || id.StartsWith("ship") ? id : StarSystem.Home + "/" + id;
+        static string Full(string id) => id == "" || id.StartsWith("ship") || id.Contains('/') ? id :   /* already in a system: another star's */ StarSystem.Home + "/" + id;
         static IEnumerable<JsonObject> Each(JsonNode? a) => (a as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>();
         static void Fix(JsonNode? o, params string[] fields) { if (o != null) foreach (var f in fields) if (o[f] is { } v) o[f] = Full((string)v!); }
         static void Keys(JsonObject d, string field) { if (d[field] is not JsonObject old) return; var n = new JsonObject(); foreach (var (k, v) in old) n[Full(k)] = v?.DeepClone(); d[field] = n; }

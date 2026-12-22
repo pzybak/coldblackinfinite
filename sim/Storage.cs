@@ -24,7 +24,7 @@ public class Layout
     public void Sort(Dictionary<string, int> d, int slots) { S.Clear(); var ids = d.Keys.OrderBy(k => Array.FindIndex(Items.List, x => x.Id == k)).ToList(); foreach (var id in ids) { int n = d[id], lim = Limit(id); while (n > 0) { int k = Math.Min(n, lim); S.Add(new() { Id = id, N = k }); n -= k; } } Fix(d, slots); }
 }
 /// <summary>A station's price list as last heard.</summary>
-public class Bulletin { public double At; public bool Live; public Dictionary<string, int[]> P = new(); public int Ask(string g) => P.TryGetValue(g, out var v) ? v[0] : 0; public int Bid(string g) => P.TryGetValue(g, out var v) ? v[1] : 0; public int Stock(string g) => P.TryGetValue(g, out var v) ? v[2] : 0; }
+public class Bulletin { public double At; public bool Live; /* who brought it from another system: a trader's name, or "a pilot"; empty for one heard here */ public string Via = ""; public Dictionary<string, int[]> P = new(); public int Ask(string g) => P.TryGetValue(g, out var v) ? v[0] : 0; public int Bid(string g) => P.TryGetValue(g, out var v) ? v[1] : 0; public int Stock(string g) => P.TryGetValue(g, out var v) ? v[2] : 0; }
 
 public partial class World
 {
@@ -73,8 +73,8 @@ public partial class World
     public Dictionary<string, int> Ores(string field) => Ores(field, false);
     /// <summary>The same, or what lies deeper than a hand drill reaches.</summary>
     public Dictionary<string, int> Ores(string field, bool deep) { var d = new Dictionary<string, int>(); foreach (var f in FrameDef(field).Fixtures.Where(f => f.Kind == Fx.Ore)) d[OreIds[f.Idx]] = d.GetValueOrDefault(OreIds[f.Idx]) + (deep ? DeepLeft(field, f) : TopLeft(field, f)); return d; }
-    public (string id, int price)? BestBuyer(string g) => Prices.Where(p => p.Value.Bid(g) > 0).OrderByDescending(p => p.Value.Bid(g)).Select(p => ((string, int)?)(p.Key, p.Value.Bid(g))).FirstOrDefault();
-    public (string id, int price)? BestSeller(string g) => Prices.Where(p => p.Value.Stock(g) > 0).OrderBy(p => p.Value.Ask(g)).Select(p => ((string, int)?)(p.Key, p.Value.Ask(g))).FirstOrDefault();
+    public (string id, int price)? BestBuyer(string g) => Prices.Where(p => p.Value.Bid(g) > 0 && StarSystem.SystemOf(p.Key) == SysHere).OrderByDescending(p => p.Value.Bid(g)).Select(p => ((string, int)?)(p.Key, p.Value.Bid(g))).FirstOrDefault();
+    public (string id, int price)? BestSeller(string g) => Prices.Where(p => p.Value.Stock(g) > 0 && StarSystem.SystemOf(p.Key) == SysHere).OrderBy(p => p.Value.Ask(g)).Select(p => ((string, int)?)(p.Key, p.Value.Ask(g))).FirstOrDefault();
     /// <summary>How many of a good the player's contracts still call for, and how many are on board.</summary>
     public int Needed(Player p, string g) => p.Jobs.Where(c => c.Kind == "supply" && c.Good == g).Sum(c => c.Qty);
     public int Have(Player p, string g) => p.Bag.GetValueOrDefault(g) + (Mine(p)?.Cargo.GetValueOrDefault(g) ?? 0);

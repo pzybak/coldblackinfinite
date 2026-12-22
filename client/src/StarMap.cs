@@ -53,7 +53,7 @@ public partial class Ui
             var h = Row(); h.AddThemeConstantOverride("separation", 18); float tall = vs.Y - 190; h.AddChild(new StarMapView { U = this, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new(400, tall) });
             var sc = new ScrollContainer { CustomMinimumSize = new(456, tall), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled }; h.AddChild(sc); var side = new VBoxContainer { CustomMinimumSize = new(440, 0) }; side.AddThemeConstantOverride("separation", 5); sc.AddChild(side);
             L(side, $"{here.Name} system", Ink, 26); Para(side, ship == null ? "You have no ship." : $"{ship.Name}, {mass:0} t with her fuel and what is in the hold. The jump drive reaches {range:0.0} ly at that mass and burns {JumpDrive.Fuel(mass, 1):0.0} fuel a light year. {ship.Fuel:0} of {ship.FuelMax:0} fuel aboard.", Dim, 14);
-            Para(side, $"The drive will not charge inside a planet's gravity well: climb out until the pull of every planet and moon is under {JumpDrive.Well * 1000:0} mm/s². It charges for {JumpDrive.Charge:0} s, and the ship comes out just outside the gravity well of the other system's main world.", Dim, 14);
+            Para(side, $"The drive will not charge inside a planet's gravity well: climb out until the pull of every planet and moon is under {JumpDrive.Well * 1000:0} mm/s². It charges for {JumpDrive.Charge:0} s, and the ship comes out close by the other system's star.", Dim, 14);
             if (StarSel != "" && StarSel != here.Id && W.Stars.Get(StarSel) is { } to)
             {
                 Head("Route to " + to.Name, side); var route = JumpDrive.Route(W.Stars, here.Id, to.Id, mass);

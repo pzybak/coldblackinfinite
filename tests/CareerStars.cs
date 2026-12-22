@@ -7,7 +7,7 @@ static partial class Career
 
     sealed partial class Bot
     {
-        int _abroad = 6;
+        internal int _abroad = 6;
         /// <summary>Every dozen trips or so, a run to the next star: buy what sells better there, jump, dock, sell, buy what sells better at home, jump back and dock. Picks up the way home if a run broke off abroad.</summary>
         IEnumerable<bool> Abroad()
         {
@@ -15,13 +15,17 @@ static partial class Career
             if (S.SysId == StarSystem.Home)
             {
                 if (Trips < _abroad || Saving || P.Jobs.Count > 0 || S.Dock != DockState.Docked || P.Credits < 2000) yield break; _abroad = Trips + 12;
-                var far = W.Stars.Near(W.Stars.Home, 99).First().s; var there = W.SystemFor(far.Id).Econ.Stations.Where(o => Go(o.Id)).ToList(); if (there.Count == 0) { Bad($"no station to go to at {far.Name}"); yield break; }
-                var (good, to) = Best(St(Here), there); if (good != null) foreach (var x in Buy(good)) yield return x;
+                var job = St(Here).Board.Where(c => c.Abroad && c.Kind is "haul" or "dispatch" && W.Closed(P, c) == null && Go(c.To) && (c.Kind != "haul" || Room(c.Good) >= c.Qty)).MaxBy(c => c.Pay);   /* work to the other star, if the board has any */
+                if (job != null) { foreach (var x in Say(new CTrade("accept", job.Id))) yield return x; if (!P.Jobs.Contains(job)) { Bad($"could not take {job.Title}"); job = null; } else if (S.JumpDest != StarSystem.SystemOf(job.To)) Bad($"taking {job.Title} laid no jump course: '{S.JumpDest}'"); }
+                var far = job != null ? W.StarOf(StarSystem.SystemOf(job.To)) : W.Stars.Near(W.Stars.Home, 99).First().s; var there = W.SystemFor(far.Id).Econ.Stations.Where(o => Go(o.Id)).ToList(); if (there.Count == 0) { Bad($"no station to go to at {far.Name}"); yield break; }
+                var (good, to) = Best(St(Here), there); if (job != null) to = job.To; if (good != null) foreach (var x in Buy(good)) yield return x;
                 foreach (var x in Jump(far.Id, r => ok = r)) yield return x; if (!ok) yield break;
                 to ??= there.MinBy(o => (W.SiteNow[o.Id].pos - S.Pos).Length)!.Id; foreach (var x in Fly(to, r => ok = r)) yield return x; if (!ok) yield break; Abroads++;
             }
             if (S.Dock != DockState.Docked) yield break;
-            foreach (var (g, n) in S.Cargo.ToList()) if (n > 0 && St(Here).Bid(g) > 0 && !VehicleDef.IsVehicle(g)) { long c0 = P.Credits; foreach (var x in Say(new CTrade("sell", g, n, true))) yield return x; Traded += P.Credits - c0; }
+            foreach (var c in P.Jobs.Where(c => c.To == Here).ToList()) { int pay = c.Pay; foreach (var x in Say(new CTrade("deliver", c.Id))) yield return x; if (P.Jobs.Contains(c)) Bad($"{c.Title}: not paid at {Here}"); else { Jobs++; Earned += pay; FarJobs++; } }
+            foreach (var c in P.Jobs.Where(c => c.Abroad && StarSystem.SystemOf(c.To) == S.SysId).ToList()) Bad($"{c.Title}: in its system and not delivered");
+            foreach (var (g, n) in S.Cargo.ToList()) if (n > 0 && St(Here).Bid(g) > 0 && !VehicleDef.IsVehicle(g) && !P.Jobs.Any(c => c.Good == g)) { long c0 = P.Credits; foreach (var x in Say(new CTrade("sell", g, n, true))) yield return x; Traded += P.Credits - c0; }
             foreach (var x in Say(new CTrade("fuel"))) yield return x;
             var homes = Books(W).Stations.Where(o => Go(o.Id)).ToList(); var (back, at) = Best(St(Here), homes); if (back != null) foreach (var x in Buy(back)) yield return x;
             foreach (var x in Jump(StarSystem.Home, r => ok = r)) yield return x; if (!ok) yield break;
@@ -45,7 +49,20 @@ static partial class Career
             if (S.SysId != star) { var s = S; Bad($"{W.Stars.Get(from)?.Name} to {W.Stars.Get(star)?.Name}: no jump after {t:0} s: ap {s.Autopilot} '{s.ApNote}' super {s.Super} fuel {s.Fuel:0} well {W.InWell(s)?.name} {string.Join(" | ", s.Log.TakeLast(3))}"); done(false); yield break; }
             Jumps++; JumpFuel += fuel - S.Fuel; JumpTime += t; done(true);
         }
-        public int Jumps, Abroads; public double JumpFuel, JumpTime;
-        string StarsLine() => Jumps == 0 ? "" : $"  jumps {Jumps} (runs {Abroads}, {JumpTime / Jumps:0} s and {JumpFuel / Jumps:0.0} fuel each)";
+        public int Jumps, Abroads, FarJobs; public double JumpFuel, JumpTime;
+        string StarsLine() => Jumps == 0 ? "" : $"  jumps {Jumps} (runs {Abroads}, contracts {FarJobs}, {JumpTime / Jumps:0} s and {JumpFuel / Jumps:0.0} fuel each)";
     }
+
+    /// <summary>One run in seconds: from home's first station, a contract to the other star taken off the board, the jump, the station there, the delivery, and home again.</summary>
+    public static List<string> Far(ulong seed = 7)
+    {
+        var w = World.Create(seed, "Bot1", false, true); var p = w.Players[0]; var bad = new List<string>(); var bot = new Bot(() => w, p.Id, x => { bad.Add(x); Console.WriteLine("  ISSUE " + x); });
+        void Do(string c) { w.Submit(p.Id, new CCheat(c)); w.Tick(); } Do("dock " + w.Sys.Sites.First(x => x.Id == w.Sys.Ref("st0")).Name); Do("fix"); Do("fill"); for (int i = 0; i < 120; i++) w.Tick(); p.Credits = 30000; p.Loan.Debt = 0; w.Mine(p)!.Cargo.Clear();
+        var st = w.Econ.St(w.Sys.Ref("st0")); if (!st.Board.Any(c => c.Abroad && c.Kind is "haul" or "dispatch")) bad.Add("no contract to the other star on the board"); bot._abroad = 0;
+        var run = bot.FarRun().GetEnumerator(); double end = w.Now + 3 * 3600;
+        while (w.Now < end && !p.Dead) { bot.Feed(); if (!run.MoveNext()) break; w.Tick(); foreach (var e in w.Events) if (e.Kind == "msg") bot.Heard(e); w.Events.Clear(); }
+        if (w.Now >= end) bad.Add("still going after three hours"); if (bot.FarJobs != 1) bad.Add($"{bot.FarJobs} contracts to the other star done"); if (w.Mine(p)!.SysId != StarSystem.Home) bad.Add("not back home");
+        Console.WriteLine("  " + bot.Line()); return bad;
+    }
+    sealed partial class Bot { public IEnumerable<bool> FarRun() { foreach (var x in Sit()) yield return x; foreach (var x in Abroad()) yield return x; } }
 }

@@ -61,9 +61,9 @@ static class CivTests
             var kinds = new Dictionary<string, string[]> { ["patrol"] = new[] { "patrol" }, ["clear"] = new[] { "clear" }, ["seized"] = new[] { "haul" }, ["consign"] = new[] { "haul" }, ["insure"] = new[] { "salvage" }, ["requisition"] = new[] { "supply" }, ["relief"] = new[] { "haul" }, ["camp"] = new[] { "supply" }, ["ground"] = new[] { "salvage", "survey" } };
             int fj = 0; foreach (var st in w.Econ.Stations)
             {
-                var f = Civ.Of(w.FactionAt(st.Id)); var own = st.Board.Where(c => c.Faction != "").ToList(); fj += own.Count; Is(st.Board.Count(c => c.Faction == "") == 6, $"{st.Id}: {st.Board.Count(c => c.Faction == "")} ordinary");
+                var f = Civ.Of(w.FactionAt(st.Id)); var own = st.Board.Where(c => c.Faction != "" && !c.Abroad).ToList(); fj += own.Count; Is(st.Board.Count(c => c.Faction == "" && !c.Abroad) == 6, $"{st.Id}: {st.Board.Count(c => c.Faction == "" && !c.Abroad)} ordinary");
                 Is(own.Count <= World.FactionSlots && own.All(c => c.Faction == f.Name && f.Jobs.Any(k => kinds[k].Contains(c.Kind))), $"{st.Id} ({f.Name}): {string.Join("; ", own.Select(c => c.Kind + " " + c.Title))}");
-                Is(st.Board.Where(c => c.Faction == "").Select(c => c.Title).SequenceEqual(b.Econ.St(st.Id).Board.Select(c => c.Title)), $"{st.Id}: the ordinary board changed");
+                Is(st.Board.Where(c => c.Faction == "" && !c.Abroad).Select(c => c.Title).SequenceEqual(b.Econ.St(st.Id).Board.Where(c => !c.Abroad).Select(c => c.Title)), $"{st.Id}: the ordinary board changed");
             }
             Is(fj >= w.Econ.Stations.Count, $"only {fj} faction jobs on {w.Econ.Stations.Count} boards"); Console.WriteLine("        " + string.Join("\n        ", w.Econ.Stations.SelectMany(s => s.Board.Where(c => c.Faction != "")).Take(8).Select(c => $"{c.Pay,6} {c.Title}")));
         });

@@ -77,7 +77,7 @@ public partial class StationState
     /// <summary>How many can be bought with so much money, the price rising as they go.</summary>
     public int Afford(string g, int n, long credits) { double s0 = Stock.GetValueOrDefault(g); long sum = 0; for (int k = 0; k < n; k++) { sum += (int)Math.Ceiling(MidAt(g, s0 - k) * 1.04); if (sum > credits) return k; } return n; }
 }
-public class Trader { public string Name = "", Company = "", From = "", To = "", Good = ""; public int Qty, Hold; public double Eta, Credits;
+public partial class Trader { public string Name = "", Company = "", From = "", To = "", Good = ""; public int Qty, Hold; public double Eta, Credits;
     /// <summary>The visit to a port: which, which bay, how far along, and when it casts off.</summary>
     public string Port = ""; public int Bay = -1; public Visit Call; public double CallT, Leaves;
     /// <summary>Giving way on its path in or out (<see cref="World.Along"/>): 0 under way, 1 slowing to a stop or stopped, 2 getting under way again; since when; and how many seconds along the path it was then.</summary>
@@ -160,7 +160,7 @@ public partial class Economy
     /// <summary>One minute of economy, or several in one step when a sleeping system catches up (by the same rules: nothing comes back faster than it would have). Production needs its inputs: a factory starved of steel makes fewer machines.</summary>
     public void Tick(StarSystem sys, double now, int minutes = 1)
     {
-        double h = minutes / 60.0, relax = minutes == 1 ? 0.002 : 1 - Math.Pow(0.998, minutes);
+        double h = minutes / 60.0, relax = minutes == 1 ? 0.002 : 1 - Math.Pow(0.998, minutes); Landing?.Invoke(this, sys, now); List<Trader>? gone = null;
         foreach (var s in Stations)
         {
             double fed = s.Used.Count == 0 ? 1 : s.Used.Average(u => Math.Min(1, s.Stock[u.Key] / Math.Max(1, u.Value * 2)));
@@ -171,9 +171,9 @@ public partial class Economy
         var inbound = new Dictionary<(string, string), double>(); foreach (var o in Traders) if (o.Qty > 0) inbound[(o.To, o.Good)] = inbound.GetValueOrDefault((o.To, o.Good)) + o.Qty;   /* what is on its way where, kept up to date below: the same sums as asking every trader, without asking every trader */
         foreach (var t in Traders)
         {
-            if (now < t.Eta) continue;
+            if (now < t.Eta) continue; if (t.To == "") { if (Gone != null) (gone ??= new()).Add(t); continue; }   /* out of the wells: it jumps for another star */
             var here = St(t.To); if (t.Qty > 0) { t.Credits += here.SellValue(t.Good, t.Qty); here.Stock[t.Good] += t.Qty; inbound[(t.To, t.Good)] -= t.Qty; t.Qty = 0; }
-            t.From = t.To; double best = 25; string? good = null, dest = null; int qty = 0; var ask = new Dictionary<string, int>();   /* this station's asking price for each good, worked out once a search */
+            t.From = t.To; if (Abroad?.Invoke(sys, t, here, now) == true) continue; double best = 25; string? good = null, dest = null; int qty = 0; var ask = new Dictionary<string, int>();   /* this station's asking price for each good, worked out once a search */
             foreach (var d in Stations)
             {
                 if (d == here) continue;
@@ -190,8 +190,9 @@ public partial class Economy
             if (good == null) { if (R.Chance(4)) { t.To = R.Pick(Stations).Id; t.Eta = now + R.Int(1800, 5400); t.Leaves = now + 300; } else t.Leaves = t.Eta = now + 300; t.Credits = Math.Max(t.Credits, 8000); continue; }
             t.Credits -= here.BuyCost(good, qty); here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; inbound[(dest!, good)] = inbound.GetValueOrDefault((dest!, good)) + qty; t.Eta = now + R.Int(2400, 6600); t.Leaves = now + Math.Min(2400, (t.Eta - now) * 0.42);
         }
+        if (gone != null) foreach (var t in gone) { Traders.Remove(t); Gone!(this, t, now); }
         if (minutes > 1) return;   /* a catch-up's long steps leave the boards alone: nobody reads them, and the minute steps at its end post them fresh */
-        foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600 || c.Kind == "supply" && c.Faction == "" && c.Qty > 1 && s.Ratio(c.Good) >= 1 || c.Kind == "haul" && c.Camp && St(c.To).Ratio(c.Good) >= 0.8);   /* a shortage the traders, or somebody, have made up is no longer worth posting */ while (s.Board.Count(c => c.Faction == "") < 6) s.Board.Add(MakeContract(sys, s, now)); Posts?.Invoke(sys, s, now); }
+        foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600 || c.Kind == "supply" && c.Faction == "" && !c.Abroad && c.Qty > 1 && s.Ratio(c.Good) >= 1 || c.Kind == "haul" && c.Camp && St(c.To).Ratio(c.Good) >= 0.8);   /* a shortage the traders, or somebody, have made up is no longer worth posting */ while (s.Board.Count(c => c.Faction == "" && !c.Abroad) < 6) s.Board.Add(MakeContract(sys, s, now)); Posts?.Invoke(sys, s, now); Far?.Invoke(sys, s, now); }
     }
 
     /// <summary>What a camp cannot do without: a shortage of these is worth a run out to it.</summary>

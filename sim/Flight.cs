@@ -7,7 +7,7 @@ public partial class World
     public const double Cap = 220, AccFwd = 22, AccBack = 14, AccSide = 9, C = 299792458;
 
     /// <summary>A station, wreck or rock cluster by its address, in whichever system it is.</summary>
-    public SiteDef? Site(string id) => (StarSystem.SystemOf(id) is var k && k == Sys.Id ? Sys : Systems.TryGetValue(k, out var x) ? x.Sys : null)?.Sites.FirstOrDefault(s => s.Id == id);
+    public SiteDef? Site(string id) => (StarSystem.SystemOf(id) is var k && k == Sys.Id ? Sys : Systems.TryGetValue(k, out var x) ? x.Sys : k == "" ? null : Chart(k))?.Sites.FirstOrDefault(s => s.Id == id);
     public List<(string id, string name, string type)> Targets() { if (_targetsFor != Charted.Count) _targets = null; _targetsFor = Charted.Count; return _targets ??= Sys.Sites.Select(s => (s.Id, s.Name, s.Type)).Concat(Sys.Bodies.Select(b => (Sys.Ref(b), b.Name, b.Kind.ToString()))).Concat(PlaceTargets()).ToList(); }
     public D3 PosOf(string id) => IsGround(id) ? FramePose(id).pos : Sys.BodyAt(id) is { } b ? BodyNow[b.Id] : SiteNow.TryGetValue(id, out var p) ? p.pos : D3.Zero;
     public D3 TargetPos(Ship s) => s.Target == "" ? s.Pos : PosOf(s.Target);
