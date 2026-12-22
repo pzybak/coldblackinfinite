@@ -90,16 +90,37 @@ A cube root rather than a square root, so that a full Pelican still makes the ne
 - Every other star within 30 ly is a billboard 200 km out, in the star's colour. Its brightness falls off with distance.
 - When the system changes, the client rebuilds the sky, bodies, ground and air (`client/src/MainStars.cs`). The jump tunnel hides the rebuild.
 
-## Trade across systems
+## Trade across systems (`sim/Abroad.cs`, built 22 December)
+Written for many stars; tested with the two there are. All numbers are named first guesses in `FarTrade`, not balanced.
+
 - **Own books.** The neighbour has its own stations, books and contracts, from the same economy code, so its prices differ from home's.
-- **Contracts** do not cross systems. A contract's places are all in the system of the board it is on.
-- **Prices you know.** Price lists you have heard stay known after you jump, but only the current system's map lists them.
-- **Career bot.** Every dozen trips or so the bot buys what sells best at the neighbour and jumps. It docks, sells and refuels there, buys what sells best at home, jumps back and docks (`tests/CareerStars.cs`).
-  - One game day on seed 7: 23 jumps, 11 runs, about 160 s and 32 fuel per jump, no issues.
+- **Contracts to other stars.** Each orbital station keeps `FarTrade.Slots` = 2 jobs to stations in other systems beside its six ordinary ones and its faction's two. They are made from rolls of their own (`Economy.NextFar`), so the ordinary board is unchanged. Destinations are orbital stations within `FarTrade.Jumps` = 2 jumps for a Kestrel with a full hold.
+  - **Long haul** (half): what the station makes, to a station there that uses it, 10 to 40 units, sized to a Kestrel's hold.
+  - **Dispatch** (a quarter): sealed papers (a parcel) carried to the desk there; shorter deadlines.
+  - **Supply** (a quarter, only with news): a shortage heard of in the news (asking 1.3 times list price or more, news under two days old) of something this station sells.
+  - **Pay:** the ordinary pay for the work, plus `JumpPay` = 1,800 cr a jump, plus twice the fuel for the way there for a Kestrel (full for hauls, empty for dispatches) at the fuel price.
+  - **Time:** 30 to 60 h (dispatches 8 to 16 h) plus `JumpHours` = 10 h a jump: the climb out of the wells, the charge, and the supercruise out from the arrival point by the star (30 star radii, about 0.14 AU) to the stations.
+  - **Factions:** where the station's faction owns the destination station too, 40% are posted as its own job (its standing, its mark, 1.2 times the pay).
+  - **Accepting** one sets the ship's jump course (`Ship.JumpDest`) through the route planner, not her local course. When the course is run, the course is laid for the job's station there (`CourseOn`). Delivery is at that station's desk as for any job; a job is never handed in after its time, even before the minute's sweep.
+  - Far work is reckoned from the destination's chart (`World.Chart`: its stars, bodies and stations made from its seed, never run), so a system is not built just because a board somewhere names it. `World.Site` falls back on the chart too, so any copy can name a far station.
+- **News travels with ships.** Each system's books keep `Economy.Heard`: the last price list of each station in other systems within `NewsLy` = 20 ly, at most `NewsAge` = 30 days old, with when it was true and who brought it (`Bulletin.Via`).
+  - A trader that jumps carries its system's lists as they were when it left, and whatever news was heard there.
+  - Docked at a station, the pilot's own knowledge (`World.Prices`) and the station's news are swapped, newest wins. So you can know prices at the next star without going, as old as the last ship that came. A board is live only while somebody stands at it.
+  - The market's **Other systems** page (`client/src/UiFar.cs`) shows, per system, the distance, jumps and fuel for your ship, the age of the news and who brought it, and per good the best price heard there against this counter's. The "best price elsewhere" column, the tracked goods and the objective line name only stations in the current system.
+- **Traders between the stars.** When a trader has sold up, it may weigh a run abroad (`TraderOut`): one of its own system's traders looks now and then (`TraderLook` = 15 in 100), with at most `TradersAway` = 3 away at once and one jump a run; one abroad always heads home. It goes if the run clears its fuel by `TraderGain` = 2,500 cr at the bid last heard there, or at 0.9 of list price at a station that uses the good where nothing is heard.
+  - It loads, casts off and climbs out (`OutTime` = 30 min, its `To` empty and `Abroad` the station it is bound for), then leaves the books (`Economy.Exported`) for the destination's `Economy.Inbound` with its news, arriving after `JumpTime` a jump and `InTime` in from the edge.
+  - It lands in the first minute the destination runs at or after its time (`Economy.Imported`), sells and trades there, and later comes home. A trader bound for a sleeping system waits in its inbound list and lands when it wakes, in the catch-up's steps.
+  - The ship movements board names the star a trader is leaving for; the contract screen in the hall marks jobs to other systems with their star.
+- **No profit from sleep** (tests in `tests/Abroad.cs`, beside "sleeping is no shortcut" in `tests/Galaxy.cs`):
+  - prices: a waking system reruns its economy (the lead's catch-up), so a shelf bought out (or flooded) and left to sleep refills (or clears) no faster than awake;
+  - contracts: a job held expires on the world's clock whatever its system is doing, cannot be handed in a moment late, and a board's lapsed work is gone when its system wakes;
+  - traders: each trader is in exactly one place (a system's books or one inbound list), and the goods out equal the goods in plus those between the stars, through sleep, waking and a save.
+- **Career bot.** Every dozen trips or so the bot takes a job to the next star off the board if there is one (a long haul or a dispatch), and otherwise buys what sells best there. It jumps, docks, hands the job in, sells and refuels, buys what sells best at home, jumps back and docks (`tests/CareerStars.cs`). `Career.Far` runs one such go in seconds; the test "the career bot takes a contract to the next star…" runs it.
 
 ## Saves and network
 - **Saves.** `SaveData.Systems` holds every system except home: its id, its books and when it fell asleep. Home's books stay in `Econ` as before. Systems are rebuilt from their seed. Ships and players bring theirs back on load, even from a save without the list.
-- **Network (protocol 13).**
+- **Saves (22 December):** contracts to other systems are ordinary contracts with a `To` in another system; news (`Economy.Heard`), traders between the stars (`Economy.Inbound`) and the counts in and out are saved with each system's books.
+- **Network (protocol 14; 13 before trade across systems).** Traders carry `Abroad` and `Home`, price lists `Via`.
   - The server enters each client's system before it builds that client's update. It sends only that system's ships, people, rovers, modules, traders (`t:sys`) and world blob (`w:sys`).
   - A client's mirror runs only the system it is looking at.
 - **Traffic control.** Each power's traffic control hails a ship arriving in its space, keyed by system and power. Coming up on a Charter station at the neighbour is a new hail even after Charter space at home.

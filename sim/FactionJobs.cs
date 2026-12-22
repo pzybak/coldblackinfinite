@@ -27,7 +27,7 @@ public partial class World
     void Posts(StarSystem sys, StationState s, double now)
     {
         if (Site(s.Id) is not { } site) return; var f = Civ.Of(site.Faction); if (f.Jobs.Length == 0) return;
-        for (int tries = 0; tries < 6 && s.Board.Count(c => c.Faction != "") < FactionSlots; tries++)
+        for (int tries = 0; tries < 6 && s.Board.Count(c => c.Faction != "" && !c.Abroad) < FactionSlots; tries++)
         {
             int n = Econ.NextFaction++; var r = new Rng(Rng.Hash(Seed, s.Id + "/f" + n)); var c = new Contract { Id = sys.Ref($"f{n}"), From = s.Id, Faction = f.Name, Client = f.Name, Expires = now + r.Int(20, 60) * 3600 };
             if (FactionJob(f, site, s, r.Pick(f.Jobs), ref r, c)) s.Board.Add(c);

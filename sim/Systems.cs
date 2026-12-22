@@ -153,7 +153,7 @@ public partial class World
     {
         double skip = Math.Floor(Math.Max(0, Math.Min(gone, Now - e.NextTick) - Replay - Coarse) / 60) * 60;
         if (skip > 0) { foreach (var t in e.Traders) { t.Eta += skip; t.Leaves += skip; t.CallT += skip; t.WaitT += skip; } e.NextTick += skip; }   /* the oldest time is left out: nothing moves in it, trade or recovery */
-        Econ.Ground ??= GroundJob; Econ.Camp ??= (s, r, c) => s.Type == "City" && r.Chance(55) && CityJob(s, r, c) || CampJob(s, r, c);
+        Hooks();
         while (e.NextTick + CoarseMin * 60 <= Now - Replay) { e.Tick(Sys, e.NextTick, CoarseMin); e.NextTick += CoarseMin * 60; }
         while (e.NextTick <= Now) { e.Tick(Sys, e.NextTick); e.NextTick += 60; }
     }

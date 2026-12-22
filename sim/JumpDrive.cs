@@ -48,7 +48,7 @@ public partial class World
             s.Note(Now, $"Jumped from {StarOf(s.SysId).Name} to {leg.To.Name}, {leg.Ly:0.0} ly, {leg.Fuel:0} fuel"); Out(s, StarOf(s.SysId), leg.To); return true;
         }
         if (s.JumpT < JumpDrive.Transit) return true;
-        s.Jumping = 0; s.JumpT = 0; Event("jump", s.Id, 0); Say(s, $"Arrived in the {Sys.Name} system. {(s.JumpDest == s.SysId ? "Course complete" : $"{RouteOf(s)?.Count ?? 0} jumps to go")}"); if (s.JumpDest == s.SysId) s.JumpDest = ""; return false;
+        s.Jumping = 0; s.JumpT = 0; Event("jump", s.Id, 0); Say(s, $"Arrived in the {Sys.Name} system. {(s.JumpDest == s.SysId ? "Course complete" : $"{RouteOf(s)?.Count ?? 0} jumps to go")}"); if (s.JumpDest == s.SysId) { s.JumpDest = ""; CourseOn(s); } return false;
     }
     /// <summary>Takes a ship to another system: <see cref="JumpDrive.ArriveOut"/> of its star's radii out from it, on the side facing the star she left, clear of every planet's well, on a circular orbit round the star and facing it.</summary>
     void Out(Ship s, Star from, Star to)
