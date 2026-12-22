@@ -22,8 +22,8 @@ public static class EngRoom
     public const double BoostMax = 0.25, BoostKw = 10;
     /// <summary>Battery shares below which the load manager sheds first-to-go loads, then normal ones too, and past which it puts every load back whether it fits or not.</summary>
     public const double ShedAt = 0.25, ShedMore = 0.10, RestoreAt = 0.6;
-    /// <summary>Loads by priority: 0 never shed, 1 normal, 2 first to go. As a new ship comes: the machines and the suit charger go first, the heater and gravity next.</summary>
-    public static int[] Prio() => StructureDef.ShipDevices.Select(d => d.Id switch { "slot0" or "slot1" or "charger" => 2, "heater" or "grav" => 1, _ => 0 }).ToArray();
+    /// <summary>Loads by priority: 0 never shed, 1 normal, 2 first to go. As a new ship comes: the machines and the suit charger go first, the heater next; gravity is kept, so nobody floats off the deck unless an engineer says so.</summary>
+    public static int[] Prio() => StructureDef.ShipDevices.Select(d => d.Id switch { "slot0" or "slot1" or "charger" => 2, "heater" => 1, _ => 0 }).ToArray();
     public static readonly string[] PrioName = { "keep", "normal", "first to go" };
     /// <summary>Machine wear: points a piece made puts on a module, the wear below which it never jams, and how long its own controller takes to purge a jam (and the wear that costs).</summary>
     public const double MachineWear = 0.4, JamFrom = 20, PurgeTime = 45, PurgeWear = 1, ClearTime = 1.5;

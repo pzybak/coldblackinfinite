@@ -130,8 +130,10 @@ static class EngineerTests
             w.Submit(p.Id, new CItem("tune", "", 3)); w.Submit(p.Id, new CItem("boost", "", 1)); w.Submit(p.Id, new CItem("prio", "heater", 2)); w.Submit(p.Id, new CItem("prio", "drive", 2)); Run(w, 0.1);
             int heater = Array.FindIndex(s.Def.Devices, d => d.Id == "heater"); Is(s.Tune == 3 && s.Boost && s.Prio[heater] == 2 && s.Prio[Array.FindIndex(s.Def.Devices, d => d.Id == "drive")] == 0, $"tune {s.Tune} boost {s.Boost} heater {s.Prio[heater]}");
             Stand(p, s, "seat"); w.Submit(p.Id, new CItem("tune", "", 1)); Run(w, 0.1); Is(s.Tune == 3, "tuned from the cockpit");
+            var x = w.Join("Mallory"); w.Connect(x, true); x.Frame = s.Id; x.Walking = true; x.Up = D3.Up; Stand(x, s, "eng"); w.Submit(x.Id, new CItem("tune", "", 0)); w.Submit(x.Id, new CItem("auto", "", 1)); Run(w, 0.1); Is(s.Tune == 3 && s.Slots[1].Auto, "a stranger aboard changed the engine room");
+            w.Submit(p.Id, new CCrew(x.Id, true)); Run(w, 0.1); w.Submit(x.Id, new CItem("tune", "", 2)); Run(w, 0.1); Is(s.Tune == 2, "crew could not tune the drive");
             s.DriveWear = 33; s.Slots[1].Wear = 12; s.Slots[1].Jam = true; var back = World.Load(w.Save()); var b = back.Ships[0];
-            Is(b.Tune == 3 && b.Boost && b.Prio[heater] == 2 && b.DriveWear == 33 && b.Slots[1].Wear == 12 && b.Slots[1].Jam, "the save lost the engine room's state");
+            Is(b.Tune == 2 && b.Boost && b.Prio[heater] == 2 && b.DriveWear == 33 && b.Slots[1].Wear == 12 && b.Slots[1].Jam, "the save lost the engine room's state");
         });
         T("engineer: every hull's console stands clear in her engine room and is reached from its floor", () =>
         {
