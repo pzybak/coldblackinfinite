@@ -22,6 +22,9 @@ public partial class World
         new("outcrop", "Ore on the ground", "In the seat, 1.5 km over the first moon you can land on, with a drill, an extractor and a cell aboard. Fly low and watch the sensors chart outcrops, pick one as the target on the map and press {key:landauto} to be set down beside it. Walk over, drill a seam, anchor the extractor. Are outcrops easy to find? Is it worth the trip?"),
         new("air", "Down through the air", "In a Pelican where supercruise ends, over a world with air. Fly her down nose first, or press {key:landauto} to be set down. Does the air feel like air: the slowing, the roar, the light? Is it too long?"),
         new("ashore", "On a world with air", "Set down by daylight in a Pelican. Look at the sky, then go out and walk. Do the ground, the haze and the wind look and sound right? Watch the frame rate."),
+        new("vehicles", "Rover, bike and hauler", "Set down on the first moon you can land on in a Pelican, standing in her hold with a rover, a bike and a hauler in it. Take each out from the hold's screen and drive it: does each feel its own, the bike quick and light, the hauler slow and heavy? In a shared game, ride beside somebody in the rover. Load them back."),
+        new("freight", "Bulk freight in a city", "In the hold of a Pelican docked at a city port, with a hauler and a bulk freight job of crates aboard. Take the hauler out (it is set down outside the bay's gate), load the crates with its tail lift (the second use key at its side), drive to the address and carry them to the door. Can you find the way from the cab? Are the streets wide enough?"),
+        new("hire", "A rover for hire", "At a city port's berth desk with money to spend. Hire a rover, find it outside the gates and drive the streets. Hand it in at the desk when you are done: is the price fair?"),
         new("together", "Two aboard", "Everybody playing is brought aboard your ship and made crew. One flies hard while another walks about, then swap. Does anybody slide, jump or fall through?"),
     };
     /// <summary>A place on a body where the sun stands 24° over the horizon, so shadows are long, and a heading across the sun's line.</summary>
@@ -43,6 +46,7 @@ public partial class World
         p.Load = null; p.HoldId = ""; p.Hold = 0; p.CarriedPlug = ""; Restore(p); Cheat(p, "fix"); Cheat(p, "fill"); void Have(string id) { if (!p.Has(id)) p.Give(id); } void Stow(string id, int n) { int k = Math.Min(n - s.Cargo.GetValueOrDefault(id), (int)((s.HoldMax - s.CargoBulk()) / Items.Get(id).Bulk)); if (k > 0) AddCargo(s, id, k); }
         string Near(bool wreck) => Sys.Sites.First(x => x.Def != "station" && x.Def == "wreck" == wreck).Id; Fixture Seam(string at) => DefOf(Site(at)!).Fixtures.First(f => f.Kind == Fx.Ore && RigOn(at, f.Id) == null && TopLeft(at, f) > 0 && DeepLeft(at, f) > 20);
         void FloatAt(string at, D3 pos, D3 look, D3? up = null) { p.Seated = p.AtTerminal = p.Asleep = p.Crouched = p.Boots = p.Walking = false; p.SuitOn = true; p.Frame = at; p.Pos = pos; p.Vel = D3.Zero; p.Pitch = 0; var d = look - pos; p.Rot = Quat.Look(d, up ?? (Math.Abs(d.Norm().Y) > 0.95 ? D3.Forward : D3.Up)); p.Up = D3.Up; }
+        void InHold() { var hb = s.Def.Rooms[s.Def.HoldRoom].Box; p.Seated = p.AtTerminal = p.Asleep = p.Crouched = false; p.Walking = true; p.SuitOn = true; p.Vel = D3.Zero; p.Pitch = 0; Board(p, s); PutAboard(p, s, new(hb.Center.X, hb.Min.Y + 0.05, hb.Center.Z)); }
         void AtSeam(string at, Fixture f, double far) { var (o, x, y, z) = Stand(f); FloatAt(at, o + y * 1.6 + z * far, o + y * 0.5, y); } static Drop Whole(string id) => new() { Big = id, Items = new() { [id] = 1 } };
         switch (name)
         {
@@ -83,6 +87,24 @@ public partial class World
                     if (name == "air") { s.Pos = BodyNow[i] + up * (b.R + ScFloorOf(i) - 500); s.RefVel = SurfaceVel(i, s.Pos, Now); s.Vel = s.RefVel + along * 120; s.Rot = Quat.Look(along - up * 0.35, up); s.Assist = true; s.Throttle = 0.5; _grav.Remove(s.Id); }
                     else if (!PutDown(s, i, up, along)) { Out("Could not find ground to stand her on"); return; }
                     Board(p, s); PutAboard(p, s, s.Def.Seat); p.Seated = true; break;
+                }
+            case "vehicles":
+                {
+                    if (FirstLanding() is not { } b) { Out("No body in this system can be landed on"); return; } s = Lend(p, "pelican"); Jump(p, s, Sys.Ref(b)); var (up, along) = LowSun(b);
+                    if (!PutDown(s, b.Id, up, along)) { Out("Could not find ground to stand her on"); return; } foreach (var k in new[] { "rover", "bike", "hauler" }) Stow(k, 1); InHold(); break;
+                }
+            case "freight": case "hire":
+                {
+                    if (Sys.Cities.FirstOrDefault() is not { } city || Site(city.Id) is not { } port) { Out("No city in this system"); return; } if (name == "freight") s = Lend(p, "pelican"); p.Flies = s.Id; Cheat(p, "dock " + port.Name);
+                    if (name == "hire")
+                    {
+                        p.Credits = Math.Max(p.Credits, 5000); p.Loan.Arrears = 0; p.Loan.Missed = 0; var f = DefOf(port).Fix("berths"); p.Seated = p.AtTerminal = p.Asleep = p.Crouched = false; p.Walking = true; p.SuitOn = false; p.Frame = port.Id; p.Up = D3.Up; p.Vel = D3.Zero;
+                        p.Pos = (f.Box.Center + f.Face * 1.1).With(1, f.Box.Min.Y + 0.02); p.Rot = Quat.Look((-f.Face).With(1, 0).Norm(), D3.Up); p.Pitch = -0.1; break;
+                    }
+                    Contract? c = null, any = null; for (ulong k = 1; k < 400 && c == null; k++) { var j = new Contract(); if (!CityJob(port, new Rng(Sys.Seed ^ k * 0x9E3779B97F4A7C15UL), j)) continue; any ??= j; if (j.Kind == "freight" && j.Qty > 2) c = j; }
+                    if (c == null && any == null) { Out("No street in reach of the port"); return; }
+                    if (c == null) { c = any!; c.Kind = "freight"; c.Good = "crate"; c.Qty = 4; c.Pay *= 6; c.Limit = 7200; c.Title = $"Bulk freight: 4 crates to {AddressOf(c)}, a hauler's load"; }   /* a small city posts none: its nearest door will do */
+                    c.Id = $"pt{_nextShip++}"; c.Expires = Now + c.Limit; foreach (var j in p.Jobs.Where(j => j.Kind == "freight").ToList()) p.Jobs.Remove(j); p.Jobs.Add(c); s.Cargo.Remove("crate"); AddCargo(s, "crate", c.Qty); Stow("hauler", 1); InHold(); break;
                 }
             case "together":
                 {
