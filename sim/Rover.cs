@@ -22,23 +22,33 @@ public partial class World
     /// <summary>The rover's driver's eye over its middle at the ground, in its axes.</summary>
     public static D3 RoverEye => VehicleDef.Rover.Eye;
     /// <summary>From the driver's place to the passenger's, in the rover's axes: a passenger's own position is the rover's moved by this, so their eye is as a driver's would be there.</summary>
-    public static readonly D3 SeatGap = new(0.54, 0, 0);
+    public static D3 SeatGap => VehicleDef.Rover.Gap;
     /// <summary>How near (m) a rover must stand to a ship's outline to be loaded into her hold.</summary>
     public const double RoverLoad = 9;
     /// <summary>Minutes a parked rover takes to charge from empty on a lead from a landed ship of its owner's beside it.</summary>
     public const double RoverCharge = 30;
     /// <summary>The cargo tray: how long it is along the rover, m, where it starts and its floor (art/rover.py). Things go on it one behind the other.</summary>
-    public const double TrayLength = 0.9, TrayFront = 0.72, TrayFloor = 0.7;
+    public const double TrayLength = 0.9, TrayFront = 0.72, TrayFloor = 0.7;   /* the rover's: each kind's are in VehicleDef */
     /// <summary>Whether something this big goes on the rover's tray beside what is there.</summary>
-    public static bool TrayFits(Rover v, Drop d) => v.Def.Tray && v.Tray.Sum(x => SizeOf(x.Big).Z) + SizeOf(d.Big).Z <= TrayLength + 0.02;
+    public static bool TrayFits(Rover v, Drop d) => v.Def.Tray && v.Tray.Sum(x => SizeOf(x.Big).Z) + SizeOf(d.Big).Z <= v.Def.TrayLength + 0.02;
 
     public List<Rover> Rovers = new(); int _nextRover = 1;
     public Rover? RoverOf(Player p) => p.Rides == "" ? null : Rovers.FirstOrDefault(v => v.Id == p.Rides);
     Rover? RoverKey(string key) => Rovers.FirstOrDefault(v => "rover" + v.Id == key);
     /// <summary>Where a rover is and how it stands, in the world: its driver's place while it is driven.</summary>
     public (D3 pos, Quat rot) RoverPose(Rover v) { string f = v.Frame; D3 at = v.Pos; Quat r = v.Rot; if (v.Rider != "" && Who(v.Rider) is { Frame.Length: > 0 } d && d.Rides == v.Id) { f = d.Frame; at = d.Pos; r = d.Rot; } var (fp, _, fr, _) = FramePose(f); return (fp + fr * at, (fr * r).Norm()); }
-    /// <summary>What a parked rover takes up for people walking round it: the box round its body, in its frame's axes.</summary>
-    static Box RoverBox(Rover v) { var lo = new D3(1e9, 1e9, 1e9); var hi = -lo; var bx = v.Def.Body; foreach (var x in new[] { bx.Min.X + 0.05, bx.Max.X - 0.05 }) foreach (var z in new[] { bx.Min.Z + 0.05, bx.Max.Z - 0.05 }) foreach (var y in new[] { 0.3, bx.Max.Y - 0.2 }) { var c = v.Pos + v.Rot * new D3(x, y, z); lo = new(Math.Min(lo.X, c.X), Math.Min(lo.Y, c.Y), Math.Min(lo.Z, c.Z)); hi = new(Math.Max(hi.X, c.X), Math.Max(hi.Y, c.Y), Math.Max(hi.Z, c.Z)); } return new(lo, hi); }
+    /// <summary>What a parked vehicle takes up for people walking round it: boxes in its frame's axes, each round a slice of its body no longer than it is wide, so a long one standing askew is not one big square.</summary>
+    bool _aiming;
+    static IEnumerable<Box> RoverBoxes(Rover v)
+    {
+        var bx = v.Def.Body; double len = bx.Max.Z - bx.Min.Z, wide = bx.Max.X - bx.Min.X; int n = Math.Max(1, (int)Math.Ceiling(len / wide));
+        for (int k = 0; k < n; k++)
+        {
+            double z0 = bx.Min.Z + 0.05 + (len - 0.1) * k / n, z1 = bx.Min.Z + 0.05 + (len - 0.1) * (k + 1) / n; var lo = new D3(1e9, 1e9, 1e9); var hi = -lo;
+            foreach (var x in new[] { bx.Min.X + 0.05, bx.Max.X - 0.05 }) foreach (var z in new[] { z0, z1 }) foreach (var y in new[] { 0.3, bx.Max.Y - 0.2 }) { var c = v.Pos + v.Rot * new D3(x, y, z); lo = new(Math.Min(lo.X, c.X), Math.Min(lo.Y, c.Y), Math.Min(lo.Z, c.Z)); hi = new(Math.Max(hi.X, c.X), Math.Max(hi.Y, c.Y), Math.Max(hi.Z, c.Z)); }
+            yield return Box.Of(lo.X, hi.X, lo.Y, hi.Y, lo.Z, hi.Z);
+        }
+    }
     /// <summary>How far along a ray (in somebody's frame) it meets a rover, or infinity.</summary>
     double RoverRay(string frame, D3 o, D3 d, Rover v)
     {
@@ -105,7 +115,7 @@ public partial class World
     void Ride(Player p, Rover v)
     {
         string f = v.Rider != "" && Who(v.Rider) is { Frame.Length: > 0 } d && d.Rides == v.Id ? d.Frame : v.Frame; if (p.Frame != f) Carry(p, f);
-        var (wp, wr) = RoverPose(v); var (fp, _, fr, _) = FramePose(f); var inv = fr.Inv(); p.Rot = (inv * wr).Norm(); p.Pos = inv * (wp - fp) + p.Rot * SeatGap; p.Vel = v.Rider != "" && Who(v.Rider) is { } dr ? dr.Vel : D3.Zero;
+        var (wp, wr) = RoverPose(v); var (fp, _, fr, _) = FramePose(f); var inv = fr.Inv(); p.Rot = (inv * wr).Norm(); p.Pos = inv * (wp - fp) + p.Rot * v.Def.Gap; p.Vel = v.Rider != "" && Who(v.Rider) is { } dr ? dr.Vel : D3.Zero;
         p.Walking = false; p.Up = D3.Up; p.Crouched = false; p.Grounded = 3;
     }
     /// <summary>Keeps a driver in a frame whose numbers stay small, and in the frame of the ground an outpost stands on when near one (its walls are there) or of a place when at one (its rocks are there). Never into a ship's frame: a rover is not walked aboard.</summary>
@@ -136,15 +146,21 @@ public partial class World
     {
         var v = RoverOf(p); if (v == null) { p.Rides = ""; if (!p.Walking) { p.Walking = true; p.Up = D3.Up; p.Rot = Quat.Look((p.Rot * D3.Forward).With(1, 0) is var l && l.Length > 1e-3 ? l.Norm() : D3.Forward, D3.Up); } return; }
         if (!anyway && p.Vel.With(1, 0).Length > 2.5) { Tell(p, "Too fast to get out"); return; } bool pass = v.Passenger == p.Id;
-        var f = (p.Rot * D3.Forward).With(1, 0); f = f.Length < 1e-3 ? D3.Forward : f.Norm(); var right = f.Cross(D3.Up); var look = p.View * D3.Forward; var at = p.Pos + right * (pass ? 1.3 : -1.6);
-        foreach (var sd in pass ? new[] { 1.3, 2.1, -2.2, -2.9 } : new[] { -1.6, 1.6, -2.4, 2.4 }) { var q = p.Pos + right * sd; var h = Floor(p.Frame, q); if (!double.IsFinite(h)) continue; q = q.With(1, h); GatherAt(p.Frame, q, 3); if (!Blocked(Body(q, D3.Up, 1.75))) { at = q; break; } }
+        var f = (p.Rot * D3.Forward).With(1, 0); f = f.Length < 1e-3 ? D3.Forward : f.Norm(); var right = f.Cross(D3.Up); var look = p.View * D3.Forward; var bw = v.Def.Body.Max.X; double near = pass ? bw - v.Def.Gap.X + 1.0 : -(bw + 0.75), far = pass ? -(bw + v.Def.Gap.X + 0.75) : bw + 0.75; var at = p.Pos + right * near;   /* out of the driver's side, or the passenger's */
+        foreach (var sd in new[] { near, far, near + Math.Sign(near) * 0.8, far + Math.Sign(far) * 0.8 }) { var q = p.Pos + right * sd; var h = Floor(p.Frame, q); if (!double.IsFinite(h)) continue; q = q.With(1, h); GatherAt(p.Frame, q, 3); if (!Blocked(Body(q, D3.Up, 1.75))) { at = q; break; } }
         if (pass) v.Passenger = ""; else { v.Frame = p.Frame; v.Pos = p.Pos; v.Rot = p.Rot; v.Rider = ""; } p.Rides = ""; p.Pos = at; p.Vel = D3.Zero; p.Up = D3.Up; p.Walking = true; p.Grounded = 6; p.Look = 0;
         var flat = look.With(1, 0); p.Rot = Quat.Look(flat.Length < 0.05 ? f : flat.Norm(), D3.Up); p.Pitch = Math.Asin(Math.Clamp(look.Y, -0.99, 0.99)); Event("rover_off", p.Id, 1);
     }
     /// <summary>Out of the hold of a landed ship onto the ground beside her: by the airlock if there is room, else round her. True if it went.</summary>
     bool Deploy(Player p, Dictionary<string, int> from, string kind = "rover")
     {
-        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault(kind) < 1) return false; var K = VehicleDef.Of(kind); string Nm = K.Kind == "bike" ? "Bike" : "Rover", nm = Nm.ToLower();
+        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault(kind) < 1) return false; var K = VehicleDef.Of(kind); string nm = K.Noun(), Nm = K.Noun(true);
+        if (s.Dock == DockState.Docked && K.Body.Max.Y > TallInBay && GateOut(s, K) is var (oat, oface))
+        {   // too tall for the bay's fittings: her crane sets it down on the grounds outside the bay's gate
+            var ov = new Rover { Id = $"{K.IdTag}{_nextRover++}", Kind = kind, Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = Site(s.DockedAt)!.Ground, Pos = oat, Rot = Quat.Look(oface, D3.Up) };
+            if (RoverBlocked(new Player { Frame = ov.Frame, Pos = oat }, ov, oat + oface * 0.01, oface, oface.Cross(D3.Up)) is { } why) { Tell(p, $"No room outside the gate to set the {nm} down ({why})"); return false; }
+            Rovers.Add(ov); Add(from, kind, -1); Tell(p, $"{Nm} set down outside the gate of {BayOf(s).Name.ToLower()}"); Event("rover_out", p.Id, 1); return true;
+        }
         if (s.Dock == DockState.Docked && GateDeploy(s) is var (gat, gface))
         {   // down her ramp onto the floor of the bay, facing its gate
             var gv = new Rover { Id = $"{K.IdTag}{_nextRover++}", Kind = kind, Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = s.DockedAt, Pos = gat, Rot = Quat.Look(gface, D3.Up) };
@@ -165,8 +181,8 @@ public partial class World
     /// <summary>A parked rover driven up beside a landed ship goes into her hold, if there is room.</summary>
     void LoadRover(Player p, Rover v)
     {
-        if (v.Rider != "" || !May(p, v.Owner)) return; if (v.Passenger != "") { Tell(p, "Somebody is sitting in it"); return; } if (v.HireFrom != "") { Tell(p, $"A hired rover stays on this world. Hand it in at the berth desk of {NameOf(v.HireFrom)} or any port or camp here"); return; } if (v.Tray.Count > 0) { Tell(p, "Take what is on the tray off first"); return; } var (vp, _) = RoverPose(v); var s = Ships.Where(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad).MinBy(x => EnvGap(x, vp)); if (s == null) { Tell(p, "Drive it up beside a landed or docked ship of yours to load it"); return; }
-        if (s.HoldMax - s.CargoBulk() < Items.Get(v.Kind).Bulk) { Tell(p, $"No room in the hold of {s.Name}"); return; } Rovers.Remove(v); AddCargo(s, v.Kind, 1); Tidy(); Tell(p, $"{(v.Kind == "bike" ? "Bike" : "Rover")} loaded into the hold of {s.Name}"); Event("rover_out", p.Id, 0.8);
+        if (v.Rider != "" || !May(p, v.Owner)) return; if (v.Passenger != "") { Tell(p, "Somebody is sitting in it"); return; } if (v.HireFrom != "") { Tell(p, $"A hired rover stays on this world. Hand it in at the berth desk of {NameOf(v.HireFrom)} or any port or camp here"); return; } if (v.Tray.Count > 0) { Tell(p, "Take what is on the tray off first"); return; } var (vp, _) = RoverPose(v); var s = Ships.Where(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && Reaches(x, v)).MinBy(x => EnvGap(x, vp)); if (s == null) { Tell(p, "Drive it up beside a landed or docked ship of yours to load it"); return; }
+        if (s.HoldMax - s.CargoBulk() < Items.Get(v.Kind).Bulk) { Tell(p, $"No room in the hold of {s.Name}"); return; } Rovers.Remove(v); AddCargo(s, v.Kind, 1); Tidy(); Tell(p, $"{v.Def.Noun(true)} loaded into the hold of {s.Name}"); Event("rover_out", p.Id, 0.8);
     }
     /// <summary>What a parked rover is near enough to charge from, by name: a landed ship of its owner's (or one they share with) within loading distance, or the charging posts of an outpost (within <see cref="RoverPost"/> of it). Null for nothing, or when it is full.</summary>
     public string? Charger(Rover v)
@@ -184,7 +200,7 @@ public partial class World
     void OnTray(Player p, Rover v)
     {
         if (p.Load is not { } d || v.Rider != "" || !May(p, v.Owner)) return; if (!TrayFits(v, d)) { Tell(p, "No room on the tray"); return; }
-        double z = TrayFront + v.Tray.Sum(x => SizeOf(x.Big).Z) + SizeOf(d.Big).Z / 2; p.Load = null; d.Frame = ""; d.Pos = new(0, TrayFloor, z); d.Turn = 0; v.Tray.Add(d); Event("clunk", p.Id, 0.6);
+        double z = v.Def.TrayFront + v.Tray.Sum(x => SizeOf(x.Big).Z) + SizeOf(d.Big).Z / 2; p.Load = null; d.Frame = ""; d.Pos = new(0, v.Def.TrayFloor, z); d.Turn = 0; v.Tray.Add(d); Event("clunk", p.Id, 0.6);
     }
     /// <summary>The last thing put on a parked rover's tray comes off into both hands.</summary>
     void OffTray(Player p, Rover v)
@@ -194,11 +210,11 @@ public partial class World
     /// <summary>What a rover offers to somebody looking at it.</summary>
     Aim RoverAim(Player p, string key)
     {
-        if (RoverKey(key) is not { } v) return new(key, "", ""); var (vp, _) = RoverPose(v); bool near = Ships.Any(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad);
-        string name = $"{(v.HireFrom != "" ? "Hired rover" : v.Def.Name)}  battery {v.Battery:0}%" + (Charger(v) is { } ch ? $", charging from {ch}" : "") + (v.Tray.Count > 0 ? "  on the tray: " + string.Join(", ", v.Tray.Select(d => NameOf(d).ToLower())) : "");
+        if (RoverKey(key) is not { } v) return new(key, "", ""); var (vp, _) = RoverPose(v); bool near = Ships.Any(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && Reaches(x, v));
+        string name = $"{(v.HireFrom != "" ? "Hired rover" : v.Def.Name)}  battery {v.Battery:0}%" + (Charger(v) is { } ch ? $", charging from {ch}" : "") + (v.Tray.Count > 0 ? $"  on the {(v.Def.Lift ? "bed" : "tray")}: " + (v.Tray.All(d => d.Big == "crate") && v.Tray.Count > 1 ? $"{v.Tray.Count} freight crates" : string.Join(", ", v.Tray.Select(d => NameOf(d).ToLower()))) : "");
         bool seat = v.Passenger == "" && v.Def.Seats > 1; if (v.Rider != "") return seat && p.Load == null ? new(key, name, $"ride with {Who(v.Rider)?.Name ?? "the driver"}") : new(key, name, "");
         if (p.Load == null && !May(p, v.Owner)) return seat ? new(key, name, "sit in it") : new(key, name, "");
         if (p.Load is { } l) return TrayFits(v, l) ? new(key, name, "put it on the tray") : new(key, name, "", 0, v.Def.Tray ? "no room on the tray" : "nowhere to put it");
-        return new(key, name, v.Def.Seats == 1 ? "ride" : "drive", 0, v.Tray.Count > 0 ? $"{{key:alt}} take the {NameOf(v.Tray[^1]).ToLower()} off the tray" : near && v.HireFrom == "" ? "{key:alt} load into the hold" : "");
+        return new(key, name, v.Def.Seats == 1 ? "ride" : "drive", 0, LiftFrom(p, v) is { } ls ? $"{{key:alt}} load the crates from the hold of {ls.Name}" : v.Tray.Count > 0 ? $"{{key:alt}} take the {NameOf(v.Tray[^1]).ToLower()} off the tray" : near && v.HireFrom == "" ? "{key:alt} load into the hold" : "");
     }
 }

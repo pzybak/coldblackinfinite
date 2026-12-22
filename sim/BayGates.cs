@@ -38,7 +38,7 @@ public partial class World
         foreach (var v in Rovers)
         {
             var l = inv * (RoverPose(v).pos - fp); if (gate.Grow(2.2).Has(l + D3.Up * 0.5)) inWay = true;
-            if (v.Rider != "" && Who(v.Rider) is { } r && May(r, s.Owner) && (l - gate.Center).With(1, 0).Length < GateCall) want = true;
+            if (v.Rider != "" && v.Def.Body.Max.Y <= TallInBay && Who(v.Rider) is { } r && May(r, s.Owner) && (l - gate.Center).With(1, 0).Length < GateCall) want = true;   /* not for one too tall for the bay */
         }
         foreach (var p in People) if (p.Frame == st.Id || p.Frame == st.Ground) if (gate.Grow(0.4).Has(p.Pos + D3.Up * 0.5)) inWay = true;
         bool fit = GroundBody(st.Ground) is >= 0 and var gb && Air.Fit(Sys.Bodies[gb]);

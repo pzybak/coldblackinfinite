@@ -14,7 +14,7 @@ public partial class World
     (string key, string frame)? Cast(Player p)
     {
         if (p.Dead || p.Asleep || p.Seated || p.Rides != "" || p.AtTerminal || p.Blackout > 0) return null; var o = p.Eye; var d = p.View * D3.Forward; double wall = Player.Reach, best = Player.Reach + 1e-6; (string, string)? hit = null;
-        GatherAll(p, 3); foreach (var b in _near) wall = Math.Min(wall, b.Ray(o, d));
+        _aiming = true; GatherAll(p, 3); _aiming = false; foreach (var b in _near) wall = Math.Min(wall, b.Ray(o, d));   /* parked vehicles are met by their own shape below, not by the boxes people walk round */
         void Frame(string f, BerthDef? via)
         {
             var def = FrameDef(f); var oo = via?.In(o) ?? o; var dd = via?.InDir(d) ?? d;
@@ -131,7 +131,7 @@ public partial class World
 
     void AltUse(Player p, string key, string frame)
     {
-        if (key.StartsWith("rover")) { if (RoverKey(key) is { } rv) { if (rv.Tray.Count > 0) OffTray(p, rv); else LoadRover(p, rv); } return; }
+        if (key.StartsWith("rover")) { if (RoverKey(key) is { } rv) { if (LiftFrom(p, rv) is { } ls) LiftLoad(p, rv, ls); else if (rv.Tray.Count > 0) OffTray(p, rv); else LoadRover(p, rv); } return; }
         if (Ship_(frame) is not { } s) return; if (key.StartsWith("brk")) { var b = s.Breakers[int.Parse(key[3..])]; b.Bypass = !b.Bypass; Event("clunk", p.Id, 1); s.Note(Now, $"{p.Name} {(b.Bypass ? "bypassed" : "restored")} breaker {key[3..] switch { var n => int.Parse(n) + 1 }}"); }
         else if (key.StartsWith("plug")) { var d = s.Devs[int.Parse(key[4..])]; d.On = !d.On; Event("switch", p.Id, 1); }
         else if (key == "locker") { if (s.PatchTaken) return; if (!p.Fits("patch")) { Tell(p, "Your pack is full"); return; } s.PatchTaken = true; p.Give("patch"); Event("pick", p.Id, 1); }

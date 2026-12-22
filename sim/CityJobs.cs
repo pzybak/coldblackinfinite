@@ -33,8 +33,8 @@ public partial class World
             c.Good = "parcel"; c.Qty = 1; c.To = port.Id; c.Site = $"addr:{dx.ToString("R", CultureInfo.InvariantCulture)}:{dz.ToString("R", CultureInfo.InvariantCulture)}"; string where = $"{city.Address(dx, dz)}, {km:0.0} km {Compass(BearingDeg(from, n))} of the port";
             if (d >= FreightNear && r.Chance(45))
             {   // crates, loaded into the hold of a ship docked at the port; out of the bay on a rover's tray
-                c.Kind = "freight"; c.Good = "crate"; c.Qty = r.Chance(50) ? 2 : 1; c.Pay = (int)(c.Qty * (420 + km * 360) + r.Int(0, 200)); c.Limit = 2400 + km * 1500;
-                c.Title = $"Freight: {(c.Qty == 1 ? "a crate" : "two crates")} of {Freights[r.Int(0, Freights.Length - 1)]} to {where}"; return true;
+                c.Kind = "freight"; c.Good = "crate"; c.Qty = r.Chance(28) ? (int)r.Int(3, 5) : r.Chance(50) ? 2 : 1; c.Pay = (int)(c.Qty * (420 + km * 360) + r.Int(0, 200)); c.Limit = 2400 + km * 1500;
+                c.Title = c.Qty > 2 ? $"Bulk freight: {c.Qty} crates of {Freights[r.Int(0, Freights.Length - 1)]} to {where}, a hauler's load" : $"Freight: {(c.Qty == 1 ? "a crate" : "two crates")} of {Freights[r.Int(0, Freights.Length - 1)]} to {where}"; return true;
             }
             if (r.Chance(35)) { c.Kind = "pickup"; c.Pay = (int)(260 + km * 300 + r.Int(0, 150)); c.Limit = 1500 + km * 1800; c.Title = $"Pickup: collect a parcel at {where}, and bring it back"; return true; }
             c.Kind = "courier"; c.Pay = (int)(220 + km * 170 + r.Int(0, 120)); c.Limit = 1200 + km * 900; c.Title = $"Courier: a parcel to {where}"; return true;

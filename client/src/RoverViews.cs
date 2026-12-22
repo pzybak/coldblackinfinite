@@ -4,12 +4,12 @@ namespace ColdBlack.Client;
 /// <summary>A rover as drawn: its body, its wheels turning as it rolls and the front pair steered, its headlights while somebody drives it, and the screen on its dash.</summary>
 public partial class RoverView : Node3D
 {
-    public Rover V = null!; Node3D _m = null!; Node3D[] _wheel = null!; SpotLight3D[] _lamp = null!; float _lean; Label3D _screen = null!; float _roll, _steer, _next; Vector3 _was; Quaternion _wasQ = Quaternion.Identity; bool _has; Node3D? _tray; string _trayWas = "";
+    public Rover V = null!; Node3D _m = null!; Node3D[] _wheel = null!; SpotLight3D[] _lamp = null!; float _lean; int _steered; Label3D _screen = null!; float _roll, _steer, _next; Vector3 _was; Quaternion _wasQ = Quaternion.Identity; bool _has; Node3D? _tray; string _trayWas = "";
     public override void _Ready()
     {
-        bool bike = V.Kind == "bike"; _m = Models.Make(V.Kind, this); string[] n = bike ? new[] { "wheel_f", "wheel_r" } : new[] { "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr" }; _wheel = n.Select(x => Models.Part(_m, x)).ToArray();
-        var lamps = bike ? new[] { new Vector3(0, 0.8f, -0.97f) } : new[] { new Vector3(-0.45f, 0.86f, -1.72f), new(0.45f, 0.86f, -1.72f) }; _lamp = lamps.Select((at, i) => new SpotLight3D { SpotRange = bike ? 70 : 50, SpotAngle = bike ? 24 : 30, SpotAngleAttenuation = 0.9f, LightEnergy = bike ? 9 : 7, LightColor = new("f4efe2"), ShadowEnabled = i == 0, Position = at, Rotation = new(-0.08f, 0, 0), Visible = false }).ToArray(); foreach (var l in _lamp) AddChild(l);
-        var face = bike ? new Node3D { Position = new(0, 1.0f, -0.5f), Rotation = new(-0.9f, 0, 0) } : new Node3D { Position = new((float)World.RoverEye.X, 1.12f, -0.8f), Rotation = new(-0.75f, 0, 0) }; AddChild(face);   /* where art/rover.py and art/bike.py put the screen */
+        bool bike = V.Kind == "bike", big = V.Kind == "hauler"; _m = Models.Make(V.Kind, this); string[] n = bike ? new[] { "wheel_f", "wheel_r" } : big ? new[] { "wheel_fl", "wheel_fr", "wheel_ml", "wheel_mr", "wheel_rl", "wheel_rr" } : new[] { "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr" }; _wheel = n.Select(x => Models.Part(_m, x)).ToArray(); _steered = bike ? 1 : 2;
+        var lamps = bike ? new[] { new Vector3(0, 0.8f, -0.97f) } : big ? new[] { new Vector3(-0.8f, 1.32f, -3.2f), new(0.8f, 1.32f, -3.2f) } : new[] { new Vector3(-0.45f, 0.86f, -1.72f), new(0.45f, 0.86f, -1.72f) }; _lamp = lamps.Select((at, i) => new SpotLight3D { SpotRange = bike ? 70 : 50, SpotAngle = bike ? 24 : 30, SpotAngleAttenuation = 0.9f, LightEnergy = bike ? 9 : 7, LightColor = new("f4efe2"), ShadowEnabled = i == 0, Position = at, Rotation = new(-0.08f, 0, 0), Visible = false }).ToArray(); foreach (var l in _lamp) AddChild(l);
+        var face = bike ? new Node3D { Position = new(0, 1.0f, -0.5f), Rotation = new(-0.9f, 0, 0) } : big ? new Node3D { Position = new(-0.55f, 2.22f, -2.52f), Rotation = new(-0.6f, 0, 0) } : new Node3D { Position = new((float)World.RoverEye.X, 1.12f, -0.8f), Rotation = new(-0.75f, 0, 0) }; AddChild(face);   /* where art/rover.py and art/bike.py put the screen */
         _screen = new Label3D { Font = Type.Text, FontSize = 30, PixelSize = bike ? 0.00042f : 0.0009f, Modulate = new("9fe8c0"), OutlineSize = 0, Shaded = false, DoubleSided = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Position = bike ? new(-0.092f, 0.05f, 0.016f) : new(-0.225f, 0.1f, 0.027f), VisibilityRangeEnd = 9, LineSpacing = -4 }; face.AddChild(_screen);
     }
     /// <summary>Moves the wheels and the lights, and every quarter second what the screen shows. driven: somebody is in the seat; mine: it is the local player.</summary>
@@ -18,11 +18,11 @@ public partial class RoverView : Node3D
         var at = GlobalPosition; var q = GlobalTransform.Basis.GetRotationQuaternion(); var fwd = q * Vector3.Forward;
         if (_has && dt > 0)
         {
-            float run = (at - _was).Dot(fwd); _roll += run / 0.42f; float yaw = (_wasQ.Inverse() * q).GetEuler().Y / dt, sp = run / dt; float want = mine ? -(float)me.In.X * 0.55f / (1 + Mathf.Abs(sp) / 6) : Mathf.Abs(sp) > 0.5f ? Mathf.Clamp(Mathf.Atan(yaw * 2.4f / sp), -0.55f, 0.55f) : _steer;
+            float run = (at - _was).Dot(fwd); _roll += run / (V.Kind == "hauler" ? 0.56f : V.Kind == "bike" ? 0.36f : 0.42f); float yaw = (_wasQ.Inverse() * q).GetEuler().Y / dt, sp = run / dt; float want = mine ? -(float)me.In.X * 0.55f / (1 + Mathf.Abs(sp) / 6) : Mathf.Abs(sp) > 0.5f ? Mathf.Clamp(Mathf.Atan(yaw * 2.4f / sp), -0.55f, 0.55f) : _steer;
             _steer = Mathf.Lerp(_steer, want, 1 - Mathf.Exp(-dt * 8)); if (V.Kind == "bike") _lean = Mathf.Lerp(_lean, Mathf.Clamp(Mathf.Atan(yaw * sp / 9.81f), -0.6f, 0.6f), 1 - Mathf.Exp(-dt * 6));   /* a bike leans into a bend as far as the bend asks */
         }
         _was = at; _wasQ = q; _has = true; Tray();
-        int front = _wheel.Length / 2; for (int i = 0; i < _wheel.Length; i++) _wheel[i].Basis = (i < front ? new Basis(Vector3.Up, _steer) : Basis.Identity) * new Basis(Vector3.Right, -_roll);
+        int front = _steered; for (int i = 0; i < _wheel.Length; i++) _wheel[i].Basis = (i < front ? new Basis(Vector3.Up, _steer) : Basis.Identity) * new Basis(Vector3.Right, -_roll);
         if (V.Kind == "bike") _m.Basis = new Basis(Vector3.Forward, -_lean);
         foreach (var l in _lamp) l.Visible = driven; if ((_next -= dt) > 0) return; _next = 0.25f; _screen.Visible = driven;
         if (driven) _screen.Text = mine ? Readout(w, me) : $"BAT {V.Battery:0}%";
@@ -65,7 +65,7 @@ public partial class Main
         foreach (var v in w.Rovers)
         {
             bool mine = P.Rides == v.Id; Node3D? on; Transform3D t;
-            if (mine) { on = _world; t = new Transform3D(new Basis(P.Rot.Q()), _setEye - (P.Rot * (v.Def.Eye + (v.Passenger == P.Id ? World.SeatGap : D3.Zero))).V()); }
+            if (mine) { on = _world; t = new Transform3D(new Basis(P.Rot.Q()), _setEye - (P.Rot * (v.Def.Eye + (v.Passenger == P.Id ? v.Def.Gap : D3.Zero))).V()); }
             else if (v.Rider != "" && _people.TryGetValue(v.Rider, out var a) && IsInstanceValid(a) && a.Visible && a.GetParent() is Node3D ap) { on = ap; t = a.Seat; }
             else { on = Holder(v.Frame); t = new Transform3D(new Basis(v.Rot.Q()), v.Pos.V()); }
             _rovers.TryGetValue(v.Id, out var have); if (on == null) { if (have != null) have.Visible = false; continue; }

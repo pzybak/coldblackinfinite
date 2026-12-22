@@ -64,7 +64,7 @@ public partial class World
         for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i)) Add(def.Doors[i].Box);
         if (def.Parts.Count > 0) foreach (var f in def.Fixtures) if (f.Kind == Fx.Part && !PartGone(frame, f.Idx)) Add(f.Box);
         foreach (var r0 in RigsAt(frame)) foreach (var b in Solid(r0)) Add(b);
-        if (via == null && IsGround(frame)) foreach (var v in Rovers) if (v.Frame == frame && v.Rider == "" && RoverBox(v) is var rb && rb.Hits(q)) _near.Add(rb);
+        if (via == null && IsGround(frame) && !_aiming) foreach (var v in Rovers) if (v.Frame == frame && v.Rider == "") foreach (var rb in RoverBoxes(v)) if (rb.Hits(q)) _near.Add(rb);
         foreach (var d in Lying(frame)) if (d.Big != "" && BoxOf(d) is var b && b.Hits(q) && !Underfoot(frame, b, via)) Add(b);
     }
     /// <summary>Whether somebody is already inside a box, so it can be put down on them without holding them fast.</summary>
