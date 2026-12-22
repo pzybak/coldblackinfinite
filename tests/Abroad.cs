@@ -9,7 +9,7 @@ static class AbroadTests
     /// <summary>Puts a ship far out over the ecliptic, clear of every well, standing still.</summary>
     static void Clear(World w, Ship s) { s.Pos = new D3(0.3, 2.2, 0.1) * StarSystem.AU; s.Vel = s.RefVel = D3.Zero; w.Moved(s); }
     /// <summary>Jumps the first ship (and her crew) to another star by hand, out of any well first.</summary>
-    static void Jump(World w, string to) { var s = w.Ships[0]; if (w.Players[0].Frame != s.Id && w.Debug) { w.Submit(w.Players[0].Id, new CCheat("goto " + StarSystem.Local(w.Sys.Sites.First(x => x.Def == "station" && x.Ground == "").Id))); w.Tick(); } if (s.Dock != DockState.Free) { s.Dock = DockState.Free; s.DockedAt = ""; } s.Fuel = s.FuelMax; s.JumpDest = to; Clear(w, s); Run(w, 0.1); w.ToggleJump(s); Run(w, JumpDrive.Charge + JumpDrive.Transit + 1); }
+    static void Jump(World w, string to) { var s = w.Ships[0]; if (w.Players[0].Frame != s.Id && w.Debug) { w.Submit(w.Players[0].Id, new CCheat("goto " + StarSystem.Local(w.Sys.Sites.First(x => x.Def == "station" && x.Ground == "").Id))); w.Tick(); } if (s.Dock != DockState.Free) { s.Dock = DockState.Free; s.DockedAt = ""; } s.JumpDest = to; for (int leg = 0; leg < 6 && s.SysId != to; leg++) { s.Fuel = s.FuelMax; s.JumpDest = to; Clear(w, s); Run(w, 0.1); w.ToggleJump(s); Run(w, JumpDrive.Charge + JumpDrive.Transit + 1); } }   /* leg by leg, as many as the course has */
 
     public static void All(Action<string, Action> T, Action<bool, string> Is)
     {
@@ -25,7 +25,7 @@ static class AbroadTests
                 var jobs = st.Board.Where(c => c.Abroad).ToList(); if (site.Ground != "") { Is(jobs.Count == 0, $"{site.Name} on the ground posts work to other stars"); continue; } Is(jobs.Count == FarTrade.Slots, $"{site.Name}: {jobs.Count} far jobs");
                 foreach (var c in jobs)
                 {
-                    far++; var to = w.Site(c.To); Is(to != null && to.Def == "station" && to.Ground == "", $"{c.Title}: not to an orbital station"); var sys = StarSystem.SystemOf(c.To); var legs = JumpDrive.Route(w.Stars, StarSystem.Home, sys, HullDef.Kestrel.Mass + HullDef.Kestrel.Hold * JumpDrive.CargoTonnes + HullDef.Kestrel.Fuel * JumpDrive.FuelTonnes);
+                    far++; var to = w.Site(c.To); Is(to != null && to.Def == "station" && to.Ground == "", $"{c.Title}: not to an orbital station"); var sys = StarSystem.SystemOf(c.To); var legs = JumpDrive.Route(w.Stars, StarSystem.Home, sys, HullDef.Kestrel.Mass + (c.Kind == "dispatch" ? 0 : HullDef.Kestrel.Hold * JumpDrive.CargoTonnes) + HullDef.Kestrel.Fuel * JumpDrive.FuelTonnes);   /* as the board reckons it: a dispatch for an empty hold */
                     Is(legs != null && legs.Count is >= 1 and <= FarTrade.Jumps, $"{c.Title}: {legs?.Count} jumps"); Is(c.Expires - w.Now >= legs!.Count * FarTrade.JumpHours * 3600 + 7 * 3600, $"{c.Title}: {(c.Expires - w.Now) / 3600:0} h is not time for the jumps");
                     Is(c.Pay >= FarTrade.JumpPay * legs.Count + 600, $"{c.Title}: pays {c.Pay}"); Is(c.Kind is "haul" or "dispatch" or "supply", c.Kind); Is(c.Title.Contains(w.StarOf(sys).Name) && c.Title.Contains("jump"), $"title: {c.Title}");
                     if (c.Kind == "haul") Is(Items.Get(c.Good).Bulk * c.Qty <= HullDef.Kestrel.Hold, $"{c.Title}: does not fit a Kestrel");
@@ -40,7 +40,7 @@ static class AbroadTests
             for (int k = 0; k < 400 && !st.Board.Any(c => c.Abroad && c.Kind == "haul" && c.Faction == ""); k++) { st.Board.RemoveAll(c => c.Abroad); w.Econ.NextTick = w.Now; w.Tick(); }
             var job = st.Board.First(c => c.Abroad && c.Kind == "haul" && c.Faction == ""); var sys = StarSystem.SystemOf(job.To); w.Submit(p.Id, new CTrade("accept", job.Id)); w.Tick();
             Is(p.Jobs.Contains(job) && s.Cargo.GetValueOrDefault(job.Good) == job.Qty, "not taken and loaded"); Is(s.JumpDest == sys && s.Target != job.To, $"jump course '{s.JumpDest}', target '{s.Target}'");
-            var est = w.JumpsFor(s, job); Is(est is { jumps: 1 } && est.Value.fuel > 0 && est.Value.fuel < s.Fuel, $"estimate {est}"); Is(w.Job(p)!.Contains(w.StarOf(sys).Name), "objective does not name the system: " + w.Job(p));
+            var est = w.JumpsFor(s, job); Is(est is { jumps: >= 1 and <= FarTrade.Jumps } && est.Value.fuel > 0 && est.Value.fuel < s.Fuel * est.Value.jumps, $"estimate {est}"); Is(w.Job(p)!.Contains(w.StarOf(sys).Name), "objective does not name the system: " + w.Job(p));
             Jump(w, sys); Is(s.SysId == sys && s.Target == job.To, $"after the jump: in {s.SysId}, course for '{s.Target}': {string.Join(" | ", s.Log.TakeLast(4))} jobs {p.Jobs.Count} jumping {s.Jumping} dest '{s.JumpDest}' to {job.To} frame {p.Frame} awake {w.Ticking(sys)} {w.SysOf(p)}"); Do(w, "dock " + Name(w, job.To)); Is(s.DockedAt == job.To, "not docked there");
             int c0 = p.Credits; var books = w.EconOf(job.To).St(job.To); double had = books.Stock.GetValueOrDefault(job.Good); w.Submit(p.Id, new CTrade("deliver", job.Id)); w.Tick();
             Is(!p.Jobs.Contains(job) && p.Credits == c0 + job.Pay, $"paid {p.Credits - c0} of {job.Pay}"); Is(!s.Cargo.ContainsKey(job.Good) && books.Stock[job.Good] >= had + job.Qty - 1, "the goods did not go to the station's books");

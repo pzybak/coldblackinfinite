@@ -9,7 +9,7 @@ public partial class SpaceView
     {
         var here = w.StarOf(w.SysHere); foreach (var (s, ly) in w.Stars.Near(here, 30))
         {
-            var c = StarCol(StarSystem.Of(s).Bodies[0].TempK); float k = (float)Math.Clamp(4.5 / ly, 0.2, 1.4);
+            var c = StarCol(s.Kind.TempK); float k = (float)Math.Clamp(4.5 / ly, 0.2, 1.4);
             var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, AlbedoTexture = Corona(), AlbedoColor = new(c.R * 3f * k, c.G * 3f * k, c.B * 3f * k, 1), DisableFog = true, NoDepthTest = false };
             var m = new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * FarAt * 0.03f * Mathf.Sqrt(k) }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(m); _far.Add((m, (s.Ly - here.Ly).Norm()));
         }

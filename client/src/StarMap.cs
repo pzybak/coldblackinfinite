@@ -8,7 +8,7 @@ public partial class StarMapView : Control
     static readonly Color Ink = new("e9e1cf"), Dim = new(0.91f, 0.88f, 0.81f, 0.5f), Amber = new("ffae3d"), Cyan = new("6fdcf0"), Violet = new("a79bff");
     public override void _Ready() => ClipContents = true;
     public override void _Process(double d) => QueueRedraw();
-    static Color Col(Star s) { if (!Cols.TryGetValue(s.Id, out var c)) Cols[s.Id] = c = SpaceView.StarCol(StarSystem.Of(s).Bodies[0].TempK); return c; }
+    static Color Col(Star s) { if (!Cols.TryGetValue(s.Id, out var c)) Cols[s.Id] = c = SpaceView.StarCol(s.Kind.TempK); return c; }
     public override void _GuiInput(InputEvent e)
     {
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } b) { var id = Near(b.Position); if (id != "") { if (b.DoubleClick) U.Course(id); else U.PickStar(id); } AcceptEvent(); }

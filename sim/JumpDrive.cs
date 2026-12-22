@@ -8,6 +8,10 @@ public partial class Ship
     public string JumpDest = "";
     /// <summary>The jump drive: 0 idle, 1 charging, 2 between the stars; seconds into that; and the star this jump goes to.</summary>
     public int Jumping; public double JumpT; public string JumpHop = "";
+    /// <summary>How the navigation computer plans her jump course: false for the least fuel, true for the fewest jumps.</summary>
+    public bool JumpFewest;
+    /// <summary>The stars her navigation computer has logged arriving at, oldest first: the chart marks them as visited.</summary>
+    public List<string> Been = new();
 }
 
 /// <summary>The jump drive: the only way between the stars. It charges for <see cref="JumpDrive.Charge"/> seconds, only clear of every planet's and moon's gravity well, then takes the ship to the next star on her course for fuel set by her mass and the distance (<see cref="JumpDrive"/>).
@@ -15,7 +19,7 @@ public partial class Ship
 public partial class World
 {
     /// <summary>The jumps from where a ship is to her course's end, worked out for her mass now; null when there is no course or no way.</summary>
-    public List<JumpDrive.Leg>? RouteOf(Ship s) => s.JumpDest == "" ? null : JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s));
+    public List<JumpDrive.Leg>? RouteOf(Ship s) => s.JumpDest == "" ? null : JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest);
     /// <summary>The planet or moon pulling hardest on her, if that pull is over <see cref="JumpDrive.Well"/>: she is still in its gravity well. Needs her system entered.</summary>
     public (string name, double pull, int body)? InWell(Ship s, D3[]? at = null)
     {
@@ -53,7 +57,7 @@ public partial class World
     /// <summary>Takes a ship to another system: <see cref="JumpDrive.ArriveOut"/> of its star's radii out from it, on the side facing the star she left, clear of every planet's well, on a circular orbit round the star and facing it.</summary>
     void Out(Ship s, Star from, Star to)
     {
-        s.SysId = to.Id; _grav.Remove(s.Id); Enter(to.Id); var pos = Sys.Positions(Now); var sun = Sys.Bodies[0];
+        s.SysId = to.Id; if (!s.Been.Contains(to.Id)) s.Been.Add(to.Id); _grav.Remove(s.Id); Enter(to.Id); var pos = Sys.Positions(Now); var sun = Sys.Bodies[0];
         var dir = (from.Ly - to.Ly).Norm(); if (dir.LengthSq < 0.5) dir = D3.Right; dir = (dir + new D3(0, 0.08, 0)).Norm(); s.Pos = dir * sun.R * JumpDrive.ArriveOut;
         for (int k = 0; k < 40 && InWell(s, pos) != null; k++) s.Pos *= 1.15;   /* a world close in to its star: out past its well */
         var t = dir.Cross(D3.Up).Norm(); s.Vel = s.RefVel = t * Math.Sqrt(sun.Mu / s.Pos.Length); s.Rot = Quat.Look(-s.Pos, D3.Up); s.AngVel = D3.Zero; s.Throttle = 0; s.Strafe = s.Rates = D3.Zero;
@@ -87,7 +91,7 @@ public partial class World
     /// <summary>The console's "star": the ship at once where a jump to that star would bring her, without the fuel or the wait.</summary>
     string StarCheat(Ship s, string id)
     {
-        var to = Stars.Stars.FirstOrDefault(x => x.Id == id || x.Name.Equals(id, StringComparison.OrdinalIgnoreCase)); if (to == null) return "star ID or NAME, one of: " + string.Join(", ", Stars.Stars.Select(x => $"{x.Id} {x.Name}"));
+        var to = Stars.Find(id, StarOf(s.SysId).Ly, 1).FirstOrDefault(); if (to == null) return "star ID or NAME, such as: " + string.Join(", ", Stars.Near(StarOf(s.SysId), 8).Take(6).Select(x => $"{x.s.Id} {x.s.Name}"));
         if (to.Id == s.SysId) return "Already there"; if (s.Dock != DockState.Free) { s.Dock = DockState.Free; s.DockedAt = ""; s.Bay = -1; } s.Landed = false; s.Jumping = 0; s.JumpT = 0; Out(s, StarOf(s.SysId), to); return $"In the {to.Name} system";
     }
 }

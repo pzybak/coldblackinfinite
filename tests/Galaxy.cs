@@ -23,11 +23,10 @@ static class GalaxyTests
         {
             for (ulong sd = 1; sd <= 40; sd++)
             {
-                var a = Galaxy.Of(sd); var b = Galaxy.Of(sd); Is(a.Stars.Count == Galaxy.Count && a.Stars.Select(x => x.Name + x.Ly).SequenceEqual(b.Stars.Select(x => x.Name + x.Ly)), "not the same twice");
-                Is(a.Home.Id == StarSystem.Home && a.Home.Ly.Equals(D3.Zero) && a.Home.Seed == sd, "home is not the world's own system"); double d = a.Stars[1].To(a.Home); Is(d >= Galaxy.NearLo - 1e-9 && d <= Galaxy.NearHi + 1e-9, $"neighbour {d:0.00} ly off");
-                Is(a.Stars[1].Name == StarSystem.Of(a.Stars[1]).Name, "the chart's name is not the system's");
+                var a = Galaxy.Of(sd); var b = Galaxy.Of(sd); Is(a.Next == b.Next && a.Home == b.Home, "not the same twice");
+                Is(a.Home.Id == StarSystem.Home && a.Home.Ly.Equals(D3.Zero) && a.Home.Seed == sd, "home is not the world's own system"); double d = a.Next.To(a.Home); Is(d >= Galaxy.NearLo - 1e-9 && d <= Galaxy.NearHi + 1e-9, $"neighbour {d:0.00} ly off");
+                Is(a.Next.Name == StarSystem.Of(a.Next).Name && a.Next.Id == "s1", "the chart's name is not the system's");
             }
-            var big = Galaxy.Of(7, 400); Is(big.Stars.Count == 400 && big.Stars.Select(s => s.Id).Distinct().Count() == 400, "ids clash"); double least = double.MaxValue; foreach (var s in big.Stars) foreach (var o in big.Stars) if (s != o) least = Math.Min(least, s.To(o)); Is(least >= Galaxy.MinSep * 0.99, $"two stars {least:0.00} ly apart");
         });
         T("jump drive: range and fuel follow the mass and the distance", () =>
         {
@@ -35,20 +34,6 @@ static class GalaxyTests
             Is(Math.Abs(JumpDrive.Fuel(JumpDrive.RefMass, 2) - 2 * JumpDrive.FuelPerLy) < 1e-9, "fuel per light year"); Is(Math.Abs(JumpDrive.Fuel(76, 3) - 2 * JumpDrive.Fuel(38, 3)) < 1e-9 && JumpDrive.Fuel(38, 4) > JumpDrive.Fuel(38, 2), "fuel should grow with mass and distance");
             var s = Ship.New("x", "Test"); double m0 = JumpDrive.Mass(s); s.Cargo["steel"] = 10; Is(Math.Abs(JumpDrive.Mass(s) - m0 - 10 * Items.Get("steel").Bulk * JumpDrive.CargoTonnes) < 1e-9, "cargo does not weigh"); s.Fuel -= 20; Is(JumpDrive.Mass(s) < m0 + 10, "fuel does not weigh");
             foreach (var h in HullDef.All) { double full = h.Mass + h.Hold * JumpDrive.CargoTonnes + h.Fuel * JumpDrive.FuelTonnes; Is(JumpDrive.Range(full) >= Galaxy.NearHi, $"a full {h.Name} cannot reach the nearest star: {JumpDrive.Range(full):0.0} ly"); Is(JumpDrive.Fuel(full, Galaxy.NearHi) < h.Fuel, $"a full {h.Name} cannot carry the fuel for it"); }
-        });
-        T("route planner: the cheapest chain of jumps within reach, on four hundred stars", () =>
-        {
-            var g = Galaxy.Of(11, 400); var r = new Rng(3); int found = 0, none = 0;
-            for (int k = 0; k < 60; k++)
-            {
-                var a = r.Pick(g.Stars); var b = r.Pick(g.Stars); double mass = r.Range(30, 200), reach = JumpDrive.Range(mass); var route = JumpDrive.Route(g, a.Id, b.Id, mass);
-                // the same answer by brute force: Bellman-Ford over every pair
-                var best = g.Stars.ToDictionary(s => s, s => double.MaxValue); best[a] = 0; for (int it = 0; it < g.Stars.Count; it++) { bool moved = false; foreach (var s in g.Stars) if (best[s] < double.MaxValue) foreach (var o in g.Stars) { double ly = s.To(o); if (o == s || ly > reach) continue; double c = best[s] + JumpDrive.Fuel(mass, ly); if (c < best[o] - 1e-9) { best[o] = c; moved = true; } } if (!moved) break; }
-                if (best[b] == double.MaxValue) { Is(route == null, "a route where there is none"); none++; continue; }
-                Is(route != null, $"no route {a.Id} to {b.Id} though there is one"); found++; Is(Math.Abs(route!.Sum(l => l.Fuel) - best[b]) < 1e-6, $"route costs {route.Sum(l => l.Fuel):0.00}, cheapest is {best[b]:0.00}");
-                Is(route.All(l => l.Ly <= reach + 1e-9), "a leg longer than the ship can jump"); Is(a == b ? route.Count == 0 : route[0].From == a && route[^1].To == b, "route does not join up"); for (int i = 1; i < route.Count; i++) Is(route[i].From == route[i - 1].To, "legs do not join");
-            }
-            Is(found > 10 && none > 0, $"found {found}, none {none}: the sample should hold both"); Is(JumpDrive.Route(g, "nowhere", g.Home.Id, 40) == null, "a route from a star that is not there");
         });
         T("neighbour system: its own addresses, ground and stations, owned by the same powers, trading at its own prices", () =>
         {

@@ -21,12 +21,14 @@ public partial class StarSystem
 {
     /// <summary>The powers that own stations, as the generator names them. Systems other than home take theirs from this list by name.</summary>
     public static string[] Factions => Civ.Flags;
-    /// <summary>A system other than home, built from its star: its ground ids carry its id, and its stations are owned by powers shuffled from the same list.</summary>
+    /// <summary>A system other than home, built from its star: its ground ids carry its id. A star of the galaxy gives the generator its name and kind, and its stations go to the powers whose space it is in (<see cref="Galaxy.Owners"/>): the main station (the generator's first power) to the strongest, the others round them in turn.
+    /// The first neighbour, made before there was a galaxy, rolls its own star and keeps the owners it always had: the powers shuffled by its seed.</summary>
     public static StarSystem Of(Star star)
     {
-        var s = Generate(star.Seed, star.Id); if (star.Id == Home) return s;
+        bool legacy = star.Id is Home or Galaxy.Neighbour; var s = Generate(star.Seed, star.Id, legacy ? null : star); if (star.Id == Home) return s;
         foreach (var x in s.Sites) if (x.Ground != "") x.Ground = World.InSystem(x.Ground, s.Id); foreach (var c in s.Cities) c.SysId = s.Id;
-        var r = new Rng(Rng.Hash(star.Seed, "powers")); var f = Factions.ToArray(); for (int i = f.Length - 1; i > 0; i--) { int j = (int)r.Int(0, i); (f[i], f[j]) = (f[j], f[i]); }
+        string[] f; if (legacy) { var r = new Rng(Rng.Hash(star.Seed, "powers")); f = Factions.ToArray(); for (int i = f.Length - 1; i > 0; i--) { int j = (int)r.Int(0, i); (f[i], f[j]) = (f[j], f[i]); } }
+        else { var own = Galaxy.Owners(star); f = Factions.Select((_, i) => own[i % own.Length]).ToArray(); }
         foreach (var x in s.Sites) if (Array.IndexOf(Factions, x.Faction) is >= 0 and var k) x.Faction = f[k];
         return s;
     }
@@ -127,7 +129,7 @@ public partial class World
     {
         _want.Clear(); if (Mirror) _want.Add(ViewSys()); else foreach (var p in People) _want.Add(SysOf(p)); if (_want.Count == 0) _want.Add(StarSystem.Home);
         foreach (var id in _want) Build(id);
-        foreach (var x in Systems.Values) { bool w = _want.Contains(x.Id); if (w && !x.Awake) Rouse(x); else if (!w && x.Awake) { x.Awake = false; x.Slept = Now; } }
+        foreach (var x in Systems.Values.ToList()) { bool w = _want.Contains(x.Id);   /* waking one may build another: a trader bound there */ if (w && !x.Awake) Rouse(x); else if (!w && x.Awake) { x.Awake = false; x.Slept = Now; } }
     }
 
     // ---- tuning: catching up
