@@ -52,6 +52,7 @@ static partial class Career
         var runs = bots.Select(b => b.Play().GetEnumerator()).ToList(); var live = runs.Select(_ => true).ToList();
         // the run: bots outside the clock, the server's tick (inputs, world, what is sent) on it
         var ms = new List<double>(); var worst = new List<(double ms, double at, string what)>(); long alloc = 0, sent0 = 0; double from = w.Now; int built0 = w.Systems.Count; var built = new List<(string id, double ms)>(); var roused = new List<(string id, double ms)>();
+        using var types = Environment.GetEnvironmentVariable("CBI_ALLOCS") != null ? new Allocs() : null;   /* what the ticks allocate, by type: sampled, and slows the run a little */
         int gc0 = GC.CollectionCount(0), gc2 = GC.CollectionCount(2); sw.Restart(); double end = w.Now + minutes * 60, warm = w.Now + 30;
         while (w.Now < end)
         {
@@ -74,6 +75,7 @@ static partial class Career
         Console.WriteLine($"  systems: {w.Systems.Count} built ({w.Systems.Count - built0} in the run), {awake} awake, {w.Systems.Count - awake} asleep, {w.Systems.Values.Count(x => x.Forgotten)} forgotten (forgot {w.Forgot}, remembered {w.Remembered}); charts {w.ChartCount}");
         foreach (var b in built) Console.WriteLine($"    built {b.id} in a {b.ms:0.0} ms tick"); foreach (var b in roused) Console.WriteLine($"    woke {b.id} in a {b.ms:0.0} ms tick");
         Console.WriteLine($"  network: {bytes / Math.Max(1, game) / players / 1024.0:0.00} KB a game second to each client ({players} clients)");
+        if (types != null) Console.WriteLine("  allocated most: " + string.Join(", ", types.Top(16)));
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); Console.WriteLine($"  memory: {GC.GetTotalMemory(true) >> 20} MB managed, {Environment.WorkingSet >> 20} MB working set");
         sw.Restart(); var json = w.Save(); double save = sw.Elapsed.TotalMilliseconds; sw.Restart(); w.Save(); double save2 = sw.Elapsed.TotalMilliseconds; w.SaveAll = true; sw.Restart(); var every = w.Save(); double save3 = sw.Elapsed.TotalMilliseconds; w.SaveAll = false; sw.Restart(); var back = World.Load(json); double load = sw.Elapsed.TotalMilliseconds;
         Console.WriteLine($"  save: {json.Length / 1024} KB in {save:0} ms, {save2:0} ms the next time; with every wreck {every.Length / 1024} KB in {save3:0} ms (loaded in {load:0} ms); {SaveParts(json)}");
@@ -87,5 +89,18 @@ static partial class Career
     static string SaveParts(string json)
     {
         using var d = System.Text.Json.JsonDocument.Parse(json); return string.Join(", ", d.RootElement.EnumerateObject().Select(p => (p.Name, n: p.Value.GetRawText().Length)).OrderByDescending(x => x.n).Take(6).Select(x => $"{x.Name} {x.n / 1024} KB"));
+    }
+    /// <summary>What is allocated, by type, from the runtime's own sampling (an event about every 100 KB). Its own events are left out.</summary>
+    sealed class Allocs : System.Diagnostics.Tracing.EventListener
+    {
+        readonly Dictionary<string, long> _by = new();
+        protected override void OnEventSourceCreated(System.Diagnostics.Tracing.EventSource s) { if (s.Name == "Microsoft-Windows-DotNETRuntime") EnableEvents(s, System.Diagnostics.Tracing.EventLevel.Verbose, (System.Diagnostics.Tracing.EventKeywords)1); }
+        protected override void OnEventWritten(System.Diagnostics.Tracing.EventWrittenEventArgs e)
+        {
+            if (e.EventName == null || !e.EventName.StartsWith("GCAllocationTick") || e.Payload == null || e.PayloadNames == null) return; int ti = e.PayloadNames.IndexOf("TypeName"), ai = e.PayloadNames.IndexOf("AllocationAmount64"); if (ti < 0) return;
+            var t = e.Payload[ti] as string ?? "?"; long a = ai >= 0 ? Convert.ToInt64(e.Payload[ai]) : 100000; lock (_by) _by[t] = _by.GetValueOrDefault(t) + a;
+        }
+        static readonly string[] Own = { "MoreEventInfo", "EventWrittenEventArgs", "ReadOnlyCollection", "System.Object[]", "WeakReference", "System.UInt16" };
+        public IEnumerable<string> Top(int n) { lock (_by) return _by.Where(x => !Own.Any(o => x.Key.Contains(o))).OrderByDescending(x => x.Value).Take(n).Select(x => $"{x.Key.Replace("ColdBlack.Sim.", "")} {x.Value >> 20} MB").ToList(); }
     }
 }

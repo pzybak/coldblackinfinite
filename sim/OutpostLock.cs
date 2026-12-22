@@ -36,11 +36,13 @@ public partial class World
         foreach (var s in Sys.Sites)
         {
             if (s.Ground == "" || LockOf(s.Id) is not { } l) continue; var d = DefOf(s);
-            if (l.Goal == 0 && !l.Out && People.Any(p => !p.Dead && p.Frame == s.Ground && Box.Of(-1.2, 1.2, -0.5, 2.6, 0, 1.6).Has(Rel(d, p.Pos)))) { l.Goal = -1; Event("pump", s.Id, 1); }   // somebody at the outer door
+            if (l.Goal == 0 && !l.Out && AtOuter(s, d)) { l.Goal = -1; Event("pump", s.Id, 1); }   // somebody at the outer door
             if (l.Goal > 0) { l.Out = false; l.P = Math.Min(1, l.P + dt / LockTime); if (l.P >= 1) { l.In = true; l.Goal = 0; Event("door", s.Id, 1); } }
             else if (l.Goal < 0) { l.In = false; l.P = Math.Max(0, l.P - dt / LockTime); if (l.P <= 0) { l.Out = true; l.Goal = 0; Event("door", s.Id, 1); } }
         }
     }
+    /// <summary>Whether somebody alive stands just outside an outpost's outer door.</summary>
+    bool AtOuter(SiteDef s, StructureDef d) { var box = Box.Of(-1.2, 1.2, -0.5, 2.6, 0, 1.6); foreach (var p in People) if (!p.Dead && p.Frame == s.Ground && box.Has(Rel(d, p.Pos))) return true; return false; }
     /// <summary>A point in an outpost's axes measured from the middle of the outside of its outer door, with z pointing away from the building.</summary>
     static D3 Rel(StructureDef d, D3 l) { var b = d.Doors[d.OutOut].Box; return new D3(l.X - b.Center.X, l.Y - b.Min.Y, b.Min.Z - l.Z); }
     /// <summary>The air in an outpost frame where somebody stands, or null where it is the station's own: the lock's, or none outside its rooms.</summary>

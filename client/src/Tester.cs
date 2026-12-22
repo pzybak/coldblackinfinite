@@ -291,7 +291,7 @@ public partial class Tester : Node
         // another star: the chart, the drive charging out past the planets, between the stars, and arriving with home a bright star ahead
         void Seat(Player p) { p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; } void Out(World w, Ship s) { s.Pos = new D3(0.3, 2.2, 0.1) * StarSystem.AU; s.Vel = s.RefVel = D3.Zero; w.Moved(s); }
         await Shot("starchart", (w, p, s) => { Seat(p); s.JumpDest = "s1"; }, 20, 7, () => { M.Ui.StarSel = "s1"; M.Ui.Stars(); });
-        await GalaxyShots();
+        await GalaxyShots(); await PerfShots();
         await Shot("jumpcharge", (w, p, s) => { Seat(p); Out(w, s); s.Rot = Quat.Look((w.Stars.Get("s1")!.Ly - w.Stars.Home.Ly).Norm(), D3.Up); s.JumpDest = "s1"; w.Tick(); w.ToggleJump(s); for (int i = 0; i < 60 * 4; i++) w.Tick(); }, 30);
         await Shot("jumping", (w, p, s) => { Seat(p); Out(w, s); s.JumpDest = "s1"; w.Tick(); w.ToggleJump(s); for (int i = 0; i < 60 * (JumpDrive.Charge + 1); i++) w.Tick(); }, 30);
         await Shot("arrive", (w, p, s) => { Seat(p); Out(w, s); s.JumpDest = "s1"; w.Tick(); w.ToggleJump(s); for (int i = 0; i < 60 * (JumpDrive.Charge + JumpDrive.Transit + 1); i++) w.Tick(); var home = (w.Stars.Home.Ly - w.Stars.Get("s1")!.Ly).Norm(); s.Rot = Quat.Look(home + D3.Up * 0.05, D3.Up) * Quat.Axis(D3.Up, 0.12); }, 60);

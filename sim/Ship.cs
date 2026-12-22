@@ -80,7 +80,7 @@ public partial class Ship
     public static readonly double[] Ratings = { 10, 12, 10, 18, 9, 9 };
     /// <summary>The reactor output one unit of fuel an hour is good for, give or take: a bigger reactor working as hard burns more.</summary>
     public const double FuelKw = 36;
-    public Dev D(string id) => Devs[Array.FindIndex(Def.Devices, d => d.Id == id)];
+    public Dev D(string id) { var a = Def.Devices; for (int i = 0; i < a.Length; i++) if (a[i].Id == id) return Devs[i]; return Devs[-1]; }   /* no closure: asked many times a tick */
     /// <summary>Gas coming into a room, and how foul it is: the room's foulness becomes the mixture's.</summary>
     static void Mix(RoomState r, double g, double foul) { if (g <= 0) return; double t = r.Gas + g; r.Foul = t > 1e-9 ? (r.Foul * Math.Max(0, r.Gas) + foul * g) / t : foul; r.Gas = t; }
     /// <summary>How much of a room's air can be breathed, as a pressure in atm.</summary>

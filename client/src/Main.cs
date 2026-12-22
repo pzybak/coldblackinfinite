@@ -123,9 +123,9 @@ public partial class Main : Node3D
         delta = Tick_(); bool still = Stopped && Playing && W != null; if (still != _still) { _still = still; Engine.TimeScale = still ? 0 : 1; Snd.Hold(still); _fresh = true; }
         Network((float)Math.Min(delta, 0.5)); if (W == null || !Playing) { _post.SetShaderParameter("fade", Menu?.Fade ?? 0); foreach (var n in new[] { "hurt", "blur", "suffocate", "cold", "visor" }) _post.SetShaderParameter(n, 0f); Snd.Quiet(); return; } var dt = (float)Math.Min(delta, 0.1);
         if (!Stopped && !Ui.Open && !Curtain.On) { var pl = Pad.Look(dt, Set.PadSens); if (Set.InvertY) pl.Y = -pl.Y; if (P.Seated) { if (Looking) Free = new(Mathf.Clamp(Free.X - pl.X, -2.2f, 2.2f), Mathf.Clamp(Free.Y - pl.Y, -1, 1.2f)); } else if (!P.AtTerminal && !P.Dead) _look -= pl; }   // the right stick, every frame
-        if (!Stopped) { if (!Holding) { if (P.Seated && _test is not { Real: false }) FlyInput(dt); Advance(dt); } if (!Curtain.On) Lids.Step(dt); } Warm(dt); if (W == null) return; if (!Stopped && (_autosave -= dt) < 0) { _autosave = 120; SaveNow(); }
+        if (!Stopped) { if (!Holding) { if (P.Seated && _test is not { Real: false }) FlyInput(dt); long a0 = GC.GetAllocatedBytesForCurrentThread(), t1 = System.Diagnostics.Stopwatch.GetTimestamp(); Advance(dt); TickMs = System.Diagnostics.Stopwatch.GetElapsedTime(t1).TotalMilliseconds; TickAlloc = GC.GetAllocatedBytesForCurrentThread() - a0; } if (!Curtain.On) Lids.Step(dt); } Warm(dt); if (W == null) return; if (!Stopped && (_autosave -= dt) < 0) { _autosave = 120; SaveNow(); }
         if (Stopped) { if (!_fresh) return; _fresh = false; dt = 0; _cam.Fov = Set.Fov; }
-        var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw(dt); DrawMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        long d0 = GC.GetAllocatedBytesForCurrentThread(); var t0 = System.Diagnostics.Stopwatch.GetTimestamp(); Draw(dt); DrawMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; DrawAlloc = GC.GetAllocatedBytesForCurrentThread() - d0;
     }
     /// <summary>Alone, the world waits behind the loading screen; with others it cannot.</summary>
     bool Holding => Curtain.On && !Remote;
@@ -148,6 +148,8 @@ public partial class Main : Node3D
     /// <summary>A setting changed, so a paused picture has to be drawn again.</summary>
     public void Freshen() => _fresh = true;
     public double DrawMs;
+    /// <summary>The last frame's time and allocation in the world's ticks and in our drawing: for the frame-time tests (`tools/shots.sh OUT perf-`).</summary>
+    public double TickMs; public long TickAlloc, DrawAlloc;
     void Events()
     {
         foreach (var e in W!.Events)

@@ -66,8 +66,8 @@ public partial class World
     /// <summary>The docked ship a point in the station is in or right beside.</summary>
     public Ship? Beside(string frame, D3 at) { if (Site(frame)?.Def != "station") return null; foreach (var s in Ships) if (s.Dock == DockState.Docked && s.DockedAt == frame && !s.Destroyed && s.Def.Envelope.Grow(5).Has(BayOf(s).In(at))) return s; return null; }
     public Ship? Beside(Player p) => Beside(p.Frame, p.Pos);
-    public Ship? InBay(string st, int i) => Ships.FirstOrDefault(s => !s.Destroyed && s.Bay == i && (s.DockedAt == st && s.Dock is not (DockState.Free or DockState.Stored) || s.Cleared && s.ClearedBy == st && s.Dock == DockState.Free));
-    public Trader? CallerIn(string st, int i) => Econ.Traders.FirstOrDefault(t => t.Port == st && t.Bay == i && t.Call != Visit.Away);
+    public Ship? InBay(string st, int i) { foreach (var s in Ships) if (!s.Destroyed && s.Bay == i && (s.DockedAt == st && s.Dock is not (DockState.Free or DockState.Stored) || s.Cleared && s.ClearedBy == st && s.Dock == DockState.Free)) return s; return null; }
+    public Trader? CallerIn(string st, int i) { foreach (var t in Econ.Traders) if (t.Port == st && t.Bay == i && t.Call != Visit.Away) return t; return null; }
     public bool BayFree(string st, int i) => InBay(st, i) == null && CallerIn(st, i) == null;
     public IEnumerable<int> FreeBays(string st) { int n = DefOf(Site(st)!).Berths.Count; for (int i = 0; i < n; i++) if (BayFree(st, i)) yield return i; }
     int FirstFree(string st) { foreach (var i in FreeBays(st)) return i; return -1; }

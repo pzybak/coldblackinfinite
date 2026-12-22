@@ -23,7 +23,7 @@ public record Tier(string Name, int Ips, int Words, int Ports)
     public static readonly Tier Plc = new("PLC", 1_000, 1024, 4), Basic = new("Basic", 10_000, 16384, 8),
         Standard = new("Standard", 50_000, 65536, 16), Advanced = new("Advanced", 100_000, 262144, 32), Military = new("Military", 250_000, 1048576, 64);
     public static readonly Tier[] All = { Plc, Basic, Standard, Advanced, Military };
-    public static Tier Get(string n) => All.First(t => t.Name == n);
+    public static Tier Get(string n) { foreach (var t in All) if (t.Name == n) return t; throw new InvalidOperationException("no tier " + n); }
 }
 
 /// <summary>

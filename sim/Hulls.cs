@@ -53,7 +53,7 @@ public sealed class HullDef
         Blurb = "Two bunks, a mess, a workshop, and a hold twice the size of a Kestrel's. Her belly thrusters will hold her up where a Kestrel falls out of the sky. She is slow, she is thirsty, and she will carry anything.",
     };
     public static readonly List<HullDef> All = new() { Kestrel, Merlin, Pelican };
-    public static HullDef Of(string id) => id switch { "kestrel" or "" => Kestrel, _ => All.FirstOrDefault(h => h.Id == id) ?? Kestrel };
+    public static HullDef Of(string id) { if (id is "kestrel" or "") return Kestrel; foreach (var h in All) if (h.Id == id) return h; return Kestrel; }   /* no closure: every ship asks every tick */
 }
 
 public partial class StructureDef

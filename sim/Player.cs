@@ -36,7 +36,7 @@ public partial class World
 {
     public StructureDef FrameDef(string id) => id.StartsWith("ship") ? Ship_(id)!.Def : IsGround(id) ? PlaceOf(id) is { } pl ? PlaceDef(pl) : StructureDef.Ground : DefOf(Site(id)!);
     public (D3 pos, D3 vel, Quat rot, D3 ang) FramePose(string id) { if (Ship_(id) is { } s) return (s.Pos, s.Vel, s.Rot, s.AngVel); if (IsGround(id)) return Spot(id) is { } g ? GroundPose(g) : (D3.Zero, D3.Zero, Quat.Identity, D3.Zero); var d = Site(id)!; if (d.Ground != "" && Spot(d.Ground) is { } gs) { var gp = GroundPose(gs); return (SiteNow[id].pos, SiteNow[id].vel, gp.rot, gp.ang); } var n = SiteNow[id]; return (n.pos, n.vel, SiteRot(d), D3.Zero); }
-    public Ship? Ship_(string id) => Ships.FirstOrDefault(s => s.Id == id);
+    public Ship? Ship_(string id) { foreach (var s in Ships) if (s.Id == id) return s; return null; }   /* no closure: asked many times a tick */
     static bool InEnv(Ship s, D3 p) => s.Def.Envelope.Grow(0.02).Has(p);
     public bool InShipEnvelope(Player p) { var q = p.Pos + p.Up * (p.Walking ? 0.5 : 0); if (p.Frame.StartsWith("ship")) return Ship_(p.Frame) is { } f ? InEnv(f, q) : StructureDef.Kestrel.Envelope.Grow(0.02).Has(q); return Beside(p) is { } s && InEnv(s, BayOf(s).In(q)); }
     /// <summary>Everybody who is in the game now. People who are offline are not in the world at all: nothing sees, moves or hurts them.</summary>
