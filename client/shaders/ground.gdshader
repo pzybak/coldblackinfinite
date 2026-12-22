@@ -38,8 +38,8 @@ float hh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); 
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }
 /* A thin line of width w round 0 in coordinate x, antialiased by the pixel's size px; 0 once the pixel is much wider than the line. */
 float stroke(float x, float w, float px) { return (1.0 - smoothstep(w * 0.5 - px, w * 0.5 + px, abs(x))) * (1.0 - smoothstep(w * 2.0, w * 8.0, px)); }
-/* The close look of a city's ground at p on its plane (px: the pixel's size, m): grain and patching in the asphalt, lane lines, centre lines and zebra crossings, slab joints in the pavements, grass in the lawns. Changes col; says where paint is, for the normal. */
-vec3 close_up(vec2 p, float px, float into, float kind, float u, vec3 col) {
+/* The close look of a city's ground at p on its plane (px: the pixel's size, m): grain and patching in the asphalt, lane lines, centre lines, and crossings of pale resin edged in lit lines (says how lit in lit), slab joints in the pavements, grass in the lawns. Changes col; says where paint is, for the normal. */
+vec3 close_up(vec2 p, float px, float into, float kind, float u, vec3 col, inout float lit) {
 	float fade = 1.0 - smoothstep(0.4, 2.5, px); if (fade <= 0.0) return col;
 	vec2 k = round(p / 120.0), c = p - k * 120.0, hw = vec2(line_w(k.x), line_w(k.y)) * 0.5; bool zs = abs(c.x) < hw.x, xs = abs(c.y) < hw.y;
 	vec3 out_c = col;
@@ -50,7 +50,8 @@ vec3 close_up(vec2 p, float px, float into, float kind, float u, vec3 col) {
 			if (w > 10.0) { paint += stroke(abs(across) - 1.4, 0.15, px); paint += stroke(abs(across) - 7.5, 0.12, px) * step(fract(along / 9.0), 0.36); out_c = mix(out_c, lin(vec3(0.30, 0.32, 0.28)), (1.0 - smoothstep(1.2 - px, 1.2 + px, abs(across)))); }   // the avenue's median, its edge lines, the lane line between
 			else paint += stroke(across, 0.12, px) * step(fract(along / 9.0), 0.36);   // a street's dashed centre line
 			paint += stroke(abs(across) - (w - 0.45), 0.12, px);   // an edge line along each kerb
-			if (to > 1.0 && to < 4.2) paint = max(paint, (1.0 - smoothstep(0.5 - px, 0.5 + px, abs(fract(across / 1.2) - 0.5) * 1.2 + 0.3)) * (1.0 - smoothstep(4.0, 12.0, px * 8.0)));   // zebra crossing before the corner
+			float xw = (1.0 - smoothstep(1.0 - px, 1.0 + px, to)) + smoothstep(4.2 - px, 4.2 + px, to); if (xw < 1.0) out_c = mix(out_c, lin(vec3(0.5, 0.52, 0.54)) * (0.93 + 0.1 * vn(p * 1.3)), (1.0 - xw) * 0.85);   /* the crossing before the corner: a band of smooth pale resin, */
+			float xe = max(stroke(to - 1.08, 0.07, px), stroke(to - 4.12, 0.07, px)) * (1.0 - smoothstep(w - 0.6, w - 0.4, abs(across))); lit = max(lit, xe * fade); paint = max(paint, xe * 0.6);   /* edged by two lit lines across the road */
 			if (to > 4.6 && to < 5.0) paint = max(paint, step(0.0, across) * stroke(to - 4.8, 0.3, px));   // the line traffic slows to
 			out_c = mix(out_c, lin(vec3(0.82, 0.82, 0.78)) * (0.85 + 0.15 * g), clamp(paint, 0.0, 1.0) * 0.9);
 		}
@@ -81,7 +82,7 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * vec4(v, 1.0);
 }
 void fragment() {
-	vec3 col = lin(COLOR.rgb); vec3 n = NORMAL; float d = length(VERTEX) / scale; float sv = vis, alpha = COLOR.a; vec2 tw = town; float pool = 0.0;
+	vec3 col = lin(COLOR.rgb); vec3 n = NORMAL; float d = length(VERTEX) / scale; float sv = vis, alpha = COLOR.a; vec2 tw = town; float pool = 0.0, xlit = 0.0;
 	if (has_map) {
 		float w = smoothstep(map_from, map_full, d);
 		if (w > 0.0) {
@@ -96,7 +97,7 @@ void fragment() {
 		float A, K, B;
 		if (l.y > 0.5 || l.x < 0.0 && (abs(plane.x) < 16.0 && plane.y > port_g[city].z - 20.0 && plane.y < port_g[city].w)) { float fw = max(a.x, a.y) * 2.0; A = 1.0 - smoothstep(-fw, fw, l.x); K = 1.0 - smoothstep(0.25 - fw, 0.25 + fw, l.x); B = 1.0 - smoothstep(4.5 - fw, 4.5 + fw, l.x); }   /* the port's grounds, drawn as they are */
 		else { vec4 g = port_g[city]; vec2 c = clamp(plane, g.xz, g.yw); float inside = 1.0 - smoothstep(0.0, max(a.x, a.y) * 2.0 + 1.0, length(plane - c)); A = cover2(plane, a, 8.0); K = cover2(plane, a, 8.25); B = cover2(plane, a, 12.5); A *= 1.0 - inside; K *= 1.0 - inside; B *= 1.0 - inside; yard = mix(yard, lin(vec3(0.25, 0.34, 0.18)), inside); }
-		vec3 tc = asphalt * A + kerb * (K - A) + pave * (B - K) + yard * (1.0 - B); tc = close_up(plane, max(a.x, a.y) * 2.0, l.x, l.y, u, tc);
+		vec3 tc = asphalt * A + kerb * (K - A) + pave * (B - K) + yard * (1.0 - B); tc = close_up(plane, max(a.x, a.y) * 2.0, l.x, l.y, u, tc, xlit); xlit *= clamp(u * 5.0, 0.0, 1.0);
 		col = mix(col, tc, clamp(u * 5.0, 0.0, 1.0)); tw.y = A; if (night > 0.0 && u > 0.05) { float fk = smoothstep(1.0, 4.0, max(a.x, a.y) * 2.0); pool = mix(fk < 1.0 ? lamp_pool(plane, port_g[city]) : 0.0, 0.3 * B, fk); }   /* far off, the pools' mean over the street and pavement, not nothing */
 	}
 	float px = reg_px(dFdx(bp), dFdy(bp)); wet = sea ? smoothstep(0.502, 0.499, alpha) : 0.0; rough = 0.5; if (px < 1.2 && wet < 1.0) {   /* close enough to see the soil itself */
@@ -111,7 +112,7 @@ void fragment() {
 		col = mix(col, water, wet); n = normalize(mix(n, wn, wet)); shine = sky_light * fr * 1.2 * wet;
 	}
 	if (cover > 0.0) { vec3 p = normalize(bdir); float ms = max(dot(p, sun_body), 0.06); sv *= (1.0 - 0.8 * cl_cover(normalize(p + (sun_body - p * ms) * cloud_h / (radius * ms)), seed, cover, hours, radius, max(d * 0.000002, 0.4))) / max(eye_shade, 0.1); }
-	sun_vis = sv / max(eye_sun, 0.002); ALBEDO = col; NORMAL = n; ROUGHNESS = 1.0; METALLIC = 0.0; SPECULAR = 0.0; EMISSION = col * 0.0025 + col * sky_light * (0.55 + 0.45 * dot(n, up)) + shine + vec3(1.0, 0.64, 0.33) * (tw.y * 0.012 + tw.x * 0.012) * night + col * vec3(1.0, 0.8, 0.58) * pool * night * 8.0;
+	sun_vis = sv / max(eye_sun, 0.002); ALBEDO = col; NORMAL = n; ROUGHNESS = 1.0; METALLIC = 0.0; SPECULAR = 0.0; EMISSION = col * 0.0025 + col * sky_light * (0.55 + 0.45 * dot(n, up)) + shine + vec3(1.0, 0.64, 0.33) * (tw.y * 0.012 + tw.x * 0.012) * night + col * vec3(1.0, 0.8, 0.58) * pool * night * 8.0 + vec3(0.45, 0.85, 1.0) * xlit * (0.25 + 2.2 * night);
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT); if (nl > 0.0) { float nv = max(dot(NORMAL, VIEW), 0.0); float brdf = mix(nl, 2.0 * nl / (nl + nv + 1e-4), mix(0.6, 0.15, worn));
