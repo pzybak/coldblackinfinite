@@ -31,6 +31,8 @@ static class GroundSysTests
         var b = w.BaseOf(core); var r = w.Rigs.First(x => x.Id == 900); w.Enter(World.GroundSys(r.Site)); var n = w.Read(r);
         return new[] { w.Stored(b).kwh, b.Where(m => m.Kind == "charger").Sum(m => m.Cells + m.Part), b.Sum(m => m.Bin.Values.Sum() + m.Ore.Values.Sum()), n.Ore + w.Mined.Values.Sum(), p.Credits, b.Sum(m => m.Crop + m.Air + m.Ice + m.Water), b.Sum(m => m.Fuel), -b.Sum(m => m.Wear) };
     }
+    /// <summary>How many of the tally's numbers are things made; the rest (rod left, wear) are what running costs.</summary>
+    const int Made = 6;
     static readonly string[] TallyNames = { "stored kWh", "cells charged", "goods and ore", "ore dug", "credits", "crops, air, ice, water", "rod left", "less wear" };
 
     public static void All(Action<string, Action> T, Action<bool, string> Is)
@@ -51,7 +53,7 @@ static class GroundSysTests
             var c2 = Put(w, p, pl.Id, "core", f.Box.Center + new D3(6, 0, 6)); c2.At = w.Now - 600; Put(w, p, pl.Id, "battery", f.Box.Center + new D3(9, 0, 6)).Charge = 40; w.RunBase(c2); Is(r!.Power > World.CellLife * 0.99, $"the base did not feed the extractor: {r.Power:0} s");
             w.Now += 900; Is(w.Read(r).Ore > 0 && w.Read(r).State == RigState.Running, $"the extractor does not dig: {w.Read(r)}"); Console.WriteLine($"        on {b.Name} in the neighbour's system: rover charged to {charged:0.0}% in a minute, base charger {chg.Part * 100:0.0}%, extractor dug {w.Read(r).Ore} in 15 min");
         });
-        T("ground in every system: a base and its extractor left asleep in the neighbour's system for a day and a half make what they would have awake, no more; it wakes without a jump", () =>
+        T("ground in every system: a base and its extractor left asleep in the neighbour's system make what they would have awake for the first day, then stand still: never more; it wakes without a jump", () =>
         {
             var w = Down(out var s, out var p, out var b); var (pl, f) = Outcrop(w, s, b); var (core, rig) = Works(w, p, pl, f); Is(w.BaseOf(core).Count == 15, $"base of {w.BaseOf(core).Count}: " + string.Join(", ", w.Modules.Where(m => !w.BaseOf(core).Contains(m)).Select(m => $"{m.Kind} at {m.Pos}")) + $" left out; core at {core.Pos}"); int cid = core.Id;
             w.ToClinic(p, w.Systems[StarSystem.Home].Sys.Ref("st0")); Run(w, 0.1); Is(!w.Systems["s1"].Awake && w.SysOf(p) == StarSystem.Home, "the neighbour is still awake with nobody in it");
@@ -59,12 +61,16 @@ static class GroundSysTests
             var q = A.Join("Other"); A.Connect(q, true); var qs = A.Mine(q)!; Fix(qs); qs.SysId = "s1"; qs.Pos = new D3(0.3, 2.2, 0.1) * StarSystem.AU; qs.Vel = qs.RefVel = D3.Zero; A.Moved(qs); Run(A, 0.1); Run(B, 0.1);
             Is(A.Systems["s1"].Awake && !B.Systems["s1"].Awake, "the two worlds do not differ in the one way they should");
             Module Core(World x) => x.Modules.First(m => m.Id == cid); Player Me(World x) => x.Players.First(z => z.Id == p.Id); double lo = 1e9, hi = -1;
-            for (int m = 0; m < 36 * 60; m++) { foreach (var x in new[] { A, B }) { x.Now += 60 - World.Dt; x.Tick(); x.Events.Clear(); } lo = Math.Min(lo, Core(B).Gen); hi = Math.Max(hi, Core(B).Gen); }
-            var a = Tally(A, Core(A), Me(A)); var z = Tally(B, Core(B), Me(B)); Console.WriteLine($"        36 h, awake / asleep: " + string.Join(", ", TallyNames.Select((n, i) => $"{n} {a[i]:0.##} / {z[i]:0.##}")) + $"; power in {lo:0.0} to {hi:0.0} kW");
-            for (int i = 0; i < a.Length; i++) Is(z[i] <= a[i] + 1e-6 * Math.Max(1, Math.Abs(a[i])), $"asleep made more {TallyNames[i]}: {z[i]} against {a[i]} awake"); for (int i = 0; i < a.Length; i++) Is(Math.Abs(z[i] - a[i]) <= 1e-6 * Math.Max(1, Math.Abs(a[i])), $"asleep made {z[i]} {TallyNames[i]} against {a[i]} awake");
-            Is(Me(B).Credits != 20000 && a[2] + a[3] > 0, "the base made and sold nothing: the test proves nothing");
+            void Pass(int h) { for (int m = 0; m < h * 60; m++) { foreach (var x in new[] { A, B }) { x.Now += 60 - World.Dt; x.Tick(); x.Events.Clear(); } lo = Math.Min(lo, Core(B).Gen); hi = Math.Max(hi, Core(B).Gen); } }
+            string Line(double[] a, double[] z) => string.Join(", ", TallyNames.Select((n, i) => $"{n} {a[i]:0.##} / {z[i]:0.##}"));
+            Pass(20); var a = Tally(A, Core(A), Me(A)); var z = Tally(B, Core(B), Me(B)); Console.WriteLine($"        20 h, awake / asleep: {Line(a, z)}; power in {lo:0.0} to {hi:0.0} kW");
+            for (int i = 0; i < a.Length; i++) Is(Math.Abs(z[i] - a[i]) <= 1e-6 * Math.Max(1, Math.Abs(a[i])), $"asleep for 20 h made {z[i]} {TallyNames[i]} against {a[i]} awake");
+            Is(Me(B).Credits != 20000 && a[3] > 0, "the base made and sold nothing: the test proves nothing");
+            Pass(5); var z25 = Tally(B, Core(B), Me(B)); Pass(11); a = Tally(A, Core(A), Me(A)); z = Tally(B, Core(B), Me(B)); Console.WriteLine($"        36 h, awake / asleep: {Line(a, z)}");
+            for (int i = 0; i < Made; i++) Is(z[i] <= a[i] + 1e-6 * Math.Max(1, Math.Abs(a[i])), $"asleep made more {TallyNames[i]}: {z[i]} against {a[i]} awake");   /* a rod not burnt and wear not taken while it stood still are a pause, not gain */
+            Is(z[7] == z25[7] && z[7] > a[7], $"the ground kept working past {World.GroundAwake / 3600:0} h asleep: wear {-z25[7]:0.000} at 25 h, {-z[7]:0.000} at 36 h, {-a[7]:0.000} awake");
             Me(B).Frame = s.Id; Me(B).Pos = new(0, 0, -7.35); Run(B, 1); Run(A, 1); Is(B.Systems["s1"].Awake, "the neighbour did not wake"); var z2 = Tally(B, Core(B), Me(B)); var a2 = Tally(A, Core(A), Me(A));
-            for (int i = 0; i < a.Length; i++) Is(z2[i] <= a2[i] + 1e-6 * Math.Max(1, Math.Abs(a2[i])), $"waking made more {TallyNames[i]}: {z2[i]} against {a2[i]}");
+            for (int i = 0; i < Made; i++) Is(z2[i] <= a2[i] + 1e-6 * Math.Max(1, Math.Abs(a2[i])), $"waking made more {TallyNames[i]}: {z2[i]} against {a2[i]}");
             var again = World.Load(B.Save()); Is(again.Save() == World.Load(again.Save()).Save() && again.Modules.Count == B.Modules.Count && again.Rigs.Count == B.Rigs.Count, "the neighbour's ground does not load the same twice");
         });
         T("ground in every system: a rover hired at a camp on the neighbour's ground, handed in there, and fetched while its system sleeps", () =>

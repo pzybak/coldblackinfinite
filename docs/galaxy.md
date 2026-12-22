@@ -37,6 +37,21 @@ Built 22 December. The home system and one generated neighbour, a jump drive, a 
 - **A newly built system** is warmed up the way an empty world is: 600 minutes of economy.
 - **Home asleep.** Drops and contracts still expire once a minute, because they belong to everybody.
 
+## Ground work in every system (`sim/GroundAll.cs`)
+Rovers, bikes and haulers (out of the hold, driven, parked, loaded aboard, charged), rover hire, extractors, assays and stakes, bases and all their modules (power, ice, air, reactor, silo, refinery, greenhouse, wear, drone, the freight hand at a pad, the base computer, waking in your own hab), squatters in wrecks, camp and city jobs, and the renewal of spent rock fields and stripped wrecks all work in any system as at home. Nothing is refused outside home any more.
+- **Where it runs.** Every ground machine is worked on in its own system: a base, extractor or rover is entered into its frame's system before it is read or moved (`RunBase`, `SettleIn`, `InSysOf`). An extractor is only fed by a base in its own system.
+- **While its system sleeps, for the first `GroundAwake` = 24 h** (`Replay` + `Coarse`, the same span the economy is run again for):
+  - a base still works itself out once a minute, by the same rules. A sleeping system's bodies stand where they were when it fell asleep, so for that minute its clock is set to now (`Daylit`) and the sun stands where it truly does, then put back (ships left drifting there keep their place by what they were near). The cost is one `Positions(now)` a minute for each sleeping system with a base;
+  - an extractor's work is worked out from when it was last touched, as always;
+  - a parked rover charges; a hired one is fetched when its deposit runs out; hab locks finish cycling.
+  - So for that day a sleeping base makes exactly what an awake one would (test: two copies of one world, one with somebody in the neighbour's system and one without, agree to the last digit after 20 h).
+- **Past 24 h asleep** the ground stands still and the time is left out: bases drop it (`core.At` moves on), extractors are written down up to when it stopped (`GroundNow`, and `Rested` when the system wakes), rovers do not charge. So leaving a system asleep longer makes less than staying, never more; a stilled base also burns no rod and takes no wear, which is a pause, not a gain.
+- **Only where somebody is:** a base computer's program, and the squatters in a wreck.
+- **Renewal.** Spent rock fields and stripped wrecks give way to new ones in every system somebody is in. Home's slot turns are saved as before (`wk0`); another system's under its id (`s1/wk0`), and replayed when that system is built.
+- **Respawn.** Without a medbay you wake in a hab of yours in the system you died in, else at the nearest clinic there; never in another star's system.
+- **Freight hand.** It pays list prices (× 0.7), which are the same in every system, so it sells the same wherever the base is.
+- **Network.** The server already sent only the current system's rovers, modules and extractors; a test now covers it.
+
 ## The jump drive (`JumpDrive` in `sim/Galaxy.cs`, play in `sim/JumpDrive.cs`)
 Simple, documented constants:
 
@@ -117,11 +132,14 @@ They cover:
 - the network;
 - an autopilot trade run to the neighbour and back.
 
+`tests/GroundSys.cs` covers ground work in the neighbour: a rover out of the hold and charging, kits set down into a running base, an extractor anchored and fed; a base left asleep against one kept awake (equal for 20 h, standing still past 24 h); rover hire, hand-in, and fetching while asleep; a mined-out field renewed and saved, and squatters there; the network sending each client only its own system's ground. Shots: `gr-s1-base`, `gr-s1-rover`.
+
 Shots: `starchart`, `jumpcharge`, `jumping`, `arrive`, `arrivesun`.
 
 ## Open
-- **Ground machines only at home.** Rovers, extractors, base modules, rover hire, rounds and wear run on home's clock. Outside home, setting one down or hiring one is refused with a radio line ("The claims registry has no office in ... yet").
-- **Raiders and squatters** only live at home.
+- **Ground work in a sleeping system** stops after 24 h. A player with a base in each system has to visit to keep both going: by design for now, worth a playtest.
+- **Freight hand prices** are list prices, not the base's own system's books.
+- **Base computers** do not run while their system sleeps.
 - **Threads.** With systems split across clients, the client's worker threads (ground, cities) read `World.Sys`, which follows the context. That is safe while one system is shown, but it is worth a look if a host shows one system and serves another.
 - **Pose anchor.** The client's pose anchor may jump for a frame at the moment of a jump. The tunnel hides it.
 - **Not played.** Range, fuel price and the 12 s charge have not been played. They are first guesses.
@@ -130,5 +148,5 @@ Shots: `starchart`, `jumpcharge`, `jumping`, `arrive`, `arrivesun`.
 - Arrivals come in close: just outside the main world's gravity well (above).
 - Range falls with the cube root of mass: kept.
 - The gravity-well limit stays at 3 mm/s². With arrivals just outside it, a round trip is a short supercruise in, docking, and the same climb back out; a tighter limit would make the climb from a gas giant's moons tedious, a looser one would let ships jump from beside a station.
-- Ground machines outside home: being made to work everywhere.
+- Ground machines outside home: they work everywhere; asleep, by the same rules for the same 24 h as the economy, then still.
 - Catch-up: by the economy's own rules, capped, never faster than awake (above).

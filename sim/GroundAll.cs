@@ -20,8 +20,18 @@ public partial class World
     T InSysOf<T>(string frame, Func<T> f) { var was = _here; Enter(SysOf(frame)); try { return f(); } finally { _here = was; } }
     void InSysOf(string frame, Action a) => InSysOf(frame, () => { a(); return 0; });
 
-    /// <summary>Works out a base up to now in its own system, whether or not anybody is in that system (<see cref="RunBaseHere"/>).</summary>
-    public void RunBase(Module core) => Daylit(core.Frame, () => RunBaseHere(core));
+    // ---- tuning: how long a sleeping system's ground keeps working
+    /// <summary>The longest a sleeping system's ground machines work on with nobody in it, seconds: the same span its economy is run again for on waking (<see cref="Replay"/> + <see cref="Coarse"/>). Past that they stand still, and the time is left out, so a system left asleep longer makes no more than one kept awake, and less.</summary>
+    public const double GroundAwake = Replay + Coarse;
+    /// <summary>Whether a frame's system has slept longer than its ground machines keep working.</summary>
+    public bool Stilled(string frame) => !Mirror && Systems.TryGetValue(SysOf(frame), out var x) && !x.Awake && Now - x.Slept > GroundAwake;
+    /// <summary>The moment the ground machines of a frame's system have worked up to: now, or when they stood still in a long sleep.</summary>
+    public double GroundNow(string frame) => !Mirror && Systems.TryGetValue(SysOf(frame), out var x) && !x.Awake ? Math.Min(Now, x.Slept + GroundAwake) : Now;
+    /// <summary>A system about to wake: its extractors' work is written down up to when they stood still, so the rest of a long sleep is left out.</summary>
+    void Rested(SysState x) { if (Mirror || Now - x.Slept <= GroundAwake) return; foreach (var r in Rigs) if (SysOf(r.Site) == x.Id) Settle(r); }
+
+    /// <summary>Works out a base up to now in its own system, whether or not anybody is in that system (<see cref="RunBaseHere"/>); in a system asleep longer than <see cref="GroundAwake"/> it stands still and the time is dropped.</summary>
+    public void RunBase(Module core) { if (Stilled(core.Frame)) { core.At = Now; return; } Daylit(core.Frame, () => RunBaseHere(core)); }
     /// <summary>An extractor's work written into the books, in its own system.</summary>
     RigNow SettleIn(Rig r) => InSysOf(r.Site, () => Settle(r));
 

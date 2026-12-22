@@ -136,7 +136,7 @@ public partial class World
     /// <summary>A system that has slept catches up in one step, the way an extractor works out what it dug from when it was last looked at: its clock, the ships left in it, and its economy.</summary>
     internal void Rouse(SysState x)
     {
-        var was = _here; _here = x; double gone = Now - x.Slept; x.Awake = true;
+        var was = _here; _here = x; double gone = Now - x.Slept; Rested(x); x.Awake = true;
         try
         {
             // ships left drifting keep their place by whatever they were near: the site, or the body

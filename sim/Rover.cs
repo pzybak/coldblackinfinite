@@ -201,7 +201,7 @@ public partial class World
     /// <summary>How near the middle of an outpost a parked rover charges from its posts, m.</summary>
     public const double RoverPost = 90;
     /// <summary>Parked rovers beside a landed ship of their owner's, or at an outpost, take charge, seconds at a time.</summary>
-    void Charge(double dt) { foreach (var v in Rovers) if (InSysOf(v.Frame, () => Charger(v)) != null) v.Battery = Math.Min(100, v.Battery + dt * 100 / (RoverCharge * 60)); }
+    void Charge(double dt) { foreach (var v in Rovers) if (!Stilled(v.Frame) && InSysOf(v.Frame, () => Charger(v)) != null) v.Battery = Math.Min(100, v.Battery + dt * 100 / (RoverCharge * 60)); }
     /// <summary>What is carried in both hands goes on the tray of a parked rover, behind what is there, if there is room.</summary>
     void OnTray(Player p, Rover v)
     {

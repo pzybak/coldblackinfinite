@@ -33,8 +33,8 @@ public partial class World
     /// <summary>What an extractor has done by now, without changing anything.</summary>
     public RigNow Read(Rig r)
     {
-        int ore = r.Cans.Sum(), deep = DeepLeft(r.Site, SeamOf(r)); double part = r.Part, power = r.Power, each = DigTime[r.Kind];
-        if (r.On && Now > r.At && Awake(r.Owner)) { double n = Math.Max(0, Math.Min(Math.Min((Now - r.At) / each, power / each), Math.Min(Rack - ore, deep) - part)); part += n; power = Math.Max(0, power - n * each); int whole = (int)(part + 1e-9); part = Math.Max(0, part - whole); ore += whole; deep -= whole; }
+        int ore = r.Cans.Sum(), deep = DeepLeft(r.Site, SeamOf(r)); double part = r.Part, power = r.Power, each = DigTime[r.Kind], now = GroundNow(r.Site);   /* in a long sleep, only up to when its system's ground stood still */
+        if (r.On && now > r.At && Awake(r.Owner)) { double n = Math.Max(0, Math.Min(Math.Min((now - r.At) / each, power / each), Math.Min(Rack - ore, deep) - part)); part += n; power = Math.Max(0, power - n * each); int whole = (int)(part + 1e-9); part = Math.Max(0, part - whole); ore += whole; deep -= whole; }
         return new(deep <= 0 ? RigState.WorkedOut : ore >= Rack ? RigState.Full : !r.On ? RigState.Off : power <= 1e-6 ? RigState.NoPower : Awake(r.Owner) ? RigState.Running : RigState.Waiting, ore, part, power, deep);
     }
     /// <summary>Writes the work done so far into the books. Called before anything about the machine or its owner changes.</summary>
