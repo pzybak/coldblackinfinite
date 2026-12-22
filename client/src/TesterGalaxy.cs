@@ -20,6 +20,9 @@ public partial class Tester
         static D3 Brightest(World w) { var h = w.StarOf(w.SysHere); return w.Stars.Near(h, SpaceView.SkyLy).OrderByDescending(x => x.s.Kind.Lum / (x.ly * x.ly)).First().s.Ly - h.Ly; }
         await Shot("sky-stars", (w, p, s) => { Seat(p); Out(w, s); s.Rot = Quat.Look(Brightest(w).Norm(), D3.Up); }, 40);
         await Shot("sky-core", (w, p, s) => { Seat(p); Out(w, s); s.Rot = Quat.Look((w.Stars.Centre - w.Stars.Home.Ly).Norm() + D3.Up * 0.12, D3.Up); }, 40);
+        static Star Charted(World w) { var wild = w.Stars.Near(w.Stars.Home, 200).OrderBy(x => x.ly).Select(x => x.s).Where(x => x.Claim.IsWild).Take(60).ToList(); var shown = wild.FirstOrDefault(x => w.Chart(x.Id)!.Sites.Any(st => st.Def == "station")) ?? wild[0]; foreach (var x in w.Stars.Near(shown, 9).Select(x => x.s).Where(x => x.Claim.IsWild).Take(4).Append(shown)) w.Discovered[x.Id] = new Discovery { By = x == shown ? "Vesna Orr" : "Tam Ilesco", At = w.Now, Seen = { 1, 2 } }; return shown; }
+        await Shot("map-charted", (w, p, s) => { Seat(p); Charted(w); }, 120, 7, () => { var w = M.W!; var c = w.Discovered.First(d => d.Value.By == "Vesna Orr").Key; Chart(24, w => w.Stars.Get(c), w => w.Stars.Get(c)!.Ly); });
+        await Shot("map-charted-far", (w, p, s) => { Seat(p); Charted(w); }, 120, 7, () => { var w = M.W!; var c = w.Discovered.First(d => d.Value.By == "Vesna Orr").Key; Chart(90, w => w.Stars.Get(c), w => w.Stars.Get(c)!.Ly); });
         await Shot("map-find", (w, p, s) => Seat(p), 120, 7, () => { var w = M.W!; var far = w.Stars.Near(new D3(-8000, 0, 5000), 20)[0].s; M.Ui.Stars(); M.Ui.Found = w.Stars.Find(far.Catalog, D3.Zero); M.Ui.StarSel = far.Id; M.Ui.MapAt = far.Ly; M.Ui.MapLy = 50; M.Ui.Stars(); });
     }
 }

@@ -41,5 +41,39 @@ static class GapsTests
             foreach (var x in sellers) x.Stock["airtank"] = 4; var (none, at) = w.FreightPrice("airtank", n); Is(none == null && at == list, "with nobody able to sell that many, not the list price");
             var rods = w.Econ.Stations.FirstOrDefault(x => x.Target.ContainsKey("fuelrod")); if (rods != null) { var (rs, rc) = w.FreightPrice("fuelrod", 1); Is(rs != null || rods.Stock.GetValueOrDefault("fuelrod") < 1, "rods on a shelf but bought at list"); }
         });
+        T("guild survey contracts: a guild desk near the wild posts a survey of an uncharted system; taken, it lays the jump course; surveyed there (even if charted meanwhile), it is paid at any guild desk and the survey goes to the guild", () =>
+        {
+            var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; var s = w.Ships[0]; s.Dock = DockState.Free; s.DockedAt = ""; void Cheat(string c) { w.Submit(p.Id, new CCheat(c)); w.Tick(); }
+            Contract? job = null; SiteDef? desk = null; Star? at = null;
+            foreach (var wild in w.Stars.Near(w.Stars.Home, 200).OrderBy(x => x.ly).Select(x => x.s).Where(x => x.Claim.IsWild).Take(40))
+            {
+                foreach (var c in w.Stars.Near(wild, 7).OrderBy(x => x.ly).Select(x => x.s).Where(x => !x.Claim.IsWild).Take(2))
+                {
+                    Cheat("star " + c.Id); var g = w.SysHere != c.Id ? null : w.Sys.Sites.FirstOrDefault(x => w.Guild(x.Id)); if (g == null) continue;
+                    w.Econ.NextTick = w.Now; w.Tick(); job = w.Econ.St(g.Id).Board.FirstOrDefault(x => x.Kind == "explore"); if (job != null) { desk = g; at = c; break; }
+                }
+                if (job != null) break;
+            }
+            Is(job != null, "no guild desk near the wild posted a survey"); var target = w.Stars.Get(job!.Site)!; Is(target.Claim.IsWild && !w.ChartedStar(target.Id) && job.Abroad && job.Qty >= 1 && job.Pay > FarTrade.JumpPay && job.Client == World.GuildName, $"{job.Title}: {job.Pay} cr");
+            Is(job.Title.Contains(target.Name) && w.Econ.St(desk!.Id).Board.Count(c => c.Faction == "" && !c.Abroad) == 6, "the ordinary board changed or the title does not name the star");
+            Cheat("dock " + desk.Id); Is(w.StationOf(p) == desk.Id, "not docked at the desk"); w.Submit(p.Id, new CTrade("accept", job.Id)); w.Tick(); Is(p.Jobs.Contains(job) && w.Mine(p)!.JumpDest == target.Id, $"taken: {p.Jobs.Contains(job)}, course {w.Mine(p)!.JumpDest}");
+            Is(w.Job(p)!.Contains(target.Name), "the objective does not name the star: " + w.Job(p)); w.Submit(p.Id, new CTrade("deliver", job.Id)); w.Tick(); Is(p.Jobs.Contains(job), "handed in before it was done");
+            w.Discovered[target.Id] = new Discovery { By = "Somebody", At = w.Now };   /* charted by another while she was on the way */
+            s = w.Mine(p)!; s.Dock = DockState.Free; s.DockedAt = ""; Cheat("star " + target.Id); Is(s.SysId == target.Id && p.Surveys.Any(v => v.Star == target.Id), "no survey made of a charted system on a survey job");
+            var v = p.Surveys.First(v => v.Star == target.Id); for (int i = 1; i <= job.Qty; i++) if (!v.Seen.Contains(i)) v.Seen.Add(i); if (job.Land > 0) v.Landed.Add(1); Is(w.Done(p, job), "not done with the worlds scanned");
+            Cheat("star " + at!.Id); var other = w.Sys.Sites.Where(x => w.Guild(x.Id)).OrderBy(x => x.Id == desk.Id).First(); Cheat("dock " + other.Id); int c0 = p.Credits; w.Submit(p.Id, new CTrade("deliver", job.Id)); w.Tick();
+            Is(p.Credits == c0 + job.Pay && !p.Jobs.Contains(job) && p.Surveys.All(x => x.Star != target.Id), $"not paid at {other.Name}: {p.Credits - c0} of {job.Pay}"); Is(w.Discovered[target.Id].By == "Somebody" && w.Discovered[target.Id].Seen.Count >= job.Qty, "the survey did not go to the guild");
+            var st = w.Econ.St(desk.Id); st.Board.RemoveAll(c => c.Kind == "explore"); w.Econ.NextTick = w.Now; w.Tick(); var next = st.Board.FirstOrDefault(c => c.Kind == "explore");
+            if (next != null) { Is(next.Site != target.Id, "a survey posted of a charted system"); w.Discovered[next.Site] = new Discovery { By = "X" }; w.Econ.NextTick = w.Now; w.Tick(); Is(!st.Board.Contains(next), "a survey of a system charted since stays on the board"); }
+            Console.WriteLine($"        {desk.Name} in {at.Name}: {job.Title}, {job.Pay:#,0} cr");
+        });
+        T("the chart: an uncharted wild system shows nothing but whether it sells fuel; charted, its stations and what they sell show, as a faction's own systems do", () =>
+        {
+            var w = World.Create(7, "Tester", false, true); var wild = w.Stars.Near(w.Stars.Home, 200).OrderBy(x => x.ly).Select(x => x.s).Where(x => x.Claim.IsWild).Take(80).FirstOrDefault(x => w.Chart(x.Id)!.Sites.Any(st => st.Def == "station"));
+            Is(wild != null, "no wild system with a station near home"); Is(w.ChartedSites(wild!.Id) == null, "an uncharted system shows its stations");
+            w.Discovered[wild.Id] = new Discovery { By = "Somebody", At = w.Now }; var shown = w.ChartedSites(wild.Id); Is(shown != null && shown.Count == w.Chart(wild.Id)!.Sites.Count(x => x.Def == "station") && shown.Count > 0, "a charted system does not show its stations");
+            Is(shown!.All(x => Economy.Makes(x.Type).Length > 0 || x.Type == "City"), "a station with nothing to sell: " + string.Join(", ", shown.Select(x => x.Type)));
+            var claimed = w.Stars.Near(w.Stars.Home, 30).Select(x => x.s).First(x => !x.Claim.IsWild && x.Id != StarSystem.Home); Is(w.ChartedSites(claimed.Id) != null, "a faction's system does not show its stations");
+        });
     }
 }

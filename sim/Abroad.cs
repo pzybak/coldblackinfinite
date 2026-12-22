@@ -34,7 +34,9 @@ public partial class Trader
 public partial class Contract
 {
     /// <summary>Whether it sends somebody to another system than the board it was posted on.</summary>
-    [JsonIgnore] public bool Abroad => From.IndexOf('/') > 0 && To.IndexOf('/') > 0 && StarSystem.SystemOf(From) != StarSystem.SystemOf(To);
+    [JsonIgnore] public bool Abroad => Kind == "explore" || From.IndexOf('/') > 0 && To.IndexOf('/') > 0 && StarSystem.SystemOf(From) != StarSystem.SystemOf(To);
+    /// <summary>The other system it sends somebody to: where it is handed in, or for a guild survey the wild system to survey.</summary>
+    [JsonIgnore] public string FarSys => Kind == "explore" ? Site : StarSystem.SystemOf(To);
 }
 
 public partial class Economy
@@ -49,6 +51,8 @@ public partial class Economy
     [JsonIgnore] public Func<StarSystem, Trader, StationState, double, bool>? Abroad; [JsonIgnore] public Action<Economy, Trader, double>? Gone; [JsonIgnore] public Action<Economy, StarSystem, double>? Landing; [JsonIgnore] public Action<StarSystem, StationState, double>? Far;
     /// <summary>Whether a kind of station uses a good: what a trader without news guesses a far station will buy.</summary>
     public static bool Uses(string type, string g) => Use.TryGetValue(type, out var u) && u.Any(x => x.g == g);
+    /// <summary>What a kind of station makes, most first: what its market sells, as the chart tells it.</summary>
+    public static string[] Makes(string type) => Make.TryGetValue(type, out var m) ? m.OrderByDescending(x => x.perHour).Select(x => x.g).ToArray() : Array.Empty<string>();
 
 }
 
@@ -96,7 +100,7 @@ public partial class World
     /// <summary>The jumps and fuel from where a ship is to a contract's system, for her mass with its cargo aboard; null with no ship, no way, or a contract in her own system.</summary>
     public (int jumps, double fuel)? JumpsFor(Ship? s, Contract c)
     {
-        if (s == null || StarSystem.SystemOf(c.To) is var to && (to == "" || to == s.SysId)) return null; double m = JumpDrive.Mass(s);
+        if (s == null || c.FarSys is var to && (to == "" || to == s.SysId)) return null; double m = JumpDrive.Mass(s);
         if (c.Kind == "haul" && s.Cargo.GetValueOrDefault(c.Good) < c.Qty) m += Items.Get(c.Good).Bulk * c.Qty * JumpDrive.CargoTonnes;   /* still to be loaded */
         var r = JumpDrive.Route(Stars, s.SysId, to, m); return r == null ? null : (r.Count, r.Sum(x => x.Fuel));
     }
@@ -113,6 +117,7 @@ public partial class World
             int n = e.NextFar++; var r = new Rng(Rng.Hash(Seed, s.Id + "/x" + n)); var c = new Contract { Id = sys.Ref($"x{n}"), From = s.Id, Client = r.Pick(site.Companies) };
             if (FarJob(sys, site, s, ref r, c, now)) s.Board.Add(c);
         }
+        GuildPosts(sys, s, now);
     }
     bool FarJob(StarSystem sys, SiteDef site, StationState s, ref Rng r, Contract c, double now)
     {

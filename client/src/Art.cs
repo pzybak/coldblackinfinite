@@ -81,7 +81,9 @@ public partial class Art : Node
         new("Lattice Systems", "lattice", "feature complete.", "0b1b2a", "7fe3ff", "ffffff", () => Type.Grid), new("Ansel Freight", "ANSEL", "It gets there.", "f2c230", "14181c", "14181c", () => Type.Bold, 3), new("Gatewright Consortium", "GATEWRIGHT", "All ways are ours.", "2a2145", "e6dcff", "b59cff", () => Type.Bold, 14), new("Pell & Okafor Credit", "Pell & Okafor", "Everyone qualifies.", "123a2c", "f0e2b8", "d2a849", () => Type.Fat), new("Sunfall Power", "Sunfall", "Burning since before you.", "f4e3c1", "c8391b", "f08a24", () => Type.Round, 1),
     };
     public static readonly Brand[] Powers = { new("Concord Authority", "CONCORD AUTHORITY", "Your presence is logged.", "e8e6df", "16253d", "c2452d", () => Type.Bold, 6), new("Halcyon Charter", "HALCYON CHARTER", "By consent of the contracted.", "123b4a", "f0e7d2", "e9a23b", () => Type.Bold, 6), new("Hollow Republics", "HOLLOW REPUBLICS", "Nobody above us.", "33201c", "f2d9b8", "e0562f", () => Type.Bold, 6), new("Vanguard Protectorate", "VANGUARD PROTECTORATE", "Order keeps the lights on.", "1b1c1f", "e4e4e4", "b3261e", () => Type.Bold, 6) };
-    public static Brand Of(string n) => Brands.Concat(Powers).FirstOrDefault(b => b.Name == n) ?? Brands[0];
+    /// <summary>The cartographers' guild, whose desks post survey work to the wild (sim/GuildJobs.cs).</summary>
+    public static readonly Brand Guild = new(World.GuildName, "CARTOGRAPHERS' GUILD", "First into the dark.", "101820", "e9e1cf", "a79bff", () => Type.Slab, 3);
+    public static Brand Of(string n) => n == Guild.Name ? Guild : Brands.Concat(Powers).FirstOrDefault(b => b.Name == n) ?? Brands[0];
 
     /// <summary>The company mark alone, in a square of side s.</summary>
     public static void Mark(Pen p, Brand b, float x, float y, float s, Color c, Color a)
@@ -102,6 +104,7 @@ public partial class Art : Node
             case "Concord Authority": p.Ring(cx, cy, 10.5f * u, c, 1.6f * u); for (int i = 0; i < 8; i++) { var d = Vector2.FromAngle(i * Mathf.Pi / 4); p.Ln(cx + d.X * 4 * u, cy + d.Y * 4 * u, cx + d.X * 9 * u, cy + d.Y * 9 * u, c, (i % 2 == 0 ? 2.2f : 1) * u); } p.O(cx, cy, 2.6f * u, a); break;
             case "Halcyon Charter": Pl(c, 1, 8, 11, 13, 12, 22, 8, 16); Pl(c, 23, 3, 12.5f, 11, 12, 22, 16, 14.5f); Pl(a, 12, 6, 14, 10, 12, 12, 10, 10); break;
             case "Hollow Republics": for (int i = 0; i < 5; i++) p.Ring(cx, cy, 9 * u, i == 0 ? a : c, 3 * u, i * Mathf.Tau / 5 + 0.15f, (i + 1) * Mathf.Tau / 5 - 0.15f); break;
+            case World.GuildName: p.Ring(cx, cy, 10 * u, c, 1.4f * u); Pl(a, 12, 1, 14, 10, 23, 12, 14, 14, 12, 23, 10, 14, 1, 12, 10, 10); break;   /* a compass rose */
             default: Pl(c, 2, 2, 22, 2, 22, 13, 12, 23, 2, 13); Pl(new Color(b.Bg), 5, 5, 11, 5, 11, 18, 5, 12); Pl(a, 13, 5, 19, 5, 19, 12, 13, 18); break;
         }
     }
