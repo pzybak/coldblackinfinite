@@ -104,11 +104,11 @@ public partial class World
     public string FarName(string id) => StarSystem.SystemOf(id) is var k && k != "" && k != SysHere ? $"{NameOf(id)}, in {StarOf(k).Name}" : NameOf(id);
 
     // ---- contracts to other systems
-    /// <summary>Keeps <see cref="FarTrade.Slots"/> jobs on an orbital station's board that go to stations in other systems within <see cref="FarTrade.Jumps"/> jumps: long hauls of what it makes, sealed dispatches, and supply runs for shortages heard of in the news. A faction with stations at both ends posts some as its own.</summary>
+    /// <summary>Keeps <see cref="FarTrade.Slots"/> jobs on a board, in orbit or on the ground (a city port or a camp), that go to orbital stations in other systems within <see cref="FarTrade.Jumps"/> jumps: long hauls of what it makes, sealed dispatches, and supply runs for shortages heard of in the news. A faction with stations at both ends posts some as its own. A guild desk also keeps survey work to the wild (sim/GuildJobs.cs).</summary>
     void FarPosts(StarSystem sys, StationState s, double now)
     {
-        if (Mirror || Site(s.Id) is not { Ground: "" } site) return; var e = Econ;
-        for (int tries = 0; tries < 4 && s.Board.Count(c => c.Abroad) < FarTrade.Slots; tries++)
+        if (Mirror || Site(s.Id) is not { } site || site.Companies.Length == 0) return; var e = Econ;
+        for (int tries = 0; tries < 4 && s.Board.Count(c => c.Abroad && c.Kind != "explore") < FarTrade.Slots; tries++)
         {
             int n = e.NextFar++; var r = new Rng(Rng.Hash(Seed, s.Id + "/x" + n)); var c = new Contract { Id = sys.Ref($"x{n}"), From = s.Id, Client = r.Pick(site.Companies) };
             if (FarJob(sys, site, s, ref r, c, now)) s.Board.Add(c);

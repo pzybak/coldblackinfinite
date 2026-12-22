@@ -51,7 +51,15 @@ public partial class World
 public partial class World
 {
     /// <summary>Where a base's freight hand would sell so much of a good, and what it would pay: the station of the base's own system (the current one) that pays best, at that station's price for the lot, less the hand's cut (it pays <see cref="FreightSells"/> of what a good is worth where a station pays its usual price). Null where no station there buys it.</summary>
-    public (string station, int pay)? FreightOffer(string good, int n) { var best = Econ.Stations.Where(s => s.Target.ContainsKey(good)).Select(s => (s.Id, v: s.SellValue(good, n))).MaxBy(x => x.v); return best.Id == null ? null : (best.Id, (int)(best.v * FreightSells / 0.94)); }
+    public (string station, int pay)? FreightOffer(string good, int n) { var best = Econ.Stations.Where(s => s.Target.ContainsKey(good)).Select(s => ((string?)s.Id, v: s.SellValue(good, n))).DefaultIfEmpty().MaxBy(x => x.v); return best.Item1 == null ? null : (best.Item1, (int)(best.v * FreightSells / 0.94)); }
+    /// <summary>What the freight hand charges for so much of a good it brings, and where it buys it: the station of the base's own system (the current one) that sells the lot cheapest from its shelves, at that station's price, plus its cut (<see cref="FreightBuys"/> of what the good costs there before the station's margin). At list price plus its cut where no station there has that many.</summary>
+    public (string? station, int cost) FreightPrice(string good, int n) { var best = Econ.Stations.Where(s => s.Target.ContainsKey(good) && s.Stock.GetValueOrDefault(good) >= n).Select(s => ((string?)s.Id, v: s.BuyCost(good, n))).DefaultIfEmpty().MinBy(x => x.Item1 == null ? long.MaxValue : x.v); return best.Item1 == null ? (null, (int)(Items.Get(good).Price * FreightBuys * n)) : (best.Item1, (int)(best.v * FreightBuys / 1.04)); }
+    /// <summary>The freight hand buys so much of a good for a base, as many as the owner's credits run to (up to n), from the station's shelves. How many it bought and what they cost.</summary>
+    (int n, int cost) BuyFreight(string good, int n, int credits)
+    {
+        for (; n > 0; n--) { var (st, c) = FreightPrice(good, n); if (c > credits) continue; if (st != null) Econ.St(st).Stock[good] -= n; return (n, c); }
+        return (0, 0);
+    }
     /// <summary>The freight hand sells so much of a good at the best station of the base's system, which takes it into its stock; at list price, less its cut, where none buys it. What it paid.</summary>
     int SellFreight(string good, int n) { if (FreightOffer(good, n) is not var (st, pay)) return (int)(Items.Get(good).Price * FreightSells * n); var s = Econ.St(st); s.Stock[good] = s.Stock.GetValueOrDefault(good) + n; return pay; }
 }

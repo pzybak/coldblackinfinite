@@ -41,11 +41,13 @@ public partial class World
     /// <summary>The station whose law holds where somebody stands: the station itself, or the one their ship is berthed at.</summary>
     public SiteDef? Jurisdiction(string frame) => Site(frame) is { Def: "station" } st ? st : Ship_(frame) is { Dock: not DockState.Free } s ? Site(s.DockedAt) : null;
     /// <summary>Writes a fine, takes the standing it costs and tells them why, where, how much and what happens if it is not paid.</summary>
-    void Book(Player p, SiteDef at, string why, int amount, double rep)
+    void Book(Player p, SiteDef at, string why, int amount, double rep) => Book(p, at.Faction, at.Name, $"{at.Name} security", why, amount, rep);
+    /// <summary>The same anywhere a faction's law holds, a station or its ground: the fine is written where it happened and announced by whoever speaks for the law there.</summary>
+    void Book(Player p, string faction, string where, string speaker, string why, int amount, double rep)
     {
-        var f = Civ.Of(at.Faction); if (Mirror || IsRaider(p) || !f.Lawful) return; amount = Math.Max(1, (int)Math.Round(amount * f.Law.Fines));
-        p.Civic.Fines.Add(new Fine { Faction = f.Name, Why = why, Where = at.Name, Amount = amount, At = Now }); Repute(p, f.Name, rep, why);
-        Event("radio", p.Id, 0, $"{at.Name} security, {f.Name}\nFined {amount:#,0} cr for {why}. Pay at any credit office within {Civ.Grace / 3600:0} hours, or a warrant goes out on your transponder{(f.Law.BarsWanted ? $" and {f.Short} stations refuse you docking" : "")}.");
+        var f = Civ.Of(faction); if (Mirror || IsRaider(p) || !f.Lawful) return; amount = Math.Max(1, (int)Math.Round(amount * f.Law.Fines));
+        p.Civic.Fines.Add(new Fine { Faction = f.Name, Why = why, Where = where, Amount = amount, At = Now }); Repute(p, f.Name, rep, why);
+        Event("radio", p.Id, 0, $"{speaker}, {f.Name}\nFined {amount:#,0} cr for {why}. Pay at any credit office within {Civ.Grace / 3600:0} hours, or a warrant goes out on your transponder{(f.Law.BarsWanted ? $" and {f.Short} stations refuse you docking" : "")}.");
     }
     /// <summary>Pays a faction's fines (all of them with none named) at a credit office. Clears any warrant.</summary>
     void PayFines(Player p, string faction)
