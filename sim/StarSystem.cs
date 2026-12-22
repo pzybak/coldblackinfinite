@@ -31,6 +31,8 @@ public partial class StarSystem
 {
     public const double G = 6.6743e-11, AU = 1.495978707e11;
     public string Id = Home, Name = ""; public ulong Seed; public List<Body> Bodies = new(); public List<SiteDef> Sites = new();
+    /// <summary>Made for the chart only (<see cref="World.Chart"/>): its camps and cities are left out. Never run.</summary>
+    public bool Light;
 
     // ---- addresses: every place is "system/place", such as "home/st0" or "home/b3", so it means one thing in the whole galaxy ----
     public const string Home = "home";

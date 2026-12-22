@@ -61,7 +61,14 @@ public partial class World
     /// <summary>A system's stations and bodies without running it: the running one if it is built, else made from its star and kept.</summary>
     /// <summary>How many systems are kept as charts only.</summary>
     public int ChartCount => _charts.Count;
-    public StarSystem? Chart(string id) { if (Systems.TryGetValue(id, out var x)) return x.Sys; if (_charts.TryGetValue(id, out var c)) return c; var star = Stars?.Get(id); return star == null ? null : _charts[id] = StarSystem.Of(star); }
+    /// <summary>A system's stations and bodies without running it: the running one if it is built, else made from its star for the chart (without camps and cities, which need its worlds' ground worked out) and kept.</summary>
+    public StarSystem? Chart(string id) { if (Systems.TryGetValue(id, out var x)) return x.Sys; if (_charts.TryGetValue(id, out var c)) return c; var star = Stars?.Get(id); return star == null ? null : _charts[id] = StarSystem.Of(star, true); }
+    /// <summary>A place in a system nobody may have built, by its address: from the chart, and if the chart leaves it out (a camp or a city), from the whole system made from its star, kept in the chart's stead.</summary>
+    public SiteDef? ChartSite(string sys, string id)
+    {
+        var c = Chart(sys); if (c == null) return null; var s = c.Sites.FirstOrDefault(x => x.Id == id); if (s != null || !c.Light) return s;
+        c = _charts[sys] = StarSystem.Of(Stars.Get(sys)!); return c.Sites.FirstOrDefault(x => x.Id == id);
+    }
 
     /// <summary>Gives the system being worked on the world's hooks into its economy.</summary>
     void Hooks() { var e = Econ; e.Ground ??= GroundJob; e.Posts ??= Posts; e.Camp ??= (s, r, c) => s.Type == "City" && r.Chance(55) && CityJob(s, r, c) || CampJob(s, r, c); e.Abroad ??= TraderOut; e.Gone ??= TraderGone; e.Landing ??= Landing; e.Far ??= FarPosts; }
@@ -70,11 +77,16 @@ public partial class World
     /// <summary>A light freighter's mass, empty and with a full hold: what a board reckons its far work by.</summary>
     static double Light(bool full) => HullDef.Kestrel.Mass + (full ? HullDef.Kestrel.Hold * JumpDrive.CargoTonnes : 0) + HullDef.Kestrel.Fuel * JumpDrive.FuelTonnes;
     /// <summary>The other systems within so many jumps for a ship of this mass, with the route to each, nearest first.</summary>
-    public List<(Star star, List<JumpDrive.Leg> legs)> Within(string from, double mass, int jumps)
+    /// <param name="only">if given, only stars it passes are planned for (the rest are left out before any route is worked out)</param>
+    public List<(Star star, List<JumpDrive.Leg> legs)> Within(string from, double mass, int jumps, Func<Star, bool>? only = null)
     {
-        var l = new List<(Star, List<JumpDrive.Leg>)>(); var a = StarOf(from); double reach = JumpDrive.Range(mass) * jumps;
-        foreach (var (s, _) in Stars.Near(a, reach)) if (JumpDrive.Route(Stars, from, s.Id, mass) is { Count: > 0 } r && r.Count <= jumps) l.Add((s, r)); return l;
+        var a = StarOf(from); double reach = JumpDrive.Range(mass) * jumps;
+        if (only == null && _within.TryGetValue((from, mass, jumps), out var kept)) return kept.ToList();
+        var l = new List<(Star, List<JumpDrive.Leg>)>(); foreach (var (s, _) in Stars.Near(a, reach)) if ((only == null || only(s)) && JumpDrive.Route(Stars, from, s.Id, mass) is { Count: > 0 } r && r.Count <= jumps) l.Add((s, r));
+        if (only == null) { if (_within.Count > 4000) _within.Clear(); _within[(from, mass, jumps)] = l.ToList(); } return l;
     }
+    /// <summary>The stars within so many jumps of a star for a mass, kept: the galaxy never changes, and boards ask every minute.</summary>
+    readonly Dictionary<(string, double, int), List<(Star, List<JumpDrive.Leg>)>> _within = new();
     /// <summary>The jumps and fuel from where a ship is to a contract's system, for her mass with its cargo aboard; null with no ship, no way, or a contract in her own system.</summary>
     public (int jumps, double fuel)? JumpsFor(Ship? s, Contract c)
     {
@@ -147,15 +159,15 @@ public partial class World
         if (Mirror) return false; var e = Econ; bool homeward = t.Home != "" && t.Home != sys.Id; var r = new Rng(Rng.Hash(Seed, $"{t.Name}/{sys.Id}/{now:0}"));
         if (!homeward && (!r.Chance(FarTrade.TraderLook) || Away(sys.Id) >= FarTrade.TradersAway)) return false;
         double mass = (t.Hull == 1 ? HullDef.Pelican.Mass : HullDef.Kestrel.Mass) + t.Hold * JumpDrive.CargoTonnes; string? good = null, dest = null; int qty = 0; double best = FarTrade.TraderGain;
-        foreach (var (star, legs) in Within(sys.Id, mass, FarTrade.TraderJumps))
+        HashSet<string>? wanted = null; foreach (var (star, legs) in Within(sys.Id, mass, FarTrade.TraderJumps, s => !(homeward && s.Id != t.Home || !Systems.ContainsKey(s.Id))))
         {
-            if (homeward && star.Id != t.Home || !Systems.ContainsKey(star.Id)) continue; var far = Chart(star.Id);   /* only to systems already built: traders never make the server hold a system nobody has been to */ if (far == null) continue; double cost = JumpDrive.Fuel(mass, legs.Sum(x => x.Ly)) * FuelPrice;
+            var far = Chart(star.Id);   /* only to systems already built: traders never make the server hold a system nobody has been to */ if (far == null) continue; double cost = JumpDrive.Fuel(mass, legs.Sum(x => x.Ly)) * FuelPrice;
             foreach (var st in far.Sites.Where(x => x.Def == "station" && x.Ground == ""))
             {
                 var news = e.Heard.GetValueOrDefault(st.Id); if (news != null && now - news.At > FarTrade.NewsAge) news = null;
                 foreach (var g in here.Stock.Keys)
                 {
-                    if (!Items.Get(g).Freight || here.Ratio(g) < 0.6 || here.Wants(g, Players.SelectMany(p => p.Jobs))) continue; double p = news != null ? news.Bid(g) : Economy.Uses(st.Type, g) ? Items.Get(g).Price * FarTrade.Guess : 0; if (p <= 0) continue;
+                    if (!Items.Get(g).Freight || here.Ratio(g) < 0.6 || (wanted ??= here.Wanted(Players.SelectMany(p => p.Jobs))).Contains(g)) continue; double p = news != null ? news.Bid(g) : Economy.Uses(st.Type, g) ? Items.Get(g).Price * FarTrade.Guess : 0; if (p <= 0) continue;
                     int q = (int)Math.Min(Math.Min(t.Hold * 4 / Items.Get(g).Bulk, here.Stock[g] * 0.4), t.Credits / here.Ask(g)); if (q < 1) continue; double gain = (p - here.Ask(g)) * q - cost; if (gain > best) { best = gain; good = g; dest = st.Id; qty = q; }
                 }
                 if (homeward && dest == null) dest = st.Id;   /* home, empty if nothing pays */

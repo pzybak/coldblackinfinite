@@ -10,13 +10,13 @@ static class SystemGenTests
         for (int i = 0; i < n; i++) { double d = 450.0 * (i + 0.5) / n, a = r.Unit() * 2 * Math.PI; var at = g.Home.Ly + new D3(Math.Cos(a) * d, 0, Math.Sin(a) * d); if (g.Near(at, 15).OrderBy(x => x.ly).Select(x => x.s).FirstOrDefault(x => seen.Add(x.Id)) is { } st) yield return st; }
     }
     /// <summary>The systems of <see cref="Stars"/>, built the way the world builds them.</summary>
-    public static IEnumerable<StarSystem> Sample(int n, ulong world = 7) => Stars(n, world).Select(StarSystem.Of);
+    public static IEnumerable<StarSystem> Sample(int n, ulong world = 7) => Stars(n, world).Select(s => StarSystem.Of(s));
 
     public static void All(Action<string, Action> T, Action<bool, string> Is)
     {
         T("systems: four hundred generated systems are sound, varied, and each has something to do", () =>
         {
-            var stars = Stars(400).ToList(); int N = stars.Count; var sw = Stopwatch.StartNew(); var all = stars.Select(StarSystem.Of).ToList(); double build = sw.Elapsed.TotalMilliseconds / N;
+            var stars = Stars(400).ToList(); int N = stars.Count; var sw = Stopwatch.StartNew(); var all = stars.Select(s => StarSystem.Of(s)).ToList(); double build = sw.Elapsed.TotalMilliseconds / N;
             Console.WriteLine($"        {N} stars: wild {stars.Count(x => x.Claim.IsWild) * 100.0 / N:0}%, the Drift's {stars.Count(x => x.Claim.Lawless) * 100.0 / N:0}%, contested {stars.Count(x => x.Claim.Contested) * 100.0 / N:0}%, the rest one power's");
             foreach (var (lab, f) in new (string, Func<Star, bool>)[] { ("claimed", x => !x.Claim.IsWild && !x.Claim.Lawless), ("the Drift's", x => x.Claim.Lawless), ("wild", x => x.Claim.IsWild), ("red dwarf", x => x.Kind.Letter == 'M' && !x.Kind.Giant) })
             { var sub = all.Where((_, i) => f(stars[i])).ToList(); if (sub.Count > 0) Console.WriteLine($"        {lab} ({sub.Count}): {string.Join(", ", sub.GroupBy(s => s.Character).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count() * 100.0 / sub.Count:0}%"))}; a station {sub.Count(s => s.Sites.Any(x => x.Def == "station")) * 100.0 / sub.Count:0}%"); }

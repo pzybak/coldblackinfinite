@@ -4,7 +4,7 @@ public partial class StarSystem
 {
     /// <summary>Stations, camps, cities, wrecks and rocks for a generated system, by its character (<see cref="Settled"/>). Stations go where their work is: the exchange over the main world, farms over the mildest,
     /// smelters over the world with most moons to mine, foundries beside the smelters. Camps go on airless moons first, cities on worlds with air. Then the points of interest (<see cref="Oddities"/>).</summary>
-    static void Settle(StarSystem s, List<double> belts)
+    static void Settle(StarSystem s, List<double> belts, bool chart = false)
     {
         var c = s.Character; var r = new Rng(Rng.Hash(s.Seed, "stations")); var planets = s.Bodies.Where(b => b.Parent == 0 && b.Kind != BodyKind.Star).ToList();
         string own0 = s.Owners.FirstOrDefault() ?? "", own1 = s.Owners.Length > 1 ? s.Owners[1] : own0;
@@ -40,6 +40,7 @@ public partial class StarSystem
         // ---- wrecks and rock clusters, and any belt
         Oddities(s, belts, main);
 
+        if (chart) return;   /* a chart leaves out what stands on the ground */
         // ---- camps on the ground: airless moons first, then airless worlds, then worlds with air
         var q = new Rng(Rng.Hash(s.Seed, "outposts")); var pick = ground.Where(b => b.SurfaceP <= 0).OrderBy(b => b.Parent > 0 ? 0 : 1).ThenBy(_ => q.Next()).Concat(ground.Where(b => b.SurfaceP > 0).OrderBy(_ => q.Next())).Take(camps).ToList();
         string[] trade = { "Orecore Extraction", "Halden Metals" };

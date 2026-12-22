@@ -23,9 +23,10 @@ public partial class StarSystem
     public static string[] Factions => Civ.Flags;
     /// <summary>A system from its star. Home and the first neighbour, made before there was a galaxy, roll their own stars and are built as they always were: the neighbour's ground ids carry its id and its stations keep the owners it always had, the powers shuffled by its seed.
     /// Any other is built round its star's kind and claim (<see cref="Generated"/>).</summary>
-    public static StarSystem Of(Star star)
+    /// <param name="chart">for the chart only, without camps or cities (<see cref="Generated"/>); home and the first neighbour are always whole</param>
+    public static StarSystem Of(Star star, bool chart = false)
     {
-        if (star.Id is not (Home or Galaxy.Neighbour)) return Generate(star.Seed, star.Id, star);
+        if (star.Id is not (Home or Galaxy.Neighbour)) return Generated(star.Seed, star.Id, star, chart);
         var s = Generate(star.Seed, star.Id); if (star.Id == Home) return s;
         foreach (var x in s.Sites) if (x.Ground != "") x.Ground = World.InSystem(x.Ground, s.Id); foreach (var c in s.Cities) c.SysId = s.Id;
         var r = new Rng(Rng.Hash(star.Seed, "powers")); var f = Factions.ToArray(); for (int i = f.Length - 1; i > 0; i--) { int j = (int)r.Int(0, i); (f[i], f[j]) = (f[j], f[i]); }
@@ -94,7 +95,7 @@ public partial class World
     internal SysState Build(string id, Economy? books = null, double slept = double.NaN)
     {
         if (Systems.TryGetValue(id, out var x)) return x; var star = Stars.Get(id); if (star == null) return Systems[StarSystem.Home];
-        x = Systems[id] = new SysState { Id = id, Sys = StarSystem.Of(star), Awake = false, Slept = double.IsNaN(slept) ? Now : slept }; var was = _here; _here = x;
+        _charts.Remove(id); x = Systems[id] = new SysState { Id = id, Sys = StarSystem.Of(star), Awake = false, Slept = double.IsNaN(slept) ? Now : slept }; var was = _here; _here = x;
         try
         {
             if (!Mirror) Replace(); Clock(x);
