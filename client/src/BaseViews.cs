@@ -4,7 +4,7 @@ namespace ColdBlack.Client;
 /// <summary>A base module as drawn (art/base.py): the core's console showing its base, a battery bank's gauge, the cells in a charger's rack, a solar array's wings turned to the sun.</summary>
 public partial class ModuleView : Node3D
 {
-    public Module M = null!; Node3D _m = null!; Node3D? _gauge, _wing; Node3D?[] _cells = new Node3D?[4], _doors = new Node3D?[4]; Vector3[] _shut = new Vector3[4]; float[] _open = new float[4]; OmniLight3D? _lamp, _lockLamp; Label3D? _screen; float _next; Node3D? _auger, _fill, _level, _lamps, _beacon; bool _busy, _lit; float _blink; Node3D? _drone; Vector3 _home, _to; bool _away; float _spin; Node3D? _lander, _jets; OmniLight3D? _jetLight; Module? _core; readonly List<MeshInstance3D> _skins = new(); float _worn = -1; static ShaderMaterial? _wearMat; Node3D? _belts; string _beltKey = "";
+    public Module M = null!; TermDraw? _term; Node3D _m = null!; Node3D? _gauge, _wing; Node3D?[] _cells = new Node3D?[4], _doors = new Node3D?[4]; Vector3[] _shut = new Vector3[4]; float[] _open = new float[4]; OmniLight3D? _lamp, _lockLamp; Label3D? _screen; float _next; Node3D? _auger, _fill, _level, _lamps, _beacon; bool _busy, _lit; float _blink; Node3D? _drone; Vector3 _home, _to; bool _away; float _spin; Node3D? _lander, _jets; OmniLight3D? _jetLight; Module? _core; readonly List<MeshInstance3D> _skins = new(); float _worn = -1; static ShaderMaterial? _wearMat; Node3D? _belts; string _beltKey = "";
     public override void _Ready()
     {
         _m = Models.Make("bm_" + M.Kind, this); _gauge = Models.Part(_m, "gauge"); _wing = Models.Part(_m, "wing"); for (int i = 0; i < 4; i++) _cells[i] = Models.Part(_m, "cell" + i); _auger = Models.Part(_m, "auger"); _fill = Models.Part(_m, "fill"); _level = Models.Part(_m, "level"); _lamps = Models.Part(_m, "lamps"); _beacon = Models.Part(_m, "lamp"); _drone = Models.Part(_m, "drone"); if (_drone != null) _home = _to = _drone.Position;
@@ -16,6 +16,7 @@ public partial class ModuleView : Node3D
             _lamp = new OmniLight3D { Position = new(0, 2.45f, -0.9f), OmniRange = 5.5f, LightEnergy = 1.1f, LightColor = new("ffe6c8"), ShadowEnabled = true, Visible = false }; AddChild(_lamp);
             _lockLamp = new OmniLight3D { Position = new(0, 2.3f, 1.65f), OmniRange = 2.6f, LightEnergy = 0.7f, LightColor = new("dcefff"), ShadowEnabled = false, Visible = false }; AddChild(_lockLamp);
         }
+        if (M.Kind == "computer") _term = TermDraw.Make(this, new(0, 1.16f, 0.347f), Vector3.Back, 0.74f, 0.48f, 0, null, false).draw;   /* on the console's glass (art/base.py, computer) */
         if (M.Kind == "core") { _screen = new Label3D { Font = Type.Text, FontSize = 30, PixelSize = 0.0011f, Modulate = new("9fe8c0"), OutlineSize = 0, Shaded = false, DoubleSided = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Position = new(-0.36f, 1.72f, 0.73f) }; AddChild(_screen); }   /* on the console's glass (art/base.py, core) */
     }
     /// <summary>A silo's conveyors: a low belt on legs along the ground from its back to each extractor its base feeds, laid again when that set changes. They are drawn in the ground frame's own space (undoing this view's place and turn).</summary>
@@ -71,6 +72,7 @@ public partial class ModuleView : Node3D
         if (_auger != null && _busy) _auger.RotateY(dt * 4.5f);
         if (_drone != null) { _spin += dt; var want = _away ? _to + new Vector3(Mathf.Cos(_spin * 0.7f) * 0.9f, Mathf.Sin(_spin * 2.1f) * 0.1f, Mathf.Sin(_spin * 0.7f) * 0.9f) : _home; _drone.Position = _drone.Position.MoveToward(want, dt * 2.5f); }   /* out to the module it mends and round it, then home to the dock */
         if (_lander != null) Lander(w);
+        if (_term != null) { _term.Show(_lit && M.On ? M.Comp?.Term : null); _term.Poll(); }
         if (Mathf.Abs((float)M.Wear - _worn) > 0.01f || _drone != null && _away) Wear_();
         if (_beacon != null) { _blink = (_blink + dt) % 1.6f; _beacon.Visible = _lit && _blink < 0.25f; }
         if ((_next -= dt) > 0) return; _next = 0.25f; var core = _core = w.CoreOf(M); var b = core != null ? w.BaseOf(core) : new() { M }; var (kwh, max) = w.Stored(b);

@@ -243,6 +243,17 @@ def drone():
     s.cyl((0, 0.76, -0.05), (0, 0.66, 0.1), 0.015, "steel", 6); s.node("body")
     band(s, -0.56, 0.56, 0.6, 0.64, 0.58, "paint_sea"); handle(s, 0, 0.3, 0.62, 0.24); return s
 
+def computer():
+    """A base computer: a slim pedestal console with a wide screen in its head (node screen, 0.7 x 0.45, its face at z 0.345 where the terminal is drawn), a sloped keyboard ledge under it, cable ducts down its back to the ground, and the pack-up handle low on its front."""
+    s = new("bm_computer", 817); feet(s, 0.8, 0.6); shell(s, -0.4, 0.4, 0.22, 0.86, -0.3, 0.26)
+    s.box(-0.45, 0.45, 0.86, 1.46, -0.3, 0.3, "paint_white", 0.05); s.box(-0.41, 0.41, 0.9, 1.42, 0.3, 0.335, "paint_dark", 0.02); s.box(-0.37, 0.37, 0.92, 1.4, 0.335, 0.34, "glass_dark", 0.003); s.node("screen", (0, 1.16, 0.345))
+    s.box(-0.44, 0.44, 0.8, 0.86, 0.1, 0.5, "paint_grey", 0.02); s.box(-0.36, 0.36, 0.86, 0.875, 0.18, 0.44, "rubber", 0.006)   # the keyboard ledge and its keys
+    for i in range(4): s.box(-0.33, 0.33, 0.875, 0.88, 0.2 + i * 0.06, 0.24 + i * 0.06, "steel_dark", 0.003)
+    band(s, -0.43, 0.43, 1.43, 1.45, 0.3, "paint_sea"); s.box(0.32, 0.38, 1.43, 1.445, 0.29, 0.305, "glow_green", 0)
+    for x in (-0.25, 0.25): s.box(x - 0.05, x + 0.05, 0.12, 1.4, -0.36, -0.3, "steel_dark", 0.01)   # the ducts to the bus
+    s.box(-0.3, 0.3, 0.02, 0.1, -0.42, -0.3, "steel_dark", 0.01); s.node("body")
+    handle(s, 0.28, 0.32, 0.27, 0.22); return s
+
 def lander():
     """The freight hand's lander: a squat white cargo body over a slung orange container, four ducted jets on outriggers at its corners (their glowing throats in node jets), four splayed legs, a lit cockpit strip for the autopilot's sensors. About 5 m across; its feet at the origin."""
     s = new("bm_lander", 816); s.limit = 8.0
@@ -259,7 +270,7 @@ def lander():
         for sz in (-1, 1): s.lathe((sx * 2.0, 1.21, sz * 1.9), (0, 1, 0), [(0, 0.4), (0.02, 0.4), (0.02, 0.0)], "glow_heat", 20)
     s.node("body"); return s
 
-KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal", hab="paint_signal", tanks="paint_sea", icedrill="paint_sea", melter="paint_sea", electrolyser="paint_sea", reactor="paint_ochre", silo="paint_orange", greenhouse="paint_fern", refinery="paint_orange", pad="paint_signal", drone="paint_sea")
+KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal", hab="paint_signal", tanks="paint_sea", icedrill="paint_sea", melter="paint_sea", electrolyser="paint_sea", reactor="paint_ochre", silo="paint_orange", greenhouse="paint_fern", refinery="paint_orange", computer="paint_sea", pad="paint_signal", drone="paint_sea")
 def kit(kind):
     """The crate a module comes in, 0.9 x 0.75 x 0.7 (sim/Heavy.cs SizeOf): white composite, rubber corners, two handles, a band in the module's colour and a stencil panel."""
     def go():
@@ -273,4 +284,4 @@ def kit(kind):
         return s
     return go
 
-ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, "bm_icedrill": icedrill, "bm_melter": melter, "bm_electrolyser": electrolyser, "bm_reactor": reactor, "bm_silo": silo, "bm_greenhouse": greenhouse, "bm_refinery": refinery, "bm_pad": pad, "bm_drone": drone, "bm_lander": lander, **{"big_kit_" + k: kit(k) for k in KITS}}
+ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, "bm_icedrill": icedrill, "bm_melter": melter, "bm_electrolyser": electrolyser, "bm_reactor": reactor, "bm_silo": silo, "bm_greenhouse": greenhouse, "bm_refinery": refinery, "bm_pad": pad, "bm_drone": drone, "bm_lander": lander, "bm_computer": computer, **{"big_kit_" + k: kit(k) for k in KITS}}

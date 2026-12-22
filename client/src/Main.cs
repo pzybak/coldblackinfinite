@@ -81,6 +81,7 @@ public partial class Main : Node3D
     /// <summary>Where the eyes go to use a terminal: in front of its screen, whichever ship or wreck it is in.</summary>
     (Vector3 at, Vector3 face) TermView(World w, string frame)
     {
+        if (frame.StartsWith(World.ModuleTerm) && w.TermModule(P) is { } bm) { var r = new Basis(Vector3.Up, bm.Turn * Mathf.Pi / 2); return (bm.Pos.V() + r * new Vector3(0, 1.16f, 0.35f), r * Vector3.Back); }   /* a base computer: its screen, in the ground frame the player stands in */
         var def = frame.StartsWith("ship") ? w.Ship_(frame)?.Def ?? StructureDef.Kestrel : w.Site(frame) is { } site ? w.DefOf(site) : null; var f = def?.Fixtures.FirstOrDefault(x => x.Kind == Fx.Terminal && x.Idx == P.TermIdx) ?? def?.Fixtures.FirstOrDefault(x => x.Kind == Fx.Terminal);
         if (f == null) return (new Vector3(0, 1.16f, -10.43f), Vector3.Back); var c = f.Box.Center; var face = f.Face.V(); return (new Vector3((float)c.X, (float)f.Box.Min.Y + 1.16f, (float)c.Z) + (frame.StartsWith("ship") ? Vector3.Zero : face * 0.12f), face);
     }
@@ -95,7 +96,7 @@ public partial class Main : Node3D
     public void Auto(int m) { Throttle = 0; Stick = default; Send(new CShip("auto", m)); Snd.Play("click"); }
     void TermKey(InputEventKey k)
     {
-        if (Ui.Open) { if (k.Keycode == Key.F2 || k.Keycode == Key.Escape) Ui.Close(); return; } if (k.Keycode == Key.Escape) { Send(new CLeaveTerminal()); return; } if (k.Keycode == Key.F2) { if (P.TermAt.StartsWith("ship")) Ui.Workbench(); else Hud.Msg("No service port on this one. Use what it gives you"); return; }
+        if (Ui.Open) { if (k.Keycode == Key.F2 || k.Keycode == Key.Escape) Ui.Close(); return; } if (k.Keycode == Key.Escape) { Send(new CLeaveTerminal()); return; } if (k.Keycode == Key.F2) { if (P.TermAt.StartsWith("ship") || P.TermAt.StartsWith(World.ModuleTerm)) Ui.Workbench(); else Hud.Msg("No service port on this one. Use what it gives you"); return; }
         ushort c = k.Keycode is Key.Enter or Key.KpEnter ? (ushort)10 : k.Keycode == Key.Backspace ? (ushort)8 : k.Unicode is >= 32 and < 127 ? (ushort)k.Unicode : (ushort)0; if (c != 0) { Send(new CKey(c)); Snd.Play("key", 0.5f); }
     }
 

@@ -68,7 +68,7 @@ public sealed class NetServer
     void Command(Client c, ref Reader r)
     {
         if ((c.Tokens -= 1) < 0) { if (c.Tokens < -3000) throw new BadMessage("too many commands"); return; } var cmd = Orders.Read(ref r); var p = c.Player!;
-        if (cmd is CFlash f) { if (f.Source.Length > World.MaxSource) throw new BadMessage("program too large"); if (c.Build != null || W.Comp(p, f.Computer) is not { } comp || !p.AtTerminal) return; c.Tokens -= 30; int words = comp.Cpu.Mem.Length; c.Build = Task.Run(() => World.Prepare(f, words)); return; } if (Typed != null && cmd is CSay { Text: ['/', ..] } say) { if (p.Admin) { Log($"{p.Name}: {say.Text}"); Typed(p, say.Text[1..]); } else W.Tell(p, "Only admins can give commands to the server"); return; } W.Submit(p.Id, cmd);
+        if (cmd is CFlash f) { if (f.Source.Length > World.MaxSource) throw new BadMessage("program too large"); if (c.Build != null || W.Comp(p, f.Computer) is not { } comp || !p.AtTerminal) return; c.Tokens -= 30; int words = comp.Cpu.Mem.Length; c.Build = Task.Run(() => World.Prepare(f, words, World.Bare(f, comp))); return; } if (Typed != null && cmd is CSay { Text: ['/', ..] } say) { if (p.Admin) { Log($"{p.Name}: {say.Text}"); Typed(p, say.Text[1..]); } else W.Tell(p, "Only admins can give commands to the server"); return; } W.Submit(p.Id, cmd);
     }
 
     // ================================================================== around each tick

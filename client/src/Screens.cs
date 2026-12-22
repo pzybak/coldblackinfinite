@@ -12,6 +12,8 @@ public partial class TermDraw : Control
         for (int y = 0; y < Terminal.H; y++) for (int x = 0; x < Terminal.W; x++) { var c = cells[y * Terminal.W + x]; int ch = c & 255; if (ch <= 32 || ch > 126) continue; DrawString(Mono, new(x * CW, y * CH + 15), ((char)ch).ToString(), HorizontalAlignment.Left, -1, 16, Pal[c >> 8 & 7]); }
         if (Cursor && !Front) DrawRect(new Rect2(T.X * CW, T.Y * CH + 3, CW, CH - 4), new Color(Pal[0], 0.7f));
     }
+    /// <summary>Draws this terminal from now on (null: a dark screen), redrawn at once if it is another.</summary>
+    public void Show(Terminal? t) { if (t == T) return; T = t; _ver = -1; }
     public void Poll() { if (T != null && T.Version != _ver) { _ver = T.Version; QueueRedraw(); if (GetParent() is SubViewport v) v.RenderTargetUpdateMode = SubViewport.UpdateMode.Once; } }
     /// <summary>A screen in the world: quad, shader and its private viewport.</summary>
     public static (MeshInstance3D mesh, TermDraw draw, ShaderMaterial mat) Make(Node3D parent, Vector3 pos, Vector3 face, float w, float h, float tilt, Terminal? t, bool front, Rect2? crop = null)

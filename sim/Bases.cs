@@ -31,7 +31,9 @@ public sealed record ModuleDef(string Kind, string Name, D3 Size, double Sun, do
     public static readonly ModuleDef Pad = new("pad", "Landing pad", new(7.0, 0.2, 7.0), 0, 0.1, 0, 0, new[] { ("beacon", new D3(3.2, 1.2, 3.2), new D3(0.4, 1.4, 0.4)), ("base", new D3(3.2, 0.5, 3.42), new D3(0.3, 0.3, 0.1)) });
     /// <summary>A maintenance drone and its dock: it keeps the base mended with steel from the refinery (sim/BaseWear.cs).</summary>
     public static readonly ModuleDef Drone = new("drone", "Maintenance drone", new(1.2, 1.1, 1.2), 0, 0.05, 0.6, 0, new[] { ("base", new D3(0, 0.3, 0.62), new D3(0.3, 0.3, 0.1)) });
-    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger, Hab, Tanks, IceDrill, Melter, Electrolyser, Reactor, Silo, Greenhouse, Refinery, Pad, Drone };
+    /// <summary>A base computer: a console on the base's bus, for those who would program their base (sim/BaseBus.cs, firmware sim/Assets/basecore.lc).</summary>
+    public static readonly ModuleDef Computer = new("computer", "Base computer", new(0.9, 1.5, 0.7), 0, 0.05, 0, 0, new[] { ("screen", new D3(0, 1.16, 0.36), new D3(0.7, 0.45, 0.1)), ("base", new D3(0.28, 0.3, 0.37), new D3(0.3, 0.3, 0.1)) });
+    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger, Hab, Tanks, IceDrill, Melter, Electrolyser, Reactor, Silo, Greenhouse, Refinery, Pad, Drone, Computer };
     public static ModuleDef Of(string kind) => All.First(d => d.Kind == kind);
     public static bool IsKit(string id) => id.StartsWith("kit_") && All.Any(d => d.Kit == id);
 }
@@ -56,6 +58,8 @@ public class Module
     public Dictionary<string, int> Bin = new();
     /// <summary>How worn it is, 0 (new) to 1 (worn out). A drone: the module it is mending.</summary>
     public double Wear; public int Tend;
+    /// <summary>A base computer: its CPU, screen and program (sim/BaseBus.cs).</summary>
+    public Computer_? Comp;
     public ModuleDef Def => ModuleDef.Of(Kind);
 }
 
@@ -162,6 +166,7 @@ public partial class World
         if (part == "base") { bool alone = m.Kind != "core" || b.Count == 1; return new(key, $"{m.Def.Name}  pack up", may && free && alone ? "pack up" : "", 3, whose != "" ? whose : !free ? "your hands are full" : !alone ? "pack up the base's other modules first" : m.Kind == "charger" && m.Cells > 0 ? "take the cells first" : m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0 ? "empty it first" : ""); }
         if (MendAim(p, m, part, key) is { } mend) return mend;
         if (MachineAim(p, m, part, key, core, b, may, free) is { } ma) return ma;
+        if (m.Kind == "computer") return new(key, $"Base computer{(core == null ? "" : $"  {core.Name}")}", part == "screen" && may && free && core != null ? "use the terminal" : "", 0, part != "screen" ? "" : !may ? $"belongs to {m.OwnerName}" : core == null ? "not joined to a base" : !(Stored(b).kwh > 0) ? "no power" : "");
         switch (m.Kind)
         {
             case "core": return new(key, $"{core?.Name ?? m.Name}  {power}", "", 0, $"{Kw(m.Gen)} in, {Kw(m.Draw)} out, {b.Count} modules");
@@ -186,6 +191,7 @@ public partial class World
         if (part == "base") { if (!May(p, m.Owner) || p.Load != null || m.Kind == "core" && core != null && BaseOf(core).Count > 1) return; if (m.Kind == "charger" && m.Cells > 0 || m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0) return; Modules.Remove(m); if (core != null && m != core) { var b = BaseOf(core); Share(b, Math.Min(Stored(b).kwh, Stored(b).max)); } p.Load = new() { Big = m.Def.Kit, Items = new() { [m.Def.Kit] = 1 } }; Event("clunk", p.Id, 1); return; }
         if (m.Kind == "battery" && part == "port") { if (core == null || !p.Has("icell")) return; var b = BaseOf(core); var (kwh, max) = Stored(b); if (kwh > max - CellKwh * 0.5) return; p.Give("icell", -1); Share(b, Math.Min(max, kwh + CellKwh)); Event("clunk", p.Id, 0.8); return; }
         if (DoMend(p, m, part) || DoMachine(p, m, part)) return;
+        if (m.Kind == "computer" && part == "screen" && May(p, m.Owner) && p.Load == null) { CompOf(m); p.AtTerminal = true; p.TermAt = ModuleTerm + m.Id; p.TermIdx = 0; return; }
         if (m.Kind == "hab") { if (part == "bunk") { if (HabAir(p) is { ok: true }) p.Asleep = true; return; } if (part.StartsWith("panel") && HabGoal(m, part) is { } g && core != null && Stored(BaseOf(core)).kwh > 0) Ask(m, g); return; }
         if (m.Kind == "tanks" && part == "valve") { if (!p.Has("airtank")) return; var b = core != null ? BaseOf(core) : new() { m }; var (air, amax) = AirOf(b); if (air > amax - BottleAir * 0.5) return; p.Give("airtank", -1); Draw_(b, -BottleAir); Event("pump", p.Id, 0.6); return; }
         if (m.Kind == "melter" && part == "tap") { if (m.Water < TapKg || p.SuitOn || p.Water >= 96) return; m.Water -= TapKg; p.Water = Math.Min(100, p.Water + TapDrink); Event("use", p.Id, 1); return; }

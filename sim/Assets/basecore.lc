@@ -1,0 +1,103 @@
+// BaseCore 1.0, stock firmware for a base computer. Lattice Systems.
+// Port 0 terminal, 1 power, 2 life, 3 modules, 4 goods: the workbench's bus page has the map.
+// A bus address is port * 256 + register, so 1:0 is 256, 3:64 is 832.
+
+int line[48]; int len;
+int names[17];
+
+void nl() { putc(10); }
+void tenths(int v) { printn(v / 10); putc(46); printn(v % 10); }
+int strlen(int s) { int i = 0; while (s[i] != 0) i++; return i; }
+void pad(int n) { while (n > 0) { putc(32); n--; } }
+
+// does the line's first word say w?
+int eq(int w) {
+    int i = 0;
+    while (w[i] != 0) { if (line[i] != w[i]) return 0; i++; }
+    return line[i] == 0 || line[i] == 32;
+}
+// the number after the first word, or -1
+int num() {
+    int i = 0;
+    while (line[i] != 0 && line[i] != 32) i++;
+    while (line[i] == 32) i++;
+    if (line[i] < 48 || line[i] > 57) return -1;
+    int n = 0;
+    while (line[i] >= 48 && line[i] <= 57) { n = n * 10 + line[i] - 48; i++; }
+    return n;
+}
+void readline() {
+    len = 0;
+    while (1) {
+        int c = key();
+        if (c == 0) continue;
+        if (c == 13 || c == 10) { line[len] = 0; nl(); return; }
+        if (c == 8 || c == 127) { if (len > 0) { len--; putc(8); } continue; }
+        if (len < 46 && c >= 32) { line[len] = c; len++; putc(c); }
+    }
+}
+
+void help() {
+    print("stat          power, air, water and ice"); nl();
+    print("mods          every module, on or off, its wear"); nl();
+    print("on <n>        switch module n on"); nl();
+    print("off <n>       switch module n off"); nl();
+    print("goods         silos, bins, greens, the freight hand"); nl();
+    print("freight       call the freight hand now"); nl();
+    print("cls  ver"); nl();
+}
+void stat() {
+    print("power   "); tenths(in(256)); print(" of "); printn(in(257)); print(" kWh"); nl();
+    print("making  "); tenths(in(258)); print(" kW, using "); tenths(in(259)); print(" kW"); nl();
+    print("sun     "); printn(in(260)); print("%"); if (in(261) > 0) { print(", reactor fuel "); tenths(in(261)); print(" days"); } nl();
+    print("air     "); printn(in(512)); print(" of "); printn(in(513)); print(" m3"); nl();
+    print("water   "); printn(in(514)); print(" kg, ice "); printn(in(515)); print(" kg"); nl();
+    if (in(519) > 0) { print("hab     "); printn(in(516) / 10); print("% atm"); if (in(517) > 30) print(", stale"); nl(); }
+    print("extractors fed "); printn(in(262)); nl();
+}
+void mods() {
+    int n = in(768);
+    for (int i = 0; i < n; i++) {
+        if (i < 10) putc(32);
+        printn(i); pad(2);
+        int k = in(832 + i); print(names[k]); pad(14 - strlen(names[k]));
+        if (in(896 + i)) print("on   "); else print("off  ");
+        print("wear "); printn(in(960 + i)); putc(37); nl();
+    }
+}
+void sw(int v) {
+    int n = num();
+    if (n < 0 || n >= in(768)) { print("which one? mods numbers them"); nl(); return; }
+    int k = in(832 + n);
+    if (k == 1 || k == 16) { print("the core and the computer stay on"); nl(); return; }
+    out(896 + n, v); print(names[k]); if (v) print(" on"); else print(" off"); nl();
+}
+void goods() {
+    print("silos   "); printn(in(1024)); print(" of "); printn(in(1025)); print(" ore"); nl();
+    print("bins    "); printn(in(1026)); print(" goods"); nl();
+    print("greens  "); printn(in(518)); print(" ripe"); nl();
+    if (in(1027) > 0 || in(1029) > 0) { print("freight in "); printn(in(1027)); print(" min, last call paid "); printn(in(1029) * 10); print(" cr"); nl(); }
+    else { print("no landing pad"); nl(); }
+}
+
+void main() {
+    names[0] = "?"; names[1] = "core"; names[2] = "battery"; names[3] = "solar"; names[4] = "charger"; names[5] = "hab"; names[6] = "tanks";
+    names[7] = "ice drill"; names[8] = "melter"; names[9] = "electrolyser"; names[10] = "reactor"; names[11] = "silo"; names[12] = "greenhouse";
+    names[13] = "refinery"; names[14] = "pad"; names[15] = "drone"; names[16] = "computer";
+    out(4, 1);
+    print("BaseCore 1.0  Lattice Systems"); nl(); print("type help for commands"); nl();
+    while (1) {
+        nl(); print("> "); readline();
+        if (len == 0) continue;
+        if (eq("help")) help();
+        else if (eq("stat")) stat();
+        else if (eq("mods")) mods();
+        else if (eq("on")) sw(1);
+        else if (eq("off")) sw(0);
+        else if (eq("goods")) goods();
+        else if (eq("freight")) { out(1028, 1); print("the freight hand is called"); nl(); }
+        else if (eq("cls")) out(4, 1);
+        else if (eq("ver")) { print("BaseCore 1.0"); nl(); }
+        else { print("unknown command"); nl(); }
+    }
+}

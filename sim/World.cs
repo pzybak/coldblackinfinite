@@ -66,7 +66,7 @@ public partial class World
         BodyNow = BodyNext; SiteNow = SiteNext; BodyAt = Now + Dt;
         foreach (var k in Wrecks) if (People.Any(p => p.Frame == k.Id)) RunCpu(k.Computer, true, new WreckBus(k, k.Computer));
         foreach (var p in People) { Interact(p, Dt); Arms(p, Dt); Move(p, Dt); ClearPlate(p); Live(p, Dt); if (!p.Pos.Finite) { p.Pos = new(0, 1, 2); p.Vel = D3.Zero; } }
-        Squatters(Dt); Locks(Dt); HabLocks(Dt); Now += Dt; Slow(); Scan(); Warn(); Traffic(); if (_scan % 60 == 0) { Harbour(); Boats(); } if (_scan % 60 == 29 && !Mirror) { Charge(1); Hires(); } if (_scan % 6 == 0) Tidy(); Rounds(); Bases(); Renew(); if (People.Any() && People.All(p => p.Asleep)) SkipNight();
+        Squatters(Dt); Locks(Dt); HabLocks(Dt); BaseCpus(); Now += Dt; Slow(); Scan(); Warn(); Traffic(); if (_scan % 60 == 0) { Harbour(); Boats(); } if (_scan % 60 == 29 && !Mirror) { Charge(1); Hires(); } if (_scan % 6 == 0) Tidy(); Rounds(); Bases(); Renew(); if (People.Any() && People.All(p => p.Asleep)) SkipNight();
     }
     void RunCpu(Computer_ c, bool power, IBus bus) { if (!power) { c.Running = false; return; } if (!c.Running) { c.Running = true; c.Cpu.Reset(); } c.Cpu.Bus = bus; c.Cpu.Clock = Now; c.Cpu.Run(Dt); }
     void Slow()
@@ -183,8 +183,8 @@ public partial class World
     }
 
     // ================================================================== commands
-    public Computer_? Comp(Player p, int i) { if (Ship_(p.Frame) is { } s || (s = RoomOf(p).ship ?? Beside(p)) != null) return i >= 0 && i < s.Computers.Length ? s.Computers[i] : null; return null; }
-    public Computer_? TermOf(Player p) => !p.AtTerminal ? null : Wrecks.FirstOrDefault(w => w.Id == p.TermAt)?.Computer ?? Ship_(p.TermAt)?.Computers[p.TermIdx];
+    public Computer_? Comp(Player p, int i) { if (TermModule(p) is { } bm) return CompOf(bm); if (Ship_(p.Frame) is { } s || (s = RoomOf(p).ship ?? Beside(p)) != null) return i >= 0 && i < s.Computers.Length ? s.Computers[i] : null; return null; }
+    public Computer_? TermOf(Player p) => !p.AtTerminal ? null : TermModule(p) is { } bm ? CompOf(bm) : Wrecks.FirstOrDefault(w => w.Id == p.TermAt)?.Computer ?? Ship_(p.TermAt)?.Computers[p.TermIdx];
     void Handle(Player p, Cmd cmd)
     {
         if (cmd is CRespawn) { Respawn(p); return; } if (cmd is CCheat ch) { Cheat(p, ch.Line); return; }
@@ -206,7 +206,7 @@ public partial class World
             case CTrade t: Trade(p, t); Tidy(); break;   // the hold's grid follows what was bought or sold at once, so a save between ticks is whole
             case CKey k: if (TermOf(p) is { } tc && tc.Term.Keys.Count < 256) { tc.Term.Keys.Enqueue(k.Ch); tc.Cpu.Raise(2); } break;
             case CLeaveTerminal: if (p.AtTerminal) StandFromTerminal(p); p.AtTerminal = false; break;
-            case CFlash f when p.AtTerminal && f.Source.Length <= MaxSource && Comp(p, f.Computer) is { } c: Install(p, c, Prepare(f, c.Cpu.Mem.Length)); break;
+            case CFlash f when p.AtTerminal && f.Source.Length <= MaxSource && Comp(p, f.Computer) is { } c: Install(p, c, Prepare(f, c.Cpu.Mem.Length, Bare(f, c))); break;
             case CLoad l when p.AtTerminal && Comp(p, l.Flash.Computer) is { } c: Install(p, c, l); break;
             case CDebug d when p.AtTerminal && Comp(p, d.Computer) is { } c:
                 switch (d.What) { case "pause": c.Cpu.Paused = true; break; case "run": if (c.Cpu.Paused) { c.Cpu.Paused = false; c.Cpu.Step(); } break; case "step": c.Cpu.Paused = true; c.Cpu.Step(); break; case "reset": c.Cpu.Reset(); c.Term.Put(12); break; case "break": if (!c.Cpu.Breaks.Remove(d.V) && c.Cpu.Breaks.Count < 16) c.Cpu.Breaks.Add(d.V); break;
@@ -214,14 +214,16 @@ public partial class World
         }
     }
     /// <summary>Builds a program. It touches nothing in the world, so a server can do it on another thread.</summary>
-    public static CLoad Prepare(CFlash f, int words)
+    public static CLoad Prepare(CFlash f, int words, bool bare)
     {
         if (f.Lang == "stock") return new(f, null, "");
-        try { bool bare = f.Computer != 0; var asm = f.Lang == "lc" ? Compiler.ToAsm(f.Source, bare) : f.Source; var img = Assembler.Build(asm, words); return img.Words.Length == 0 ? new(f, null, "line 0: nothing to load") : new(f, img, ""); } catch (BuildError e) { return new(f, null, e.Message); }
+        try { var asm = f.Lang == "lc" ? Compiler.ToAsm(f.Source, bare) : f.Source; var img = Assembler.Build(asm, words); return img.Words.Length == 0 ? new(f, null, "line 0: nothing to load") : new(f, img, ""); } catch (BuildError e) { return new(f, null, e.Message); }
     }
+    /// <summary>Whether a program for this computer is a whole image of its own (a ship's door PLC, a base computer) rather than a program for the stock OS to run.</summary>
+    public static bool Bare(CFlash f, Computer_ c) => f.Computer != 0 || c.Device == "base";
     void Install(Player p, Computer_ c, CLoad l)
     {
-        var f = l.Flash; if (f.Lang == "stock") { Ship.FlashStock(c, f.Computer == 0 ? "latticeos.asm" : "interlock.lc"); c.Term.Put(12); Event("build", p.Id, 1, "Stock firmware restored"); return; }
+        var f = l.Flash; if (f.Lang == "stock") { Ship.FlashStock(c, c.Device == "base" ? "basecore.lc" : f.Computer == 0 ? "latticeos.asm" : "interlock.lc"); c.Term.Put(12); Event("build", p.Id, 1, "Stock firmware restored"); return; }
         if (l.Image is not { } img) { Event("build", p.Id, 0, l.Error); return; } if (img.Origin + img.Words.Length > c.Cpu.Mem.Length) { Event("build", p.Id, 0, "This program is too large for the computer"); return; } c.Source = f.Source; c.Lang = f.Lang; c.Cpu.Breaks.Clear();
         if (img.Origin == 0) { Array.Clear(c.Cpu.Mem); c.Cpu.RomTop = 0; c.Cpu.Load(img.Words); c.Cpu.Reset(); Event("build", p.Id, 1, $"Flashed {img.Words.Length} words over the whole machine"); }
         else { c.Cpu.Write(Compiler.OsHook, 0); Array.Clear(c.Cpu.Mem, Compiler.OsProgramOrigin, Math.Min(0x2000, c.Cpu.Mem.Length - Compiler.OsProgramOrigin - 256)); c.Cpu.Load(img.Words, img.Origin); Event("build", p.Id, 1, $"Loaded {img.Words.Length} words at 0x{img.Origin:X4}. Type run at the prompt"); }

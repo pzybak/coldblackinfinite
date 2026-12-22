@@ -764,6 +764,23 @@ T("bases: modules wear as the base runs and work worse past half worn; spare par
     for (int h = 0; h < 48; h++) { w.Now += 3600; w.RunBase(core); } var all = w.BaseOf(core); Console.WriteLine($"        48 h with a drone: wear {string.Join(" ", all.Select(m => $"{m.Kind} {m.Wear:0.00}"))}; steel left {rf.Bin.GetValueOrDefault("steel")}");
     Is(all.Sum(m => m.Wear) < 0.6 * all.Count - 0.6, "the drone mended too little"); Is(rf.Bin.GetValueOrDefault("steel") is > 0 and < 10, "the drone used no steel, or all of it");
 });
+T("bases: a base computer's stock firmware reads the base and switches its modules from the prompt; a program of your own flashed over it runs the base", () =>
+{
+    var w = Landed(out var s, out var b, out var p); var f = s.LandedAt; var g0 = w.FramePose(f); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var c = (g0.rot.Inv() * (s.Pos + side * (s.Def.Envelope.Max.X + 14) - g0.pos)).With(1, 0);
+    Module M(string k, D3 off) { var at = c + off; var m = new Module { Id = w.NextModule++, Kind = k, Owner = p.Id, OwnerName = p.Name, Frame = f, Pos = at.With(1, w.Floor(f, at)), At = w.Now, Name = "Prompt base" }; w.Modules.Add(m); return m; }
+    var core = M("core", D3.Zero); var bat = M("battery", new(4, 0, 0)); bat.Charge = 40; var so = M("solar", new(-4, 0, 0)); var pad = M("pad", new(0, 0, -9)); var pc = M("computer", new(0, 0, 4));
+    p.Seated = false; p.Frame = f; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Slot = -1; var stand = pc.Pos + new D3(0, 0, 1.3); p.Pos = stand.With(1, w.Floor(f, stand)); var aim = pc.Pos + new D3(0, 1.16, 0.36) - p.Eye; p.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p.Pitch = Math.Asin(aim.Norm().Y); w.Tick();
+    Is(w.Look(p) is { Use: "use the terminal" }, $"screen: {w.Look(p)}"); w.Submit(p.Id, new CInput(new() { Use = true })); w.Tick(); w.Submit(p.Id, new CInput(default)); Run(w, 0.5); Is(p.AtTerminal && w.TermOf(p) == pc.Comp, $"not at the terminal: {p.AtTerminal} {p.TermAt}");
+    void Type(string t) { foreach (var ch in t) { w.Submit(p.Id, new CKey(ch)); w.Tick(); } Run(w, 0.6); }
+    string Screen() => pc.Comp!.Term.Text();
+    Type("stat\n"); Console.WriteLine("        " + Screen().Replace("\n", "\n        ")); Is(Screen().Contains("power") && Screen().Contains("kWh"), "no stat on the screen");
+    int si = w.BaseOf(core).IndexOf(so); Type("mods\n"); Is(Screen().Contains("solar"), "mods lists no solar array"); Type($"off {si}\n"); Is(!so.On, $"off {si} left the array on"); Type($"on {si}\n"); Is(so.On, "on did not switch it back");
+    Type("off 0\n"); Is(core.On, "the core was switched off"); Type("freight\n"); Is(pad.Part >= World.FreightHours, "freight did not call the freight hand");
+    var src = "void main() { while (1) { if (in(256) < 500) out(896 + 2, 0); else out(896 + 2, 1); } }";   /* a program of the player's own: the array off while the store is under 50 kWh */
+    w.Submit(p.Id, new CFlash(0, src, "lc")); w.Tick(); Run(w, 0.3); Is(!so.On, $"the player's program did not run: solar on {so.On}, screen {Screen()[^Math.Min(80, Screen().Length)..]}");
+    w.Submit(p.Id, new CFlash(0, "", "stock")); w.Tick(); Run(w, 0.5); Type("ver\n"); Is(Screen().Contains("BaseCore"), "stock firmware not restored");
+    bat.Charge = 0; core.Charge = 0; Run(w, 0.3); bool was = so.On; Type("on 2\n"); Is(so.On == was, "the computer ran without power");
+});
 T("bases: a hab fills from the base's tanks; in through its lock, breathing without a suit, and out again; its walls stand in the way; without power its air goes stale; you wake there when you die on its world", () =>
 {
     var w = Landed(out var s, out var b, out var p); p.Seated = false; p.SuitOn = true; p.Slot = -1; var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var f = s.LandedAt;
@@ -1468,7 +1485,7 @@ T("first hour, played through the same inputs a person has", () =>
     w.Submit("p1", new CShip("auto", 2)); double t = 0; while (!(s.Dock == DockState.Docked && s.BayP >= 1) && t < 400) { Run(w, 1); t++; } Is(s.Dock == DockState.Docked, $"docked? {s.ApNote} rel {s.Pos - w.SiteNow["home/st0"].pos} hull {s.Hull}"); Is(s.Hull == 100, "clean docking, hull " + s.Hull); Is(Said("docked"), "officer: the terms"); Is(p.Warmth > 40, "cold, not frozen: " + p.Warmth); Console.WriteLine($"        docked after {t} s");
     w.Submit("p1", new CShip("stand")); Run(w, 0.2); s.DoorOpen[3] = s.DoorOpen[4] = true; var bay = w.BayOf(s); bool WalkIn(double x, double z, double max = 12) => bay.Place(new D3(x, 0, z)) is var q && Walk(w, p, q.X, q.Z, max); bool WalkShip(double x, double z) => bay.Out(new D3(x, 0, z)) is var q && Walk(w, p, q.X, q.Z); Is(WalkShip(0, -6.6) && WalkShip(0, 0.1), "corridor " + p.Pos); Is(WalkShip(4.5, 0.1), "dock platform " + p.Pos + p.Frame); Is(p.Frame == "home/st0", "frame " + p.Frame);
     Is(WalkIn(12, 0) && p.Pos.Y < 0.2, "down the steps " + p.Pos); Is(WalkIn(18, 0) && Walk(w, p, 14.6, -4) && Walk(w, p, 14.6, 0), "along the docks " + p.Pos); Is(Walk(w, p, 30.5, 0, 20) && Walk(w, p, 35.5, -4.5) && Walk(w, p, 42.2, -10.3), "board " + p.Pos); Use(w, p, "board", "home/st0"); Is(w.Events.Any(e => e.Text == "board"), "board ui");
-    var c = w.Econ.St("home/st0").Board.FirstOrDefault(c => c.Kind == "haul"); if (c != null) { w.Submit("p1", new CTrade("accept", c.Id)); Run(w, 0.1); Is(w.Players[0].Jobs.Count == 1, "accepted"); }
+    var c = w.Econ.St("home/st0").Board.FirstOrDefault(c => c.Kind == "haul" && s.CargoBulk() + Items.Get(c.Good).Bulk * c.Qty <= s.HoldMax); /* one that fits her hold, as a person would pick */ if (c != null) { w.Submit("p1", new CTrade("accept", c.Id)); Run(w, 0.1); Is(w.Players[0].Jobs.Count == 1, "accepted"); }
     Is(w.Refused(w.Players[0]) == false, "ok"); p.Credits = 5000; w.Submit("p1", new CTrade("pay", "", w.Players[0].Loan.Payment)); Run(w, 0.1); Is(w.Players[0].Loan.NextDue > 90000, "paid");
     // and fly the cargo to another station
     Is(Walk(w, p, 35.5, -4.5) && Walk(w, p, 30.5, 0) && Walk(w, p, 14.6, 0, 20) && Walk(w, p, 14.6, -4) && WalkIn(18, 0, 20) && WalkIn(12, 0) && WalkShip(4.5, 0.1) && WalkShip(0.2, 0.1) && WalkShip(0, -3) && WalkShip(0, -6.6) && WalkShip(0.8, -6.8), "back aboard " + p.Pos); Use(w, p, "seat", s.Id); s.DoorOpen[3] = false; w.Submit("p1", new CShip("launch")); Run(w, 14 + World.BayVent + 1); Is(s.Dock == DockState.Free, "launched " + s.Dock);
