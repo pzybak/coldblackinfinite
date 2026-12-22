@@ -64,7 +64,7 @@ public partial class World
         for (int i = 0; i < def.Doors.Count; i++) if (!DoorIsOpen(frame, i)) Add(def.Doors[i].Box);
         if (def.Parts.Count > 0) foreach (var f in def.Fixtures) if (f.Kind == Fx.Part && !PartGone(frame, f.Idx)) Add(f.Box);
         foreach (var r0 in RigsAt(frame)) foreach (var b in Solid(r0)) Add(b);
-        if (via == null && IsGround(frame)) foreach (var m in Modules) if (m.Frame == frame) Add(BoxOf(m));
+        if (via == null && IsGround(frame)) foreach (var m in Modules) if (m.Frame == frame) foreach (var sb in Solids(m)) Add(sb);
         if (via == null && IsGround(frame) && !_aiming) foreach (var v in Rovers) if (v.Frame == frame && v.Rider == "") foreach (var rb in RoverBoxes(v)) if (rb.Hits(q)) _near.Add(rb);
         foreach (var d in Lying(frame)) if (d.Big != "" && BoxOf(d) is var b && b.Hits(q) && !Underfoot(frame, b, via)) Add(b);
     }
@@ -112,6 +112,7 @@ public partial class World
         var (s, room) = RoomOf(p); if (s != null && room >= 0) { pressure = s.P(room); temp = s.Rooms[room].Temp; return s.Good(room) > 0.45; }   // pressure is all the gas; only the part that is not foul outside air keeps somebody alive
         if (DenAirAt(p) is >= 0 and var den) { pressure = den; temp = 14; return den > 0.45; }
         if (OutpostAir(p) is { } oa) { pressure = oa; temp = oa > 0.5 ? 18 : OutsideTemp(p); return pressure > 0.45; }
+        if (HabAir(p) is var (hp, hok, ht)) { pressure = hp; temp = ht; return hok; }   // in a base's hab
         if (SealedAir(p)) { pressure = 1; temp = 19; return true; }   // under a sealed city's glass
         if (InStation(p)) { pressure = BayOf(p.Frame, DefOf(Site(p.Frame)!).RoomAt(p.Pos)) is { } bay ? DefOf(Site(p.Frame)!) is { Tubes: true } td && td.Berths[bay].Place(InBay(p.Frame, bay)?.Def.TubeTo ?? StructureDef.TubeIn).Has(p.Pos) ? TubeAir(p.Frame, bay) : BayAir(p.Frame, bay) : 1; temp = 19 - 60 * (1 - pressure); return pressure > 0.45; }   // a bay is only as full as its pumps have made it
         temp = OutsideTemp(p); if (GroundBody(p.Frame) is >= 0 and var gb) { pressure = Sys.Bodies[gb].SurfaceP / 101325; return Air.Fit(Sys.Bodies[gb]); } pressure = 0; return false;

@@ -50,7 +50,7 @@ A base is a set of **modules** set down on the ground near one another. Every mo
 ## Stages
 
 1. **The flow model and the first modules** (built first): base core, battery bank, air tanks, solar array, cell charger, power line to extractors. Kits, setting them down, the console, saving, tests. Modules stand outside; nobody lives in them yet.
-2. **Living there:** the hab and its airlock (its own frame, as an outpost's rooms are), breathing the base's air, sleeping and waking there.
+2. **Living there** (built): the hab, standing in the ground frame (its walls solid, a deck inside, `sim/BaseHab.cs`), with a lock on its front that cycles by itself for somebody at its outer door and from panels inside; its room takes air from the base's air tanks, filled from air bottles by hand, loses a little all the time and some at each pump-out, and goes stale without power; a bunk to sleep in. Still to come: waking there after death.
 3. **Air and water from the ground:** ice in the ground from the seed, the ice drill, the melter, the electrolyser.
 4. **The machine:** reactor, ore silo and conveyors, refinery, greenhouse, landing pad and freight hand, wear and the maintenance drone.
 5. **Automation:** the base's computer on the data bus, as on ships, for those who want to program it.

@@ -68,7 +68,7 @@ public partial class World
     public double Floor(string frame, D3 l, bool rocks = true)
     {
         int i = GroundBody(frame); if (i < 0) return double.NegativeInfinity; var (fp, _, fr, _) = FramePose(frame); var b = Sys.Bodies[i]; var w = fp + fr * l - BodyNow[i]; double r = w.Length; var up = w / r;
-        var n = BodyRot(i, BodyAt).Inv() * up; double above = r - b.R - (rocks ? b.Land.Solid(n) : b.Land.Height(n)); above = Math.Min(above, r - b.R - b.Land.Sea + Wade); double y = l.Y - above / Math.Max(0.5, (fr * D3.Up).Dot(up)); return rocks ? Math.Max(y, PlaceRocks(frame, l)) : y;
+        var n = BodyRot(i, BodyAt).Inv() * up; double above = r - b.R - (rocks ? b.Land.Solid(n) : b.Land.Height(n)); above = Math.Min(above, r - b.R - b.Land.Sea + Wade); double y = l.Y - above / Math.Max(0.5, (fr * D3.Up).Dot(up)); return rocks ? Math.Max(Math.Max(y, PlaceRocks(frame, l)), Modules.Count > 0 ? HabFloor(frame, l) : double.NegativeInfinity) : y;
     }
     /// <summary>How deep somebody stands in water too deep to stand in: they tread it, head and shoulders out, m.</summary>
     public const double Wade = 1.3;

@@ -73,7 +73,59 @@ def charger():
         s.node(f"cell{i}", (x, 0.88, 0.43)); s.cyl((x, 0.88, 0.43), (x, 1.08, 0.43), 0.055, "paint_orange", 14); s.cyl((x, 1.08, 0.43), (x, 1.11, 0.43), 0.03, "steel", 10); s.node("body")
     band(s, -0.56, 0.56, 1.25, 1.3, 0.43, "paint_teal"); handle(s, 0, 0.3, 0.47, 0.26); return s
 
-KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal")
+def hab():
+    """A hab: one room behind an airlock on its front (sim/BaseHab.cs gives the sizes: the room x ±2.88, z -2.33 to 0.83, the lock x ±0.83, z 0.95 to 2.33, the deck at 0.2, doors 1 m by 2.1 m).
+    Outside white composite panels on ribs, a window in each side, a lamp over the outer door; inside pale panelling, a lit strip down the ceiling, a bunk, a table and two stools, a locker. Each door is two halves that slide apart (nodes door_in_l, door_in_r, door_out_l, door_out_r)."""
+    s = new("bm_hab", 805); s.limit, s.reach = 8.0, 4.0; D = 0.2
+    s.box(-3.0, 3.0, 0, D, -2.45, 0.95, "steel_dark", 0.01); s.box(-0.95, 0.95, 0, D, 0.95, 2.45, "steel_dark", 0.01); s.box(-2.86, 2.86, D - 0.004, D, -2.31, 0.81, "rubber_floor", 0); s.box(-0.81, 0.81, D - 0.004, D, 0.97, 2.31, "rubber_floor", 0)
+    def wall(x0, x1, y0, y1, z0, z1, inner_face, win=None):
+        """A wall slab: composite outside, panelling on the face given ('x-', 'x+', 'z-', 'z+' is the inside), with a window cut where asked (z0, z1, y0, y1 of the glass along a side wall)."""
+        if win:
+            wz0, wz1, wy0, wy1 = win
+            for (a0, a1, b0, b1) in ((z0, wz0, y0, y1), (wz1, z1, y0, y1), (wz0, wz1, y0, wy0), (wz0, wz1, wy1, y1)): s.box(x0, x1, b0, b1, a0, a1, "paint_white", 0.01)
+            s.box(x0 + 0.04, x1 - 0.04, wy0, wy1, wz0, wz1, "glass_dark", 0); s.box(x0 - 0.01, x1 + 0.01, wy0 - 0.05, wy0, wz0 - 0.05, wz1 + 0.05, "steel_dark", 0.005)
+        else: s.box(x0, x1, y0, y1, z0, z1, "paint_white", 0.01)
+    wall(-3.0, -2.88, 0, 2.85, -2.45, 0.95, "x+", (-1.6, -0.2, 1.05, 1.85)); wall(2.88, 3.0, 0, 2.85, -2.45, 0.95, "x-", (-1.6, -0.2, 1.05, 1.85)); wall(-3.0, 3.0, 0, 2.85, -2.45, -2.33, "z+")
+    s.box(-3.05, 3.05, 2.73, 2.9, -2.5, 1.0, "paint_white", 0.03)   # the roof
+    for x0, x1 in ((-3.0, -0.5), (0.5, 3.0)): s.box(x0, x1, 0, 2.85, 0.83, 0.95, "paint_white", 0.01)
+    s.box(-0.5, 0.5, 2.3, 2.85, 0.83, 0.95, "paint_white", 0.01)
+    for x in (-0.95, 0.83): s.box(x, x + 0.12, 0, 2.62, 0.95, 2.45, "paint_white", 0.01)
+    s.box(-1.0, 1.0, 2.5, 2.68, 0.9, 2.5, "paint_white", 0.03)
+    for x0, x1 in ((-0.95, -0.5), (0.5, 0.95)): s.box(x0, x1, 0, 2.62, 2.33, 2.45, "paint_white", 0.01)
+    s.box(-0.5, 0.5, 2.3, 2.62, 2.33, 2.45, "paint_white", 0.01)
+    for z in (-2.42, -1.3, -0.1, 0.92):   # ribs round the outside: up each side and over the roof
+        for x0, x1 in ((-3.05, -3.0), (3.0, 3.05)): s.box(x0, x1, 0.15, 2.9, z - 0.04, z + 0.04, "paint_grey", 0.01)
+        s.box(-3.05, 3.05, 2.9, 2.95, z - 0.04, z + 0.04, "paint_grey", 0.01)
+    for x0, x1 in ((-3.02, -3.0), (3.0, 3.02)): s.box(x0, x1, 0.9, 0.96, -2.45, 0.95, "paint_signal", 0)   # the base's band, down each side
+    s.box(-3.0, 3.0, 0.9, 0.96, -2.47, -2.45, "paint_signal", 0)
+    for z in (0.94, 2.44): s.box(-0.6, 0.6, 2.3, 2.38, z, z + 0.04, "steel_dark", 0.005); s.box(-0.6, -0.52, D, 2.38, z, z + 0.04, "steel_dark", 0.005); s.box(0.52, 0.6, D, 2.38, z, z + 0.04, "steel_dark", 0.005)   # door frames
+    s.box(-0.4, 0.4, 2.42, 2.48, 2.45, 2.52, "glow_amber", 0)   # the lamp over the outer door
+    s.box(0.61, 0.83, 1.2, 1.5, 2.45, 2.5, "paint_dark", 0.01); s.box(0.65, 0.79, 1.27, 1.45, 2.5, 2.505, "glow_panel", 0)   # the panel outside
+    s.box(0.79, 0.83, 1.2, 1.5, 1.52, 1.78, "paint_dark", 0.01); s.box(0.785, 0.79, 1.27, 1.45, 1.56, 1.74, "glow_panel", 0)   # in the lock
+    s.box(0.61, 0.83, 1.2, 1.5, 0.78, 0.83, "paint_dark", 0.01); s.box(0.65, 0.79, 1.27, 1.45, 0.775, 0.78, "glow_panel", 0)   # in the room by the inner door
+    handle(s, 2.0, 0.6, 0.98, 0.28)
+    s.box(-2.86, 2.86, 0.21, 2.71, -2.33, -2.31, "paint_ivory", 0); [s.box(x - 0.02, x + 0.02, 0.21, 2.71, -2.33, 0.81, "paint_ivory", 0) for x in (-2.86, 2.86)]   # panelling
+    s.box(-2.0, 2.0, 2.68, 2.71, -1.4, -1.2, "glow_lamp", 0); s.box(-0.5, 0.5, 2.46, 2.49, 1.5, 1.8, "glow_lamp", 0)   # ceiling light strips
+    s.box(-2.82, -0.9, D, 0.45, -2.3, -1.4, "steel_dark", 0.02); s.soft(-2.8, -0.92, 0.45, 0.62, -2.28, -1.42, "paint_navy", 0.04, 0.01, 6); s.soft(-2.75, -2.35, 0.6, 0.72, -2.2, -1.5, "paint_white", 0.04, 0.01, 6)   # the bunk, its pillow
+    s.box(1.0, 2.4, 0.95, 1.0, -2.1, -1.0, "walnut", 0.01); s.cyl((1.7, D, -1.55), (1.7, 0.95, -1.55), 0.05, "steel", 10)   # the table
+    for x in (1.3, 2.1): s.cyl((x, D, -0.6), (x, 0.62, -0.6), 0.03, "steel", 8); s.cyl((x, 0.62, -0.6), (x, 0.66, -0.6), 0.18, "paint_dark", 16)   # stools
+    s.box(2.3, 2.85, D, 2.2, -0.1, 0.75, "paint_grey", 0.02); s.box(2.29, 2.3, 0.4, 2.0, 0.0, 0.33, "steel_dark", 0); s.box(2.29, 2.3, 0.4, 2.0, 0.37, 0.7, "steel_dark", 0)   # the locker
+    for side, d in (("in", 0.89), ("out", 2.39)):
+        for half, (x0, x1) in (("l", (-0.5, 0.0)), ("r", (0.0, 0.5))):
+            s.node(f"door_{side}_{half}", (x0 if half == "l" else x1, D, d)); s.box(x0, x1, D, 2.3, d - 0.035, d + 0.035, "paint_grey", 0.008); s.box(x0 + 0.08, x1 - 0.08, 1.4, 1.9, d - 0.04, d + 0.04, "glass_dark", 0.004); s.box(x0 + 0.02, x1 - 0.02, 1.0, 1.06, d - 0.04, d + 0.04, "hazard", 0)
+    s.node("body"); return s
+def tanks():
+    """Air tanks: two tall white bottles in a dark frame on a skid, a manifold between them, the filling valve with its gauge at the front right, the pack-up handle at the front left."""
+    s = new("bm_tanks", 806); feet(s, 1.5, 1.1)
+    for x in (-0.4, 0.4): s.lathe((x, 0.25, -0.05), (0, 1, 0), [(0, 0), (0, 0.32), (0.08, 0.4), (1.5, 0.4), (1.7, 0.3), (1.78, 0.12), (1.82, 0)], "paint_white", 32); s.lathe((x, 1.0, -0.05), (0, 1, 0), [(0, 0.405), (0.1, 0.405)], "paint_sea", 32)
+    for y in (0.3, 1.9): s.box(-0.85, 0.85, y, y + 0.08, -0.55, 0.5, "steel_dark", 0.01)
+    for x in (-0.82, 0.82):
+        for z in (-0.52, 0.47): s.box(x - 0.03, x + 0.03, 0.3, 1.98, z - 0.03, z + 0.03, "steel_dark", 0.005)
+    s.cyl((-0.4, 2.02, -0.05), (0.4, 2.02, -0.05), 0.04, "steel", 10); s.cyl((0, 2.02, -0.05), (0, 2.02, 0.4), 0.035, "steel", 10); s.cyl((0, 2.02, 0.4), (0.45, 1.1, 0.55), 0.03, "steel", 8)
+    s.box(0.3, 0.6, 0.85, 1.15, 0.5, 0.6, "paint_dark", 0.02); s.lathe((0.45, 1.0, 0.6), (0, 0, 1), [(0, 0.08), (0.03, 0.08), (0.03, 0)], "brass", 16); s.box(0.38, 0.52, 1.17, 1.24, 0.55, 0.6, "glow_green", 0)
+    handle(s, -0.45, 0.4, 0.62, 0.26); s.node("body"); return s
+
+KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal", hab="paint_signal", tanks="paint_sea")
 def kit(kind):
     """The crate a module comes in, 0.9 x 0.75 x 0.7 (sim/Heavy.cs SizeOf): white composite, rubber corners, two handles, a band in the module's colour and a stencil panel."""
     def go():
@@ -87,4 +139,4 @@ def kit(kind):
         return s
     return go
 
-ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, **{"big_kit_" + k: kit(k) for k in KITS}}
+ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, **{"big_kit_" + k: kit(k) for k in KITS}}

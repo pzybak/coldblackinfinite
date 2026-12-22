@@ -1,7 +1,7 @@
 namespace ColdBlack.Sim;
 
 /// <summary>What a kind of base module is: its size standing on the ground (x across its front, y up, z front to back), the power it makes at full sun and draws while it works, what it stores, and the parts of it that can be used.</summary>
-public sealed record ModuleDef(string Kind, string Name, D3 Size, double Sun, double Idle, double Work, double Store, (string part, D3 at, D3 size)[] Parts)
+public sealed record ModuleDef(string Kind, string Name, D3 Size, double Sun, double Idle, double Work, double Store, (string part, D3 at, D3 size)[] Parts, double Tank = 0)
 {
     /// <summary>The item a module is bought, carried and packed up as.</summary>
     public string Kit => "kit_" + Kind;
@@ -9,7 +9,11 @@ public sealed record ModuleDef(string Kind, string Name, D3 Size, double Sun, do
     public static readonly ModuleDef Battery = new("battery", "Battery bank", new(2.2, 1.3, 1.1), 0, 0, 0, 60, new[] { ("port", new D3(0.7, 0.85, 0.57), new D3(0.3, 0.3, 0.1)), ("base", new D3(-0.75, 0.35, 0.57), new D3(0.35, 0.35, 0.1)) });
     public static readonly ModuleDef Solar = new("solar", "Solar array", new(3.6, 2.4, 2.0), 4.5, 0, 0, 0, new[] { ("base", new D3(0, 0.55, 0.45), new D3(0.5, 0.4, 0.3)) });
     public static readonly ModuleDef Charger = new("charger", "Cell charger", new(1.2, 1.4, 0.9), 0, 0.05, 2.0, 0, new[] { ("rack", new D3(0, 1.0, 0.47), new D3(0.8, 0.35, 0.1)), ("base", new D3(0, 0.3, 0.47), new D3(0.35, 0.3, 0.1)) });
-    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger };
+    /// <summary>A hab: a room to live in behind a lock on its front (sim/BaseHab.cs gives its walls and rooms).</summary>
+    public static readonly ModuleDef Hab = new("hab", "Hab", new(6.0, 2.85, 4.9), 0, 0.5, 0.5, 0, new[] { ("panel_out", new D3(0.72, 1.35, 2.48), new D3(0.22, 0.3, 0.06)), ("panel", new D3(0.8, 1.35, 1.65), new D3(0.06, 0.3, 0.26)), ("panel_in", new D3(0.72, 1.35, 0.8), new D3(0.22, 0.3, 0.06)), ("bunk", new D3(-1.85, 0.5, -1.85), new D3(1.9, 0.6, 0.85)), ("base", new D3(2.0, 0.6, 0.98), new D3(0.35, 0.35, 0.1)) });
+    /// <summary>Air tanks: the base's air, m³ at a breathing pressure, filled by hand from air bottles.</summary>
+    public static readonly ModuleDef Tanks = new("tanks", "Air tanks", new(1.6, 2.1, 1.2), 0, 0, 0, 0, new[] { ("valve", new D3(0.45, 1.0, 0.62), new D3(0.3, 0.3, 0.1)), ("base", new D3(-0.45, 0.4, 0.62), new D3(0.35, 0.35, 0.1)) }, 200);
+    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger, Hab, Tanks };
     public static ModuleDef Of(string kind) => All.First(d => d.Kind == kind);
     public static bool IsKit(string id) => id.StartsWith("kit_") && All.Any(d => d.Kit == id);
 }
@@ -24,6 +28,8 @@ public class Module
     public double Part; public int Cells;
     /// <summary>A core: when its base was last worked out, and what it made and drew then (kW).</summary>
     public double At, Gen, Draw;
+    /// <summary>Air tanks: the air in them, m³. A hab: the air in its room, m³; how stale it has gone, 0 to 1; its lock's pressure (0 to 1, atm), which way it is cycling, and which of its doors stand open.</summary>
+    public double Air, Gas, Stale, LockP; public int Goal; public bool In, Out;
     public ModuleDef Def => ModuleDef.Of(Kind);
 }
 
@@ -70,7 +76,7 @@ public partial class World
         have = Math.Clamp(have - work * run * dt / 3600, 0, max);
         foreach (var c in chargers) { c.Part += (c.Def.Work - c.Def.Idle) * run * dt / 3600 / CellKwh; while (c.Part >= 1 && c.Cells < RackCells) { c.Part -= 1; c.Cells++; } if (c.Cells >= RackCells) c.Part = 0; }
         foreach (var r in RigsOn(b)) { if (!r.On) continue; Settle(r); double want = (CellLife - r.Power) / 3600 * RigKw, give = Math.Min(want, Math.Max(0, have - max * 0.1)); if (give <= 0) continue; r.Power += give * 3600 / RigKw; have -= give; }   /* the extractors take what is left over a tenth */
-        Share(b, have); core.Gen = gen; core.Draw = idle + work * run;
+        Share(b, have); core.Gen = gen; core.Draw = idle + work * run; Breathe(b, dt, have > 0);
     }
     /// <summary>Spreads a base's power over its stores by how much each holds.</summary>
     static void Share(List<Module> b, double kwh) { double max = b.Sum(m => m.Def.Store); foreach (var m in b) m.Charge = max > 0 ? kwh * m.Def.Store / max : 0; }
@@ -88,7 +94,7 @@ public partial class World
         if (near != null && near.Frame != p.Frame && Spot(near.Frame) is { } hg)   /* the player stands in another ground frame than the base: the module goes in the base's */
         { frame = near.Frame; at = hg.Rot.Inv() * (wb - hg.Origin); var f2 = (hg.Rot.Inv() * (Spot(p.Frame)!.Rot * fw)).With(1, 0).Norm(); turn = ((int)Math.Round(Math.Atan2(-f2.X, -f2.Z) / (Math.PI / 2)) % 4 + 4) % 4; m.Turn = turn; foot = BoxOf(m); }
         double lo = double.MaxValue, hi = double.MinValue; foreach (var (x, z) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1), (0, 0) }) { var c = at + new D3(x * foot.Size.X / 2, 0, z * foot.Size.Z / 2); double h = Floor(frame, c, false); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
-        if (hi - lo > 0.9) return ("the ground is too steep here", at, turn, frame); at = at.With(1, hi - 0.05); m.Pos = at; m.Frame = frame; var box = BoxOf(m);
+        if (hi - lo > (d.Kind == "hab" ? HabSlope : 0.9)) return ("the ground is too steep here", at, turn, frame); at = at.With(1, hi - 0.05); m.Pos = at; m.Frame = frame; var box = BoxOf(m);
         if (InCity(frame, at)) return ("not in a city", at, turn, frame);
         foreach (var o in ModulesAt(frame)) if (BoxOf(o).Grow(0.3).Hits(box)) return ($"the {o.Def.Name.ToLower()} is in the way", at, turn, frame);
         foreach (var v in Rovers) if (v.Frame == frame && RoverBoxes(v).Any(rb => rb.Hits(box))) return ($"the {v.Def.Noun()} is in the way", at, turn, frame);
@@ -111,8 +117,8 @@ public partial class World
     /// <summary>The module part a ray from the eye meets first, and how far along.</summary>
     public (string key, double t)? ModuleRay(string frame, D3 o, D3 dir)
     {
-        (string, double)? best = null; foreach (var m in ModulesAt(frame)) { var b = BoxOf(m); if ((b.Closest(o) - o).LengthSq > 25) continue; double tb = b.Ray(o, dir); if (double.IsInfinity(tb) || tb > Player.Reach + 0.5) continue; string key = $"bm{m.Id}.body"; double t = tb;
-            foreach (var (part, at, size) in m.Def.Parts) { double tp = PartBox(m, at, size).Grow(0.03).Ray(o, dir); if (tp - 0.1 < t) { t = tp - 0.1; key = $"bm{m.Id}.{part}"; } } if (best == null || t < best.Value.Item2) best = (key, t); }
+        (string, double)? best = null; foreach (var m in ModulesAt(frame)) { var b = BoxOf(m); if ((b.Closest(o) - o).LengthSq > 25) continue; double tb = double.PositiveInfinity; foreach (var sb in Solids(m)) tb = Math.Min(tb, sb.Ray(o, dir)); string key = $"bm{m.Id}.body"; double t = tb;
+            foreach (var (part, at, size) in m.Def.Parts) { double tp = PartBox(m, at, size).Grow(0.03).Ray(o, dir); if (tp - 0.1 < t) { t = tp - 0.1; key = $"bm{m.Id}.{part}"; } } if (t <= Player.Reach + 0.5 && (best == null || t < best.Value.Item2)) best = (key, t); }
         return best;
     }
     (Module m, string part)? ModuleKey(string key) { int d = key.IndexOf('.'); if (d < 3 || !int.TryParse(key[2..d], out int id)) return null; var m = Modules.FirstOrDefault(x => x.Id == id); return m == null ? null : (m, key[(d + 1)..]); }
@@ -129,6 +135,11 @@ public partial class World
             case "core": return new(key, $"{core?.Name ?? m.Name}  {power}", "", 0, $"{Kw(m.Gen)} in, {Kw(m.Draw)} out, {b.Count} modules");
             case "battery": { bool has = p.InHand == "icell", room = kwh < max - CellKwh * 0.5; return new(key, $"Battery bank  {power}", part == "port" && has && room && core != null ? "fit industrial cell" : "", 0.8, part != "port" ? "" : core == null ? "not joined to a base" : !room ? "full" : has ? "" : Want(p, "icell"), Tool: true); }
             case "solar": { double sun = core != null && Spot(m.Frame) is { } g ? Math.Max(0, SunOver(g.Body, (g.Origin + g.Rot * m.Pos).Norm()).sin) : 0; return new(key, $"Solar array  {Kw(m.Def.Sun * sun)} of {Kw(m.Def.Sun)}", "", 0, sun <= 0 ? "the sun is down" : core == null ? "not joined to a base" : ""); }
+            case "hab": { var lg = HabGoal(m, part); string st = $"Airlock  {(m.In ? RoomP(m) : m.LockP) * 100:0}% atm{(m.Goal < 0 ? ", pumping out" : m.Goal > 0 ? ", filling" : m.Out ? ", outer door open" : m.In ? ", inner door open" : "")}";
+                if (part == "bunk") { var ha = HabAir(p); return new(key, $"Bunk  room {RoomP(m) * 100:0}% atm{(m.Stale > 0.3 ? ", stale" : "")}", ha is { ok: true } ? "sleep" : "", 0.5, ha is { ok: true } ? "" : "the air is not fit to sleep in"); }
+                if (part.StartsWith("panel")) return new(key, st, lg is null ? "" : lg < 0 ? "pump out and open the outer door" : "fill and open the inner door", 0, lg < 0 && !SuitWorks(p) && part != "panel_out" ? "vacuum outside: you have no suit on" : core == null ? "not joined to a base" : !(Stored(b).kwh > 0) ? "no power" : "");
+                return new(key, $"Hab  room {RoomP(m) * 100:0}% atm", "", 0, core == null ? "not joined to a base" : ""); }
+            case "tanks": { var (air, amax) = AirOf(b); bool has = p.InHand == "airtank"; return new(key, $"Air tanks  {air:0} of {amax:0} m³", part == "valve" && has && air < amax - BottleAir * 0.5 ? "empty an air bottle into them" : "", 1.2, part != "valve" ? "" : air >= amax - BottleAir * 0.5 ? "full" : has ? "" : Want(p, "airtank"), Tool: true); }
             case "charger": return new(key, $"Cell charger  {m.Cells} of {RackCells} charged{(m.Cells < RackCells ? $", next {m.Part * 100:0}%" : "")}", part == "rack" && may && m.Cells > 0 && free ? "take a charged cell" : m.On ? "switch off" : "switch on", 0.4, whose != "" ? whose : part == "rack" && m.Cells > 0 && !p.Fits("icell") ? "your pack is full" : core == null ? "not joined to a base" : "");
         }
         return new(key, m.Def.Name, "");
@@ -136,8 +147,11 @@ public partial class World
     void DoModule(Player p, string key)
     {
         if (ModuleKey(key) is not var (m, part)) return; var core = CoreOf(m); if (core != null) RunBase(core);
+        if (part == "base" && m.Kind == "hab" && People.Any(q => InHab(q.Frame, q.Pos + q.Up * 0.6)?.hab == m)) { Tell(p, "Somebody is inside it"); return; }
         if (part == "base") { if (!May(p, m.Owner) || p.Load != null || m.Kind == "core" && core != null && BaseOf(core).Count > 1) return; if (m.Kind == "charger" && m.Cells > 0) return; Modules.Remove(m); if (core != null && m != core) { var b = BaseOf(core); Share(b, Math.Min(Stored(b).kwh, Stored(b).max)); } p.Load = new() { Big = m.Def.Kit, Items = new() { [m.Def.Kit] = 1 } }; Event("clunk", p.Id, 1); return; }
         if (m.Kind == "battery" && part == "port") { if (core == null || !p.Has("icell")) return; var b = BaseOf(core); var (kwh, max) = Stored(b); if (kwh > max - CellKwh * 0.5) return; p.Give("icell", -1); Share(b, Math.Min(max, kwh + CellKwh)); Event("clunk", p.Id, 0.8); return; }
+        if (m.Kind == "hab") { if (part == "bunk") { if (HabAir(p) is { ok: true }) p.Asleep = true; return; } if (part.StartsWith("panel") && HabGoal(m, part) is { } g && core != null && Stored(BaseOf(core)).kwh > 0) Ask(m, g); return; }
+        if (m.Kind == "tanks" && part == "valve") { if (!p.Has("airtank")) return; var b = core != null ? BaseOf(core) : new() { m }; var (air, amax) = AirOf(b); if (air > amax - BottleAir * 0.5) return; p.Give("airtank", -1); Draw_(b, -BottleAir); Event("pump", p.Id, 0.6); return; }
         if (m.Kind == "charger") { if (!May(p, m.Owner)) return; if (part == "rack" && m.Cells > 0) { if (!p.Fits("icell")) { Tell(p, "Your pack is full"); return; } m.Cells--; p.Give("icell"); Event("pick", p.Id, 1); } else { m.On = !m.On; Event("switch", p.Id, 1); } }
     }
 }
