@@ -32,7 +32,7 @@ public partial class Ui
             var pl = Row(side); L(pl, "Plan by", Dim, 14); Choice(pl, "Least fuel", ship?.JumpFewest == false, () => { M.Send(new CShip("routeby", 0)); }); Choice(pl, "Fewest jumps", ship?.JumpFewest == true, () => { M.Send(new CShip("routeby", 1)); });
             if (StarSel != "" && StarSel != here.Id && W.Stars.Get(StarSel) is { } to)
             {
-                Head(to.Name, side); bool been = ship?.Been.Contains(to.Id) == true || to.Id == StarSystem.Home; Para(side, $"{to.Kind.Class} star, {to.Catalog}. {here.To(to):#,0.0} ly from here, in {Owners(to.Claim)}.{(been ? " Visited." : "")}", Dim, 13);
+                Head(to.Name, side); bool been = ship?.Been.Contains(to.Id) == true || to.Id == StarSystem.Home; Para(side, $"{to.Kind.Class} star, {to.Catalog}. {here.To(to):#,0.0} ly from here, in {Owners(to.Claim)}.{(been ? " Visited." : "")}", Dim, 13); Para(side, ChartLine(to), W.ChartedStar(to.Id) ? Dim : Amber, 13);
                 var route = RouteTo(to.Id, out bool ready);
                 if (!ready) Para(side, "Plotting the route...", Dim, 14);
                 else if (route == null) Para(side, $"No route at {mass:0} t: no chain of stars each within {range:0.0} ly reaches it, or it is further than the navigation computer can plot. A lighter ship jumps further: sell cargo, or carry less fuel.", Red, 14);

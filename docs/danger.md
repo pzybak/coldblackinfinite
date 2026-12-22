@@ -1,17 +1,28 @@
 # Exploration and danger: decisions and plan
 
-Not built yet. This records the user's calls of 23 December 2026 and a plan that follows them. Combat itself (shields, hits on specific parts, weapons, fighting on foot) is in the design document's Combat section.
+Exploration's first part is built (below); danger is not. This records the user's calls of 23 December 2026 and a plan that follows them. Combat itself (shields, hits on specific parts, weapons, fighting on foot) is in the design document's Combat section.
 
 ## Exploration
 **Decisions:**
 - Chart data is sold through a **cartographers' guild**: a desk at many stations, not every one, plus its own offices in settled frontier systems.
+- **Hybrid chart:** the route planner and the chart know which stars sell fuel, so fuel routing works everywhere. Nothing else about an uncharted system shows until somebody sells its data.
+- **A small discovery notice** pops up when you reach or scan a system nobody has charted: brief and pleasing, not a big banner, since it happens a lot.
+- **You choose what to sell:** the guild desk lists your unsold systems, and you pick which to sell. A system kept back stays secret, and stays yours to sell first later (unless someone else sells it first).
 - Being **first** in a system is bragging rights. The discoverer's name goes on the star in everyone's chart. Every visit adds detail to the shared map, for everyone.
+
+**Built (23 December):** `sim/Charts.cs`, `client/src/HudFound.cs`, `client/src/UiGuild.cs`, `client/src/StarMapCharts.cs`, tests in `tests/Charts.cs`.
+- A system claimed by any faction is charted already. A wild one is uncharted until somebody sells the guild a survey of it (`World.Discovered`, saved and sent to every client).
+- **Surveys:** arriving in an uncharted system starts a survey (`Player.Surveys`). Passing within 40 radii of a world (at least 20,000 km) scans it. Setting down on one surveys it on the ground.
+- **The notice:** each first sighting puts up a small card at the top of the screen (UNCHARTED SYSTEM, WORLD SCANNED, GROUND SURVEYED, FIRST TO CHART) with a soft two-note chime. It lasts 2.6 to 4.2 s; worlds seen together share a card.
+- **Guild desks:** every orbital station in a frontier system, home's first station, and two in five of the rest. The desk is a section of the station's contracts terminal, listing each unsold survey with its own Sell button, plus Sell all. Pay: 450 cr per system (a quarter of that if somebody charted it first), 120 per new world, 380 per world landed on, times 1 + ly from home / 150. A first system 113 ly out with one world fetches about 1,200 cr. To be balanced in the balance pass.
+- **The chart** (the star panel) says "Uncharted. Nothing is known of it but its light", whether it sells fuel, and once charted, by whom and how many worlds are known.
+- **Not yet:** a guild office with its own fittings in stations; the discoverer's name drawn on the galaxy chart itself; survey contracts; detail that unlocks on the chart (stations and markets of a charted wild system).
 
 **Plan:**
 - **What you carry:** a ship records what it sees: the star, the worlds it passed close enough to scan, wrecks, seams, places to land. That record is cargo with no mass, kept until sold.
 - **Who pays:** the guild pays by how new the data is (nobody has sold this system before, or nobody has sold it lately), by distance from settled space, and by detail (a world landed on and assayed is worth more than one glimpsed from the arrival point).
 - **First discovery:** selling data on a system nobody has sold before puts your name on it, server-wide. The name is held in the sparse galaxy state, so it costs nothing for the systems nobody has reached.
-- **The shared map:** sold data fills everyone's chart: which stars sell fuel, which have stations, what the wilds hold. Until someone sells a system, the chart shows only what can be seen from afar: star kind and brightness. Unexplored space is honestly unknown, and explorers make the map useful for traders.
+- **The shared map:** sold data fills everyone's chart: which stars sell fuel, which have stations, what the wilds hold. Until someone sells a system, the chart shows only what can be seen from afar (star kind and brightness) and whether it sells fuel. Unexplored space is honestly unknown, and explorers make the map useful for traders.
 - **Jobs:** the guild posts survey contracts to wild systems (scan these worlds, assay a seam, find a wreck) as cross-system work, using the existing contract system (`sim/Abroad.cs`).
 
 ## Danger
