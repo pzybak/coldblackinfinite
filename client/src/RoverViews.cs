@@ -73,7 +73,7 @@ public partial class Main
             have.V = v; have.Visible = true; have.Transform = t; have.Tick(w, P, v.Rider != "" || mine, mine, dt);
         }
         Grounds(); float sp = P.Rides == "" ? 0 : (float)P.Vel.With(1, 0).Length, push = P.Rides == "" ? 0 : Mathf.Abs((float)P.In.Z), amb = Set.Ambience * 2;
-        float top = (float)VehicleDef.OfId(P.Rides).Top, pitch = P.Rides.StartsWith("bk") ? 1.25f : 1;   /* a bike's motor is smaller and runs faster */
+        float top = (float)VehicleDef.OfId(P.Rides).Top, pitch = P.Rides.StartsWith("bk") ? 1.25f : P.Rides.StartsWith("hl") ? 0.72f : 1;   /* a bike's motor is smaller and runs faster, a hauler's bigger and slower */
         Snd.Loop("rover_motor", P.Rides == "" ? 0 : (0.05f + 0.16f * Mathf.Min(1, sp / top) + 0.1f * push) * amb, pitch * (0.55f + 0.8f * Mathf.Min(1, sp / top) + 0.1f * push)); Snd.Loop("rover_roll", P.Rides == "" || P.Grounded == 0 ? 0 : 0.3f * Mathf.Min(1, sp / 5) * amb, 0.7f + 0.5f * Mathf.Min(1, sp / 12));
     }
 }
