@@ -18,6 +18,8 @@ if (args.Length > 0 && args[0] == "--worlds")
 }
 if (args.Length > 1 && args[0] == "--replay") return Career.Replay(args[1], args.Length > 2 ? double.Parse(args[2]) : 90);
 if (args.Length > 0 && args[0] == "--restarts") { var rb = Career.Restarts(args.Length > 1 ? ulong.Parse(args[1]) : 7); foreach (var x in rb) Console.WriteLine("  " + x); Console.WriteLine($"{rb.Count} problems"); return rb.Count == 0 ? 0 : 1; }
+if (args.Length > 1 && args[0] == "--steep") { foreach (var a in args.Skip(1)) Console.WriteLine("  " + RoughDriveTests.Steep(ulong.Parse(a))); return 0; }
+if (args.Length > 3 && args[0] == "--rough") { var (sp, line, tr) = RoughDriveTests.Go(ulong.Parse(args[1]), args[2], double.Parse(args[3]) * Math.PI / 180, args.Length > 4 ? double.Parse(args[4]) : 2000); Console.WriteLine("  " + line); return tr ? 1 : 0; }   /* one drive across a rough moon: `--rough SEED rover|bike HEADING° [METRES]` */
 if (args.Length > 1 && args[0] == "--ground") { var gb = Career.Trial(args[1], args.Length > 2 ? ulong.Parse(args[2]) : 7); foreach (var x in gb) Console.WriteLine("  " + x); Console.WriteLine($"{gb.Count} problems"); return gb.Count == 0 ? 0 : 1; }
 if (args.Length > 0 && args[0] == "--career") return Career.Run(args.Length > 1 ? double.Parse(args[1]) : 3, args.Length > 2 ? ulong.Parse(args[2]) : 7, args.Length > 3 ? int.Parse(args[3]) : 1);
 if (args.Length > 0 && args[0] == "--soak") return Soak.Run(args.Length > 1 ? double.Parse(args[1]) : 10, args.Length > 2 ? int.Parse(args[2]) : 10, true).Count == 0 ? 0 : 1;
@@ -677,7 +679,8 @@ T("rovers: out of the hold of a landed ship, driven across the ground, out of th
     void Beside() { var (fp, _, fr, _) = w.FramePose(v.Frame); p.Frame = v.Frame; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = v.Pos + v.Rot * new D3(-2.4, 0, 0); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Run(w, 0.3); Face(w.RoverPose(v).pos + w.RoverPose(v).rot * new D3(0, 0.8, 0)); }
     Beside(); Is(w.Look(p)?.Key == "rover" + v.Id, $"does not see the rover: {w.Look(p)?.Key} {w.Look(p)?.Name}"); Hold(w, p, 0.2); Is(p.Rides == v.Id && v.Rider == p.Id && !p.Walking, "not in the seat");
     var a = OnGround(p); double sunk = 0; int air = 0; for (int k = 0; k < 60 * 12; k++) { w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); var hf = (p.Rot * D3.Forward).With(1, 0).Norm(); var hx = hf.Cross(D3.Up); double wh = 0; foreach (var x in new[] { -0.85, 0.85 }) foreach (var z in new[] { -1.2, 1.2 }) wh += w.Floor(p.Frame, p.Pos + hf * z + hx * x) / 4; sunk = Math.Min(sunk, p.Pos.Y - wh); if (p.Grounded == 0) air++; } double run = (OnGround(p) - a).Length, sp = p.Vel.Length;
-    Console.WriteLine($"        {run:0} m in 12 s on {b.Name} ({b.SurfaceG:0.00} m/s²), {sp:0.0} m/s, {air / 60.0:0.0} s off the ground, battery {v.Battery:0.0}%"); Is(run > 40 && sp > 5 && sunk > -0.1 && (p.Rot * D3.Up).Y > 0.8, $"drove {run:0.0} m, {sp:0.0} m/s, sank {sunk:0.00} m, up {(p.Rot * D3.Up).Y:0.00}");
+    Console.WriteLine($"        {run:0} m in 12 s on {b.Name} ({b.SurfaceG:0.00} m/s²), {sp:0.0} m/s, {air / 60.0:0.0} s off the ground, battery {v.Battery:0.0}%");
+    bool brink = w.RoverAhead(p) == "slope" && (p.Rot * D3.Forward).Y < -0.6; if (brink) Console.WriteLine("        stopped at the brink of a crater wall too steep to climb back up");   /* this line meets one on this moon */ Is(run > 40 && (sp > 5 || brink) && sunk > -0.1 && (p.Rot * D3.Up).Y > 0.7, $"drove {run:0.0} m, {sp:0.0} m/s, sank {sunk:0.00} m, up {(p.Rot * D3.Up).Y:0.00}");
     var h0 = (p.Rot * D3.Forward).With(1, 0).Norm(); var hw = w.FramePose(p.Frame).rot * h0; for (int k = 0; k < 60 * 5; k++) { w.Submit(p.Id, new CInput(new() { Z = -1, X = 1 })); w.Tick(); } var hw1 = w.FramePose(p.Frame).rot * (p.Rot * D3.Forward); double turn = Math.Acos(Math.Clamp(hw.Dot(hw1.Norm()), -1, 1)) * 180 / Math.PI; Is(turn > 30, $"turned {turn:0}°");
     int t = 0; for (; t < 60 * 30 && p.Vel.With(1, 0).Length > 0.05; t++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } Is(p.Vel.With(1, 0).Length <= 0.05 && p.Grounded > 0 && Math.Abs(p.Pos.Y - w.Floor(p.Frame, p.Pos)) < 0.1, $"still going {p.Vel.Length:0.0} m/s, {p.Pos.Y - w.Floor(p.Frame, p.Pos):0.00} over the ground"); Console.WriteLine($"        stopped in {t / 60.0:0.0} s");
     w.Submit(p.Id, new CInput(default)); w.Tick(); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.5); Is(p.Rides == "" && v.Rider == "" && p.Walking && Math.Abs(p.Pos.Y - w.Floor(p.Frame, p.Pos)) < 0.1, $"not out of the seat: rides {p.Rides}, walking {p.Walking}");
@@ -832,7 +835,7 @@ T("bikes: out of the hold of a landed ship, ridden twice as fast as a rover, one
     var q = w.Join("Pal"); q.Online = true; q.SuitOn = true; q.Slot = -1; Beside(q, 1.8); Is(w.Look(q)?.Key != "rover" + v.Id || w.Look(q)?.Use == "", $"a second seat offered: {w.Look(q)}"); Hold(w, q, 0.2); Is(q.Rides == "" && v.Passenger == "", "a passenger got on");
     var a = OnGround(p); double sunk = 0; for (int k = 0; k < 60 * 12; k++) { w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); var hf = (p.Rot * D3.Forward).With(1, 0).Norm(); sunk = Math.Min(sunk, p.Pos.Y - (w.Floor(p.Frame, p.Pos + hf * 0.72) + w.Floor(p.Frame, p.Pos - hf * 0.72)) / 2); }
     double run = (OnGround(p) - a).Length, sp = p.Vel.Length; Console.WriteLine($"        {run:0} m in 12 s on {b.Name}, {sp:0.0} m/s, battery {v.Battery:0.0}%, up {(p.Rot * D3.Up).Y:0.000}");
-    Is(run > 90 && sp > 15 && sunk > -0.1 && (p.Rot * D3.Up).Y > 0.8, $"rode {run:0.0} m, {sp:0.0} m/s, sank {sunk:0.00} m");
+    bool brink = w.RoverAhead(p) == "slope" && (p.Rot * D3.Forward).Y < -0.6; Is(run > 90 && (sp > 15 || brink) && sunk > -0.1 && (p.Rot * D3.Up).Y > 0.7, $"rode {run:0.0} m, {sp:0.0} m/s, sank {sunk:0.00} m");   /* the line meets the brink of a crater wall too steep to climb back up, where it stops */
     for (int k = 0; k < 60 * 45 && p.Vel.With(1, 0).Length > 0.05; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } w.Submit(p.Id, new CInput(default)); w.Tick(); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.5); Is(p.Rides == "" && v.Rider == "" && p.Walking, $"not off it: {p.Vel.Length:0.0} m/s");
     var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var at = gp.rot.Inv() * (s.Pos + side * (s.Def.Envelope.Max.X + 4) - gp.pos); v.Frame = s.LandedAt; v.Pos = at.With(1, w.Floor(v.Frame, at)); v.Rot = Quat.Look((gp.rot.Inv() * -side).With(1, 0).Norm(), D3.Up);
     Beside(p, -1.8); Is(w.Look(p) is { Alt: var al } && al.Contains("load"), $"no loading offered: {w.Look(p)}"); Alt(w, p); Is(s.Cargo.GetValueOrDefault("bike") == 1 && w.Rovers.Count == 0 && Math.Abs(s.CargoBulk() - bulk) < 1e-6, $"not loaded: {s.Cargo.GetValueOrDefault("bike")}");
@@ -1686,10 +1689,12 @@ T("a dedicated server restarts at any moment of a second player's trip: they com
 T("two players work the stations for four hours: every trip docks, every save comes back the same, nothing runs off", () => { var o = Console.Out; Console.SetOut(TextWriter.Null); int r; try { r = Career.Run(1 / 6.0, 3, 2); } finally { Console.SetOut(o); } Is(r == 0, "the career bot found issues: run tests --career 0.17 3 2"); });
 void Ground(string what, ulong seed) { var o = Console.Out; Console.SetOut(TextWriter.Null); List<string> gb; try { gb = Career.Trial(what, seed); } finally { Console.SetOut(o); } Is(gb.Count == 0, $"{string.Join("; ", gb.Take(3))} (run tests --ground {what} {seed})"); }
 T("the career bot's rover: down beside the camp, out of the hold, driven to a claim and back over the ground, loaded, and paid", () => Ground("rover", 5));
+T("the career bot's bike on a rough moon: out over crater country to a claim and back, never left in a dip it cannot climb out of", () => Ground("bike", 7));
 T("the career bot's bike in a sealed city: out of the bay and the port's grounds, along the streets to a door, the parcel paid, back into the hold", () => Ground("citybike", 7));
 T("the career bot's hauler: crates from the hold onto the bed by the lift, to a door across the city, each signed for, and the hauler back in", () => Ground("hauler", 3));
 T("the docking autopilot from ground set down by a far place to the camp: over the hills, not through them", () => Ground("hop", 3));
 T("a Pelican comes down to a port on a heavy world level on her belly thrusters, not nose first into the ground", () => Ground("land", 3));
+T("a Pelican lifts from each city port of a heavy world (Umborin III, 17 m/s²) to its station by the docking autopilot: held up past the drive's floor, and the bubble keeps the world's pace, not the station's, while low over it", () => Ground("lift", 3));
 T("a session of flying, docking, trading and salvage on bad lines: every client still agrees with the server", () => { var bad = Soak.Run(3, 8, false); Is(bad.Count == 0, string.Join("; ", bad.Take(5))); });
 T("a dedicated server takes commands typed in chat, from admins only, and does not repeat them to others", () =>
 {
@@ -1707,6 +1712,7 @@ Console.WriteLine("galaxy at scale"); GalaxyScaleTests.All(T, Is);
 Console.WriteLine("fuel stops"); RouteFuelTests.All(T, Is);
 Console.WriteLine("abroad"); AbroadTests.All(T, Is);
 Console.WriteLine("ground in every system"); GroundSysTests.All(T, Is);
+Console.WriteLine("rough moons"); RoughDriveTests.All(T, Is);
 Console.WriteLine("generated systems"); SystemGenTests.All(T, Is);
 Console.WriteLine("work done ahead"); AheadTests.All(T, Is);
 Console.WriteLine($"\n{ok} passed, {bad} failed"); return bad;

@@ -17,8 +17,8 @@ public partial class World
     public Quat BodyRot(int i, double t) { var b = Sys.Bodies[i]; return Quat.Axis(D3.Right, b.Tilt) * Quat.Axis(D3.Up, t % b.Spin / b.Spin * 2 * Math.PI); }
     /// <summary>Velocity of the ground (or the air, or the frame turning with the body) at a point, at a time.</summary>
     public D3 SurfaceVel(int i, D3 pos, double t) { var b = Sys.Bodies[i]; var w = Quat.Axis(D3.Right, b.Tilt) * D3.Up * (2 * Math.PI / b.Spin); return Sys.BodyVel(i, t) + w.Cross(pos - Sys.BodyPos(i, t)); }
-    /// <summary>How high a body's ground frame reaches: GroundFrame, or over the height where supercruise drops out if its air pushes that higher.</summary>
-    public static double FrameTop(Body b) => Math.Max(GroundFrame, Floor0(b) * 1.15);
+    /// <summary>How high a body's ground frame reaches: GroundFrame, or if its air pushes the drive's floor higher, past the 1.3 floors the autopilot climbs to before it starts the drive, so flight assist holds her up all the way there (a Pelican on Umborin III's 17 m/s² stopped climbing where the frame ended and fell with it).</summary>
+    public static double FrameTop(Body b) => Math.Max(GroundFrame, Floor0(b) * 1.4);
     static double Floor0(Body b) => b.SurfaceP <= 0 ? ScFloor : b.Landable ? Math.Max(ScFloor, b.ScaleH * Math.Log(Math.Max(1, b.SurfaceP / ThinAir))) : Math.Max(ScFloor, Air.Top(b));
     /// <summary>The landable body whose ground frame a point is in, or -1.</summary>
     public int Over(D3 pos) { for (int i = 1; i < Sys.Bodies.Count; i++) { var b = Sys.Bodies[i]; if (b.Landable && (BodyNow[i] - pos).Length - b.R < FrameTop(b)) return i; } return -1; }
