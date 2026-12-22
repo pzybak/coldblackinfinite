@@ -160,7 +160,7 @@ public partial class World
     /// <summary>Out of the hold of a landed ship onto the ground beside her: by the airlock if there is room, else round her. True if it went.</summary>
     bool Deploy(Player p, Dictionary<string, int> from, string kind = "rover")
     {
-        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault(kind) < 1) return false; if (Unregistered(p)) return true; var K = VehicleDef.Of(kind); string nm = K.Noun(), Nm = K.Noun(true);
+        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault(kind) < 1) return false; var K = VehicleDef.Of(kind); string nm = K.Noun(), Nm = K.Noun(true);
         if (s.Dock == DockState.Docked && K.Body.Max.Y > TallInBay && GateOut(s, K) is var (oat, oface))
         {   // too tall for the bay's fittings: her crane sets it down on the grounds outside the bay's gate
             var ov = new Rover { Id = $"{K.IdTag}{_nextRover++}", Kind = kind, Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = Site(s.DockedAt)!.Ground, Pos = oat, Rot = Quat.Look(oface, D3.Up) };
@@ -194,14 +194,14 @@ public partial class World
     public string? Charger(Rover v)
     {
         if (v.Rider != "" || v.Battery >= 100) return null; var (vp, _) = RoverPose(v); var o = Who(v.Owner);
-        if (Ships.FirstOrDefault(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && (x.Owner == v.Owner || o != null && May(o, x.Owner)) && (x.Pos - vp).LengthSq < 80 * 80 && EnvGap(x, vp) < RoverLoad) is { } s) return s.Name;
+        if (Ships.FirstOrDefault(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && x.SysId == SysHere && (x.Owner == v.Owner || o != null && May(o, x.Owner)) && (x.Pos - vp).LengthSq < 80 * 80 && EnvGap(x, vp) < RoverLoad) is { } s) return s.Name;
         foreach (var st in Sys.Sites) { if (st.Type != "Outpost" || st.Ground != v.Frame) continue; var (sp, _, sr, _) = FramePose(st.Id); if ((sr.Inv() * (vp - sp)).With(1, 0).Length < RoverPost) return st.Name; }
         return null;
     }
     /// <summary>How near the middle of an outpost a parked rover charges from its posts, m.</summary>
     public const double RoverPost = 90;
     /// <summary>Parked rovers beside a landed ship of their owner's, or at an outpost, take charge, seconds at a time.</summary>
-    void Charge(double dt) { foreach (var v in Rovers) if (Charger(v) != null) v.Battery = Math.Min(100, v.Battery + dt * 100 / (RoverCharge * 60)); }
+    void Charge(double dt) { foreach (var v in Rovers) if (InSysOf(v.Frame, () => Charger(v)) != null) v.Battery = Math.Min(100, v.Battery + dt * 100 / (RoverCharge * 60)); }
     /// <summary>What is carried in both hands goes on the tray of a parked rover, behind what is there, if there is room.</summary>
     void OnTray(Player p, Rover v)
     {

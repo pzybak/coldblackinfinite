@@ -30,7 +30,7 @@ public partial class World
     /// <summary>A rover hired at this desk, set down outside. False, having said why, if it could not be.</summary>
     bool Hire(Player p, string sid, Func<int, bool> pay)
     {
-        if (!HiresRovers(sid) || Unregistered(p)) return false; if (HiredBy(p) != null) { Tell(p, "You already have a rover on hire"); return false; }
+        if (!HiresRovers(sid)) return false; if (HiredBy(p) != null) { Tell(p, "You already have a rover on hire"); return false; }
         var s = Site(sid)!; var spot = HireSpot(s); if (spot == null) { Tell(p, "No room outside to set a rover down just now"); return false; }
         if (!pay(HireDeposit)) return false; var (at, face) = spot.Value;
         Rovers.Add(new Rover { Id = $"rv{_nextRover++}", Owner = p.Id, OwnerName = p.Name, Frame = s.Ground, Pos = at, Rot = Quat.Look(face, D3.Up), HireFrom = sid, HiredAt = Now });
@@ -48,7 +48,7 @@ public partial class World
     {
         foreach (var v in Rovers.Where(v => v.HireFrom != "" && v.Rider == "" && v.Passenger == "" && Now - v.HiredAt >= HireDeposit / HireHour * 3600.0).ToList())
         {
-            foreach (var d in v.Tray) { d.Frame = v.Frame; d.Pos = v.Pos + v.Rot * d.Pos.With(1, 0); d.Pos = d.Pos.With(1, Floor(v.Frame, d.Pos)); d.Id = _nextDrop++; d.Expires = Now + 3 * 86400; Lay(d); }
+            Enter(SysOf(v.Frame)); foreach (var d in v.Tray) { d.Frame = v.Frame; d.Pos = v.Pos + v.Rot * d.Pos.With(1, 0); d.Pos = d.Pos.With(1, Floor(v.Frame, d.Pos)); d.Id = _nextDrop++; d.Expires = Now + 3 * 86400; Lay(d); }
             Rovers.Remove(v); if (Who(v.Owner) is { } o) Tell(o, $"The deposit on your hired rover has run out. {NameOf(v.HireFrom)} has fetched it");
         }
     }

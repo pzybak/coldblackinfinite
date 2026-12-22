@@ -59,6 +59,7 @@ public partial class Tester
             var b = w.FirstLanding()!; int i = b.Id; var c = w.BodyNow[i]; var sun = (w.BodyNow[0] - c).Norm(); var side = sun.Cross(D3.Up).Norm(); var up = (side * Math.Cos(past) - sun * Math.Sin(past)).Norm(); double g = b.Land.Surf(w.BodyRot(i, w.Now).Inv() * up);
             s.Dock = DockState.Free; s.DockedAt = ""; s.Super = Sc.Off; s.Pos = c + up * (b.R + g + 1500); s.Vel = s.RefVel = w.SurfaceVel(i, s.Pos, w.Now); var toSun = (sun - up * sun.Dot(up)).Norm(); s.Rot = Quat.Look(toSun * 0.99 - up * 0.12, up); s.Assist = true; s.Throttle = 0; s.AngVel = D3.Zero; p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = s.Def.Seat; p.Rot = Quat.Identity; p.Pitch = 0;
         }, 40);
+        await GroundStars();
     }
     /// <summary>An outpost from its ship, and inside. `tools/shots.sh OUT op-`. Takes whichever outpost has the sun highest.</summary>
     async Task Outposts()

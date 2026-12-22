@@ -13,7 +13,7 @@ public partial class World
     void BaseCpus()
     {
         if (Mirror) return;
-        foreach (var m in Modules) { if (m.Kind != "computer") continue; var c = CompOf(m); var core = CoreOf(m); var b = core != null ? BaseOf(core) : new List<Module> { m }; RunCpu(c, m.On && core != null && Awake(m.Owner) && Stored(b).kwh > 0, new BaseBus(this, b, m)); }
+        foreach (var m in Modules) { if (m.Kind != "computer" || GroundSys(m.Frame) != SysHere) continue; var c = CompOf(m); var core = CoreOf(m); var b = core != null ? BaseOf(core) : new List<Module> { m }; RunCpu(c, m.On && core != null && Awake(m.Owner) && Stored(b).kwh > 0, new BaseBus(this, b, m)); }
     }
 }
 

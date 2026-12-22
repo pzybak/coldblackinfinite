@@ -32,7 +32,7 @@ public partial class World
     Module? WakeHab(Player p, bool bay)
     {
         int died = GroundBody(p.Frame); bool Fit(Module h) => h.Owner == p.Id && h.Kind == "hab" && RoomP(h) >= 0.6 && CoreOf(h) is { } c && Stored(BaseOf(c)).kwh > 0;
-        return Modules.Where(Fit).FirstOrDefault(h => died >= 0 && GroundBody(h.Frame) == died) ?? (bay ? null : Modules.FirstOrDefault(Fit));
+        return Modules.Where(Fit).FirstOrDefault(h => died >= 0 && GroundBody(h.Frame) == died) ?? (bay ? null : Modules.FirstOrDefault(h => Fit(h) && GroundSys(h.Frame) == SysHere));   /* not in another star's system: the clinic here is nearer */
     }
     /// <summary>Wakes somebody in a hab, standing between the bunk and the table, facing the inner door; the inner door shut behind nobody.</summary>
     void WakeIn(Player p, Module h) { p.Frame = h.Frame; p.Pos = h.Pos + Turned(h, new D3(-0.4, HabDeck, -1.1)); p.Rot = Quat.Look(Turned(h, new D3(0, 0, 1)), D3.Up); p.Seated = false; p.SuitOn = false; Tell(p, $"You wake in your hab at {CoreOf(h)?.Name ?? "your base"}."); }

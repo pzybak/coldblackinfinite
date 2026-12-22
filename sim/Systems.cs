@@ -173,9 +173,6 @@ public partial class World
     /// <summary>Every running system's clock moves on to the end of the tick.</summary>
     void Onward() { foreach (var x in Running) { x.BodyNow = x.BodyNext; x.BodyAt = Now + Dt; } SiteNow = SiteNext; }
 
-    /// <summary>Machines left on the ground or on a seam (rovers, extractors, base modules) are kept only at home for now: they run on home's clock. Says so, and true, anywhere else.</summary>
-    bool Unregistered(Player p) { if (SysOf(p) == StarSystem.Home) return false; Tell(p, $"The claims registry has no office in {StarOf(SysOf(p)).Name} yet. Nothing can be set down or hired here"); return true; }
-
     // ---- saving
     List<SysSave> SaveSystems() => Systems.Values.Where(x => x.Id != StarSystem.Home).Select(x => new SysSave { Id = x.Id, Econ = x.Econ, Slept = x.Awake ? Now : x.Slept }).ToList();
     /// <summary>Builds the systems a save has books for, and any a ship or person is in.</summary>

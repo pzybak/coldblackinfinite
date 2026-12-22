@@ -79,7 +79,7 @@ public partial class World
     /// <summary>Sets the extractor a player carries on a seam.</summary>
     void Anchor(Player p, string site, Fixture f)
     {
-        if (p.Load?.Big != "extractor" || RigOn(site, f.Id) != null || DeepLeft(site, f) < 1 || Unregistered(p)) return; if (Rigs.Count(r => r.Owner == p.Id) >= Rules.RigsEach) { Tell(p, $"You already have {Rules.RigsEach} extractors out. Lift one first"); p.HoldDone = true; return; }
+        if (p.Load?.Big != "extractor" || RigOn(site, f.Id) != null || DeepLeft(site, f) < 1) return; if (Rigs.Count(r => r.Owner == p.Id) >= Rules.RigsEach) { Tell(p, $"You already have {Rules.RigsEach} extractors out. Lift one first"); p.HoldDone = true; return; }
         p.Load = null; Rigs.Add(new() { Id = _nextRig++, Owner = p.Id, OwnerName = p.Name, Site = site, Seam = f.Id, Kind = f.Idx, At = Now }); _nRigs = -1; Tell(p, p.Has("icell") ? "Extractor anchored. Fit an industrial cell to start it" : "Extractor anchored. It needs an industrial cell to run"); Event("clunk", p.Id, 1);
     }
     /// <summary>Once a minute: tells owners which of their machines have stopped, once each.</summary>
@@ -88,7 +88,7 @@ public partial class World
         if (Now < _nextRound) return; _nextRound = Now + 60;
         foreach (var r in Rigs)
         {
-            if (r.Warned || !Awake(r.Owner)) continue; var n = Read(r); if (n.State is not (RigState.Full or RigState.NoPower or RigState.WorkedOut) || n.State == RigState.NoPower && r.Power <= 0 && n.Ore == 0) continue;
+            if (r.Warned || !Awake(r.Owner)) continue; Enter(SysOf(r.Site)); var n = Read(r); if (n.State is not (RigState.Full or RigState.NoPower or RigState.WorkedOut) || n.State == RigState.NoPower && r.Power <= 0 && n.Ore == 0) continue;
             Settle(r); r.Warned = true; if (Who(r.Owner) is { } o) Tell(o, $"Extractor at {NameOf(r.Site)} has stopped: {n.State switch { RigState.Full => "its rack is full", RigState.NoPower => "its power cell is flat", _ => "the seam is worked out" }}");
         }
     }

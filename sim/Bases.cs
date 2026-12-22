@@ -94,11 +94,11 @@ public partial class World
     /// <summary>A base's stored power and the most it can hold, kWh.</summary>
     public (double kwh, double max) Stored(List<Module> b) => (b.Sum(m => m.Charge), b.Sum(m => m.Def.Store));
     /// <summary>Extractors close enough to a base to run from its power: its owner's, on the ground, within RigReach of one of its modules.</summary>
-    public List<Rig> RigsOn(List<Module> b) { var at = b.Select(m => OnBody(m.Frame, m.Pos)).ToList(); return Rigs.Where(r => r.Owner == b[0].Owner && IsGround(r.Site) && OnBody(r.Site, SeamOf(r).Box.Center) is var q && at.Any(a => (a - q).Length <= RigReach)).ToList(); }
+    public List<Rig> RigsOn(List<Module> b) { var at = b.Select(m => OnBody(m.Frame, m.Pos)).ToList(); return Rigs.Where(r => r.Owner == b[0].Owner && IsGround(r.Site) && GroundSys(r.Site) == GroundSys(b[0].Frame) && OnBody(r.Site, SeamOf(r).Box.Center) is var q && at.Any(a => (a - q).Length <= RigReach)).ToList(); }
 
     // ---------------------------------------------------------------- running
-    /// <summary>Works out a base up to now, a minute at a time: the sun on its arrays, what its modules draw, its stores, the cells it charges and the extractors it feeds. A base only runs while its owner is in the world.</summary>
-    public void RunBase(Module core)
+    /// <summary>Works out a base up to now, a minute at a time: the sun on its arrays, what its modules draw, its stores, the cells it charges and the extractors it feeds. A base only runs while its owner is in the world. Run in the base's own system (<see cref="RunBase"/>).</summary>
+    void RunBaseHere(Module core)
     {
         double dt = Now - core.At; core.At = Now; if (dt <= 0 || Mirror) return; if (!Awake(core.Owner)) return; var b = BaseOf(core); dt = Math.Min(dt, 3600);
         double sun = Spot(core.Frame) is { } g ? Math.Max(0, SunOver(g.Body, (g.Origin + g.Rot * core.Pos).Norm()).sin) : 0;
@@ -139,7 +139,7 @@ public partial class World
     /// <summary>Sets down the kit the player carries as a module, or says why not and keeps it in hand.</summary>
     bool SetDown(Player p)
     {
-        if (p.Load is not { } l || !ModuleDef.IsKit(l.Big)) return false; if (Unregistered(p)) return true; var (why, at, turn, frame) = Siting(p, l.Big); if (why != "") { Tell(p, char.ToUpper(why[0]) + why[1..]); return true; }
+        if (p.Load is not { } l || !ModuleDef.IsKit(l.Big)) return false; var (why, at, turn, frame) = Siting(p, l.Big); if (why != "") { Tell(p, char.ToUpper(why[0]) + why[1..]); return true; }
         var d = ModuleDef.All.First(x => x.Kit == l.Big); var m = new Module { Id = NextModule++, Kind = d.Kind, Owner = p.Id, OwnerName = p.Name, Frame = frame, Pos = at, Turn = turn, At = Now };
         if (d.Kind == "core") m.Name = $"{p.Name}'s base"; foreach (var c in Modules.Where(c => c.Kind == "core" && c.Owner == p.Id && c.Frame == frame).ToList()) RunBase(c);   /* the base it joins is worked out up to now first */
         Modules.Add(m); p.Load = null; Event("clunk", p.Id, 1); Tell(p, d.Kind switch { "core" => "Base core set down. Modules within 30 m of it join its base", "battery" => "Battery bank set down. Fit industrial cells to charge it", "solar" => "Solar array set down. It charges the base's batteries by day", _ => $"{d.Name} set down" }); return true;
