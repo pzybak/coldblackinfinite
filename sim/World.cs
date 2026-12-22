@@ -8,24 +8,23 @@ public class SaveData
     /// <summary>Which floor plans the save was made with. Older ones have their people and ships moved to the same place in the new plan.</summary>
     public const int Plan = 1; public int Layout;
     public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); [System.Text.Json.Serialization.JsonConverter(typeof(ShipsAtOnce))] public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new();
-    public Dictionary<string, int> Mined = new(), Turns = new(); public List<Drop> Drops = new(); public List<Rig> Rigs = new(); public List<Rover> Rovers = new(); public Rules Rules = new(); public int NextDrop = 1, NextShip = 2, NextRig = 1, NextRaider = 1, NextRover = 1; /* null in saves from before anybody lived in wrecks */ public List<Raider>? Raiders; public double TutorialDone; public Dictionary<string, Bulletin> Prices = new(); public HashSet<string> Charted = new(); public List<Module>? Modules; public int NextModule = 1;
+    public Dictionary<string, int> Mined = new(), Turns = new(); public List<Drop> Drops = new(); public List<Rig> Rigs = new(); public List<Rover> Rovers = new(); public Rules Rules = new(); public int NextDrop = 1, NextShip = 2, NextRig = 1, NextRaider = 1, NextRover = 1; /* null in saves from before anybody lived in wrecks */ public List<Raider>? Raiders; public double TutorialDone; public Dictionary<string, Bulletin> Prices = new(); public HashSet<string> Charted = new(); public List<Module>? Modules; public int NextModule = 1; /* the systems other than home that anybody has been to; null in saves from before there were any */ public List<SysSave>? Systems;
 }
 
 /// <summary>The authoritative game state. Clients submit commands and read; nothing here knows about graphics.</summary>
 public partial class World
 {
     public const double Dt = 1 / 60.0;
-    public ulong Seed; public double Now; public bool Permadeath, Debug; public StarSystem Sys; public Economy Econ = new();
+    public ulong Seed; public double Now; public bool Permadeath, Debug;
     public List<Player> Players = new(); public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public List<Drop> Drops = new(); public Dictionary<string, int> Mined = new();
-    public Dictionary<string, StructureDef> Fields = new(); public D3[] BodyNow = null!, BodyNext = null!; public Dictionary<string, (D3 pos, D3 vel)> SiteNow = new(), SiteNext = new();
+    public Dictionary<string, StructureDef> Fields = new(); public Dictionary<string, (D3 pos, D3 vel)> SiteNow = new(), SiteNext = new();
     public List<GameEvent> Events = new(); Rng _r; int _nextDrop = 1, _nextShip = 2; readonly System.Collections.Concurrent.ConcurrentQueue<(string, Cmd)> _in = new();
     public static readonly string[] OreIds = { "ferrite", "cuprite", "rareearth" };
 
-    World(ulong seed) { Seed = seed; Sys = StarSystem.Generate(seed); _r = new(Rng.Hash(seed, "runtime")); Clockwork(); }
+    World(ulong seed) { Seed = seed; Begin(seed); _r = new(Rng.Hash(seed, "runtime")); Clockwork(); }
     void Clockwork()
     {
-        BodyNow = Sys.Positions(Now); BodyAt = Now; BodyNext = Sys.Positions(Now + Dt); SiteNow = new(); SiteNext = new();
-        foreach (var s in Sys.Sites) { SiteNow[s.Id] = SiteAt(s, Now); SiteNext[s.Id] = SiteAt(s, Now + Dt); }
+        var old = SiteNow; SiteNow = new(); SiteNext = new(); foreach (var x in Systems.Values) if (x.Awake || x == _here) Clock(x); else foreach (var s in x.Sys.Sites) if (old.TryGetValue(s.Id, out var v)) { SiteNow[s.Id] = v; SiteNext[s.Id] = v; }   /* a sleeping system's sites stay where it fell asleep */
     }
     /// <summary>Set by a server: told about a command that went wrong, so one player's mistake cannot stop the game for the rest.</summary>
     public Action<Player, Cmd, Exception>? Fault; /* more than one person can be in this game */ public bool Shared;
@@ -54,24 +53,26 @@ public partial class World
     // ================================================================== the server tick: fixed 60 Hz
     public void Tick()
     {
-        while (_in.TryDequeue(out var q)) { if (Who(q.Item1) is { Online: true } p) { if (Fault == null) Handle(p, q.Item2); else try { Handle(p, q.Item2); } catch (Exception e) { Fault(p, q.Item2, e); } } }
-        BodyNext = Sys.Positions(Now + Dt); SiteNext = new(Sys.Sites.Count); foreach (var s in Sys.Sites) SiteNext[s.Id] = SiteAt(s, Now + Dt);
+        Wake(); while (_in.TryDequeue(out var q)) { if (Who(q.Item1) is { Online: true } p) { Enter(SysOf(p)); if (Fault == null) Handle(p, q.Item2); else try { Handle(p, q.Item2); } catch (Exception e) { Fault(p, q.Item2, e); } } }
+        Ahead();
         foreach (var s in Ships)
         {
-            if (s.Destroyed) continue; if (Parked(s)) { Hold(s, Dt); continue; } s.SysAcc += Dt; if (s.SysAcc >= 0.1) { s.SysAcc -= 0.1; s.Systems(0.1, Now, People.Any(p => p.Charging && RoomOf(p).ship == s)); }
+            if (s.Destroyed || !Ticking(s.SysId)) continue; Enter(s.SysId); if (Parked(s)) { Hold(s, Dt); continue; } s.SysAcc += Dt; if (s.SysAcc >= 0.1) { s.SysAcc -= 0.1; s.Systems(0.1, Now, People.Any(p => p.Charging && RoomOf(p).ship == s)); }
             foreach (var c in s.Computers) RunCpu(c, s.D(c.Device).Powered, new ShipBus(this, s, c)); Fly(s, Dt);
             if (s.Reactor < 100 && !s.Faults.Any(f => f.Target == "Reactor")) s.Reactor = 100;
         }
         // from here on everything is at the end of the tick: ships, bodies and sites agree on the time
-        BodyNow = BodyNext; SiteNow = SiteNext; BodyAt = Now + Dt;
+        Onward();
         foreach (var k in Wrecks) if (People.Any(p => p.Frame == k.Id)) RunCpu(k.Computer, true, new WreckBus(k, k.Computer));
-        foreach (var p in People) { Interact(p, Dt); Arms(p, Dt); Move(p, Dt); ClearPlate(p); Live(p, Dt); if (!p.Pos.Finite) { p.Pos = new(0, 1, 2); p.Vel = D3.Zero; } }
-        Squatters(Dt); Locks(Dt); HabLocks(Dt); BaseCpus(); Now += Dt; Slow(); Scan(); Warn(); Traffic(); if (_scan % 60 == 0) { Harbour(); Boats(); } if (_scan % 60 == 29 && !Mirror) { Charge(1); Hires(); } if (_scan % 6 == 0) Tidy(); Rounds(); Bases(); Renew(); if (People.Any() && People.All(p => p.Asleep)) SkipNight();
+        foreach (var p in People) { Enter(SysOf(p)); Interact(p, Dt); Arms(p, Dt); Move(p, Dt); ClearPlate(p); Live(p, Dt); if (!p.Pos.Finite) { p.Pos = new(0, 1, 2); p.Vel = D3.Zero; } }
+        Enter(StarSystem.Home); Squatters(Dt); Each(() => Locks(Dt)); if (Ticking(StarSystem.Home)) { HabLocks(Dt); BaseCpus(); } Now += Dt; Slow(); Scan(); Warn(); Each(() => Traffic()); if (_scan % 60 == 0) { Harbour(); Boats(); } if (_scan % 60 == 29 && !Mirror && Ticking(StarSystem.Home)) { Charge(1); Hires(); } if (_scan % 6 == 0) Tidy(); if (Ticking(StarSystem.Home)) { Enter(StarSystem.Home); Rounds(); Bases(); Renew(); } if (People.Any() && People.All(p => p.Asleep)) SkipNight(); Look();
     }
     void RunCpu(Computer_ c, bool power, IBus bus) { if (!power) { c.Running = false; return; } if (!c.Running) { c.Running = true; c.Cpu.Reset(); } c.Cpu.Bus = bus; c.Cpu.Clock = Now; c.Cpu.Run(Dt); }
     void Slow()
     {
-        Econ.Ground ??= GroundJob; Econ.Camp ??= (s, r, c) => s.Type == "City" && r.Chance(55) && CityJob(s, r, c) || CampJob(s, r, c); while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); }
+        foreach (var x in Running.ToList()) { if (x.Id == StarSystem.Home) continue; _here = x; Econ.Ground ??= GroundJob; Econ.Camp ??= (s, r, c) => s.Type == "City" && r.Chance(55) && CityJob(s, r, c) || CampJob(s, r, c); while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); } }   /* every other system with somebody in it */
+        Enter(StarSystem.Home); if (!Ticking(StarSystem.Home)) { if (_scan % 3600 == 0) { if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); } }   /* home asleep: only what is everybody's runs, once a minute */
+        else { Econ.Ground ??= GroundJob; Econ.Camp ??= (s, r, c) => s.Type == "City" && r.Chance(55) && CityJob(s, r, c) || CampJob(s, r, c); while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); } }
         if (_scan % 30 == 0) Inspect(); if (_scan % 60 == 0) Brief();
         foreach (var p in People)
         {
@@ -83,14 +84,14 @@ public partial class World
     {
         double skip = hours * 3600; foreach (var s in Ships)
         {
-            if (s.Destroyed || s.Dock != DockState.Free || s.Landed) continue; var n = Nearest(s.Pos, 40000); if (n != null) { var rel = s.Pos - SiteNow[n.Id].pos; s.Pos = SiteAt(n, Now + skip).pos + rel; s.Vel = s.RefVel = SiteAt(n, Now + skip).vel; _grav.Remove(s.Id); continue; }
+            if (s.Destroyed || s.Dock != DockState.Free || s.Landed || !Ticking(s.SysId)) continue; Enter(s.SysId); var n = Nearest(s.Pos, 40000); if (n != null) { var rel = s.Pos - SiteNow[n.Id].pos; s.Pos = SiteAt(n, Now + skip).pos + rel; s.Vel = s.RefVel = SiteAt(n, Now + skip).vel; _grav.Remove(s.Id); continue; }
             if (Parked(s)) { int at = Escort(s); s.Pos += Sys.Positions(Now + skip)[at] - BodyNow[at]; continue; }
             double t = Now; const double h = 4; var g = Sys.Gravity(s.Pos, Sys.Positions(t)); bool dead = false;
             for (int i = 0; i < (int)(skip / h) && !dead; i++) { s.Pos += s.Vel * h + g * (0.5 * h * h); t += h; var bp = Sys.Positions(t); var g1 = Sys.Gravity(s.Pos, bp); s.Vel += (g + g1) * (0.5 * h); g = g1; for (int b = 0; b < bp.Length; b++) if ((bp[b] - s.Pos).Length < Sys.Bodies[b].R) { Destroy(s, $"fell into {Sys.Bodies[b].Name} while the crew slept"); dead = true; } }
             s.RefVel = s.Vel; _grav.Remove(s.Id);
         }
         Now += skip; Clockwork(); Slow(); foreach (var p in People) { if (!p.Asleep) continue; p.Asleep = false; p.Stamina = p.MaxStamina; Event("wake", p.Id, hours); }
-        foreach (var s in Ships) if (s.Dock != DockState.Free) Seat(s); Traffic(true);
+        foreach (var s in Ships) if (s.Dock != DockState.Free && Ticking(s.SysId)) { Enter(s.SysId); Seat(s); } Each(() => Traffic(true));
     }
     string? CantSleep(Player p)
     {
@@ -189,14 +190,15 @@ public partial class World
     {
         if (cmd is CRespawn) { Respawn(p); return; } if (cmd is CCheat ch) { Cheat(p, ch.Line); return; }
         if (cmd is CInput ci) { var m = ci.In; static double F(double v, double l) => double.IsFinite(v) ? Math.Clamp(v, -l, l) : 0; p.In = m with { X = F(m.X, 1), Y = F(m.Y, 1), Z = F(m.Z, 1), Roll = F(m.Roll, 1), LookX = F(m.LookX, 1.5), LookY = F(m.LookY, 1.5) }; return; }
-        if (p.Dead || p.Asleep) { if (cmd is CSay cs) Chat(p, cs.Text); else if (cmd is CItem { What: "wake" }) p.Asleep = false; return; } var ship = RoomOf(p).ship; if (cmd is CShip { What: "target" }) ship ??= ShipAt(p);
+        if (p.Dead || p.Asleep) { if (cmd is CSay cs) Chat(p, cs.Text); else if (cmd is CItem { What: "wake" }) p.Asleep = false; return; } var ship = RoomOf(p).ship; if (cmd is CShip { What: "target" or "course" }) ship ??= ShipAt(p) ?? Mine(p);
         switch (cmd)
         {
             case CFly f when p.Seated && ship != null: Steer(ship, f); break;
-            case CShip c when ship != null && (c.What == "stand" || May(p, ship.Owner)) && (p.Seated || c.What is "tow" or "target"):
+            case CShip c when ship != null && (c.What == "stand" || May(p, ship.Owner)) && (p.Seated || c.What is "tow" or "target" or "course"):
                 switch (c.What)
                 {
                     case "stand": p.Seated = false; p.Vel = D3.Zero; PutAboard(p, ship, ship.Def.Stand); ship.Strafe = ship.Rates = D3.Zero; break;
+                    case "jump": if (ship.Dock == DockState.Free) ToggleJump(ship); break; case "course": if (c.S == "" || Stars.Get(c.S) != null) { ship.JumpDest = c.S == ship.SysId ? "" : c.S; if (ship.Autopilot == 5 && ship.JumpDest == "") ship.Autopilot = 0; } break;
                     case "assist": ship.Assist = !ship.Assist; break; case "gear": ToggleGear(ship); break; case "super": ship.CpuControl = false; if (ship.Autopilot > 0) ship.Autopilot = 0; ToggleSuper(ship); break; case "dock": RequestDock(ship); break; case "launch": Launch(ship); break;
                     case "auto": if (ship.Dock == DockState.Free) { if (ship.D("flight").Powered) SetAutopilot(ship, (int)c.V); else Say(ship, "Flight controls have no power"); } break; case "target": if (Targets().Any(t => t.id == c.S)) { ship.Target = c.S; ship.Cleared = false; if (ship.Autopilot == 2) ship.Autopilot = 0; } break;
                     case "tow": if (ship.Dock == DockState.Free && ship.Super == Sc.Off) { var st = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - ship.Pos).Length)!; (Who(ship.Owner) ?? p).Loan.Debt += RescueFee; Moor(ship, st.Id); Say(ship, $"Ansel Freight tow: delivered to {st.Name}. {RescueFee} cr added to your debt"); } break;
@@ -261,15 +263,15 @@ public partial class World
 
     // ================================================================== saving: the seed, the clock, and what changed
     public static readonly JsonSerializerOptions Json = new() { IncludeFields = true, IgnoreReadOnlyProperties = true, NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
-    public string Save() => JsonSerializer.Serialize(new SaveData { Layout = SaveData.Plan, Seed = Seed, Now = Now, Permadeath = Permadeath, Debug = Debug, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Econ, Mined = Mined, Turns = Turns, Rigs = Rigs, Rovers = Rovers, NextRover = _nextRover, Modules = Modules, NextModule = NextModule, Rules = Rules, Drops = Drops, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip, NextRig = _nextRig, Raiders = Raiders, NextRaider = _nextRaider }, Json);
+    public string Save() => JsonSerializer.Serialize(new SaveData { Layout = SaveData.Plan, Seed = Seed, Now = Now, Permadeath = Permadeath, Debug = Debug, Rand = _r, Players = Players, Ships = Ships, Wrecks = Wrecks, Econ = Systems[StarSystem.Home].Econ, Mined = Mined, Turns = Turns, Rigs = Rigs, Rovers = Rovers, NextRover = _nextRover, Modules = Modules, NextModule = NextModule, Rules = Rules, Drops = Drops, Prices = Prices, Charted = Charted, NextDrop = _nextDrop, NextShip = _nextShip, NextRig = _nextRig, Raiders = Raiders, NextRaider = _nextRaider, Systems = SaveSystems() }, Json);
     /// <summary>With a host, the first player is in the game straight away, as in a game for one. Without, everybody is offline until they join.</summary>
     /// <summary>key says who in the save is sitting here, if it is not the first player.</summary>
     public static World Load(string json, bool host = true, string key = "")
     {
         var d = SaveUpgrade.Read(json);
-        var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Mined = d.Mined, Turns = d.Turns ?? new(), Rigs = d.Rigs ?? new(), Rovers = d.Rovers ?? new(), _nextRover = d.NextRover, Modules = d.Modules ?? new(), NextModule = Math.Max(1, d.NextModule), Rules = d.Rules ?? new(), _nextRig = d.NextRig, Drops = d.Drops, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand, Raiders = d.Raiders ?? new(), _nextRaider = Math.Max(1, d.NextRaider) }; if (d.Raiders == null) foreach (var s in w.Sys.Sites.Where(s => s.Def == "wreck")) w.Occupy(s); w.Replace(); w.Clockwork(); foreach (var k in w.Wrecks) k.Cut ??= new(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; p.Jobs ??= new(); p.Crew ??= new(); }
+        var w = new World(d.Seed) { Now = d.Now, Permadeath = d.Permadeath, Debug = d.Debug, Players = d.Players, Ships = d.Ships, Wrecks = d.Wrecks, Econ = d.Econ, Mined = d.Mined, Turns = d.Turns ?? new(), Rigs = d.Rigs ?? new(), Rovers = d.Rovers ?? new(), _nextRover = d.NextRover, Modules = d.Modules ?? new(), NextModule = Math.Max(1, d.NextModule), Rules = d.Rules ?? new(), _nextRig = d.NextRig, Drops = d.Drops, Prices = d.Prices ?? new(), Charted = d.Charted ?? new(), _nextDrop = d.NextDrop, _nextShip = d.NextShip, _r = d.Rand, Raiders = d.Raiders ?? new(), _nextRaider = Math.Max(1, d.NextRaider) }; w.Unpack(d.Systems); if (d.Raiders == null) foreach (var s in w.Sys.Sites.Where(s => s.Def == "wreck")) w.Occupy(s); w.Replace(); w.Clockwork(); foreach (var k in w.Wrecks) k.Cut ??= new(); foreach (var p in w.Players) { p.AtTerminal = false; p.Asleep = false; p.Jobs ??= new(); p.Crew ??= new(); }
         foreach (var s in w.Ships) foreach (var f in s.Faults) f.Pos = s.Def.Repairable(f.Room, f.Pos, f.Kind == "breach");  // saves from before damage was kept in reach
-        if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) { if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.SiteNow[s.DockedAt].pos + w.SiteRot(w.Site(s.DockedAt)!) * w.BayOf(s).Ship; s.GearT = s.Gear || s.Landed ? 1 : 0; } foreach (var p in w.Players) w.Unstick(p);
+        if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) { w.Enter(s.SysId); if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.SiteNow[s.DockedAt].pos + w.SiteRot(w.Site(s.DockedAt)!) * w.BayOf(s).Ship; s.GearT = s.Gear || s.Landed ? 1 : 0; } foreach (var p in w.Players) { w.Enter(w.SysOf(p)); w.Unstick(p); } w.Enter(StarSystem.Home);
         foreach (var s in w.Sys.Sites) if (s.Def == "station" && w.Econ.Stations.All(x => x.Id != s.Id)) w.Econ.Open(s, w.Sys.CityOf(s.Id)?.Trade ?? 1); else if (s.Def == "station") w.Econ.Shelve(w.Econ.St(s.Id), s.Type, w.Sys.CityOf(s.Id)?.Trade ?? 1); w.Tidy(); if (w.Prices.Count == 0) w.News();
         foreach (var p in w.Players) if (p.Left >= 0) p.Online = false; foreach (var p in w.Players.ToList()) w.Connect(p, host && p == ((key == "" ? null : w.Players.FirstOrDefault(q => q.Key == key)) ?? w.Players[0])); return w;
     }

@@ -56,7 +56,7 @@ public partial class World
             foreach (var s in Ships) if (s.Landed && !s.Destroyed && (s.Pos - wp).LengthSq < 90 * 90 && EnvGap(s, wp) < ShipReach) { Carry(p, s.Id); return true; }
             if ((long)Math.Round(Now / Dt) % 30 == 13 && CityFrame(p.Frame, p.Pos) is { } cf) { if (cf != p.Frame) Carry(p, cf); return true; }   /* in a city: in the frame of the district, along its streets */
             if ((long)Math.Round(Now / Dt) % 30 == 7 && Spot(p.Frame) is { } pg) { var inv = BodyRot(pg.Body, BodyAt).Inv(); var n = inv * (wp - BodyNow[pg.Body]).Norm(); foreach (var pl in PlacesNear(pg.Body, n, 400)) { if ((pl.N - n).Length * Sys.Bodies[pg.Body].R > ReachOf(pl)) continue; if (pl.Id != p.Frame) Carry(p, pl.Id); return true; } }   /* near a place, in its frame, so its seams and machines are there to use */
-            if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g && CityFrame(p.Frame, p.Pos) == null) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward))); }   /* a fresh frame where they are, so numbers stay small */
+            if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g && CityFrame(p.Frame, p.Pos) == null) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, InSystem(GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward)), Sys.Id)); }   /* a fresh frame where they are, so numbers stay small */
             return true;
         }
         if (Ship_(p.Frame) is { Landed: true } ls) { var (fp, _, fr, _) = FramePose(p.Frame); if (EnvGap(ls, fp + fr * (p.Pos + p.Up * (p.Walking ? 0.9 : 0))) > GroundReach) Carry(p, ls.LandedAt); return true; }

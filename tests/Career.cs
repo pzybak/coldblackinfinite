@@ -11,7 +11,7 @@ static partial class Career
         var ring = new Queue<(double t, string json)>(); int dumps = 0; var dumpDir = Environment.GetEnvironmentVariable("CAREER_DUMP") ?? Path.Combine(Path.GetTempPath(), "career");
         string Day() => $"day {w.Now / 86400:0.00}"; void Bad(string x) { var line = $"{Day()}: {x}"; if (issues.Count < 400) issues.Add(line); Console.WriteLine("  ISSUE " + line);
             if (x.Contains(": hull ") && dumps < 6 && ring.FirstOrDefault(r => r.t < w.Now - 40).json is { } before) { Directory.CreateDirectory(dumpDir); var f = Path.Combine(dumpDir, $"hit{++dumps}.json"); File.WriteAllText(f, before); Console.WriteLine($"  saved the world from before it: --replay {f}"); } }
-        var bots = w.Players.Select(p => new Bot(() => w, p.Id, Bad)).ToList(); var startPrices = w.Econ.Stations.ToDictionary(x => x.Id, x => Items.List.Where(i => x.Target.ContainsKey(i.Id)).ToDictionary(i => i.Id, i => x.Mid(i.Id)));
+        var bots = w.Players.Select(p => new Bot(() => w, p.Id, Bad)).ToList(); var startPrices = Books(w).Stations.ToDictionary(x => x.Id, x => Items.List.Where(i => x.Target.ContainsKey(i.Id)).ToDictionary(i => i.Id, i => x.Mid(i.Id)));
         var runs = bots.Select(b => b.Play().GetEnumerator()).ToList(); var live = runs.Select(_ => true).ToList(); int day = -1;
         while (w.Now < days * 86400 && live.Any(x => x))
         {
@@ -22,8 +22,8 @@ static partial class Career
             if ((int)(w.Now / 86400) != day && bots.All(b => b.Between))   // once a day, with nobody in the middle of a stop: the summary, the save, the economy
             {
                 day = (int)(w.Now / 86400); var json = w.Save(); var back = World.Load(json); var again = back.Save(); if (count > 1) { json = again; again = World.Load(again).Save(); }   /* loading sends joined players offline: compare a loaded game with itself */ if (again != json) { var dir = Path.Combine(Path.GetTempPath(), "career"); Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "a.json"), json); File.WriteAllText(Path.Combine(dir, "b.json"), again); Bad($"save does not round-trip: both in {dir}"); } else if (count == 1) w = back;   // carry on from the loaded copy, as after a restart
-                foreach (var b in bots) b.Check(); foreach (var st in w.Econ.Stations) if (st.Board.Count == 0 && w.Now > 3600) Bad($"{st.Id} has no contracts"); Prices(w, startPrices, Bad); var rate = w.Now / sw.Elapsed.TotalSeconds;
-                Console.WriteLine($"  {Day()}  save {json.Length / 1024} KB  events {w.Events.Count}  ships {w.Ships.Count}  drops {w.Drops.Count}  traders {w.Econ.Traders.Count}  {rate:0}x real time"); foreach (var b in bots) Console.WriteLine("    " + b.Line());
+                foreach (var b in bots) b.Check(); foreach (var st in Books(w).Stations) if (st.Board.Count == 0 && w.Now > 3600) Bad($"{st.Id} has no contracts"); Prices(w, startPrices, Bad); var rate = w.Now / sw.Elapsed.TotalSeconds;
+                Console.WriteLine($"  {Day()}  save {json.Length / 1024} KB  events {w.Events.Count}  ships {w.Ships.Count}  drops {w.Drops.Count}  traders {Books(w).Traders.Count}  {rate:0}x real time"); foreach (var b in bots) Console.WriteLine("    " + b.Line());
             }
         }
         Console.WriteLine($"\n  {Day()}, {sw.Elapsed.TotalMinutes:0.0} min"); foreach (var b in bots) Console.WriteLine("    " + b.Line() + "\n      visits: " + string.Join(", ", b.Visits.Select(v => $"{w.Site(v.Key)?.Name} {v.Value}")));
@@ -39,15 +39,15 @@ static partial class Career
         public int Trips, Stuck, Jobs, Waits; public long Supplied, Earned, Traded; public double Flying, Longest, Queued; public bool Between; string _at = ""; double _debt = -1; bool _gasp; double _hull = 100; readonly List<string> _said = new(); public void Heard(GameEvent e) { if (e.Who != _id) return; _said.Add(e.Text); if (_said.Count > 20) _said.RemoveAt(0); } public readonly Dictionary<string, int> Visits = new();
         void Bad(string x) => _bad($"{P.Name}: {x}");
         public void Feed() { var p = P; { var s0 = S; if (s0.Hull < _hull - 0.5) { var near = W.Ships.Where(x => x != s0 && !x.Destroyed).Select(x => (x, d: (x.Pos - s0.Pos).Length)).OrderBy(x => x.d).FirstOrDefault(); Bad($"hull {_hull:0} to {s0.Hull:0}: {s0.Dock} {s0.DockedAt} ap {s0.Autopilot} speed {(s0.Vel - s0.RefVel).Length:0.0} | nearest ship {near.x?.Id} {near.d:0} m {near.x?.Dock} | site {W.Sys.Sites.MinBy(x => (W.SiteNow[x.Id].pos - s0.Pos).Length)!.Id} {W.Sys.Sites.Min(x => (W.SiteNow[x.Id].pos - s0.Pos).Length):0} m | faults [{string.Join(",", s0.Faults.Select(f => f.Kind + f.Room + " " + f.Cause))}] | {string.Join(" | ", _said.TakeLast(4))}"); } _hull = s0.Hull; } if (p.Oxygen < 60 && !_gasp) { _gasp = true; var s = S; Bad($"short of breath: oxygen {p.Oxygen:0} frame {p.Frame} seated {p.Seated} suit {p.SuitOn} | ship {s.Dock} at {s.DockedAt} hull {s.Hull:0} air tank {s.Air:0} bayP {s.BayP:0.00} tube {s.Tube:0.00} around {s.Around:0.00} faults [{string.Join(",", s.Faults.Select(f => f.ToString()))}] rooms [{string.Join(" ", s.Rooms.Select(r => r.Gas.ToString("0.0")))}] | {string.Join(" | ", _said.TakeLast(6))}"); } else if (p.Oxygen > 90) _gasp = false; if (p.Food < 30 && p.Bag.GetValueOrDefault("ration") > 0) W.Submit(_id, new CItem("use", "ration")); if (p.Water < 30 && p.Bag.GetValueOrDefault("water") > 0) W.Submit(_id, new CItem("use", "water")); SuitUp(); }
-        public string Line() => $"{P.Name,-5} credits {P.Credits,7}  debt {P.Loan.Debt,6:0}  missed {P.Loan.Missed}  trips {Trips,4}  mean {(Trips > 0 ? Flying / Trips : 0),4:0} s  longest {Longest,5:0} s  waited for a bay {Queued,5:0} s  jobs {Jobs,3} ({Earned} cr, goods {Supplied})  trade {Traded}  stuck {Stuck}" + GroundLine();
+        public string Line() => $"{P.Name,-5} credits {P.Credits,7}  debt {P.Loan.Debt,6:0}  missed {P.Loan.Missed}  trips {Trips,4}  mean {(Trips > 0 ? Flying / Trips : 0),4:0} s  longest {Longest,5:0} s  waited for a bay {Queued,5:0} s  jobs {Jobs,3} ({Earned} cr, goods {Supplied})  trade {Traded}  stuck {Stuck}" + StarsLine() + GroundLine();
         IEnumerable<bool> Wait(double sec) { for (int i = 0; i < sec * 60; i++) yield return true; }
         IEnumerable<bool> Say(Cmd c) { W.Submit(_id, c); yield return true; }
         /// <summary>Whether the bot goes to a place: not the ports of cities, down on worlds with air its ship cannot fly in.</summary>
-        bool Go(string id) => W.Site(id)?.Type != "City" || S.Model == "pelican" && W.Sys.CityOf(id) is { } c && W.Sys.Bodies[c.Body].SurfaceG < S.H.Lifts * 0.85;   /* not where her belly thrusters barely hold her up: the autopilot cannot take her up from there (docs/status.md, still open) */
+        bool Go(string id) => W.Site(id)?.Type != "City" || S.Model == "pelican" && W.SystemFor(StarSystem.SystemOf(id)).Sys is var cs && cs.CityOf(id) is { } c && cs.Bodies[c.Body].SurfaceG < S.H.Lifts * 0.85;   /* not where her belly thrusters barely hold her up: the autopilot cannot take her up from there (docs/status.md, still open) */
         /// <summary>Flush enough for a Pelican: no new contracts, so the hold is empty and the jobs done when it gets the chance to buy one.</summary>
         bool Saving => S.Model != "pelican" && P.Loan.Debt <= 0 && P.Credits >= HullDef.All.First(h => h.Id == "pelican").Price + 40000;
-        List<StationState> Stops => W.Econ.Stations.Where(o => Go(o.Id)).ToList();
-        string Here => S.DockedAt; int Room(string g) => (int)Math.Floor((S.HoldMax - S.CargoBulk()) / Items.Get(g).Bulk); StationState St(string id) => W.Econ.St(id);
+        List<StationState> Stops => W.SystemFor(S.SysId).Econ.Stations.Where(o => Go(o.Id)).ToList();
+        string Here => S.DockedAt; int Room(string g) => (int)Math.Floor((S.HoldMax - S.CargoBulk()) / Items.Get(g).Bulk); StationState St(string id) => W.EconOf(id).St(id);
 
         public IEnumerable<bool> Play()
         {
@@ -55,7 +55,7 @@ static partial class Career
             { var s = S; s.D("heater").Circuit = 1; foreach (var b in s.Breakers) b.Closed = true; foreach (var f in s.Faults.ToList()) s.Repair(f); foreach (var r in s.Rooms) r.Valve = 1; } foreach (var x in Wait(3)) yield return x;
             { var p = P; var f = S.Def.Fix("seat"); p.Pos = new(0.8, 0.05, -6.8); var v = f.Box.Center - p.Eye; p.Rot = Quat.Look(new D3(v.X, 0, v.Z), D3.Up); p.Pitch = Math.Atan2(v.Y, Math.Sqrt(v.X * v.X + v.Z * v.Z)); W.Submit(_id, new CInput(new() { Use = true })); }
             foreach (var x in Wait(0.1)) yield return x; W.Submit(_id, new CInput(default)); foreach (var x in Wait(0.5)) yield return x; if (!P.Seated) { Bad("could not sit down"); yield break; }
-            bool ok = false; foreach (var x in Fly(W.Econ.Stations[0].Id, r => ok = r)) yield return x; if (!ok) yield break;
+            bool ok = false; foreach (var x in Fly(Books(W).Stations[0].Id, r => ok = r)) yield return x; if (!ok) yield break;
             while (!P.Dead)
             {
                 var st = St(Here);
@@ -67,6 +67,7 @@ static partial class Career
                 var loan = P.Loan; if (loan.Debt > 0 && (loan.NextDue - W.Now < 8 * 3600 || loan.Arrears > 0) && P.Credits >= loan.Payment + 300) foreach (var x in Say(new CTrade("pay", "", loan.Payment))) yield return x;
                 if (P.Loan.Debt > 0 && P.Credits > 20000) foreach (var x in Say(new CTrade("pay", "", P.Credits - 8000))) yield return x;   // spare money goes on the debt
                 foreach (var x in Ground()) yield return x; if (P.Dead || S.Destroyed) yield break;   // work on the ground, by rover, bike or hauler
+                foreach (var x in Abroad()) yield return x; if (P.Dead || S.Destroyed) yield break;   // now and then a run to the next star and back
                 if (S.Dock != DockState.Docked) { var near = Stops.MinBy(o => (W.SiteNow[o.Id].pos - S.Pos).Length)!; Bad("after the ground work, not docked: trying " + near.Id); foreach (var x in Fly(near.Id, r => ok = r)) yield return x; if (!ok) yield break; continue; }
                 st = St(Here); if (S.Fuel < S.FuelMax - 1) foreach (var x in Say(new CTrade("fuel"))) yield return x;   /* the set-down and the hop back burn fuel too */
                 // hauls from here, best pay per bulk first
@@ -115,7 +116,7 @@ static partial class Career
             if (p.Credits < 0) Bad($"credits {p.Credits}"); if (double.IsNaN(p.Loan.Debt) || p.Loan.Debt < 0) Bad($"debt {p.Loan.Debt}");
             if (s.CargoBulk() > s.HoldMax + 1e-6) Bad($"hold over full: {s.CargoBulk():0.0} of {s.HoldMax}"); foreach (var (g, n) in s.Cargo) if (n < 0) Bad($"negative cargo {g} {n}"); foreach (var (g, n) in p.Bag) if (n < 0) Bad($"negative pack {g} {n}");
             if (double.IsNaN(s.Pos.X) || double.IsNaN(s.Vel.X)) Bad("ship position is NaN"); if (s.Fuel < 0 || s.Fuel > s.FuelMax + 0.01) Bad($"fuel {s.Fuel} of {s.FuelMax}");
-            foreach (var st in w.Econ.Stations) foreach (var (g, n) in st.Stock) if (n < 0 || double.IsNaN(n)) _bad($"{st.Id} stock {g} {n}");
+            foreach (var st in w.Systems.Values.SelectMany(x => x.Econ.Stations)) foreach (var (g, n) in st.Stock) if (n < 0 || double.IsNaN(n)) _bad($"{st.Id} stock {g} {n}");
             if (_debt >= 0 && p.Loan.Debt > _debt + 1) Bad($"debt rose {p.Loan.Debt - _debt:0}: {string.Join(" | ", _said.TakeLast(3))}"); _debt = p.Loan.Debt;
             if (p.Food < 10 || p.Water < 10) Bad($"hungry or thirsty: food {p.Food:0} water {p.Water:0}");
             CheckGround();
@@ -176,7 +177,7 @@ static partial class Career
     static void Prices(World w, Dictionary<string, Dictionary<string, double>> start, Action<string> bad)
     {
         var top = new List<string>(); var low = new List<string>(); int all = 0;
-        foreach (var st in w.Econ.Stations) foreach (var (g, m0) in start[st.Id]) { all++; double m = st.Mid(g), basep = Items.Get(g).Price; if (m >= basep * 3.15) top.Add($"{st.Id[5..]} {g}"); else if (m <= basep * 0.41) low.Add($"{st.Id[5..]} {g}"); }
+        foreach (var st in Books(w).Stations) foreach (var (g, m0) in start[st.Id]) { all++; double m = st.Mid(g), basep = Items.Get(g).Price; if (m >= basep * 3.15) top.Add($"{st.Id[5..]} {g}"); else if (m <= basep * 0.41) low.Add($"{st.Id[5..]} {g}"); }
         if (top.Count > all / 10) bad($"{top.Count} of {all} prices at the ceiling: {string.Join(", ", top.Take(12))}"); if (low.Count > all / 10) bad($"{low.Count} of {all} prices at the floor: {string.Join(", ", low.Take(12))}");
     }
 }

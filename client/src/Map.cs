@@ -5,11 +5,11 @@ namespace ColdBlack.Client;
 /// Sites too close to their planet to tell apart are spread around it.</summary>
 public partial class MapView : Control
 {
-    public Ui U = null!; static double _px; static D3 _c; static World? _for; static bool _moved; static readonly Dictionary<int, D3[]> Orbits = new(); static readonly Color Ink = new("e9e1cf"), Dim = new(0.91f, 0.88f, 0.81f, 0.5f), Amber = new("ffae3d"), Cyan = new("6fdcf0"), Green = new("6fe39a"), Red = new("ff5a3c"); World W => U.M.W!; bool _drag; Vector2 _press; readonly Dictionary<string, Vector2> _at = new(); string _hover = "";
+    public Ui U = null!; static double _px; static D3 _c; static World? _for; static string _forSys = ""; static bool _moved; static readonly Dictionary<int, D3[]> Orbits = new(); static readonly Color Ink = new("e9e1cf"), Dim = new(0.91f, 0.88f, 0.81f, 0.5f), Amber = new("ffae3d"), Cyan = new("6fdcf0"), Green = new("6fe39a"), Red = new("ff5a3c"); World W => U.M.W!; bool _drag; Vector2 _press; readonly Dictionary<string, Vector2> _at = new(); string _hover = "";
     Ship? S => W.RoomOf(U.M.P).ship ?? W.Mine(U.M.P);
-    public override void _Ready() { ClipContents = true; Resized += () => { if (_for != W || !_moved) Fit(); }; }
+    public override void _Ready() { ClipContents = true; Resized += () => { if (_for != W || _forSys != W.SysHere || !_moved) Fit(); }; }
     public override void _Process(double d) => QueueRedraw();
-    void Fit() { if (Size.X < 10) return; _for = W; _moved = false; Orbits.Clear(); _out = W.Sys.Bodies.Where(b => b.Parent == 0).Max(b => b.Sma); _rings = W.Sys.Bodies.Where(b => b.Parent == 0).Select(b => b.Sma).Append(0).Order().ToArray(); double r = W.Sys.Sites.Max(s => Warp(W.SiteNow[s.Id].pos).Length); _c = D3.Zero; _px = Math.Min(Size.X, Size.Y) * 0.43 / r; }
+    void Fit() { if (Size.X < 10) return; _for = W; _forSys = W.SysHere; _moved = false; Orbits.Clear(); _out = W.Sys.Bodies.Where(b => b.Parent == 0).Max(b => b.Sma); _rings = W.Sys.Bodies.Where(b => b.Parent == 0).Select(b => b.Sma).Append(0).Order().ToArray(); double r = W.Sys.Sites.Max(s => Warp(W.SiteNow[s.Id].pos).Length); _c = D3.Zero; _px = Math.Min(Size.X, Size.Y) * 0.43 / r; }
     static D3 Flat(D3 p) => new(p.X, 0, p.Z); static double _out = 1; static double[] _rings = { 0, 1 }; static D3 Warp(D3 p) { p = Flat(p); double l = p.Length; if (l < 1) return p; int k = 1; while (k < _rings.Length - 1 && l > _rings[k]) k++; double f = k - 1 + (l - _rings[k - 1]) / (_rings[k] - _rings[k - 1]); return p * (_out * f / (_rings.Length - 1) / l); }
     /// <summary>Place on the chart of something that belongs to a planet, or to none.</summary>
     D3 On(D3 p, int top) => top <= 0 ? Warp(p) : Warp(W.BodyNow[top]) + Flat(p - W.BodyNow[top]); int TopNear(D3 p) { int b = -1; double d = 4e9; foreach (var x in W.Sys.Bodies) if (x.Parent == 0 && (W.BodyNow[x.Id] - p).Length is var l && l < d) { d = l; b = x.Id; } return b; }
@@ -39,7 +39,7 @@ public partial class MapView : Control
     }
     public override void _Draw()
     {
-        if (U.M.W == null) return; if (_for != W) Fit(); if (_for != W) return; var sys = W.Sys; DrawRect(new(Vector2.Zero, Size), new("06090c")); var sun = Scr(D3.Zero);
+        if (U.M.W == null) return; if (_for != W || _forSys != W.SysHere) Fit(); if (_for != W) return; var sys = W.Sys; DrawRect(new(Vector2.Zero, Size), new("06090c")); var sun = Scr(D3.Zero);
         for (int i = 0; i < 260; i++) { var h = Rng.Hash(sys.Seed, (ulong)i); DrawCircle(new(h % 10007 / 10007f * Size.X, (h >> 20) % 10007 / 10007f * Size.Y), 0.6f + (h >> 40) % 10 / 12f, new Color(1, 1, 1, 0.08f + (h >> 50) % 10 / 60f)); }
         // orbits
         foreach (var b in sys.Bodies) if (b.Parent >= 0)
@@ -117,7 +117,7 @@ public partial class Ui
                 Head("Places", side); foreach (var x in W.Sys.Sites.OrderBy(x => ship == null ? 0 : (W.SiteNow[x.Id].pos - ship.Pos).Length)) { var q = Row(side); var n = B(q, x.Name, () => Pick(x.Id)); n.Icon = Art.Glyph(x.Def == "station" ? Art.Stations[x.Type].icon : x.Def == "wreck" ? "wreck" : "rock"); n.AddThemeConstantOverride("icon_max_width", 18); n.Alignment = HorizontalAlignment.Left; n.SizeFlagsHorizontal = SizeFlags.ExpandFill; if (ship != null) Num(q, Far((W.SiteNow[x.Id].pos - ship.Pos).Length), 90, Dim, 14); }
                 if (ship != null) { Head("Ship log", side); foreach (var l in ship.Log.AsEnumerable().Reverse().Take(5)) Para(side, l, Dim, 13); }
             }
-            Done(); if (InStation) B((Container)_foot, "Deck plan", Plan); B((Container)_foot, "Whole system", () => _map!.Whole()); Keys_("Prices are what each station last broadcast. They go out on the hour, if the ship's radio has power");
+            Done(); if (InStation) B((Container)_foot, "Deck plan", Plan); B((Container)_foot, "Whole system", () => _map!.Whole()); B((Container)_foot, "Star chart", Stars); Keys_("Prices are what each station last broadcast. They go out on the hour, if the ship's radio has power");
         }, () => Sel + "|" + Good + string.Join(",", P.Tracked) + P.Jobs.Count + string.Join(",", W.Prices.Select(p => (int)(p.Value.At / 60))) + W.Mine(P)?.Target + (int)(W.Now / 60));
     }
     void Again() => Refill();

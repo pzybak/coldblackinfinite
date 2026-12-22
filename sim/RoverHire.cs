@@ -30,7 +30,7 @@ public partial class World
     /// <summary>A rover hired at this desk, set down outside. False, having said why, if it could not be.</summary>
     bool Hire(Player p, string sid, Func<int, bool> pay)
     {
-        if (!HiresRovers(sid)) return false; if (HiredBy(p) != null) { Tell(p, "You already have a rover on hire"); return false; }
+        if (!HiresRovers(sid) || Unregistered(p)) return false; if (HiredBy(p) != null) { Tell(p, "You already have a rover on hire"); return false; }
         var s = Site(sid)!; var spot = HireSpot(s); if (spot == null) { Tell(p, "No room outside to set a rover down just now"); return false; }
         if (!pay(HireDeposit)) return false; var (at, face) = spot.Value;
         Rovers.Add(new Rover { Id = $"rv{_nextRover++}", Owner = p.Id, OwnerName = p.Name, Frame = s.Ground, Pos = at, Rot = Quat.Look(face, D3.Up), HireFrom = sid, HiredAt = Now });

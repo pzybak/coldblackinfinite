@@ -87,7 +87,7 @@ public sealed class NetServer
     public void After()
     {
         _tick++; bool state = _tick % Protocol.StateEvery == 0, slow = _tick % Protocol.SlowEvery == 0; var live = Clients.Where(c => c.Stage == 2).ToList(); if (live.Count == 0) return; if (state) { Seats(); foreach (var (k, b) in _blobs.ToList()) if (_tick - b.Used > 1200) _blobs.Remove(k); }
-        foreach (var c in live) { var near = Near(c.Player!); Events(c, near); if (state) States(c, near, slow); if (c.Ready && (_tick + c.Player!.Id.GetHashCode()) % Protocol.PoseEvery == 0) Poses(c, near); }
+        foreach (var c in live) { W.Enter(W.SysOf(c.Player!)); var near = Near(c.Player!); Events(c, near); if (state) States(c, near, slow); if (c.Ready && (_tick + c.Player!.Id.GetHashCode()) % Protocol.PoseEvery == 0) Poses(c, near); } W.Look();
     }
     void Seats() { _roster.L = W.People.Select(p => new Roster.Seat { Id = p.Id, Name = p.Name, Admin = p.Admin, Ping = (Of(p.Id)?.Ping ?? 0) / 10 * 10, Ship = W.Mine(p)?.Id ?? "", Asleep = p.Asleep }).ToList(); _roster.Max = O.MaxPlayers; _roster.Server = O.Name; }
 
@@ -98,8 +98,8 @@ public sealed class NetServer
     View Near(Player p)
     {
         var v = new View { At = Where(p), Aboard = W.Ship_(p.Frame) ?? W.RoomOf(p).ship }; v.Frames.Add(p.Frame); foreach (var s in W.Sys.Sites) if ((W.SiteNow[s.Id].pos - v.At).LengthSq < Sight * Sight) { v.Frames.Add(s.Id); if (s.Def == "station") v.Station = s.Id; } v.Station = W.StationOf(p) ?? v.Station;
-        foreach (var s in W.Ships) { if (s.Owner != p.Id && s != v.Aboard && (s.Destroyed || s.Dock == DockState.Stored || (s.Pos - v.At).LengthSq > Sight * Sight)) continue; v.Ships.Add(s); v.Frames.Add(s.Id); }
-        foreach (var q in W.People) if (q != p && (v.Frames.Contains(q.Frame) || World.IsGround(q.Frame)) && (q.Frame == p.Frame ? (q.Pos - p.Pos).LengthSq : (Where(q) - v.At).LengthSq) < PeopleSight * PeopleSight) v.People.Add(q); return v;
+        foreach (var s in W.Ships) { if (s.SysId != W.SysHere) continue; /* another star's: its numbers mean nothing here */ if (s.Owner != p.Id && s != v.Aboard && (s.Destroyed || s.Dock == DockState.Stored || (s.Pos - v.At).LengthSq > Sight * Sight)) continue; v.Ships.Add(s); v.Frames.Add(s.Id); }
+        foreach (var q in W.People) if (q != p && W.SysOf(q) == W.SysHere && (v.Frames.Contains(q.Frame) || World.IsGround(q.Frame)) && (q.Frame == p.Frame ? (q.Pos - p.Pos).LengthSq : (Where(q) - v.At).LengthSq) < PeopleSight * PeopleSight) v.People.Add(q); return v;
     }
     void Events(Client c, View v)
     {
@@ -121,14 +121,14 @@ public sealed class NetServer
         {
             seen.Add(key); bool has = c.Has.TryGetValue(key, out var had), due = fast || (far ? _tick / Protocol.StateEvery % 50 == Num(key) % 50 : slow); var name = fast ? key : far ? key + "~~" : key + "~"; if (has && !due && had.b == _blobs.GetValueOrDefault(name)) return; var b = Get(name, due, fill); if (has && had.b == b && had.ver == b.Ver) return; bool patch = has && had.b == b && had.ver == b.Ver - 1; _w.Byte(patch ? (byte)2 : (byte)1); _w.Str(key); _w.Bytes(patch ? b.Delta : b.Data); c.Has[key] = (b, b.Ver);
         }
-        Put("w", false, w => Codec<Common>.Write(w, new Common { Rules = W.Rules, Permadeath = W.Permadeath, Debug = W.Debug, Charted = W.Charted, Roaming = W.Sys.Sites.Where(s => s.Def != "station").ToList(), Mined = W.Mined })); Put("r", false, w => Codec<Roster>.Write(w, _roster)); Put("b", false, w => Codec<Dictionary<string, Bulletin>>.Write(w, W.Prices)); Put("t", false, w => Codec<List<Trader>>.Write(w, W.Econ.Traders));
+        Put("w:" + W.SysHere, false, w => Codec<Common>.Write(w, new Common { Rules = W.Rules, Permadeath = W.Permadeath, Debug = W.Debug, Charted = W.Charted, Roaming = W.Sys.Sites.Where(s => s.Def != "station").ToList(), Mined = W.Mined })); Put("r", false, w => Codec<Roster>.Write(w, _roster)); Put("b", false, w => Codec<Dictionary<string, Bulletin>>.Write(w, W.Prices)); Put("t:" + W.SysHere, false, w => Codec<List<Trader>>.Write(w, W.Econ.Traders));
         Put("m:" + p.Id, true, w => Codec<Player>.Write(w, p)); foreach (var s in v.Ships) { bool close = s.Owner == p.Id || s == v.Aboard || (s.Pos - v.At).LengthSq < 150 * 150 && s.Dock != DockState.Stored && Occupied(s, v); Put("s:" + s.Id, close, w => { Codec<Ship>.Write(w, s); foreach (var k in s.Computers) w.Str(k.Cpu.TierName); }, !close && (s.Pos - v.At).LengthSq > 400 * 400); }
-        if (v.Station is { } st) Put("e:" + st, true, w => Codec<StationState>.Write(w, W.Econ.St(st))); foreach (var f in v.Frames)
+        if (v.Station is { } st) Put("e:" + st, true, w => Codec<StationState>.Write(w, W.EconOf(st).St(st))); foreach (var f in v.Frames)
         {
             if (W.WreckAt(f) is { } k) Put("k:" + f, true, w => Codec<WreckState>.Write(w, k)); if (W.Lying(f) is { Count: > 0 } d || c.Has.ContainsKey("d:" + f)) Put("d:" + f, true, w => Codec<List<Drop>>.Write(w, W.Lying(f))); if (W.RigsAt(f) is { Count: > 0 } g || c.Has.ContainsKey("g:" + f)) Put("g:" + f, true, w => Codec<List<Rig>>.Write(w, W.RigsAt(f))); if (W.Raiders.Any(r => r.Site == f) || c.Has.ContainsKey("h:" + f)) Put("h:" + f, true, w => Codec<List<Squatter>>.Write(w, W.SquattersAt(f)));
         }
-        { var rv = W.Rovers.Where(x => (W.RoverPose(x).pos - v.At).LengthSq < RoverSight * RoverSight).ToList(); if (rv.Count > 0 || c.Has.ContainsKey("v:" + p.Id)) Put("v:" + p.Id, true, w => Codec<List<Rover>>.Write(w, rv)); }
-        { var bm = W.Modules.Where(x => x.Frame == p.Frame || W.Spot(x.Frame) is { } g && (W.GroundPose(g).pos + W.GroundPose(g).rot * x.Pos - v.At).LengthSq < RoverSight * RoverSight).ToList(); if (bm.Count > 0 || c.Has.ContainsKey("u:" + p.Id)) Put("u:" + p.Id, true, w => Codec<List<Module>>.Write(w, bm)); }   /* base modules in sight */
+        { var rv = W.Rovers.Where(x => W.SysOf(x.Frame) == W.SysHere && (W.RoverPose(x).pos - v.At).LengthSq < RoverSight * RoverSight).ToList(); if (rv.Count > 0 || c.Has.ContainsKey("v:" + p.Id)) Put("v:" + p.Id, true, w => Codec<List<Rover>>.Write(w, rv)); }
+        { var bm = W.Modules.Where(x => W.SysOf(x.Frame) == W.SysHere).Where(x => x.Frame == p.Frame || W.Spot(x.Frame) is { } g && (W.GroundPose(g).pos + W.GroundPose(g).rot * x.Pos - v.At).LengthSq < RoverSight * RoverSight).ToList(); if (bm.Count > 0 || c.Has.ContainsKey("u:" + p.Id)) Put("u:" + p.Id, true, w => Codec<List<Module>>.Write(w, bm)); }   /* base modules in sight */
         foreach (var q in v.People) Put("l:" + q.Id, true, w => Codec<Looks>.Write(w, new Looks { Id = q.Id, Load = q.Load, Env = Math.Round(q.Env, 1), Held = q.Hold > 0 ? q.HoldId : "", Hand = q.InHand }));
         if (p.AtTerminal && W.Ship_(p.TermAt) is { } ts && W.May(p, ts.Owner)) Put("c:" + ts.Id, true, w => { foreach (var k in ts.Computers) { Codec<Cpu>.Write(w, k.Cpu); Codec<HashSet<int>>.Write(w, k.Cpu.Breaks); } });
         foreach (var k in c.Has.Keys.Where(k => !seen.Contains(k)).ToList()) { c.Has.Remove(k); _w.Byte(3); _w.Str(k); } if (_w.Length > start) Send(c, _w.Span, true); if (!c.Ready) { c.Ready = true; p.Listening = true; Send(c, new[] { (byte)Msg.Ready }, true); }

@@ -48,7 +48,7 @@ public class SlotState { public string Module = "", Recipe = ""; public double P
 public enum DockState { Free, Settling, Lowering, Docked, Raising, /* below, in storage */ Stored, /* on its way back up */ Recall }
 public enum Sc { Off, Charging, On }
 
-public class Ship
+public partial class Ship
 {
     public string Id = "", Name = "", Owner = "", /* which hull: HullDef.Of. Saves from before there was a choice have none, and are Kestrels */ Model = "kestrel"; [NoNet] public D3 Pos, Vel, RefVel, AngVel; [NoNet] public Quat Rot = Quat.Identity;
     public RoomState[] Rooms = Array.Empty<RoomState>(); public bool[] DoorOpen = Array.Empty<bool>(); public Breaker[] Breakers = Array.Empty<Breaker>(); public Dev[] Devs = Array.Empty<Dev>(); public List<Fault> Faults = new(); public int NextFault = 1;

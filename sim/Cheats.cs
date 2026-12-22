@@ -6,7 +6,7 @@ public partial class World
     public static readonly (string use, string what)[] CheatHelp =
     {
         ("money N", "add N credits"), ("debt N", "set the debt; 0 clears it"), ("give ITEM [N]", "put items in your pack, or in the hold if the pack is full"), ("items", "list every item"),
-        ("goto [PLACE]", "move the ship and you to a place; no name means the current target"), ("dock [PLACE]", "put the ship in a station's bay; no name means the nearest"), ("places", "list every place"), ("board", "put you in your ship's cockpit"), ("newship [HULL]", "replace your ships with one new one, free: kestrel, or another hull the yards sell"),
+        ("star ID", "your ship to another star, where a jump would bring her"), ("goto [PLACE]", "move the ship and you to a place; no name means the current target"), ("dock [PLACE]", "put the ship in a station's bay; no name means the nearest"), ("places", "list every place"), ("board", "put you in your ship's cockpit"), ("newship [HULL]", "replace your ships with one new one, free: kestrel, or another hull the yards sell"),
         ("god", "switch damage to you and your ship on or off"), ("heal", "restore your body, needs and suit"), ("fix", "repair the ship, refill its rooms and close its breakers"), ("fill", "fill fuel, air, water and battery"),
         ("leak [ROOM]", "open a breach"), ("fire [ROOM]", "start a fire"), ("test NAME", "go straight to something worth trying; no name lists them"), ("time HOURS", "move the clock forward, up to 240 hours"),
     };
@@ -30,6 +30,7 @@ public partial class World
                     int pack = it.Heavy ? 0 : Math.Clamp((int)((Player.BagMax - p.Bulk()) / it.Bulk + 1e-6), 0, n), hold = ship == null ? 0 : Math.Clamp((int)((ship.HoldMax - ship.CargoBulk()) / it.Bulk + 1e-6), 0, n - pack); if (pack > 0) p.Give(it.Id, pack); if (hold > 0) AddCargo(ship!, it.Id, hold); Tidy();
                     Out(pack + hold == 0 ? "No room in your pack or the hold" : $"{it.Name}: " + string.Join(", ", new[] { pack > 0 ? $"{pack} in your pack" : "", hold > 0 ? $"{hold} in the hold" : "", pack + hold < n ? $"no room for {n - pack - hold}" : "" }.Where(x => x != ""))); break;
                 }
+            case "star": if (NoShip()) break; Out(StarCheat(ship!, rest)); break;
             case "goto": { if (NoShip()) break; var id = rest == "" ? ship!.Target : Place(rest); if (id == null || id == "") { Out(rest == "" ? "goto PLACE" : $"No place called {rest}. Use places"); break; } Jump(p, ship!, id); Out($"At {Targets().First(t => t.id == id).name}"); break; }
             case "dock":
                 {

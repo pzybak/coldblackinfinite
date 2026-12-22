@@ -136,7 +136,7 @@ public partial class World
         }
         if ((long)Math.Round(Now / Dt) % 30 == 13 && CityFrame(p.Frame, p.Pos) is { } cf) { if (cf != p.Frame) Carry(p, cf); return; }
         if ((long)Math.Round(Now / Dt) % 30 == 11 && Spot(p.Frame) is { } pg) { var n = BodyRot(pg.Body, BodyAt).Inv() * (wp - BodyNow[pg.Body]).Norm(); foreach (var pl in PlacesNear(pg.Body, n, 400)) { if ((pl.N - n).Length * Sys.Bodies[pg.Body].R > ReachOf(pl)) continue; if (pl.Id != p.Frame) Carry(p, pl.Id); return; } }
-        if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g && CityFrame(p.Frame, p.Pos) == null) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward))); }
+        if (new D3(p.Pos.X, 0, p.Pos.Z).Length > 1500 && Spot(p.Frame) is { } g && CityFrame(p.Frame, p.Pos) == null) { var inv = BodyRot(g.Body, BodyAt).Inv(); Carry(p, InSystem(GroundId(g.Body, inv * (wp - BodyNow[g.Body]), inv * (fr * D3.Forward)), Sys.Id)); }
     }
 
     /// <summary>Into the driver's seat of a parked rover of theirs, or else into the seat beside it, parked or driven at a walk.</summary>
@@ -160,7 +160,7 @@ public partial class World
     /// <summary>Out of the hold of a landed ship onto the ground beside her: by the airlock if there is room, else round her. True if it went.</summary>
     bool Deploy(Player p, Dictionary<string, int> from, string kind = "rover")
     {
-        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault(kind) < 1) return false; var K = VehicleDef.Of(kind); string nm = K.Noun(), Nm = K.Noun(true);
+        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault(kind) < 1) return false; if (Unregistered(p)) return true; var K = VehicleDef.Of(kind); string nm = K.Noun(), Nm = K.Noun(true);
         if (s.Dock == DockState.Docked && K.Body.Max.Y > TallInBay && GateOut(s, K) is var (oat, oface))
         {   // too tall for the bay's fittings: her crane sets it down on the grounds outside the bay's gate
             var ov = new Rover { Id = $"{K.IdTag}{_nextRover++}", Kind = kind, Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = Site(s.DockedAt)!.Ground, Pos = oat, Rot = Quat.Look(oface, D3.Up) };

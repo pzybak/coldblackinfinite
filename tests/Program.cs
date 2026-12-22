@@ -1698,6 +1698,7 @@ T("a crowd in one station", () =>
     for (int t = 0; t < 600; t++) { foreach (var (r, l, c, _) in n.C) { l.Now++; foreach (var (d, rel) in l.Take(true)) n.S.Receive(c, d, rel); foreach (var _2 in l.Take(false)) { } } foreach (var (r, l, c, play) in n.C) { var (m, f) = play(r); r.Tick(m, f); } srv.Start(); n.S.Before(); w.Events.Clear(); w.Tick(); n.S.After(); srv.Stop(); } double kb = (n.C.Sum(c => c.c.BytesOut) - before) / 10.0 / 1024 / 100, ms = srv.Elapsed.TotalMilliseconds / 600; Console.WriteLine($"        {ms:0.0} ms a tick on the server, {kb:0} KB/s to each: " + string.Join(", ", Enumerable.Range(0, 16).Where(i => n.S.Sent[i] > 0).Select(i => $"{(Msg)i} {n.S.Sent[i] / 10.0 / 1024 / 100:0.0}"))); Is(ms < 14, "too slow"); Is(kb < 150, "too much traffic");
 });
 T("a tick fits easily in a frame", () => { var w = New(); Quiet(w); Run(w, 2); var sw = Stopwatch.StartNew(); Run(w, 20); var us = sw.Elapsed.TotalMicroseconds / 1200; Console.WriteLine($"        {us:0} us per tick"); Is(us < 4000, "slow"); });
+Console.WriteLine("galaxy"); GalaxyTests.All(T, Is);
 Console.WriteLine($"\n{ok} passed, {bad} failed"); return bad;
 
 class Check(string m) : Exception(m);

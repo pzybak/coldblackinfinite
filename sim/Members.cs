@@ -7,6 +7,7 @@ public partial class World
     /// <summary>A new player, in a ship with a past and a debt. They are offline until Connect.</summary>
     public Player Join(string name, string key = "")
     {
+        var was = _here; _here = Systems[StarSystem.Home];   /* everybody starts at home, whoever is looking where */
         int nth = Players.Count; string id; do id = "p" + ++nth; while (Who(id) != null); var home = Site(Sys.Ref("st0"))!;
         var ship = Ship.New($"ship{_nextShip++}", "Kestrel"); ship.Owner = id; var (pos, vel) = SiteNow[home.Id]; var at = new D3(900, 1700, 3600);
         for (int i = 0; i < 400; i++) { at = Quat.Axis(D3.Up, i * 2.399963) * new D3(900, 1700, 3600 + i * 6); if (!Ships.Any(s => !s.Destroyed && s.Dock == DockState.Free && (s.Pos - pos - at).Length < 200)) break; }
@@ -17,7 +18,7 @@ public partial class World
         ship.AddFault("breach", "", ship.Def.HoldRoom, new(2.4, 1.2, 10.4), 0.07, "struck by debris under tow", Now);
         foreach (var (good, n) in new[] { ("patch", 2), ("cable", 1), ("parts", 1), ("ration", 4), ("water", 6), ("scrap", 2) }) ship.Cargo[good] = n; Ships.Add(ship);
         var p = new Player { Id = id, Name = Clean(name), Key = key, Joined = Now, Online = false, Frame = ship.Id, Pos = new(-1.7, 0.95, -4.9), Rot = Quat.Axis(D3.Up, -Math.PI / 2), Pitch = 0.9 };   /* just off the bunk they slept in, face to the ceiling */ p.Give("patch"); p.Give("bandage", 2); p.Give("ration", 2); p.Give("water", 2);
-        p.Loan.Lender = home.Companies[0]; p.Loan.Station = home.Id; p.Loan.NextDue = Now + Loan.Period; if (Debug) p.Loan.Debt = 0; Players.Add(p); Charted.Add(home.Id); Tidy(); News(); return p;
+        p.Loan.Lender = home.Companies[0]; p.Loan.Station = home.Id; p.Loan.NextDue = Now + Loan.Period; if (Debug) p.Loan.Debt = 0; Players.Add(p); Charted.Add(home.Id); Tidy(); News(); _here = was; return p;
     }
     /// <summary>A name that fits on a label and cannot pretend to be something else.</summary>
     public static string Clean(string name) { var s = new string((name ?? "").Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '\'' or '.').Take(24).ToArray()).Trim(); return s == "" ? "Hauler" : s; }
@@ -25,15 +26,15 @@ public partial class World
     /// <summary>A player comes or goes. While they are away time stands still for them: no hunger, no payments falling due, no deadlines, and their machines wait. Their ship stays where it is.</summary>
     public void Connect(Player p, bool on)
     {
-        if (p.Online == on) return; foreach (var c in Modules.Where(m => m.Owner == p.Id && m.Kind == "core").ToList()) RunBase(c); var mine = Rigs.Where(r => r.Owner == p.Id).ToList(); foreach (var r in mine) Settle(r);   /* the bases first: they may have topped the extractors up */
-        if (on) { p.Online = true; if (p.Left >= 0) { double gone = Math.Max(0, Now - p.Left); p.Loan.NextDue += gone; foreach (var c in p.Jobs) c.Expires += gone; p.Left = -1; } Arrive(p); }
+        if (p.Online == on) return; Enter(StarSystem.Home); foreach (var c in Modules.Where(m => m.Owner == p.Id && m.Kind == "core").ToList()) RunBase(c); var mine = Rigs.Where(r => r.Owner == p.Id).ToList(); foreach (var r in mine) Settle(r);   /* the bases first: they may have topped the extractors up */
+        Enter(SysOf(p)); if (on) { p.Online = true; if (p.Left >= 0) { double gone = Math.Max(0, Now - p.Left); p.Loan.NextDue += gone; foreach (var c in p.Jobs) c.Expires += gone; p.Left = -1; } Arrive(p); }
         else
         {
             if (p.Seated) Handle(p, new CShip("stand")); p.Seated = p.AtTerminal = p.Asleep = false; p.CarriedPlug = ""; p.Left = Now;
             if (RoomOf(p) is var (s, room) && s is { Dock: DockState.Docked } && room >= 0 && p.Frame != s.Id) ToShipFrame(p, s);   // they stay aboard, wherever the ship is put
             p.In = new(); p.Hold = 0; p.HoldId = ""; p.Online = false;
         }
-        foreach (var r in mine) r.At = Now;
+        foreach (var r in mine) r.At = Now; Look();
     }
     /// <summary>Puts somebody who has been away back where they were, if that is still a place to be.</summary>
     void Arrive(Player p)

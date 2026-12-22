@@ -6,10 +6,9 @@ public partial class World
     /// <summary>The Kestrel's speed cap and thrusts. Every hull has its own in HullDef; these are where the Kestrel's come from.</summary>
     public const double Cap = 220, AccFwd = 22, AccBack = 14, AccSide = 9, C = 299792458;
 
-    public SiteDef? Site(string id) => Sys.Sites.FirstOrDefault(s => s.Id == id);
+    /// <summary>A station, wreck or rock cluster by its address, in whichever system it is.</summary>
+    public SiteDef? Site(string id) => (StarSystem.SystemOf(id) is var k && k == Sys.Id ? Sys : Systems.TryGetValue(k, out var x) ? x.Sys : null)?.Sites.FirstOrDefault(s => s.Id == id);
     public List<(string id, string name, string type)> Targets() { if (_targetsFor != Charted.Count) _targets = null; _targetsFor = Charted.Count; return _targets ??= Sys.Sites.Select(s => (s.Id, s.Name, s.Type)).Concat(Sys.Bodies.Select(b => (Sys.Ref(b), b.Name, b.Kind.ToString()))).Concat(PlaceTargets()).ToList(); }
-    int _targetsFor = -1;
-    List<(string, string, string)>? _targets;
     public D3 PosOf(string id) => IsGround(id) ? FramePose(id).pos : Sys.BodyAt(id) is { } b ? BodyNow[b.Id] : SiteNow.TryGetValue(id, out var p) ? p.pos : D3.Zero;
     public D3 TargetPos(Ship s) => s.Target == "" ? s.Pos : PosOf(s.Target);
     /// <summary>Attitude of a site. Stations hold still; wrecks drift at whatever angle they were left at.</summary>
@@ -62,7 +61,7 @@ public partial class World
     }
     public void SetAutopilot(Ship s, int mode)
     {
-        s.Autopilot = mode is >= 0 and <= 4 ? mode : 0; s.ApNote = ""; if (mode == 0) { s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; return; } if (mode == 4) { StartSetDown(s); return; }
+        s.Autopilot = mode is >= 0 and <= 5 ? mode : 0; s.ApNote = ""; if (mode == 0) { s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; return; } if (mode == 4) { StartSetDown(s); return; }
         if (mode == 2) { if (Site(s.Target)?.Def != "station") { s.Autopilot = 0; Say(s, "Docking needs a station selected"); } else if ((SiteNow[s.Target].pos - s.Pos).Length <= DockRange) RequestDock(s); else Say(s, $"Autopilot: flying to {Site(s.Target)!.Name}. Clearance is asked for within {DockRange / 1000:0} km"); }
         else if (mode == 1 && s.Target == "") { s.Autopilot = 0; Say(s, "No target selected"); }
     }
@@ -111,7 +110,7 @@ public partial class World
     readonly Dictionary<string, D3> _grav = new();
     void Fly(Ship s, double dt)
     {
-        if (s.Destroyed) return; s.Safe = Mirror || Who(s.Owner) is { God: true }; if (s.Dock != DockState.Free || s.Super == Sc.On) s.Warn = null;
+        if (s.Destroyed) return; s.Safe = Mirror || Who(s.Owner) is { God: true }; if (s.Jumping > 0 && JumpStep(s, dt)) { s.Felt = D3.Zero; s.Warn = null; return; } if (s.Dock != DockState.Free || s.Super == Sc.On) s.Warn = null;
         if (s.Landed) { OnGround(s, dt); return; }
         if (s.Dock != DockState.Free) { Docking(s, dt); return; }
         Legs(s, dt); bool power = s.D("flight").Powered; if (!power) { s.Autopilot = 0; s.CpuControl = false; }
@@ -192,6 +191,7 @@ public partial class World
     {
         s.Strafe = D3.Zero; s.Assist = true; _apVel = D3.Zero; s.Throttle = 0; s.Rates = D3.Zero;
         void Turn(Quat to) { var e = (s.Rot.Inv() * to).ToVec() * 1.5; s.Rates = new(Math.Clamp(e.X / 0.9, -1, 1), Math.Clamp(e.Y / 0.55, -1, 1), Math.Clamp(e.Z / 1.5, -1, 1)); }
+        if (s.Autopilot == 5) { JumpPilot(s, dt); return; }
         if (s.Autopilot == 3) { s.ApNote = "Holding position"; if (s.Super == Sc.On) ToggleSuper(s); return; }
         if (s.Autopilot == 4) { SetDown(s); return; }
         var t = Site(s.Target); var tp = TargetPos(s); var to = tp - s.Pos; double dist = to.Length; var up = s.Rot * D3.Up;

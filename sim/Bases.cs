@@ -139,7 +139,7 @@ public partial class World
     /// <summary>Sets down the kit the player carries as a module, or says why not and keeps it in hand.</summary>
     bool SetDown(Player p)
     {
-        if (p.Load is not { } l || !ModuleDef.IsKit(l.Big)) return false; var (why, at, turn, frame) = Siting(p, l.Big); if (why != "") { Tell(p, char.ToUpper(why[0]) + why[1..]); return true; }
+        if (p.Load is not { } l || !ModuleDef.IsKit(l.Big)) return false; if (Unregistered(p)) return true; var (why, at, turn, frame) = Siting(p, l.Big); if (why != "") { Tell(p, char.ToUpper(why[0]) + why[1..]); return true; }
         var d = ModuleDef.All.First(x => x.Kit == l.Big); var m = new Module { Id = NextModule++, Kind = d.Kind, Owner = p.Id, OwnerName = p.Name, Frame = frame, Pos = at, Turn = turn, At = Now };
         if (d.Kind == "core") m.Name = $"{p.Name}'s base"; foreach (var c in Modules.Where(c => c.Kind == "core" && c.Owner == p.Id && c.Frame == frame).ToList()) RunBase(c);   /* the base it joins is worked out up to now first */
         Modules.Add(m); p.Load = null; Event("clunk", p.Id, 1); Tell(p, d.Kind switch { "core" => "Base core set down. Modules within 30 m of it join its base", "battery" => "Battery bank set down. Fit industrial cells to charge it", "solar" => "Solar array set down. It charges the base's batteries by day", _ => $"{d.Name} set down" }); return true;

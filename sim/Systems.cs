@@ -1,0 +1,187 @@
+namespace ColdBlack.Sim;
+
+/// <summary>One star system as the world runs it: the system built from its seed, where its bodies are now, its economy, and whether anybody is in it.
+/// A system nobody is in sleeps: nothing in it is ticked, and when somebody comes it catches up in one step (<see cref="World.Rouse"/>).</summary>
+public sealed class SysState
+{
+    public string Id = ""; public StarSystem Sys = null!; public Economy Econ = new();
+    public D3[] BodyNow = Array.Empty<D3>(), BodyNext = Array.Empty<D3>(); public double BodyAt;
+    /// <summary>Whether it ran this tick, and when it last did if it is asleep.</summary>
+    public bool Awake = true; public double Slept;
+    internal List<(string, string, string)>? Targets; internal int TargetsFor = -1;
+    /// <summary>Caches of things worked out from this system's bodies, kept apart from every other system's.</summary>
+    internal readonly Dictionary<(int, int, long, long), Place?> Cells = new();
+    readonly Dictionary<string, object> _bag = new();
+    internal T Bag<T>(string k) where T : new() { lock (_bag) { if (!_bag.TryGetValue(k, out var o)) _bag[k] = o = new T(); return (T)o; } }
+}
+/// <summary>What is saved of a system other than home: its books, and when it last ran. Everything else in it comes from the seed, or is saved with the things it belongs to (ships, wrecks, people).</summary>
+public class SysSave { public string Id = ""; public Economy Econ = new(); public double Slept; }
+
+public partial class StarSystem
+{
+    /// <summary>The powers that own stations, as the generator names them. Systems other than home take theirs from this list by name.</summary>
+    public static readonly string[] Factions = { "Concord Authority", "Halcyon Charter", "Hollow Republics", "Vanguard Protectorate" };
+    /// <summary>A system other than home, built from its star: its ground ids carry its id, and its stations are owned by powers shuffled from the same list.</summary>
+    public static StarSystem Of(Star star)
+    {
+        var s = Generate(star.Seed, star.Id); if (star.Id == Home) return s;
+        foreach (var x in s.Sites) if (x.Ground != "") x.Ground = World.InSystem(x.Ground, s.Id); foreach (var c in s.Cities) c.SysId = s.Id;
+        var r = new Rng(Rng.Hash(star.Seed, "powers")); var f = Factions.ToArray(); for (int i = f.Length - 1; i > 0; i--) { int j = (int)r.Int(0, i); (f[i], f[j]) = (f[j], f[i]); }
+        foreach (var x in s.Sites) if (Array.IndexOf(Factions, x.Faction) is >= 0 and var k) x.Faction = f[k];
+        return s;
+    }
+}
+
+public partial class World
+{
+    /// <summary>The stars of this world. Built from the seed; never saved.</summary>
+    public Galaxy Stars = null!;
+    /// <summary>Every system the world has built so far, home first. Others are built when something first goes there.</summary>
+    public readonly Dictionary<string, SysState> Systems = new();
+    SysState _here = null!;
+    /// <summary>The system being worked on now. Between ticks it is the viewer's; during a tick, the system of whatever is being moved. Everything that reads bodies, sites or the economy by number reads this one.</summary>
+    public StarSystem Sys => _here.Sys;
+    public Economy Econ { get => _here.Econ; set => _here.Econ = value; }
+    public D3[] BodyNow { get => _here.BodyNow; set => _here.BodyNow = value; }
+    public D3[] BodyNext { get => _here.BodyNext; set => _here.BodyNext = value; }
+    /// <summary>The time BodyNow is for: the clock, except while people move at the end of a tick, when the bodies have already moved on.</summary>
+    public double BodyAt { get => _here.BodyAt; set => _here.BodyAt = value; }
+    List<(string, string, string)>? _targets { get => _here.Targets; set => _here.Targets = value; }
+    int _targetsFor { get => _here.TargetsFor; set => _here.TargetsFor = value; }
+    /// <summary>The id of the system being worked on now.</summary>
+    public string SysHere => _here.Id;
+    /// <summary>Whose system the world shows between ticks: the player at this machine. Empty: the first person online.</summary>
+    public string Viewer = "";
+
+    void Begin(ulong seed) { Stars = Galaxy.Of(seed); _here = Systems[StarSystem.Home] = new SysState { Id = StarSystem.Home, Sys = StarSystem.Generate(seed) }; }
+
+    /// <summary>Works on a system from now on: its bodies, sites and economy are the ones read. Builds it if it has not been yet.</summary>
+    public void Enter(string id) { if (_here.Id != id) _here = Build(id); }
+    /// <summary>Back to the viewer's system.</summary>
+    public void Look() => Enter(ViewSys());
+    string ViewSys() { var p = Viewer == "" ? People.FirstOrDefault() : Who(Viewer); return p == null ? SysHere : SysOf(p); }
+
+    /// <summary>On a copy: the one system it is told about is the viewer's, and it alone runs.</summary>
+    void Seen() { Enter(ViewSys()); foreach (var x in Systems.Values) x.Awake = x == _here; }
+    /// <summary>A system by id, built if it has not been: for a copy filling in what the server says about it.</summary>
+    public SysState SystemFor(string id) => Build(id);
+
+    // ---- which system a thing is in
+    /// <summary>The system a ground id is in: the part after '@' and before ':', or home for an id without one.</summary>
+    public static string GroundSys(string id) { int c = id.IndexOf(':'), u = id.IndexOf('_'); return c > 1 && (u < 0 || c < u) ? id[1..c] : StarSystem.Home; }
+    /// <summary>A ground id made out in a system: home's carry none, so every id made before there were other systems still means the same.</summary>
+    public static string InSystem(string ground, string sys) => sys == StarSystem.Home || ground.Length < 2 || ground[0] != '@' || ground.IndexOf(':') > 0 ? ground : "@" + sys + ":" + ground[1..];
+    /// <summary>The system a frame is in: a ship's, a site's, or a ground frame's.</summary>
+    public string SysOf(string frame)
+    {
+        if (frame == "") return StarSystem.Home; if (IsGround(frame)) return GroundSys(frame); if (frame.IndexOf('/') > 0) return StarSystem.SystemOf(frame);
+        return Ship_(frame)?.SysId ?? StarSystem.Home;
+    }
+    public string SysOf(Player p) => SysOf(p.Frame);
+    public string SysOf(Ship s) => s.SysId;
+    /// <summary>The star a system belongs to on the chart.</summary>
+    public Star StarOf(string sys) => Stars.Get(sys) ?? Stars.Home;
+    /// <summary>Whether a system is running this tick.</summary>
+    public bool Ticking(string sys) => Systems.TryGetValue(sys, out var x) && x.Awake;
+    /// <summary>The economy a station's books are kept in.</summary>
+    public Economy EconOf(string site) => Systems.TryGetValue(StarSystem.SystemOf(site), out var x) ? x.Econ : Econ;
+    /// <summary>The systems running this tick.</summary>
+    public IEnumerable<SysState> Running => Systems.Values.Where(x => x.Awake);
+
+    /// <summary>A system, built and its clock set if it has not been: its wrecks lived in and its economy run through the hours before anyone came, the same way a new world's is.</summary>
+    SysState Build(string id, Economy? books = null, double slept = double.NaN)
+    {
+        if (Systems.TryGetValue(id, out var x)) return x; var star = Stars.Get(id); if (star == null) return Systems[StarSystem.Home];
+        x = Systems[id] = new SysState { Id = id, Sys = StarSystem.Of(star), Awake = false, Slept = double.IsNaN(slept) ? Now : slept }; var was = _here; _here = x;
+        try
+        {
+            Clock(x);
+            if (Mirror) { Econ = Economy.Create(Sys); foreach (var s in Sys.Sites) if (s.Def == "wreck" && WreckAt(s.Id) == null) Wrecks.Add(NewWreck(s)); }
+            else
+            {
+                Econ = books ?? Prime(Sys); foreach (var s in Sys.Sites.Where(s => s.Def == "station")) if (Econ.Stations.All(e => e.Id != s.Id)) Econ.Open(s, Sys.CityOf(s.Id)?.Trade ?? 1);
+                foreach (var s in Sys.Sites) if (s.Def == "wreck" && WreckAt(s.Id) == null) { Wrecks.Add(NewWreck(s)); Occupy(s); }
+                if (books == null) Traffic(true);
+            }
+        }
+        finally { _here = was; }
+        return x;
+    }
+    /// <summary>A new economy for a system, run through the ten hours before now so its shelves are stocked and its traders under way, as a new world's is.</summary>
+    Economy Prime(StarSystem sys)
+    {
+        var e = Economy.Create(sys); double t0 = Math.Floor(Now / 60) * 60 - 36000; foreach (var t in e.Traders) t.Eta = t.Leaves = t0 + e.R.Int(0, 3600);
+        for (int i = 0; i < 600; i++) e.Tick(sys, t0 + i * 60); e.NextTick = t0 + 36000; while (e.NextTick < Now) e.NextTick += 60; foreach (var t in e.Traders) t.Eta = Math.Max(Now, t.Eta); return e;
+    }
+    /// <summary>Where a system's bodies and sites are now and a tick from now.</summary>
+    void Clock(SysState x)
+    {
+        var was = _here; _here = x; x.BodyNow = x.Sys.Positions(Now); x.BodyAt = Now; x.BodyNext = x.Sys.Positions(Now + Dt);
+        foreach (var s in x.Sys.Sites) { SiteNow[s.Id] = SiteAt(s, Now); SiteNext[s.Id] = SiteAt(s, Now + Dt); } _here = was;
+    }
+
+    // ---- sleeping and waking
+    readonly HashSet<string> _want = new();
+    /// <summary>Once a tick, before anything moves: a system somebody has come into wakes and catches up; one everybody has left goes to sleep. With nobody online anywhere, home keeps running as it always has.</summary>
+    void Wake()
+    {
+        _want.Clear(); if (Mirror) _want.Add(ViewSys()); else foreach (var p in People) _want.Add(SysOf(p)); if (_want.Count == 0) _want.Add(StarSystem.Home);
+        foreach (var id in _want) Build(id);
+        foreach (var x in Systems.Values) { bool w = _want.Contains(x.Id); if (w && !x.Awake) Rouse(x); else if (!w && x.Awake) { x.Awake = false; x.Slept = Now; } }
+    }
+
+    // ---- tuning: catching up
+    /// <summary>On waking, the last Replay seconds of a system's economy are run minute by minute, so traders are under way and boards are fresh; before that, its shelves settle toward their usual level with this time constant, seconds.</summary>
+    public const double Replay = 2 * 3600, Relax = 6 * 3600;
+    /// <summary>A system that has slept catches up in one step, the way an extractor works out what it dug from when it was last looked at: its clock, the ships left in it, and its economy.</summary>
+    internal void Rouse(SysState x)
+    {
+        var was = _here; _here = x; double gone = Now - x.Slept; x.Awake = true;
+        try
+        {
+            // ships left drifting keep their place by whatever they were near: the site, or the body
+            var drift = new List<(Ship s, string site, int body, D3 rel)>(); foreach (var s in Ships) if (s.SysId == x.Id && !s.Destroyed && s.Dock == DockState.Free && !s.Landed && s.Jumping != 2 /* just come in: already where she belongs */) { var n = Nearest(s.Pos, 40000); if (n != null) drift.Add((s, n.Id, -1, s.Pos - SiteNow[n.Id].pos)); else { int b = Escort(s); drift.Add((s, "", b, s.Pos - BodyNow[b])); } }
+            Clock(x);
+            foreach (var (s, site, body, rel) in drift) { var (p, v) = site != "" ? SiteNow[site] : (BodyNow[body], Sys.BodyVel(body, Now)); s.Pos = p + rel; s.Vel = s.RefVel = v; _grav.Remove(s.Id); if (s.Jumping == 1) { s.Jumping = 0; s.JumpT = 0; } }
+            foreach (var s in Ships) if (s.SysId == x.Id && s.Dock != DockState.Free && Site(s.DockedAt) != null) Seat(s);
+            if (!Mirror && gone > 60) { CatchUp(x.Econ, gone); Traffic(true); News(); }
+        }
+        finally { _here = was; }
+    }
+    /// <summary>The economy's missing time in one step: shelves settle toward their usual level, e^(-gap/Relax) of the way left, traders' timetables move on by the same gap, and the last Replay seconds are run in full.</summary>
+    void CatchUp(Economy e, double gone)
+    {
+        double quiet = Math.Max(0, Math.Min(gone, Now - e.NextTick) - Replay);
+        if (quiet > 0)
+        {
+            double k = 1 - Math.Exp(-quiet / Relax); foreach (var st in e.Stations) foreach (var g in st.Stock.Keys.ToList()) if (st.Target.TryGetValue(g, out var want)) st.Stock[g] = Math.Max(0, st.Stock[g] + (want - st.Stock[g]) * k);
+            foreach (var t in e.Traders) { t.Eta += quiet; t.Leaves += quiet; t.CallT += quiet; t.WaitT += quiet; } e.NextTick += Math.Floor(quiet / 60) * 60;
+        }
+        Econ.Ground ??= GroundJob; Econ.Camp ??= (s, r, c) => s.Type == "City" && r.Chance(55) && CityJob(s, r, c) || CampJob(s, r, c);
+        while (e.NextTick <= Now) { e.Tick(Sys, e.NextTick); e.NextTick += 60; }
+    }
+
+    // ---- the parts of a tick that go system by system
+    /// <summary>Where every running system's bodies and sites will be at the end of this tick. A sleeping system's sites keep where they were.</summary>
+    void Ahead()
+    {
+        var next = new Dictionary<string, (D3 pos, D3 vel)>(SiteNow.Count); foreach (var (k, v) in SiteNow) next[k] = v; SiteNext = next;
+        foreach (var x in Running) { _here = x; BodyNext = Sys.Positions(Now + Dt); foreach (var s in Sys.Sites) SiteNext[s.Id] = SiteAt(s, Now + Dt); }
+    }
+    /// <summary>Does something once in every running system, then goes back to the one it was in.</summary>
+    void Each(Action a) { var was = _here; foreach (var x in Running.ToList()) { _here = x; a(); } _here = was; }
+    /// <summary>Every running system's clock moves on to the end of the tick.</summary>
+    void Onward() { foreach (var x in Running) { x.BodyNow = x.BodyNext; x.BodyAt = Now + Dt; } SiteNow = SiteNext; }
+
+    /// <summary>Machines left on the ground or on a seam (rovers, extractors, base modules) are kept only at home for now: they run on home's clock. Says so, and true, anywhere else.</summary>
+    bool Unregistered(Player p) { if (SysOf(p) == StarSystem.Home) return false; Tell(p, $"The claims registry has no office in {StarOf(SysOf(p)).Name} yet. Nothing can be set down or hired here"); return true; }
+
+    // ---- saving
+    List<SysSave> SaveSystems() => Systems.Values.Where(x => x.Id != StarSystem.Home).Select(x => new SysSave { Id = x.Id, Econ = x.Econ, Slept = x.Awake ? Now : x.Slept }).ToList();
+    /// <summary>Builds the systems a save has books for, and any a ship or person is in.</summary>
+    void Unpack(List<SysSave>? l)
+    {
+        foreach (var s in l ?? new()) if (Stars.Get(s.Id) != null) Build(s.Id, s.Econ, s.Slept);
+        foreach (var s in Ships) Build(s.SysId); foreach (var p in Players) Build(SysOf(p));
+    }
+}

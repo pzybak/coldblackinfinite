@@ -225,7 +225,7 @@ static partial class Career
         /// <summary>At a stop: work on the ground if there is any to be had and the bot can pay for the vehicle.</summary>
         IEnumerable<bool> Ground()
         {
-            foreach (var x in Pelican()) yield return x;
+            if (S.SysId != StarSystem.Home) yield break; foreach (var x in Pelican()) yield return x;
             if (W.Now < _groundNext || P.Dead || S.Dock != DockState.Docked || W.Site(Here) is not { } site) yield break;
             if (site.Type == "Outpost") foreach (var x in Camp()) yield return x;
             else if (site.Type == "City") foreach (var x in Town()) yield return x;

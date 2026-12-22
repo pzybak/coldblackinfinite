@@ -30,7 +30,7 @@ public partial class Main : Node3D
         {   // whoever of the people in this save sits here; a permadeath game others still live in gets somebody new
             if (w.Players.Count == 0) w.Connect(w.Join(Set.Name, Id.Id), true); Local.Id = (w.Players.FirstOrDefault(p => p.Online) ?? w.Players[0]).Id; if (w.Permadeath && w.Who(Local.Id) is { Dead: true } gone && w.Players.Count > 1) { gone.Key = ""; w.Connect(gone, false); var p = w.Join(gone.Name, Id.Id); w.Connect(p, true); Local.Id = p.Id; }
         }
-        Menu = null; _cam.Fov = Set.Fov;
+        w.Viewer = Local.Id; w.Look(); _shown = w.SysHere; Menu = null; _cam.Fov = Set.Fov;
                 foreach (var c in _world.GetChildren()) c.QueueFree(); _ships.Clear(); _sites.Clear(); _people.Clear(); _fly = null; W = w; _savePath = path; _space = new(); _world.AddChild(_space); _space.Setup(w); _ground = new(); _world.AddChild(_ground); _ground.Setup(w, _space); _air = new(); _world.AddChild(_air); _air.Setup(w, _space, _ground); Playing = true; Paused = false; _acc = 0; _a = _b = Take(); _slot = P.Slot; Throttle = 0; Stick = Free = default; _sleep = 1; _autosave = 60; W.Events.Clear(); Hud.Forget(); Ui.Trying = ""; Ui.ResetConsole(); Ui.Current = ""; Ui.Close(); Set.Apply(this); Capture(true);
                 Lids.T = WakeNow || !P.Loan.Said.Contains("wake") && P.Loan.Shown.Count == 0 && P.Loan.Debt > 0 && !P.Seated ? 0 : -1; WakeNow = false;   // somebody new comes to in the cold
         ShipView.CabinTint = new(Settings.Tints[Set.Tint].col); _radio.Clear(); _warmT = 0; _warmN = 0; _smooth = 0;
@@ -45,7 +45,7 @@ public partial class Main : Node3D
     Snap Take()
     {
         var s = new Snap { Frame = P.Frame, Eye = Remote ? P.Eye + Join!.R!.Slip : P.Eye, View = P.View }; var (fp, _, fr, _) = W!.FramePose(P.Frame); var inv = fr.Inv(); var eye = fp + fr * P.Eye;
-        foreach (var x in W.Ships) if (!x.Destroyed && (x.Dock != DockState.Stored || x.Id == P.Frame) /* in storage, out of sight */ && (x.Pos - eye).Length < 60000) s.Rel[x.Id] = (inv * (x.Pos - fp), inv * x.Rot); foreach (var x in W.Sys.Sites) { var p = W.SiteNow[x.Id].pos; if ((p - eye).Length < 60000) s.Rel[x.Id] = (inv * (p - fp), inv * W.SiteRot(x)); } foreach (var x in W.PlacesAround(eye, PlaceSeen)) { var (pp, _, pr, _) = W.FramePose(x.Id); if ((pp - eye).Length < PlaceSeen) s.Rel[x.Id] = (inv * (pp - fp), inv * pr); } return s;
+        foreach (var x in W.Ships) if (!x.Destroyed && x.SysId == W.SysHere && (x.Dock != DockState.Stored || x.Id == P.Frame) /* in storage, out of sight */ && (x.Pos - eye).Length < 60000) s.Rel[x.Id] = (inv * (x.Pos - fp), inv * x.Rot); foreach (var x in W.Sys.Sites) { var p = W.SiteNow[x.Id].pos; if ((p - eye).Length < 60000) s.Rel[x.Id] = (inv * (p - fp), inv * W.SiteRot(x)); } foreach (var x in W.PlacesAround(eye, PlaceSeen)) { var (pp, _, pr, _) = W.FramePose(x.Id); if ((pp - eye).Length < PlaceSeen) s.Rel[x.Id] = (inv * (pp - fp), inv * pr); } return s;
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -59,7 +59,7 @@ public partial class Main : Node3D
         if (P.AtTerminal) { if (k != null) { TermKey(k); GetViewport().SetInputAsHandled(); } return; }
         if (k is { Echo: true } || pad && Ui.Open) return; var c = P.Seated ? Binds.Ctx.Seat : Binds.Ctx.Foot; var hits = Binds.Hits(e, c); var key = k == null ? Key.None : k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
         if (hits.Contains("note") && !Ui.Is("jot") && !Ui.Is("chat")) { Ui.TakeNote(); return; } if (P.Asleep && !Ui.Open && hits.Contains("use")) { Send(new CItem("wake")); _fUsed = true; return; }
-        if (Ui.Open) { if (k != null && Ui.SlotKey(key)) return; if (key == Key.Escape || hits.Contains("pack") || hits.Any(h => h is "map" or "map_s") && Ui.Current is "nav" or "plan" || hits.Contains("contracts") && Ui.Current == "contracts") Ui.Close(); return; } if (P.Dead) return;
+        if (Ui.Open) { if (k != null && Ui.SlotKey(key)) return; if (key == Key.Escape || hits.Contains("pack") || hits.Any(h => h is "map" or "map_s") && Ui.Current is "nav" or "plan" || hits.Contains("contracts") && Ui.Current == "contracts" || hits.Contains("stars") && Ui.Current == "stars") Ui.Close(); return; } if (P.Dead) return;
         if (key == Key.Escape) { Ui.Pause(); return; } if (key is Key.Quoteleft or Key.F1 && W.Debug) { Ui.Console(); return; }
         foreach (var h in hits) Do(h, pad);
     }
@@ -68,13 +68,13 @@ public partial class Main : Node3D
     {
         switch (job)
         {
-            case "pack": Ui.Pack(); break; case "chat" when Shared || Hosting: Ui.Chat(); break; case "players" when Shared || Hosting: Ui.Players(); break; case "map" or "map_s": if (Ui.InStation) Ui.Plan(); else Ui.Nav(); break; case "contracts": Ui.Contracts(); break;
+            case "pack": Ui.Pack(); break; case "chat" when Shared || Hosting: Ui.Chat(); break; case "players" when Shared || Hosting: Ui.Players(); break; case "map" or "map_s": if (Ui.InStation) Ui.Plan(); else Ui.Nav(); break; case "contracts": Ui.Contracts(); break; case "stars": Ui.Stars(); break;
             case "save": if (Remote) Hud.Msg("The server saves this game"); else { SaveNow(); Hud.Msg("Saved"); } break; case "full": Set.Full = !Set.Full; Set.Apply(this); break;
             case "lamp": _lamp.Visible = !_lamp.Visible; Send(new CItem("lamp", "", _lamp.Visible ? 1 : 0)); Snd.Play("switch", 0.5f, 1.2f); break; case "suit": Send(new CItem("suit")); break; case "reload": Send(new CItem("reload")); break; case "boots": Send(new CItem("boots")); break;
             case var s when s.StartsWith("slot"): Hold(s[4] - '1'); break; case "next": Cycle(1); break; case "prev": Cycle(-1); break;
             case "rollleft" or "rollright" when pad && P.Walking: Cycle(job == "rollright" ? 1 : -1); break;   // on the floor the shoulder buttons choose what is in hand
             case "stand": Send(new CShip("stand")); Free = Stick = default; _fUsed = true; break; case "assist": Send(new CShip("assist")); Snd.Play("click"); break; case "cruise": Send(new CShip("super")); break; case "stop": Throttle = 0; break;
-            case "clearance": Send(new CShip("dock")); break; case "launch": Send(new CShip("launch")); break; case "approach": Auto(1); break; case "dockauto": Auto(2); break; case "holdauto": Auto(3); break; case "landauto": Auto(4); break; case "gear": Send(new CShip("gear")); Snd.Play("click"); break; case "autooff": Auto(0); break;
+            case "clearance": Send(new CShip("dock")); break; case "launch": Send(new CShip("launch")); break; case "approach": Auto(1); break; case "dockauto": Auto(2); break; case "holdauto": Auto(3); break; case "landauto": Auto(4); break; case "jumpauto": Auto(5); break; case "jumpdrive": Send(new CShip("jump")); Snd.Play("click"); break; case "gear": Send(new CShip("gear")); Snd.Play("click"); break; case "autooff": Auto(0); break;
             case "tow": Ui.Confirm("Call for a tow?", $"Ansel Freight will deliver the ship to the nearest station. {World.RescueFee} cr is added to your debt.", () => Send(new CShip("tow"))); break;
         }
     }
@@ -167,7 +167,7 @@ public partial class Main : Node3D
 
     void Draw(float dt)
     {
-        var w = W!; float t = (float)(_acc / World.Dt); if (_a.Frame != _b.Frame) t = 1; var (fp, _, fr, _) = w.FramePose(_b.Frame); var inv = fr.Inv(); var eye = D3.Lerp(_a.Frame == _b.Frame ? _a.Eye : _b.Eye, _b.Eye, t); var view = P.View.Q();
+        Restar(); var w = W!; float t = (float)(_acc / World.Dt); if (_a.Frame != _b.Frame) t = 1; var (fp, _, fr, _) = w.FramePose(_b.Frame); var inv = fr.Inv(); var eye = D3.Lerp(_a.Frame == _b.Frame ? _a.Eye : _b.Eye, _b.Eye, t); var view = P.View.Q();
         if (P.Rides != "") view = (P.Rot * Quat.Axis(D3.Up, P.Look + _look.X) * Quat.Axis(D3.Right, Math.Clamp(P.Pitch + _look.Y, -1.3, 1.2))).Q(); else if (!P.Seated && !P.AtTerminal) view = P.Walking ? new Quaternion(P.Up.V(), _look.X) * view * new Quaternion(Vector3.Right, _look.Y) : view * new Quaternion(Vector3.Up, _look.X) * new Quaternion(Vector3.Right, _look.Y);
         // boots taking hold of a surface, or letting go, or a floor coming back: the body is moved at once, and the eyes follow it over a moment
         if (_b.Frame == _setFrame && (P.Walking != _setWalk || P.Up.Dot(_setUp) < 0.94)) { _setT = 1; _setP = _setEye - _b.Eye.V(); _setQ = _setView * view.Inverse(); }

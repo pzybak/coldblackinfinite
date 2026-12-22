@@ -56,7 +56,7 @@ public partial class World
         if (Mirror || Raiders.Count == 0) return; Raiders.RemoveAll(r => r.DiedAt >= 0 && Now - r.DiedAt > 1800 || Site(r.Site) == null);
         foreach (var r in Raiders)
         {
-            if (!People.Any(p => p.Frame == r.Site)) continue; var b = r.B;
+            if (!People.Any(p => p.Frame == r.Site)) continue; var b = r.B; Enter(StarSystem.SystemOf(r.Site));
             if (b.Dead) { if (r.DiedAt < 0) { r.DiedAt = Now; foreach (var d in Drops) if (d.Owner == b.Id) d.Owner = ""; } continue; }   // what they had is anybody's
             Think(r, dt); b.Aiming = r.Mood == Mood.Fight; Move(b, dt); Arms(b, dt); if (!b.Pos.Finite) { b.Pos = r.Post; b.Vel = D3.Zero; }
         }
@@ -147,7 +147,7 @@ public partial class World
     {
         if (_scan % 60 != 0) return; foreach (var p in People)
         {
-            var (fp, _, fr, _) = FramePose(p.Frame); var at = fp + fr * p.Pos; foreach (var s in Sys.Sites)
+            Enter(SysOf(p)); var (fp, _, fr, _) = FramePose(p.Frame); var at = fp + fr * p.Pos; foreach (var s in Sys.Sites)
             {
                 if (s.Def != "wreck" || !Raiders.Any(r => r.Site == s.Id && !r.B.Dead) || (SiteNow[s.Id].pos - at).Length > 6000 || !_warned.Add(p.Id + "|" + s.Id)) continue;
                 Tell(p, $"Suit radios are talking aboard {s.Name}. They are not answering hails");

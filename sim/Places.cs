@@ -22,7 +22,7 @@ public partial class World
     /// <summary>The set-down autopilot keeps this far (m) from the middle of a place.</summary>
     public const double PlaceKeep = 45;
 
-    readonly Dictionary<(int, int, long, long), Place?> _cells = new(); readonly Dictionary<string, Place?> _places = new();
+    Dictionary<(int, int, long, long), Place?> _cells => _here.Cells; /* by body number: each system keeps its own */ readonly Dictionary<string, Place?> _places = new();
     static readonly (D3 n, D3 u, D3 v)[] Faces = { (D3.Right, D3.Up, new(0, 0, 1)), (-D3.Right, new(0, 0, 1), D3.Up), (D3.Up, new(0, 0, 1), D3.Right), (-D3.Up, D3.Right, new(0, 0, 1)), (new(0, 0, 1), D3.Right, D3.Up), (new(0, 0, -1), D3.Up, D3.Right) };
     static long Cells(Body b) => (long)Math.Ceiling(b.R * Math.PI / 2 / PlaceCell);
 
@@ -47,7 +47,7 @@ public partial class World
             {
                 double ca = -1 + 2 * (x + r.Range(0.12, 0.88)) / cells, cb = -1 + 2 * (y + r.Range(0.12, 0.88)) / cells; var n = (fn + fu * Math.Tan(ca * Math.PI / 4) + fv * Math.Tan(cb * Math.PI / 4)).Norm(); double yaw = r.Range(-Math.PI, Math.PI);
                 if (t.Cities.Count > 0 && t.Urban(n) > 0 || t.HasSea && t.Height(n, 50) < t.Sea + 6 || Math.Acos(Math.Clamp(t.Normal(n, 25, 2).Dot(n), -1, 1)) > 0.16) continue;   /* dry and fairly flat */
-                var id = GroundId(i, n, yaw); var g = Spot(id); if (g == null) break; var q = new Rng(Rng.Hash(h, "name"));
+                var id = InSystem(GroundId(i, n, yaw), Sys.Id); var g = Spot(id); if (g == null) break; var q = new Rng(Rng.Hash(h, "name"));
                 if (crash && Lying(g, StructureDef.WreckOf(id)) is { } lift) { id = Raised(id, lift); pl = new() { Id = id, Kind = "crash", Body = i, N = g.Origin.Norm(), Seed = h, Name = $"Derelict: {StarSystem.Lost[q.Int(0, StarSystem.Lost.Length - 1)]}" }; pl.Site = new() { Id = id, Name = pl.Name, Type = "Crash site", Def = "wreck", Body = i, Seed = h }; break; }
                 pl = new() { Id = id, Kind = "outcrop", Body = i, N = g.Origin.Norm(), Seed = h }; pl.Name = $"Outcrop {StarSystem.Word(ref q)}-{q.Int(100, 999)}"; pl.Site = new() { Id = id, Name = pl.Name, Type = "Outcrop", Def = pl.Kind, Body = i, Seed = h };
             } }
@@ -110,11 +110,11 @@ public partial class World
     {
         foreach (var s in Ships)
         {
-            if (s.Destroyed || s.Dock != DockState.Free || !s.D("sensors").Powered) continue; int i = Over(s.Pos); if (i < 0) continue; var b = Sys.Bodies[i]; var w = s.Pos - BodyNow[i]; if (w.Length - b.R > ScanHigh) continue;
+            if (s.Destroyed || s.Dock != DockState.Free || !s.D("sensors").Powered || !Ticking(s.SysId)) continue; Enter(s.SysId); int i = Over(s.Pos); if (i < 0) continue; var b = Sys.Bodies[i]; var w = s.Pos - BodyNow[i]; if (w.Length - b.R > ScanHigh) continue;
             foreach (var pl in PlacesNear(i, BodyRot(i, Now).Inv() * w.Norm(), ScanReach)) Chart(pl, Who(s.Owner), t => Say(s, "Sensors: " + t));
         }
         // crash sites nobody has changed, with nobody near, are forgotten: they are the same when somebody comes back
-        Wrecks.RemoveAll(k => IsGround(k.Id) && Pristine(k) && !People.Any(p => p.Frame == k.Id) && !Ships.Any(s => !s.Destroyed && (s.Pos - FramePose(k.Id).pos).LengthSq < 8000.0 * 8000));
+        Each(() => Wrecks.RemoveAll(k => IsGround(k.Id) && GroundSys(k.Id) == SysHere && Pristine(k) && !People.Any(p => p.Frame == k.Id) && !Ships.Any(s => !s.Destroyed && (s.Pos - FramePose(k.Id).pos).LengthSq < 8000.0 * 8000)));
     }
     /// <summary>Work on the ground for a station's contract board: the recorder of a ship down on a body a bought ship can land on, or charting a body's ground. False if none was found.</summary>
     bool GroundJob(SiteDef st, Rng r, Contract c)

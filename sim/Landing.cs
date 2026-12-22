@@ -25,8 +25,6 @@ public partial class World
 
     // ------------------------------------------------------------------ ground frames
     readonly Dictionary<string, GroundSpot?> _spots = new();
-    /// <summary>The time BodyNow is for: the clock, except while people move at the end of a tick, when the bodies have already moved on.</summary>
-    public double BodyAt;
     /// <summary>Whether a frame id names a place on a body's ground ("@body_latitude_longitude_heading": latitude and longitude in microradians, heading in milliradians, each with an offset so no number is negative, since ids elsewhere are split at '-' and '/'). The id is the whole of it: nothing about a ground frame is stored or sent.</summary>
     const long LatOff = 1600000, LonOff = 3200000, YawOff = 3200;
     /// <summary>A fifth number, if there is one, raises the origin off the ground: centimetres, offset like the others. A wreck lying on the ground has its own origin in its middle, so its frame stands that far up.</summary>
@@ -38,7 +36,7 @@ public partial class World
     /// <summary>The ground frame an id names, or null if it names none.</summary>
     public GroundSpot? Spot(string id)
     {
-        if (!IsGround(id)) return null; if (_spots.TryGetValue(id, out var g)) return g; var f = id[1..].Split('_'); static bool L(string s, out long v) => long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
+        if (!IsGround(id) || GroundSys(id) != Sys.Id) return null; /* another system's ground means nothing here */ if (_spots.TryGetValue(id, out var g)) return g; var f = id[1..].Split('_'); if (f[0].IndexOf(':') is >= 0 and var cc) f[0] = f[0][(cc + 1)..]; static bool L(string s, out long v) => long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
         long hc = HOff; if (f.Length == 5 && L(f[4], out hc)) f = f[..4];
         if (f.Length == 4 && int.TryParse(f[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) && i > 0 && i < Sys.Bodies.Count && Sys.Bodies[i].Landable && L(f[1], out var la) && L(f[2], out var lo) && L(f[3], out var ya))
         { double lat = (la - LatOff) * 1e-6, lon = (lo - LonOff) * 1e-6; var n = new D3(Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat), Math.Cos(lat) * Math.Cos(lon)); var b = Sys.Bodies[i]; g = new(i, n * (b.R + b.Land.Height(n) + (hc - HOff) * 0.01), Tangent(n, (ya - YawOff) * 1e-3)); }
@@ -103,7 +101,7 @@ public partial class World
         static double Deg(double cos) => Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI; if (Deg(nrm.Dot(up)) > LandSlope || Deg(nrm.Dot(sup)) > LandTilt) return false;
         // settle: turn her square to the ground under the feet, and set the feet on it
         var q = (Quat.FromTo(sup, nrm) * s.Rot).Norm(); D3 fc = D3.Zero, pc = D3.Zero; for (int k = 0; k < feet.Length; k++) { fc += feet[k]; pc += pts[k]; } fc /= feet.Length; pc /= feet.Length; var pos = s.Pos - nrm * nrm.Dot(s.Pos + q * fc - pc);
-        var id = GroundId(i, inv * (pos - c), inv * (q * D3.Forward)); var g = Spot(id)!; var fr = (rot * g.Rot).Norm(); var fp = c + rot * g.Origin;
+        var id = InSystem(GroundId(i, inv * (pos - c), inv * (q * D3.Forward)), Sys.Id); var g = Spot(id)!; var fr = (rot * g.Rot).Norm(); var fp = c + rot * g.Origin;
         s.LandedAt = id; s.LandPos = fr.Inv() * (pos - fp); s.LandRot = (fr.Inv() * q).Norm(); s.Landed = true; s.LandT = 0; s.Push = 0; s.Open = b.SurfaceP / 101325; s.OutFoul = !Air.Fit(b); s.Gear = true; s.GearT = 1; s.Autopilot = 0; s.CpuControl = false; s.Throttle = 0; s.Strafe = s.Rates = s.AngVel = D3.Zero; s.Super = Sc.Off; s.ScCharge = 0;
         Sit(s, 0); Event("land", s.Id, Math.Clamp(sink / LandSink, 0.1, 1)); Say(s, $"Down on {b.Name}"); return true;
     }

@@ -7,6 +7,8 @@ public sealed partial class City
 {
     /// <summary>The port's site id, the city's name, and the body it stands on.</summary>
     public string Id = "", Name = ""; public int Body; public ulong Seed;
+    /// <summary>The system it is in, whose id its ground frames carry.</summary>
+    public string SysId = StarSystem.Home;
     /// <summary>Its middle (unit direction, body axes) and its two level axes there (body axes): X across, Z towards the port.</summary>
     public D3 C, X, Z;
     /// <summary>People living in it; how far the built-up area reaches from the middle (m); how tall its tallest towers stand (m).</summary>
@@ -31,7 +33,7 @@ public sealed partial class City
     /// <summary>Whether a direction is within the city's furthest reach, with some metres to spare.</summary>
     public bool Near(D3 n, double pad = 0) { double r = Reach * Edge + pad; return (n - C).LengthSq * Land.R * Land.R < r * r; }
     /// <summary>The ground frame of the district a point on the plane is in: its middle, with the city's axes.</summary>
-    public string Frame(double x, double z) { double cx = Math.Round(x / District) * District, cz = Math.Round(z / District) * District; return World.GroundId(Body, Dir(cx, cz), -Z); }
+    public string Frame(double x, double z) { double cx = Math.Round(x / District) * District, cz = Math.Round(z / District) * District; return World.InSystem(World.GroundId(Body, Dir(cx, cz), -Z), SysId); }
     /// <summary>A people-and-buildings figure for the map.</summary>
     public string People => Pop >= 1e6 ? $"{Pop / 1e6:0.0} million people" : $"{Math.Round(Pop / 1000) * 1000:#,0} people";
     /// <summary>How busy its port's trade is next to an orbital station's: it grows with the square root of the people.</summary>
