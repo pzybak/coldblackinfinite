@@ -139,7 +139,7 @@ public partial class World
     }
 
     // ---- traders between the stars
-    /// <summary>A trader that has just sold up at a port weighs a run to another star: always home again if it is abroad, otherwise now and then, if the run would clear its fuel by <see cref="FarTrade.TraderGain"/> at the prices last heard (or a guess where none are). True if it goes.</summary>
+    /// <summary>A trader that has just sold up at a port weighs a run to another star already built (somebody has been there): always home again if it is abroad, otherwise now and then, if the run would clear its fuel by <see cref="FarTrade.TraderGain"/> at the prices last heard (or a guess where none are). True if it goes.</summary>
     bool TraderOut(StarSystem sys, Trader t, StationState here, double now)
     {
         if (Mirror) return false; var e = Econ; bool homeward = t.Home != "" && t.Home != sys.Id; var r = new Rng(Rng.Hash(Seed, $"{t.Name}/{sys.Id}/{now:0}"));
@@ -147,7 +147,7 @@ public partial class World
         double mass = (t.Hull == 1 ? HullDef.Pelican.Mass : HullDef.Kestrel.Mass) + t.Hold * JumpDrive.CargoTonnes; string? good = null, dest = null; int qty = 0; double best = FarTrade.TraderGain;
         foreach (var (star, legs) in Within(sys.Id, mass, FarTrade.TraderJumps))
         {
-            if (homeward && star.Id != t.Home) continue; var far = Chart(star.Id); if (far == null) continue; double cost = JumpDrive.Fuel(mass, legs.Sum(x => x.Ly)) * FuelPrice;
+            if (homeward && star.Id != t.Home || !Systems.ContainsKey(star.Id)) continue; var far = Chart(star.Id);   /* only to systems already built: traders never make the server hold a system nobody has been to */ if (far == null) continue; double cost = JumpDrive.Fuel(mass, legs.Sum(x => x.Ly)) * FuelPrice;
             foreach (var st in far.Sites.Where(x => x.Def == "station" && x.Ground == ""))
             {
                 var news = e.Heard.GetValueOrDefault(st.Id); if (news != null && now - news.At > FarTrade.NewsAge) news = null;

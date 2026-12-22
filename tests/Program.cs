@@ -1700,6 +1700,7 @@ T("a crowd in one station", () =>
 T("a tick fits easily in a frame", () => { var w = New(); Quiet(w); Run(w, 2); var sw = Stopwatch.StartNew(); Run(w, 20); var us = sw.Elapsed.TotalMicroseconds / 1200; Console.WriteLine($"        {us:0} us per tick"); Is(us < 4000, "slow"); });
 CivTests.Run(T, Is);
 Console.WriteLine("galaxy"); GalaxyTests.All(T, Is);
+Console.WriteLine("galaxy at scale"); GalaxyScaleTests.All(T, Is);
 Console.WriteLine("abroad"); AbroadTests.All(T, Is);
 Console.WriteLine("ground in every system"); GroundSysTests.All(T, Is);
 Console.WriteLine("generated systems"); SystemGenTests.All(T, Is);

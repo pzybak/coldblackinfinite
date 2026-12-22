@@ -3,16 +3,25 @@ using ColdBlack.Sim; using System.Diagnostics;
 /// <summary>Generated star systems: a few hundred built the way the galaxy builds them, with statistics on what they are like, checks that each is sound and has something to do, that every station's books make sense, and how long one takes to build.</summary>
 static class SystemGenTests
 {
-    /// <summary>A sample of systems the way the galaxy would make them: star seeds from a world seed, ids s1, s2, ...</summary>
-    public static IEnumerable<StarSystem> Sample(int n, ulong world = 7) { for (int i = 1; i <= n; i++) { var id = "s" + i; var seed = Galaxy.SystemSeed(world, id); yield return StarSystem.Generate(seed, id, StarKind.Roll(seed), StarSystem.OwnersRoll(seed, id == "s1")); } }
+    /// <summary>A sample of stars of a world's galaxy, spread from home out past the frontier into wild space: one near a point at each distance out to 450 ly, in a direction of its own.</summary>
+    public static IEnumerable<Star> Stars(int n, ulong world = 7)
+    {
+        var g = Galaxy.Of(world); var seen = new HashSet<string> { StarSystem.Home, Galaxy.Neighbour }; var r = new Rng(9);
+        for (int i = 0; i < n; i++) { double d = 450.0 * (i + 0.5) / n, a = r.Unit() * 2 * Math.PI; var at = g.Home.Ly + new D3(Math.Cos(a) * d, 0, Math.Sin(a) * d); if (g.Near(at, 15).OrderBy(x => x.ly).Select(x => x.s).FirstOrDefault(x => seen.Add(x.Id)) is { } st) yield return st; }
+    }
+    /// <summary>The systems of <see cref="Stars"/>, built the way the world builds them.</summary>
+    public static IEnumerable<StarSystem> Sample(int n, ulong world = 7) => Stars(n, world).Select(StarSystem.Of);
 
     public static void All(Action<string, Action> T, Action<bool, string> Is)
     {
         T("systems: four hundred generated systems are sound, varied, and each has something to do", () =>
         {
-            const int N = 400; var sw = Stopwatch.StartNew(); var all = Sample(N).ToList(); double build = sw.Elapsed.TotalMilliseconds / N;
-            var chars = all.GroupBy(s => s.Character).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count() * 100.0 / N:0}%"); var cls = all.GroupBy(s => s.Sun.Class).OrderBy(g => "OBAFGKM".IndexOf(g.Key)).Select(g => $"{g.Key} {g.Count() * 100.0 / N:0}%");
-            Console.WriteLine($"        characters: {string.Join(", ", chars)}"); Console.WriteLine($"        stars: {string.Join(", ", cls)}; {all.Count(s => s.Sun.Companion > 0) * 100.0 / N:0}% with a companion");
+            var stars = Stars(400).ToList(); int N = stars.Count; var sw = Stopwatch.StartNew(); var all = stars.Select(StarSystem.Of).ToList(); double build = sw.Elapsed.TotalMilliseconds / N;
+            Console.WriteLine($"        {N} stars: wild {stars.Count(x => x.Claim.IsWild) * 100.0 / N:0}%, the Drift's {stars.Count(x => x.Claim.Lawless) * 100.0 / N:0}%, contested {stars.Count(x => x.Claim.Contested) * 100.0 / N:0}%, the rest one power's");
+            foreach (var (lab, f) in new (string, Func<Star, bool>)[] { ("claimed", x => !x.Claim.IsWild && !x.Claim.Lawless), ("the Drift's", x => x.Claim.Lawless), ("wild", x => x.Claim.IsWild), ("red dwarf", x => x.Kind.Letter == 'M' && !x.Kind.Giant) })
+            { var sub = all.Where((_, i) => f(stars[i])).ToList(); if (sub.Count > 0) Console.WriteLine($"        {lab} ({sub.Count}): {string.Join(", ", sub.GroupBy(s => s.Character).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count() * 100.0 / sub.Count:0}%"))}; a station {sub.Count(s => s.Sites.Any(x => x.Def == "station")) * 100.0 / sub.Count:0}%"); }
+            var chars = all.GroupBy(s => s.Character).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count() * 100.0 / N:0}%"); var cls = all.GroupBy(s => s.Sun.Giant ? "giant" : s.Sun.Letter.ToString()).OrderBy(g => "OBAFGKMDg".IndexOf(g.Key[0])).Select(g => $"{g.Key} {g.Count() * 100.0 / N:0}%");
+            Console.WriteLine($"        characters: {string.Join(", ", chars)}"); Console.WriteLine($"        stars: {string.Join(", ", cls)}; {all.Count(s => s.Bodies.Count(b => b.Kind == BodyKind.Star) > 1) * 100.0 / N:0}% with a companion");
             double P(Func<StarSystem, bool> f) => all.Count(f) * 100.0 / N; double Avg(Func<StarSystem, double> f) => all.Average(f);
             Console.WriteLine($"        per system: {Avg(s => s.Bodies.Count(b => b.Parent == 0 && b.Kind != BodyKind.Star)):0.0} planets, {Avg(s => s.Bodies.Count(b => b.Parent > 0)):0.0} moons, {Avg(s => s.Sites.Count(x => x.Def == "station")):0.0} stations ({Avg(s => s.Sites.Count(x => x.Def == "station" && x.Ground == "")):0.0} in orbit), {Avg(s => s.Sites.Count(x => x.Def == "wreck")):0.0} wrecks, {Avg(s => s.Sites.Count(x => x.Def == "field")):0.0} rock clusters, {Avg(s => s.Cities.Count):0.00} cities");
             Console.WriteLine($"        with a station to dock at {P(s => s.Sites.Any(x => x.Def == "station")):0}%, in orbit {P(s => s.Sites.Any(x => x.Def == "station" && x.Ground == "")):0}%; a city {P(s => s.Cities.Count > 0):0}%; a belt {P(s => s.Sites.Any(x => x.Def == "field" && x.Body == 0)):0}%; rich seams {P(s => s.Sites.Any(x => x.Type == StarSystem.RichField)):0}%; a ringed world {P(s => s.Bodies.Any(b => b.Rings)):0}%; a world to land on {P(s => s.Bodies.Any(b => b.Landable)):0}%; air to breathe {P(s => s.Bodies.Any(b => b.Landable && Air.Fit(b))):0}%");
@@ -27,7 +36,7 @@ static class SystemGenTests
                 foreach (var x in s.Sites) { Is(x.Body >= 0 && x.Body < s.Bodies.Count && x.Name != "", $"{w}: {x.Id}"); Is(x.Ground == "" || x.Ground.StartsWith("@" + s.Id + ":"), $"{w}: {x.Id} ground id {x.Ground}"); }
                 Is(s.Sites.Where(x => x.Def == "wreck").All(x => x.Name.StartsWith("Derelict: ")), $"{w}: a wreck not named as one");
                 foreach (var x in s.Sites.Where(x => x.Ground == "")) for (double t = 0; t < 4e6; t += 1e6) foreach (var b in s.Bodies) Is((s.SitePos(x, t) - s.BodyPos(b.Id, t)).Length > b.R * 1.2, $"{w}: {x.Name} inside {b.Name}");
-                foreach (var x in s.Sites.Where(x => x.Def == "station")) Is(x.Faction == "The Drift" ? s.Character == Settled.Derelict : s.Owners.Contains(x.Faction), $"{w}: {x.Name} belongs to '{x.Faction}'");
+                foreach (var x in s.Sites.Where(x => x.Def == "station")) Is(s.Owners.Contains(x.Faction) || x.Faction == "The Drift" && s.Character == Settled.Derelict, $"{w}: {x.Name} belongs to '{x.Faction}'");
                 if (s.Character is not (Settled.Derelict or Settled.Empty)) Is(s.Sites.Any(x => x.Def == "station"), $"{w}: settled, and nowhere to dock");
                 Is(s.Sites.Any() || s.Bodies.Any(b => b.Landable), $"{w}: nothing at all to do");
             }
@@ -63,8 +72,9 @@ static class SystemGenTests
         });
         T("systems: a generated neighbour can be built, entered and saved in a running world", () =>
         {
-            var w = World.Create(7, "Tester", false); var n = w.SystemFor("s1"); Is(n.Sys.Character is not (Settled.Derelict or Settled.Empty) && n.Econ.Stations.Count > 0, $"the first neighbour is {n.Sys.Character}");
-            w.Enter("s1"); for (int i = 0; i < 120; i++) w.Tick(); w.Look(); var back = World.Load(w.Save()); Is(back.SystemFor("s1").Econ.Stations.Count == n.Econ.Stations.Count, "the neighbour's books were not saved");
+            var w = World.Create(7, "Tester", false); var id = w.Stars.Near(w.Stars.Home, 25).OrderBy(x => x.ly).Select(x => x.s).First(x => x.Id != Galaxy.Neighbour && StarSystem.Of(x).Sites.Count(y => y.Def == "station") > 1).Id;
+            var n = w.SystemFor(id); Is(n.Econ.Stations.Count > 1, $"{id} ({n.Sys.Character}) has {n.Econ.Stations.Count} stations");
+            w.Enter(id); for (int i = 0; i < 120; i++) w.Tick(); w.Look(); var back = World.Load(w.Save()); Is(back.SystemFor(id).Econ.Stations.Count == n.Econ.Stations.Count, "the neighbour's books were not saved");
         });
         T("systems: a save made when the neighbour was built differently still loads: a ship docked at a station it no longer has is moored at one it has", () =>
         {

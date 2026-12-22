@@ -21,8 +21,17 @@ public partial class StarSystem
 {
     /// <summary>The powers that own stations, as the generator names them. Systems other than home take theirs from this list by name.</summary>
     public static string[] Factions => Civ.Flags;
-    /// <summary>A system from its star: home as it always was; any other built round the star's kind and its owners (<see cref="KindOf"/>, <see cref="OwnersOf"/>), its ground ids carrying its id.</summary>
-    public static StarSystem Of(Star star) => star.Id == Home ? Generate(star.Seed) : Generate(star.Seed, star.Id, KindOf(star), OwnersOf(star));
+    /// <summary>A system from its star. Home and the first neighbour, made before there was a galaxy, roll their own stars and are built as they always were: the neighbour's ground ids carry its id and its stations keep the owners it always had, the powers shuffled by its seed.
+    /// Any other is built round its star's kind and claim (<see cref="Generated"/>).</summary>
+    public static StarSystem Of(Star star)
+    {
+        if (star.Id is not (Home or Galaxy.Neighbour)) return Generate(star.Seed, star.Id, star);
+        var s = Generate(star.Seed, star.Id); if (star.Id == Home) return s;
+        foreach (var x in s.Sites) if (x.Ground != "") x.Ground = World.InSystem(x.Ground, s.Id); foreach (var c in s.Cities) c.SysId = s.Id;
+        var r = new Rng(Rng.Hash(star.Seed, "powers")); var f = Factions.ToArray(); for (int i = f.Length - 1; i > 0; i--) { int j = (int)r.Int(0, i); (f[i], f[j]) = (f[j], f[i]); }
+        foreach (var x in s.Sites) if (Array.IndexOf(Factions, x.Faction) is >= 0 and var k) x.Faction = f[k];
+        return s;
+    }
 }
 
 public partial class World
@@ -120,7 +129,7 @@ public partial class World
     {
         _want.Clear(); if (Mirror) _want.Add(ViewSys()); else foreach (var p in People) _want.Add(SysOf(p)); if (_want.Count == 0) _want.Add(StarSystem.Home);
         foreach (var id in _want) Build(id);
-        foreach (var x in Systems.Values) { bool w = _want.Contains(x.Id); if (w && !x.Awake) Rouse(x); else if (!w && x.Awake) { x.Awake = false; x.Slept = Now; } }
+        foreach (var x in Systems.Values.ToList()) { bool w = _want.Contains(x.Id);   /* waking one may build another: a trader bound there */ if (w && !x.Awake) Rouse(x); else if (!w && x.Awake) { x.Awake = false; x.Slept = Now; } }
     }
 
     // ---- tuning: catching up

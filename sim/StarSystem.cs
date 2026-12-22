@@ -46,15 +46,14 @@ public partial class StarSystem
     public static string Word(ref Rng r) => r.Pick(A) + r.Pick(B) + r.Pick(C);
     public static readonly string[] Companies = { "Orecore Extraction", "Halden Metals", "Tessaract Shipworks", "Kessler-Vance Arms", "Saint Clair Biomedical", "Lattice Systems", "Ansel Freight", "Gatewright Consortium", "Pell & Okafor Credit", "Sunfall Power" };
 
-    /// <summary>A system from its seed. Given its star's kind, it is built round that star and its owners (<see cref="Generated"/>): every system but home is (<see cref="Of"/>). Without, it is built the way home always was,
-    /// so every world keeps its home system to the last number, and the address only labels it.</summary>
-    public static StarSystem Generate(ulong seed, string id = Home, StarKind? sun = null, string[]? owners = null)
+    /// <summary>A system from its seed. <paramref name="star"/>, for a star of the galaxy (<see cref="Galaxy"/>), gives its name and its kind (<see cref="Star.Kind"/>: mass, radius, temperature, luminosity), and its <see cref="Star.Claim"/> says whose space it is in: the system is built round them (<see cref="Generated"/>). Without one (home, the first neighbour) the generator rolls its own star and builds the system as it always has, to the last number; the address only labels it.</summary>
+    public static StarSystem Generate(ulong seed, string id = Home, Star? star = null)
     {
-        if (sun != null) return Generated(seed, id, sun, owners ?? OwnersRoll(seed, id == "s1"));
+        if (star != null) return Generated(seed, id, star);
         var r = new Rng(Rng.Hash(seed, "system")); var s = new StarSystem { Id = id, Seed = seed, Name = Word(ref r) };
         // star: mass in thousandths of a sun; luminosity ~ M^3.5, radius ~ M^0.8
-        double m = r.Int(350, 1400) / 1000.0, lum = Math.Pow(m, 3.5), tStar = 5772 * Math.Pow(m, 0.54);
-        s.Bodies.Add(new() { Id = 0, Name = s.Name, Kind = BodyKind.Star, R = 6.957e8 * Math.Pow(m, 0.8), Mu = G * 1.989e30 * m, TempK = tStar, Spin = r.Int(400, 900) * 3600, Seed = (int)r.Int(0, 99999) });
+        double m = r.Int(350, 1400) / 1000.0, lum = Math.Pow(m, 3.5), tStar = 5772 * Math.Pow(m, 0.54), rad = 6.957e8 * Math.Pow(m, 0.8);
+        s.Bodies.Add(new() { Id = 0, Name = s.Name, Kind = BodyKind.Star, R = rad, Mu = G * 1.989e30 * m, TempK = tStar, Spin = r.Int(400, 900) * 3600, Seed = (int)r.Int(0, 99999) });
         int n = (int)r.Int(5, 8); double hz = Math.Sqrt(lum), sma = hz * r.Int(280, 420) / 1000.0, snow = 2.7 * hz;
         for (int i = 0; i < n; i++)
         {
