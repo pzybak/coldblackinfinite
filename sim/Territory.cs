@@ -26,6 +26,8 @@ public sealed partial class Galaxy
 {
     /// <summary>How strong the strongest hold must be for a power to own a place, and how near the second must come to the first for it to be contested.</summary>
     public const double ClaimLeast = 0.15, ContestShare = 0.6;
+    /// <summary>Below <see cref="ClaimLeast"/>, how much hold all the powers together must have on a place for it to be a lawless gap inside settled space (the Drift's) rather than the wild beyond it.</summary>
+    public const double Fringe = 0.03;
     /// <summary>Light years from home past which no power has any hold: the wild.</summary>
     public const double Frontier = 320;
     public readonly List<Holding> Holdings = new();
@@ -41,15 +43,15 @@ public sealed partial class Galaxy
             var cap = Dir(a, r.Range(-0.05, 0.05)) * ly; Holdings.Add(new(f, cap, reach, 1, true)); var at = cap; double head = a;
             for (int i = 0; i < colonies; i++)
             {
-                head += r.Range(-0.9, 0.9); var step = Dir(head, r.Range(-0.12, 0.12)) * r.Range(35, 60); var next = at + step; if (next.Length < at.Length * 0.9) next = at - step * 0.5 + Dir(head + Math.PI / 2) * 30;
+                head += r.Range(-0.9, 0.9); var step = Dir(head, r.Range(-0.12, 0.12)) * r.Range(40, 70); var next = at + step; if (next.Length < at.Length * 0.9) next = at - step * 0.5 + Dir(head + Math.PI / 2) * 30;
                 if (next.Length > Frontier - 60) { next = next.Norm() * (Frontier - 60); head = Math.Atan2(next.Z, next.X) + Math.PI * 0.6; }
-                at = next; Holdings.Add(new(f, at, r.Range(40, 65), r.Range(0.5, 0.8), false)); if (r.Chance(30)) at = cap;
+                at = next; Holdings.Add(new(f, at, r.Range(60, 95), r.Range(0.6, 0.95), false)); if (r.Chance(30)) at = cap;
             }
         }
         // the old core round home
         Holdings.Add(new("Concord Authority", D3.Zero, 30, 0.75, false)); Holdings.Add(new("Halcyon Charter", D3.Zero, 30, 0.6, false)); Holdings.Add(new("Hollow Republics", D3.Zero, 30, 0.55, false));
-        Power("Concord Authority", a0, 32, 110, 6); Power("Halcyon Charter", a0 + 2.3, 48, 110, 6); Power("Hollow Republics", a0 - 2.1, 62, 100, 7); Power("Vanguard Protectorate", a0 + r.Range(0.2, 0.5), 150, 110, 6);
-        for (int i = 0; i < 6; i++) Holdings.Add(new(Claim.Drift, Dir(r.Range(0, Math.Tau), r.Range(-0.1, 0.1)) * r.Range(110, 250), r.Range(30, 50), r.Range(0.6, 1), false));
+        Power("Concord Authority", a0, 32, 130, 9); Power("Halcyon Charter", a0 + 2.3, 48, 130, 9); Power("Hollow Republics", a0 - 2.1, 62, 120, 10); Power("Vanguard Protectorate", a0 + r.Range(0.2, 0.5), 150, 130, 8);
+        for (int i = 0; i < 7; i++) Holdings.Add(new(Claim.Drift, Dir(r.Range(0, Math.Tau), r.Range(-0.1, 0.1)) * r.Range(100, 260), r.Range(35, 55), r.Range(0.8, 1.2), false));
     }
     /// <summary>How strong one hold is at a distance: full at its middle, gone at its reach.</summary>
     static double Hold(Holding h, double d) { if (d >= h.Reach) return 0; double u = 1 - d * d / (h.Reach * h.Reach); return h.Strength * u * u; }
@@ -58,7 +60,7 @@ public sealed partial class Galaxy
     /// <summary>Whose space a place on the chart is: the powers that hold it, strongest first; the Drift in a weak gap inside the frontier; nobody beyond.</summary>
     public Claim ClaimAt(D3 at)
     {
-        if (at.Length > Frontier + 70) return Claim.Wild; var inf = Influence(at); if (inf.Count == 0 || inf.Values.Max() < ClaimLeast) return at.Length < Frontier ? new(new[] { Claim.Drift }, false) : Claim.Wild;
+        if (at.Length > Frontier + 70) return Claim.Wild; var inf = Influence(at); if (inf.Count == 0 || inf.Values.Max() < ClaimLeast) return at.Length < Frontier && inf.Values.Sum() >= Fringe ? new(new[] { Claim.Drift }, false) : Claim.Wild;
         var l = inf.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal).ToList(); double top = l[0].Value;
         var own = l.Where(x => x.Value >= ClaimLeast && x.Value >= top * ContestShare).Take(3).Select(x => x.Key).ToArray(); return new(own, own.Length > 1);
     }
@@ -66,6 +68,6 @@ public sealed partial class Galaxy
     public static string[] Owners(Star s) => s.Claim.IsWild ? new[] { Claim.Drift } : s.Claim.Owners;
 
     /// <summary>Each power's capital: the brightest ordinary star (F, G or K) near the middle of its capital hold, made on first use.</summary>
-    public IReadOnlyList<(string faction, Star star)> Capitals => _caps ??= Holdings.Where(h => h.Capital).Select(h => (h.Faction, Near(h.At, 8).Select(x => x.s).Where(s => s.Id != StarSystem.Home && s.Id != Neighbour).OrderByDescending(s => s.Kind.Letter is 'F' or 'G' or 'K' && !s.Kind.Giant ? s.Kind.Lum : -1 / (1 + (s.Ly - h.At).Length)).FirstOrDefault() ?? Home)).ToList();
+    public IReadOnlyList<(string faction, Star star)> Capitals => _caps ??= Holdings.Where(h => h.Capital).Select(h => (h.Faction, Near(h.At, 15).Select(x => x.s).Where(s => s.Id != StarSystem.Home && s.Id != Neighbour).OrderByDescending(s => s.Kind.Letter is 'F' or 'G' or 'K' && !s.Kind.Giant ? s.Kind.Lum : -1 / (1 + (s.Ly - h.At).Length)).FirstOrDefault() ?? Home)).ToList();
     List<(string, Star)>? _caps;
 }
