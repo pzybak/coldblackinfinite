@@ -105,6 +105,7 @@ public partial class Tester
         }
         await Shot("pl-base-silo", (w, p, s) => SeamBase(w, p, s, false), 120);
         await Shot("pl-base-pad", (w, p, s) => SeamBase(w, p, s, true), 120);
+        await Shot("pl-base2", (w, p, s) => w.RunTest(p, "base2"), 150);
         await Shot("pl-seam", (w, p, s) => { By(w, p, s, 3, 0.6, 0); var pl = w.PlaceOf(p.Frame)!; var f = w.PlaceDef(pl).Fixtures[0]; var fl = new D3(f.Face.X, 0, f.Face.Z).Norm(); p.Pos = f.Box.Center + fl * 1.3; p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Aim2(p, f.Box.Center); }, 40);
         void Crash(World w, Player p, Ship s, D3 at, D3 look, bool inside = false)
         {
