@@ -13,7 +13,7 @@ public partial class World
     /// <summary>The first usable thing along the player's view, if no wall is in front of it.</summary>
     (string key, string frame)? Cast(Player p)
     {
-        if (p.Dead || p.Asleep || p.Seated || p.Rides != "" || p.AtTerminal || p.Blackout > 0) return null; var o = p.Eye; var d = p.View * D3.Forward; double wall = Player.Reach, best = Player.Reach + 1e-6; (string, string)? hit = null;
+        if (p.Dead || p.Asleep || p.Seated || p.Rides != "" || p.AtTerminal || p.AtSensors || p.Blackout > 0) return null; var o = p.Eye; var d = p.View * D3.Forward; double wall = Player.Reach, best = Player.Reach + 1e-6; (string, string)? hit = null;
         _aiming = true; GatherAll(p, 3); _aiming = false; foreach (var b in _near) wall = Math.Min(wall, b.Ray(o, d));   /* parked vehicles are met by their own shape below, not by the boxes people walk round */
         void Frame(string f, BerthDef? via)
         {
@@ -82,6 +82,7 @@ public partial class World
             case Fx.Plc: return new(key, name, "", 0, "programmed from the ship computer (F2)");
             case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5, p.Jobs.Any(c => c.Expires < Now + 8 * 3600) ? "a contract will expire before you wake" : "");
             case Fx.PilotSeat: return new(key, name, "sit");
+            case Fx.Sensors: return SensorAim(p, key, ship, name);
             case Fx.Galley: return new(key, $"{name}  water {ship!.Water / ship.WaterMax * 100:0}%", "drink", 0, "{key:alt} heat a ration from the hold");
             case Fx.Locker: return new(key, name, ship == null ? "" : (p.SuitOn || p.Has("suit")) && Taken(ship) ? "hang up suit" : !Taken(ship) ? (ship.DrillTaken ? "take suit" : "take suit and drill") : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "{key:alt} take the emergency hull patch");
             case Fx.Charger: return new(key, $"{name}  battery {p.SuitBattery:0}%  oxygen {p.SuitO2:0}%", "", 0, p.SuitOn ? ship!.D("charger").Powered ? "charging while you stand here" : "no power" : "wear the suit to charge it");
@@ -160,6 +161,7 @@ public partial class World
             case Fx.AirlockPanel: s!.AirlockPump = PumpOut(s) ? -1 : 1; Event("pump", frame, 1); break;
             case Fx.Terminal: p.AtTerminal = true; p.TermAt = frame; p.TermIdx = i; if (s != null && frame == s.Id && p.Walking) SitAtTerminal(p, s, fx); break;
             case Fx.Bunk: if (CantSleep(p) is { } why) Tell(p, why); else p.Asleep = true; break;
+            case Fx.Sensors: ManSensors(p, s); break;
             case Fx.PilotSeat: if (People.Any(q => q.Seated && RoomOf(q).ship == s)) break; p.Seated = true; p.Walking = true; p.Vel = D3.Zero; PutAboard(p, s!, s!.Def.Seat); p.Pitch = 0; p.Crouched = false; break;
             case Fx.Galley: if (s!.Water < 1) { Tell(p, "The tank is dry"); break; } s.Water -= 1; p.Water = Math.Min(100, p.Water + 35); Event("use", p.Id, 1); break;
             case Fx.Locker:

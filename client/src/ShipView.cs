@@ -160,7 +160,7 @@ public partial class ShipView : Node3D
     }
     void Exterior()
     {
-        _hull = Models.Make(L.Hull, this); _gear = Models.Make(L.Gear, this); Ladder();
+        _hull = Models.Make(L.Hull, this); FindLights.Beacon(this, S); _gear = Models.Make(L.Gear, this); Ladder();
         foreach (var (at, c) in new[] { (L.Nav[0], "ff3018"), (L.Nav[1], "30ff60") }) AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new(0.06f, 0.12f, 0.34f) }, Position = at, MaterialOverride = Mats.Glow(c, 6) });
         _flame = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, AlbedoColor = new(0.35f, 0.7f, 1, 0.6f), CullMode = BaseMaterial3D.CullModeEnum.Disabled }; _exhaust = new Node3D { Position = new(0, 0, L.Burners[0].at.Z) }; AddChild(_exhaust); var f = new Kit(); foreach (var (b, r) in L.Burners) { var c = new Vector3(b.X, b.Y, 0); f.Cyl(c, c + new Vector3(0, 0, 3.4f * r / 0.78f), r, _flame, 18, 0.05f, false); f.Cyl(c, c + new Vector3(0, 0, 2 * r / 0.78f), r * 0.58f, _flame, 14, 0.03f, false); } f.Build(_exhaust, false); _engineLights = new OmniLight3D[L.Burners.Length]; for (int i = 0; i < L.Burners.Length; i++) { _engineLights[i] = new OmniLight3D { Position = L.Burners[i].at + new Vector3(0, 0, 0.9f), LightColor = new("7fc0ff"), OmniRange = 9, LightEnergy = 0 }; AddChild(_engineLights[i]); }
     }

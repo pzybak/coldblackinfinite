@@ -59,7 +59,7 @@ public partial class Main : Node3D
         if (P.AtTerminal) { if (k != null) { TermKey(k); GetViewport().SetInputAsHandled(); } return; }
         if (k is { Echo: true } || pad && Ui.Open) return; var c = P.Seated ? Binds.Ctx.Seat : Binds.Ctx.Foot; var hits = Binds.Hits(e, c); var key = k == null ? Key.None : k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
         if (hits.Contains("note") && !Ui.Is("jot") && !Ui.Is("chat")) { Ui.TakeNote(); return; } if (P.Asleep && !Ui.Open && hits.Contains("use")) { Send(new CItem("wake")); _fUsed = true; return; }
-        if (Ui.Open) { if (k != null && Ui.SlotKey(key)) return; if (key == Key.Escape || hits.Contains("pack") || hits.Any(h => h is "map" or "map_s") && Ui.Current is "nav" or "plan" || hits.Contains("contracts") && Ui.Current == "contracts" || hits.Contains("stars") && Ui.Current == "stars") Ui.Close(); return; } if (P.Dead) return;
+        if (Ui.Open) { if (k != null && Ui.SlotKey(key)) return; if (key == Key.Escape || hits.Contains("pack") || hits.Any(h => h is "map" or "map_s") && Ui.Current is "nav" or "plan" || hits.Contains("contracts") && Ui.Current == "contracts" || hits.Contains("stars") && Ui.Current == "stars" || hits.Contains("trades") && Ui.Current == "trades") Ui.Close(); return; } if (P.Dead) return;
         if (key == Key.Escape) { Ui.Pause(); return; } if (key is Key.Quoteleft or Key.F1 && W.Debug) { Ui.Console(); return; }
         foreach (var h in hits) Do(h, pad);
     }
@@ -68,7 +68,7 @@ public partial class Main : Node3D
     {
         switch (job)
         {
-            case "pack": Ui.Pack(); break; case "chat" when Shared || Hosting: Ui.Chat(); break; case "players" when Shared || Hosting: Ui.Players(); break; case "syndicate": Ui.Syndicate(); break; case "synchat" when Shared || Hosting: Ui.SynChat(); break; case "map" or "map_s": if (Ui.InStation) Ui.Plan(); else Ui.Nav(); break; case "contracts": Ui.Contracts(); break; case "stars": Ui.Stars(); break;
+            case "pack": Ui.Pack(); break; case "chat" when Shared || Hosting: Ui.Chat(); break; case "players" when Shared || Hosting: Ui.Players(); break; case "syndicate": Ui.Syndicate(); break; case "synchat" when Shared || Hosting: Ui.SynChat(); break; case "map" or "map_s": if (Ui.InStation) Ui.Plan(); else Ui.Nav(); break; case "contracts": Ui.Contracts(); break; case "stars": Ui.Stars(); break; case "trades": Ui.Trades(); break;
             case "save": if (Remote) Hud.Msg("The server saves this game"); else { SaveNow(); Hud.Msg("Saved"); } break; case "full": Set.Full = !Set.Full; Set.Apply(this); break;
             case "lamp": _lamp.Visible = !_lamp.Visible; Send(new CItem("lamp", "", _lamp.Visible ? 1 : 0)); Snd.Play("switch", 0.5f, 1.2f); break; case "suit": Send(new CItem("suit")); break; case "reload": Send(new CItem("reload")); break; case "boots": Send(new CItem("boots")); break;
             case var s when s.StartsWith("slot"): Hold(s[4] - '1'); break; case "next": Cycle(1); break; case "prev": Cycle(-1); break;

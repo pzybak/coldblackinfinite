@@ -29,7 +29,7 @@ public partial class FieldView : SiteView
         _chips = Puff(90, 1.1f, 3.4f, 34, new BoxMesh { Size = new(0.024f, 0.014f, 0.034f), Material = _bits[0] }, 0.35f, 1.5f);
         var fade = new GradientTexture2D { Width = 64, Height = 64, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new(0.5f, 0.5f), FillTo = new(0.95f, 0.5f), Gradient = new Gradient { Colors = new[] { new Color(1, 1, 1, 0.5f), new Color(1, 1, 1, 0) }, Offsets = new[] { 0f, 1f } } };
         _dust = Puff(26, 1.8f, 0.9f, 60, new QuadMesh { Size = new(0.5f, 0.5f), Material = new StandardMaterial3D { AlbedoColor = new("8a7c6e", 0.16f), AlbedoTexture = fade, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, ProximityFadeEnabled = true, ProximityFadeDistance = 0.3f, Roughness = 1, VertexColorUseAsAlbedo = true } }, 0.6f, 2.2f);
-        _spark = new OmniLight3D { LightColor = new("ffd9a0"), LightEnergy = 0, OmniRange = 2.2f }; AddChild(_spark);
+        _spark = new OmniLight3D { LightColor = new("ffd9a0"), LightEnergy = 0, OmniRange = 2.2f }; AddChild(_spark); FindLights.Pod(this, Site);
     }
     int Left(World w, Fixture f) => World.OreMax(f) - w.Mined.GetValueOrDefault(Site.Id + f.Id);
     /// <summary>Nothing out here has weight, so chips and dust just keep going.</summary>

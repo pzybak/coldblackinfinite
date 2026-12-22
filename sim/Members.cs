@@ -30,7 +30,7 @@ public partial class World
         Enter(SysOf(p)); if (on) { p.Online = true; if (p.Left >= 0) { double gone = Math.Max(0, Now - p.Left); p.Loan.NextDue += gone; foreach (var c in p.Jobs) c.Expires += gone; p.Left = -1; } Arrive(p); }
         else
         {
-            if (p.Seated) Handle(p, new CShip("stand")); p.Seated = p.AtTerminal = p.Asleep = false; p.CarriedPlug = ""; p.Left = Now;
+            if (p.Seated) Handle(p, new CShip("stand")); p.Seated = p.AtTerminal = p.Asleep = p.AtSensors = false; p.CarriedPlug = ""; p.Left = Now;
             if (RoomOf(p) is var (s, room) && s is { Dock: DockState.Docked } && room >= 0 && p.Frame != s.Id) ToShipFrame(p, s);   // they stay aboard, wherever the ship is put
             p.In = new(); p.Hold = 0; p.HoldId = ""; p.Online = false;
         }

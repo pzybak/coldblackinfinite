@@ -86,7 +86,7 @@ public partial class World
     {
         foreach (var s in Ships)
         {
-            if (s.SysId != f.Sys || s.Destroyed || Who(s.Owner) is not { } p || f.Read.Contains(p.Id) || (s.Pos - at).Length > CacheReach || !s.D("sensors").Powered) continue; f.Read.Add(p.Id);
+            if (s.SysId != f.Sys || s.Destroyed || Who(s.Owner) is not { } p || f.Read.Contains(p.Id) || (s.Pos - at).Length > (Active(ScanOf(s)) ? CacheFar : CacheReach) || !s.D("sensors").Powered) continue;   /* an active scan picks a cache out from far off */ f.Read.Add(p.Id);
             if (ChartedStar(f.Sys) && !Surveying(p, f.Sys)) { Say(s, $"Sensors: {f.Site.Name} read. Nothing in it the guild has not got"); continue; }
             SurveyOf(p, f.Sys).Caches++; Say(s, $"Sensors: {f.Site.Name} read. Its survey data goes to the guild with yours"); foreach (var q in People) if (q.Frame == s.Id || q == p) Event("signal", q.Id, 1, f.Site.Name);
         }

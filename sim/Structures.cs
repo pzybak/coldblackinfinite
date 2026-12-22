@@ -5,7 +5,7 @@ public enum Fx
     Bunk, PilotSeat, Terminal, Plc, Reactor, Battery, O2Gen, Heater, Recycler, GravGen, Drive, Galley, Locker, Charger, Slot, Hold,
     Breaker, Plug, Socket, Valve, AirlockPanel, DoorPanel,
     Container, Log, Recorder, Ore, Strip, Part, Clamp, Isolator,
-    Market, Board, Finance, Shipyard, Clinic, Npc, Berths, Seal
+    Market, Board, Finance, Shipyard, Clinic, Npc, Berths, Seal, Sensors
 }
 /// <summary>Something in the world a player can look at and use. Face = direction its front points.</summary>
 public record Fixture(string Id, Fx Kind, int Idx, Box Box, D3 Face, string Name, int Room);
@@ -99,6 +99,7 @@ public partial class StructureDef
 
         // cockpit
         d.Prop("seat", Fx.PilotSeat, Box.Of(-0.35, 0.35, 0, 1.1, -7.7, -7.0), PZ, "Pilot seat", 0);
+        d.Prop("sensors", Fx.Sensors, Box.Of(1.08, 1.45, 0, 0.98, -7.4, -6.62), NX, "Sensor station", 0);   /* starboard, behind the pilot: scans, contacts, the radio for trade; the guns will come here too */
         d.Solids.Add(new(Box.Of(-1.6, 1.6, 0, 1.0, -9, -8.0), "prop")); foreach (var s in new[] { -1, 1 }) d.Solids.Add(new(Box.Of(Math.Min(s * 0.62, s * 1.6), Math.Max(s * 0.62, s * 1.6), 0, 0.6, -8.0, -7.6), "prop"));
         // cabin
         d.Prop("bunk", Fx.Bunk, Box.Of(-2.4, -1.5, 0, 0.6, -5.9, -3.9), PX, "Bunk", 1);

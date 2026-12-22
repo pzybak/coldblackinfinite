@@ -4,7 +4,7 @@ namespace ColdBlack.Net;
 public static class Protocol
 {
     /// <summary>Raised whenever anything that is sent changes shape, including the simulation's classes. Both sides must have the same.</summary>
-    public const int Version = 19; public const int Port = 27415; public const string Tag = "coldblackinfinite";
+    public const int Version = 20; public const int Port = 27415; public const string Tag = "coldblackinfinite";
     /// <summary>Ticks between positions and between checks for changes. Ticks are 60 a second.</summary>
     public const int PoseEvery = 3, StateEvery = 6, SlowEvery = 60;
     public const int MaxFromClient = 200 * 1024, MaxFromServer = 32 << 20, Datagram = 960;
@@ -19,10 +19,10 @@ public interface IWire { void Send(byte[] data, bool reliable); void Close(strin
 public struct Stance
 {
     public string Frame; public D3 Pos, Vel, Up; public Quat Rot; public double Pitch, Look, Stamina, Blackout, Swept; public int Grounded, Flags;
-    const int W = 1, C = 2, S = 4, A = 8, U = 16, B = 32, D = 64, T = 128, L = 256;
+    const int W = 1, C = 2, S = 4, A = 8, U = 16, B = 32, D = 64, T = 128, L = 256, O = 512;
     public static Stance Of(Player p) => new() { Frame = p.Frame, Pos = p.Pos, Vel = p.Vel, Up = p.Up, Rot = p.Rot, Pitch = p.Pitch, Look = p.Look, Stamina = p.Stamina, Blackout = p.Blackout, Swept = p.Swept, Grounded = p.Grounded, Flags = FlagsOf(p) };
-    public static int FlagsOf(Player p) => (p.Walking ? W : 0) | (p.Crouched ? C : 0) | (p.Seated ? S : 0) | (p.Asleep ? A : 0) | (p.SuitOn ? U : 0) | (p.Boots ? B : 0) | (p.Dead ? D : 0) | (p.AtTerminal ? T : 0) | (p.Lamp ? L : 0);
-    public static void SetFlags(Player p, int f) { p.Walking = (f & W) != 0; p.Crouched = (f & C) != 0; p.Seated = (f & S) != 0; p.Asleep = (f & A) != 0; p.SuitOn = (f & U) != 0; p.Boots = (f & B) != 0; p.Dead = (f & D) != 0; p.AtTerminal = (f & T) != 0; p.Lamp = (f & L) != 0; }
+    public static int FlagsOf(Player p) => (p.Walking ? W : 0) | (p.Crouched ? C : 0) | (p.Seated ? S : 0) | (p.Asleep ? A : 0) | (p.SuitOn ? U : 0) | (p.Boots ? B : 0) | (p.Dead ? D : 0) | (p.AtTerminal ? T : 0) | (p.Lamp ? L : 0) | (p.AtSensors ? O : 0);
+    public static void SetFlags(Player p, int f) { p.Walking = (f & W) != 0; p.Crouched = (f & C) != 0; p.Seated = (f & S) != 0; p.Asleep = (f & A) != 0; p.SuitOn = (f & U) != 0; p.Boots = (f & B) != 0; p.Dead = (f & D) != 0; p.AtTerminal = (f & T) != 0; p.Lamp = (f & L) != 0; p.AtSensors = (f & O) != 0; }
     public readonly void To(Player p) { p.Frame = Frame; p.Pos = Pos; p.Vel = Vel; p.Up = Up; p.Rot = Rot; p.Pitch = Pitch; p.Look = Look; p.Stamina = Stamina; p.Blackout = Blackout; p.Swept = Swept; p.Grounded = Grounded; SetFlags(p, Flags); }
     public readonly void Write(Writer w) { w.Str(Frame); w.D3(Pos); w.D3(Vel); w.D3(Up); w.Quat(Rot); w.Double(Pitch); w.Double(Look); w.Double(Stamina); w.Float(Blackout); w.Double(Swept); w.UInt((ulong)Grounded); w.UInt((ulong)Flags); }
     public static Stance Read(ref Reader r) => new() { Frame = r.Text(), Pos = r.D3(), Vel = r.D3(), Up = r.D3(), Rot = r.Quat(), Pitch = r.Double(), Look = r.Double(), Stamina = r.Double(), Blackout = r.Float(), Swept = r.Double(), Grounded = (int)r.UInt(), Flags = (int)r.UInt() };
@@ -86,7 +86,7 @@ public class Common { public Rules Rules = new(); public bool Permadeath, Debug;
 /// <summary>The commands a client may send besides its controls. Anything else is refused before it is read.</summary>
 public static class Orders
 {
-    delegate Cmd Get(ref Reader r); static readonly (Type t, Action<Writer, Cmd> put, Get get)[] L = { E<CShip>(), E<CItem>(), E<CSlot>(), E<CTrade>(), E<CKey>(), E<CLeaveTerminal>(), E<CFlash>(), E<CDebug>(), E<CRespawn>(), E<CCheat>(), E<CCrew>(), E<CSay>(), E<CSyn>() };
+    delegate Cmd Get(ref Reader r); static readonly (Type t, Action<Writer, Cmd> put, Get get)[] L = { E<CShip>(), E<CItem>(), E<CSlot>(), E<CTrade>(), E<CKey>(), E<CLeaveTerminal>(), E<CFlash>(), E<CDebug>(), E<CRespawn>(), E<CCheat>(), E<CCrew>(), E<CSay>(), E<CSyn>(), E<CSensor>() };
     static (Type, Action<Writer, Cmd>, Get) E<T>() where T : Cmd => (typeof(T), (w, c) => Codec<T>.Write(w, (T)c), (ref Reader r) => Codec<T>.Read(ref r) ?? throw new BadMessage("empty command"));
     public static bool Write(Writer w, Cmd c) { int i = Array.FindIndex(L, x => x.t == c.GetType()); if (i < 0) return false; w.Byte((byte)i); L[i].put(w, c); return true; }
     public static Cmd Read(ref Reader r) { int i = r.Byte(); if (i >= L.Length) throw new BadMessage("unknown command"); var c = L[i].get(ref r); foreach (var p in c.GetType().GetProperties()) if (p.PropertyType == typeof(string) && p.GetValue(c) == null) throw new BadMessage("missing text"); else if (p.PropertyType == typeof(double) && p.GetValue(c) is double d && !double.IsFinite(d)) throw new BadMessage("bad number"); return c; }

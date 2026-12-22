@@ -5,10 +5,10 @@ namespace ColdBlack.Client;
 public partial class Hud
 {
     readonly List<(string head, string name, double len)> _found = new(); double _foundAt = -99;
-    /// <summary>Queues a notice: kind 0 an uncharted system, 1 a world scanned, 2 a world surveyed on the ground, 3 a system charted under your name, 4 something picked up near on arrival, 5 a lost probe's data cache read.</summary>
+    /// <summary>Queues a notice: kind 0 an uncharted system, 1 a world scanned, 2 a world surveyed on the ground, 3 a system charted under your name, 4 something picked up near on arrival, 5 a lost probe's data cache read, 6 a detail scan of a world taken at the sensor station.</summary>
     public void Found(int kind, string name)
     {
-        string head = kind switch { 0 => "UNCHARTED SYSTEM", 1 => "WORLD SCANNED", 2 => "GROUND SURVEYED", 4 => "SIGNAL DETECTED", 5 => "DATA CACHE READ", _ => "FIRST TO CHART" }; double len = kind is 1 or 2 ? 2.6 : 4.2;
+        string head = kind switch { 0 => "UNCHARTED SYSTEM", 1 => "WORLD SCANNED", 2 => "GROUND SURVEYED", 4 => "SIGNAL DETECTED", 5 => "DATA CACHE READ", 6 => "DETAIL SCAN", _ => "FIRST TO CHART" }; double len = kind is 1 or 2 ? 2.6 : 4.2;
         int at = _found.FindIndex(f => f.head == head && kind is 1 or 2); if (at > 0 || at == 0 && _now - _foundAt < 0.4) { _found[at] = (head, _found[at].name + ", " + name, len); return; }
         if (_found.Count == 0) _foundAt = _now; _found.Add((head, name, len));
     }

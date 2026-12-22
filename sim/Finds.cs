@@ -52,9 +52,7 @@ public partial class World
     /// <summary>The chance that a ship coming out of a jump into the current system picks something up: about one arrival in three, more in wild and lawless space, fewer in a busy core.
     /// The one place it is decided, so the crew sensor station to come can raise it (<see cref="SensorGain"/>).</summary>
     public double FindChance(Ship s) => Math.Min(1, Math.Min(0.75, FindShare(Sys.Character) * (Lawful(Sys) ? 1 : Lawless)) * SensorGain(s));
-    /// <summary>How much more the ship's sensors find than a bare set: 1 for now. A crew member at the sensor station will raise it.</summary>
-    public double SensorGain(Ship s) => SensorBoost;
-    /// <summary>For tests, until the sensor station comes: a gain on every ship's sensors. Not saved.</summary>
+    /// <summary>For tests: a gain on every ship's sensors besides the station's (<see cref="SensorGain"/>). Not saved.</summary>
     internal double SensorBoost = 1;
     /// <summary>Whether any lawful faction has a station in a system.</summary>
     static bool Lawful(StarSystem y) => y.Sites.Any(x => x.Def == "station" && x.Faction != "" && Civ.Of(x.Faction).Lawful);
@@ -64,14 +62,14 @@ public partial class World
     /// <summary>A ship has come out of a jump into the current system: once a star is quiet again, a roll for something near; then the sensors report whatever is there to be found, near or far.</summary>
     internal void Sensed(Ship s)
     {
-        if (Mirror || Who(s.Owner) is null) return; var star = s.SysId; if (FindRolled.Count > 0 && FindRolled.Values.Any(t => Now - t >= Quiet)) FindRolled = FindRolled.Where(k => Now - k.Value < Quiet).ToDictionary(k => k.Key, k => k.Value);   /* a new table, so a loaded game's matches this one's to the last entry */
-        if (!FindRolled.ContainsKey(star)) { FindRolled[star] = Now; var r = new Rng(Rng.Hash(Rng.Hash(Seed, "finds" + star), (ulong)Math.Round(Now * 60))); if (r.Unit() < FindChance(s)) Spawn(s, KindFor(Sys, ref r), ref r); }
+        if (Mirror || Who(s.Owner) is null) return; var star = s.SysId; if (FindRolled.Count > 0 && FindRolled.Values.Any(t => Now - t >= Quiet)) { FindRolled = FindRolled.Where(k => Now - k.Value < Quiet).ToDictionary(k => k.Key, k => k.Value); FindLook = FindLook.Where(k => FindRolled.ContainsKey(k.Key)).ToDictionary(k => k.Key, k => k.Value); }   /* a new table, so a loaded game's matches this one's to the last entry */
+        if (!FindRolled.ContainsKey(star)) { FindRolled[star] = Now; var r = RollAt(star, Now); double c = FindChance(s); FindLook[star] = c; if (r.Unit() < c) { FindLook[star] = 2; Spawn(s, KindFor(Sys, s, ref r), ref r); } }
         foreach (var f in FindsIn(star).Where(f => !f.Done)) Report(s, f);
     }
-    /// <summary>Which kind of find, by where: data caches only where nobody has charted, ships in trouble and lost cargo where there is traffic, wrecks and seams where there is not.</summary>
-    string KindFor(StarSystem y, ref Rng r)
+    /// <summary>Which kind of find, by where: data caches only where nobody has charted (twice as often for an active scan, which picks them out), ships in trouble and lost cargo where there is traffic, wrecks and seams where there is not.</summary>
+    string KindFor(StarSystem y, Ship s, ref Rng r)
     {
-        bool wild = !ChartedStar(y.Id), busy = y.Sites.Any(x => x.Def == "station"); var w = wild ? new[] { ("cache", 32), ("wreck", 24), ("seam", 30), ("beacon", 10), ("pod", 4) } : !busy ? new[] { ("wreck", 34), ("seam", 30), ("pod", 14), ("beacon", 22) } : y.Character is Settled.Core or Settled.Farming or Settled.Industrial ? new[] { ("beacon", 36), ("pod", 34), ("wreck", 18), ("seam", 12) } : new[] { ("beacon", 30), ("pod", 25), ("seam", 25), ("wreck", 20) };
+        bool wild = !ChartedStar(y.Id), busy = y.Sites.Any(x => x.Def == "station"); var w = wild ? new[] { ("cache", Active(ScanOf(s)) ? 64 : 32), ("wreck", 24), ("seam", 30), ("beacon", 10), ("pod", 4) } : !busy ? new[] { ("wreck", 34), ("seam", 30), ("pod", 14), ("beacon", 22) } : y.Character is Settled.Core or Settled.Farming or Settled.Industrial ? new[] { ("beacon", 36), ("pod", 34), ("wreck", 18), ("seam", 12) } : new[] { ("beacon", 30), ("pod", 25), ("seam", 25), ("wreck", 20) };
         int roll = (int)r.Int(0, w.Sum(x => x.Item2) - 1); foreach (var (k, n) in w) { if (roll < n) return k; roll -= n; } return "wreck";
     }
     /// <summary>The sensor line and the small notice for a find: what, how far, which way.</summary>
@@ -83,13 +81,13 @@ public partial class World
     static string Km(double m) => m >= 1e9 ? $"{m / 1e9:0.0} million km" : m >= 1e6 ? $"{m / 1000:#,0} km" : $"{m / 1000:0.0} km";
 
     /// <summary>Somewhere a short supercruise hop from a ship, clear of every world's well, on an orbit round the star close to hers so it keeps its distance while it lasts: its position, and the orbit's inclination, node, mean anomaly at time zero and radius.</summary>
-    (D3 at, double incl, double lan, double m0, double sma)? Near(D3 from, D3 vel, ref Rng r)
+    (D3 at, double incl, double lan, double m0, double sma)? Near(D3 from, D3 vel, double far, ref Rng r)
     {
         var sun = Sys.Bodies[0]; if (from.Length < 1) return null; var n0 = from.Cross(vel); n0 = n0.Length > 1e-6 * from.Length ? n0.Norm() : D3.Up;   /* standing still against the star: any plane will do */ var radial = from.Norm();
         for (int k = 0; k < 16; k++)
         {
             var u = new D3(r.Range(-1, 1), r.Range(-1, 1), r.Range(-1, 1)); if (u.Length < 0.2) continue; u = (u.Norm() - radial * u.Norm().Dot(radial) * 0.85).Norm();   /* mostly round the star, not in towards it */
-            var at = from + u * r.Range(FindNear, FindFar); bool clear = true;
+            var at = from + u * r.Range(FindNear, far); bool clear = true;
             for (int i = 1; i < Sys.Bodies.Count && clear; i++) { var b = Sys.Bodies[i]; double d = (BodyNow[i] - at).Length; if (d < b.R + ScFloorOf(i) * 4 || b.Mu / (d * d) > JumpDrive.Well * 0.5) clear = false; }
             foreach (var x in Sys.Sites) if (clear && SiteNow.TryGetValue(x.Id, out var sp) && (sp.pos - at).Length < 2e6) clear = false;
             if (!clear) continue;
@@ -103,7 +101,7 @@ public partial class World
     /// <summary>Makes a find of a kind near a ship in the current system, puts it on the chart of everybody there and reports it to her. Null if nowhere near was clear.</summary>
     public Find? Spawn(Ship s, string kind, ref Rng r)
     {
-        if (Near(s.Pos - BodyNow[0], s.Vel - Sys.BodyVel(0, Now), ref r) is not { } o) return null;
+        if (Near(s.Pos - BodyNow[0], s.Vel - Sys.BodyVel(0, Now), FindReach(s), ref r) is not { } o) return null;
         var f = new Find { Id = Sys.Ref($"fx{_nextFind++}"), Kind = kind, Sys = Sys.Id, Born = Now, Ends = Now + r.Range(FindLife0, FindLife1) };
         f.Site = new SiteDef { Id = f.Id, Body = 0, Sma = o.sma, Incl = o.incl, Lan = o.lan, M0 = o.m0, Seed = r.Next() }; Dress(f, ref r); Finds.Add(f); Plant(_here, f); Stock(f, ref r); return f;
     }
@@ -130,7 +128,7 @@ public partial class World
     /// <summary>Once a second: finds whose time is up are gone (not while anybody is in one or a machine stands on it); a ship helped leaves; distress calls reach ships coming near; data caches are read; marked cargo taken up is noted.</summary>
     void Finding()
     {
-        if (_arrived.Count > 0) { var was0 = SysHere; foreach (var s in _arrived) if (!s.Destroyed) { Enter(s.SysId); Sensed(s); } _arrived.Clear(); Enter(was0); }
+        Operators(); if (_arrived.Count > 0) { var was0 = SysHere; foreach (var s in _arrived) if (!s.Destroyed) { Enter(s.SysId); Sensed(s); } _arrived.Clear(); Enter(was0); }
         if (Mirror || _scan % 60 != 41) return; var was = SysHere;
         foreach (var f in Finds.ToList())
         {
