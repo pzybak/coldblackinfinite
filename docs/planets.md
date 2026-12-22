@@ -201,7 +201,7 @@ The user's rule: a society trades through its stations, where ships come and go 
 - **Why go down** (the user, 18 December): the descent and climb out take a long time, which is fine only if it pays far more than ~2000 cr. Ground contracts on air worlds pay 3.5 to 5 times (`World.GroundPay`) and outcrops there run 40 to 70% rare earth. Something only found where there is air is the natural next step.
 
 ### Later
-Rovers, bikes, haulers and cities are built (above). Next: bases.
+Rovers, bikes, haulers and cities are built (above). Bases: see `docs/bases.md` (the user's call, 22 December: very modular, hard work at first and self-sustaining at the end). Stage 1 is built: base core, battery bank, solar array and cell charger, set down from kits; a base runs its owner's extractors within 30 m.
 
 ## Questions for you
 1. **Start airless?** I suggest an airless moon of the home planet as the first landing target.

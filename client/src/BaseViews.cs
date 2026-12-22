@@ -1,0 +1,58 @@
+using Godot; using ColdBlack.Sim;
+namespace ColdBlack.Client;
+
+/// <summary>A base module as drawn (art/base.py): the core's console showing its base, a battery bank's gauge, the cells in a charger's rack, a solar array's wings turned to the sun.</summary>
+public partial class ModuleView : Node3D
+{
+    public Module M = null!; Node3D _m = null!; Node3D? _gauge, _wing; Node3D?[] _cells = new Node3D?[4]; Label3D? _screen; float _next;
+    public override void _Ready()
+    {
+        _m = Models.Make("bm_" + M.Kind, this); _gauge = Models.Part(_m, "gauge"); _wing = Models.Part(_m, "wing"); for (int i = 0; i < 4; i++) _cells[i] = Models.Part(_m, "cell" + i);
+        if (M.Kind == "core") { _screen = new Label3D { Font = Type.Text, FontSize = 30, PixelSize = 0.0011f, Modulate = new("9fe8c0"), OutlineSize = 0, Shaded = false, DoubleSided = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Position = new(-0.36f, 1.72f, 0.73f) }; AddChild(_screen); }   /* on the console's glass (art/base.py, core) */
+    }
+    /// <summary>Every quarter second: what its parts show.</summary>
+    public void Tick(World w, float dt)
+    {
+        if (_wing != null) { float want = 0; if (w.Spot(M.Frame) is { } g) { var s = g.Rot.Inv() * (w.BodyRot(g.Body, w.Now).Inv() * (w.BodyNow[0] - w.BodyNow[g.Body])).Norm(); var l = Unturn(s); if (l.Y > 0) want = Mathf.Clamp(Mathf.Atan2((float)l.Z, (float)l.Y), -1.05f, 1.05f); } var r = _wing.Rotation; r.X = Mathf.MoveToward(r.X, want, dt * 0.05f); _wing.Rotation = r; }   /* slowly, as a tracker does */
+        if ((_next -= dt) > 0) return; _next = 0.25f; var core = w.CoreOf(M); var b = core != null ? w.BaseOf(core) : new() { M }; var (kwh, max) = w.Stored(b);
+        if (_gauge != null) _gauge.Scale = new(Mathf.Max(0.001f, (float)(max > 0 ? kwh / max : 0)), 1, 1);
+        for (int i = 0; i < 4; i++) if (_cells[i] != null) _cells[i]!.Visible = i < M.Cells;
+        if (_screen != null) _screen.Text = Console_(w, b, kwh, max);
+    }
+    D3 Unturn(D3 v) => (M.Turn & 3) switch { 0 => v, 1 => new(-v.Z, v.Y, v.X), 2 => new(-v.X, v.Y, -v.Z), _ => new(v.Z, v.Y, -v.X) };
+    /// <summary>The core's console: the base's power, what comes in and goes out, how long the store lasts, its modules and the extractors it runs. What the machine knows, nothing more.</summary>
+    string Console_(World w, List<Module> b, double kwh, double max)
+    {
+        double net = M.Gen - M.Draw; var rigs = w.RigsOn(b); string lasts = net < -1e-3 ? $"{kwh / -net:0.0} H LEFT" : net > 1e-3 && kwh < max - 0.05 ? $"FULL IN {(max - kwh) / net:0.0} H" : kwh >= max - 0.05 ? "FULL" : "STEADY";
+        string bar = new string('|', (int)Math.Round(max > 0 ? kwh / max * 20 : 0)).PadRight(20, '.');
+        return $"{M.Name.ToUpper()}\n\nSTORE  {kwh:0.0} / {max:0} KWH\n[{bar}]\n{lasts}\n\nIN   {M.Gen:0.00} KW\nOUT  {M.Draw:0.00} KW\n\nMODULES     {b.Count}\nEXTRACTORS  {rigs.Count}";
+    }
+}
+
+public partial class Main
+{
+    readonly Dictionary<int, ModuleView> _modules = new(); Node3D? _ghost; string _ghostKit = ""; bool _ghostOk;
+    /// <summary>Every base module near, standing in its ground frame; and where the kit the local player carries would go.</summary>
+    void Modules_(World w, float dt)
+    {
+        foreach (var (id, mv) in _modules.ToList()) if (!IsInstanceValid(mv) || w.Modules.All(x => x.Id != id)) { if (IsInstanceValid(mv)) mv.QueueFree(); _modules.Remove(id); }
+        foreach (var m in w.Modules)
+        {
+            var on = Holder(m.Frame); _modules.TryGetValue(m.Id, out var have); if (on == null) { if (have != null) have.Visible = false; continue; }
+            if (have == null) { have = new ModuleView { M = m }; on.AddChild(have); _modules[m.Id] = have; } else if (have.GetParent() != on) have.Reparent(on, false);
+            have.M = m; have.Visible = true; have.Transform = new Transform3D(new Basis(Vector3.Up, m.Turn * Mathf.Pi / 2), m.Pos.V()); have.Tick(w, dt);
+        }
+        Ghost(w);
+    }
+    /// <summary>A pale copy of the module a carried kit would make, where it would stand: blue where it can go, red where it cannot.</summary>
+    void Ghost(World w)
+    {
+        if (_ghost != null && !IsInstanceValid(_ghost)) _ghost = null; var kit = P.Load?.Big ?? ""; bool show = ModuleDef.IsKit(kit) && World.IsGround(P.Frame) && P.Walking && !P.Dead; if (!show) { if (_ghost != null) _ghost.Visible = false; return; }
+        var (why, at, turn, frame) = w.Siting(P, kit); var on = Holder(frame); if (on == null) { if (_ghost != null) _ghost.Visible = false; return; }
+        if (_ghost == null || _ghostKit != kit || !IsInstanceValid(_ghost)) { _ghost?.QueueFree(); _ghost = Models.Make("bm_" + kit[4..], this); _ghostKit = kit; _ghostOk = !(why == ""); }
+        if (_ghost.GetParent() != on) { if (_ghost.GetParent() is { } gp) gp.RemoveChild(_ghost); on.AddChild(_ghost); }
+        if (_ghostOk != (why == "")) { _ghostOk = why == ""; var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = _ghostOk ? new Color(0.45f, 0.85f, 1f, 0.22f) : new Color(1f, 0.35f, 0.3f, 0.22f), CullMode = BaseMaterial3D.CullModeEnum.Back, NoDepthTest = false };
+            foreach (var mi in _ghost.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>()) { mi.MaterialOverride = mat; mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; } }
+        _ghost.Visible = at.LengthSq > 0; _ghost.Transform = new Transform3D(new Basis(Vector3.Up, turn * Mathf.Pi / 2), at.V());
+    }
+}

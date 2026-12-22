@@ -25,7 +25,7 @@ public partial class World
     /// <summary>A player comes or goes. While they are away time stands still for them: no hunger, no payments falling due, no deadlines, and their machines wait. Their ship stays where it is.</summary>
     public void Connect(Player p, bool on)
     {
-        if (p.Online == on) return; var mine = Rigs.Where(r => r.Owner == p.Id).ToList(); foreach (var r in mine) Settle(r);
+        if (p.Online == on) return; foreach (var c in Modules.Where(m => m.Owner == p.Id && m.Kind == "core").ToList()) RunBase(c); var mine = Rigs.Where(r => r.Owner == p.Id).ToList(); foreach (var r in mine) Settle(r);   /* the bases first: they may have topped the extractors up */
         if (on) { p.Online = true; if (p.Left >= 0) { double gone = Math.Max(0, Now - p.Left); p.Loan.NextDue += gone; foreach (var c in p.Jobs) c.Expires += gone; p.Left = -1; } Arrive(p); }
         else
         {

@@ -15,6 +15,6 @@ public static class ItemArt
     /// <summary>Roughly one unit across, standing on y = 0.</summary>
     public static Node3D Model(string id)
     {
-        return Models.Make("item_" + id);
+        return Models.Make(ModuleDef.IsKit(id) ? "big_" + id : "item_" + id);   /* a base kit is shown as its crate */
     }
 }

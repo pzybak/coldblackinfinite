@@ -36,6 +36,7 @@ public partial class World
     }
     public void TakeDrops(IEnumerable<Drop> d) { Drops.Clear(); Drops.AddRange(d); _nDrops = -1; }
     public void TakeRovers(List<Rover> l) { Rovers.Clear(); Rovers.AddRange(l); }
+    public void TakeModules(List<Module> l) { Modules.Clear(); Modules.AddRange(l); }
     public void TakeRigs(IEnumerable<Rig> r) { Rigs.Clear(); Rigs.AddRange(r); _nRigs = -1; }
     public void Moved(Ship s) => _grav.Remove(s.Id);
     /// <summary>Keeps the berth in step while a ship is in a station.</summary>

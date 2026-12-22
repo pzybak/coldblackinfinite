@@ -27,6 +27,7 @@ public partial class World
         }
         Frame(p.Frame, null); if (Beside(p) is { } docked) Frame(docked.Id, BayOf(docked));
         foreach (var v in Rovers) if ((v.Rider == "" || v.Passenger == "" && v.Def.Seats > 1 && v.Rider != p.Id) && p.Rides != v.Id && RoverRay(p.Frame, o, d, v) is var t && t < best && t <= wall + 0.06) { best = t; hit = ("rover" + v.Id, v.Frame); }
+        if (IsGround(p.Frame) && ModuleRay(p.Frame, o, d) is var (mk, mt) && mt < best && mt <= wall + 0.06) { best = mt; hit = (mk, p.Frame); }
         return hit;
     }
     /// <summary>Nothing left here to use.</summary>
@@ -36,7 +37,7 @@ public partial class World
 
     Aim Describe(Player p, string key, string frame)
     {
-        if (Barred(p, key, frame) is { } why) return About(p, key, frame) with { Use = "", Hold = 0, Alt = why }; if (key.StartsWith("rover")) return RoverAim(p, key);
+        if (Barred(p, key, frame) is { } why) return About(p, key, frame) with { Use = "", Hold = 0, Alt = why }; if (key.StartsWith("rover")) return RoverAim(p, key); if (key.StartsWith("bm")) return ModuleAim(p, key);
         if (p.Load != null && Ship_(frame) is { } hs && (key.StartsWith("crate") || key.StartsWith("hold"))) return new(key, $"Hold  {hs.CargoBulk():0}/{hs.HoldMax:0}", "stow " + (p.Load.Big == Canister ? "the ore" : "the " + NameOf(p.Load).ToLower()), 0.4, Tool: true);
         var a = About(p, key, frame); if (p.Load == null || a.Use == "" || key.StartsWith("leaf") || !key.StartsWith("drop") && !key.StartsWith("fire") && !key.StartsWith("fault") && !key.StartsWith("rig") && !HandsFull(FrameDef(frame).Fix(key).Kind) || key.EndsWith(".body") || key.EndsWith(".cell")) return a; return a with { Use = "", Hold = 0, Alt = "your hands are full" };
     }
@@ -60,7 +61,7 @@ public partial class World
     }
     Aim About(Player p, string key, string frame)
     {
-        if (key.StartsWith("rig")) return DescribeRig(p, key); if (key.StartsWith("rover")) return RoverAim(p, key);
+        if (key.StartsWith("rig")) return DescribeRig(p, key); if (key.StartsWith("rover")) return RoverAim(p, key); if (key.StartsWith("bm")) return ModuleAim(p, key);
         if (key.StartsWith("leaf")) return Door(p, key, frame, int.Parse(key[4..]));
         if (key.StartsWith("crate")) { var l = Ship_(frame)!.Crates; int i = int.Parse(key[5..]); if (i >= l.Count) return new(key, "", ""); var k = l[i]; return new(key, k.Good == "" ? "Ship's stores" : $"{k.N}x {Items.Get(k.Good).Name}{(k.To == "" ? "" : $" for {Site(k.To)!.Name}")}", "open the hold", 0, k.To == "" ? "" : $"sealed, property of {k.Client}"); }
         if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); return new(key, NameOf(d), d.Big == "" ? "take" : d.Big == Canister ? "empty into your pack" : "pick up"); }
@@ -141,7 +142,7 @@ public partial class World
 
     void Do(Player p, string key, string frame)
     {
-        var s = Ship_(frame); if (p.Load != null && s != null && (key.StartsWith("crate") || key.StartsWith("hold"))) { Stow(p, s); return; } if (key.StartsWith("rig")) { DoRig(p, key); return; } if (key.StartsWith("rover")) { if (p.Load == null) GetOn(p, key); else if (RoverKey(key) is { } rv) OnTray(p, rv); return; }
+        var s = Ship_(frame); if (p.Load != null && s != null && (key.StartsWith("crate") || key.StartsWith("hold"))) { Stow(p, s); return; } if (key.StartsWith("rig")) { DoRig(p, key); return; } if (key.StartsWith("bm")) { DoModule(p, key); return; } if (key.StartsWith("rover")) { if (p.Load == null) GetOn(p, key); else if (RoverKey(key) is { } rv) OnTray(p, rv); return; }
         if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); if (d.Big != "" && d.Big != Canister) { if (p.Load == null) { Lift(d); p.Load = d; Event("pick", p.Id, 1); } return; } foreach (var (id, n) in d.Items.ToList()) { int k = Pocket(p, id, n); if (k == 0) continue; if ((d.Items[id] -= k) <= 0) d.Items.Remove(id); } if (d.Items.Count == 0) Lift(d); else Tell(p, "Your pack is full"); Event("pick", p.Id, 1); return; }
         if (key.StartsWith("crate")) { Event("ui", p.Id, 0, "hold"); return; }
         if (key.StartsWith("fire")) { var r = s!.Rooms[int.Parse(key[4..])]; r.Fire = Math.Max(0, r.Fire - 0.5); if (r.Fire == 0) s.Note(Now, "Fire out"); Event("extinguish", p.Id, 1); return; }

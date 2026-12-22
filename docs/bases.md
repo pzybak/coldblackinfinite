@@ -1,0 +1,56 @@
+# Bases
+
+The user's call (22 December 2026): bases are **very modular**, and like Satisfactory they take a lot of effort at first but grow more self-sustaining as they are built out, until at the end they are "a well oiled machine" that mostly looks after itself. The design document already says base building is its own system, separate from ship building (foundations, pressurised structures, links to extractors), and that bases, like extractors, run while their owner is in the world and stop while they are offline.
+
+## The idea
+
+A base is a set of **modules** set down on the ground near one another. Every module is bought as a kit (a crate in the hold, so a hauler or a rover brings it from the ship) and set down by hand where the player stands. Modules join into one base when they are close enough: a module's links reach 30 m, and a base is everything joined that way. Every module takes some things and gives others:
+
+| Flow | Unit | Stored in |
+| --- | --- | --- |
+| Power | kW | battery bank (kWh) |
+| Air | kg of oxygen | air tanks |
+| Water | kg | water tanks |
+| Ice | kg | ice hoppers |
+| Ore | pieces | ore silos, the extractors' own racks |
+| Industrial cells | each | the cell charger's rack |
+
+### Early: fed by hand
+
+- **Base core:** founds the base. A short mast with the base's name in light, a console (a screen showing what the base makes and uses, what is stored, and how long each store lasts), a small battery, links to modules round it.
+- **Battery bank:** stores power. Charged at first by fitting industrial cells into it, by hand.
+- **Air tank rack:** stores air. Filled at first from bought air canisters, by hand.
+- **Hab:** a pressurised room to sleep and change in, with an airlock. Breathes the base's air and uses its power; it leaks a little. The place a player wakes when they die near the base.
+
+### Middle: taking over the chores
+
+- **Solar array:** power by day, as much as the sun's height gives (none at night; a moon's night can last days, so the battery must be big or something else must carry the night).
+- **Ice drill:** set down on icy ground (the ground's own ice, from the seed); digs ice slowly while it has power.
+- **Electrolyser:** turns water into air, using a lot of power.
+- **Ice melter:** turns ice into water.
+- **Cell charger:** charges industrial cells from the base's power, so the extractors nearby can be kept running by carrying a cell over, instead of buying them.
+- **Power line to extractors:** an extractor within a link's reach of the base runs from the base's power and needs no cell.
+
+### Late: the well oiled machine
+
+- **Reactor:** steady power day and night, fuelled rarely (a fuel rod lasts weeks of game time).
+- **Ore silo** with a **conveyor** to the extractors within reach: their ore is collected without a walk out.
+- **Refinery:** ore to refined goods, for sale or for kits.
+- **Greenhouse:** food, and air from the plants, with water.
+- **Landing pad** with a **freight hand**: sells what is in the silos to the camp or city it is linked to on a set run, and buys what the base runs short of.
+
+## The rules
+
+- A base and its modules belong to the player who set down the core, under the same protection rules as extractors (`World.May`).
+- A base only runs while its owner is in the world (like extractors). Its flows are worked out once a minute in steps; it never needs anyone near it.
+- Every module has health. Dust, cold and meteorites (later) wear it; worn modules work worse until mended with a repair kit. A late base keeps itself in repair with a maintenance drone.
+- Kits are bought at outposts and cities, and later made at a base's own refinery and fabricator.
+- What a module needs and makes is shown on its own small screen and on the core's console, never as a HUD overlay.
+
+## Stages
+
+1. **The flow model and the first modules** (built first): base core, battery bank, air tanks, solar array, cell charger, power line to extractors. Kits, setting them down, the console, saving, tests. Modules stand outside; nobody lives in them yet.
+2. **Living there:** the hab and its airlock (its own frame, as an outpost's rooms are), breathing the base's air, sleeping and waking there.
+3. **Air and water from the ground:** ice in the ground from the seed, the ice drill, the melter, the electrolyser.
+4. **The machine:** reactor, ore silo and conveyors, refinery, greenhouse, landing pad and freight hand, wear and the maintenance drone.
+5. **Automation:** the base's computer on the data bus, as on ships, for those who want to program it.

@@ -684,6 +684,48 @@ T("rovers: out of the hold of a landed ship, driven across the ground, out of th
     Is(least > 0.3, $"drove into her: {least:0.00} m"); for (int k = 0; k < 120; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3);
     Beside(); Is(w.Look(p) is { Alt: var al } && al.Contains("load"), $"no loading offered: {w.Look(p)}"); Alt(w, p); Is(s.Cargo.GetValueOrDefault("rover") == 1 && w.Rovers.Count == 0, $"not loaded: {s.Cargo.GetValueOrDefault("rover")}");
 });
+T("bases: kits set down on the ground join one base round its core; a battery charged by hand runs a cell charger; packed up again; kept in a save; idle while the owner is away", () =>
+{
+    var w = Landed(out var s, out var b, out var p); p.Seated = false; p.SuitOn = true; p.Slot = -1; var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var g0 = gp.rot.Inv() * (s.Pos + side * (s.Def.Envelope.Max.X + 14) - gp.pos);
+    void Stand(D3 at, D3 face) { p.Frame = s.LandedAt; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Pos = at.With(1, w.Floor(p.Frame, at)); p.Rot = Quat.Look(face.With(1, 0).Norm(), D3.Up); p.Pitch = 0; Run(w, 0.3); }
+    void Look(D3 at) { var aim = at - p.Eye; p.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p.Pitch = Math.Asin(aim.Norm().Y); w.Tick(); }
+    void Alt() { w.Submit(p.Id, new CInput(new() { Alt = true })); w.Tick(); w.Submit(p.Id, new CInput(default)); Run(w, 0.05); }
+    var fw = gp.rot.Inv() * side; fw = fw.With(1, 0).Norm(); var across = new D3(-fw.Z, 0, fw.X);
+    Module? Put(string kit, D3 from) { int n = w.Modules.Count; for (int k = 0; k < 8 && w.Modules.Count == n; k++) { p.Load = new Drop { Big = kit, Items = new() { [kit] = 1 } }; Stand(from + across * (k * 3.0), fw); Alt(); } return w.Modules.Count > n ? w.Modules[^1] : null; }
+    Is(w.Siting(p, "kit_battery").why == "" == false, "a battery set down with no base");
+    var core = Put("kit_core", g0); Is(core != null && core.Kind == "core" && p.Load == null && core.Owner == p.Id, $"no core: {w.Modules.Count}, load {p.Load?.Big}");
+    p.Load = new Drop { Big = "kit_battery", Items = new() { ["kit_battery"] = 1 } }; Stand(g0 + fw * 60, fw); Alt(); Is(w.Modules.Count == 1 && p.Load?.Big == "kit_battery", "set down 60 m away"); p.Load = null;
+    var bat = Put("kit_battery", core!.Pos - fw * 1.5 + across * 3); var sol = Put("kit_solar", core.Pos - fw * 1.5 + across * 9); var chg = Put("kit_charger", core.Pos - fw * 1.5 - across * 4);
+    Is(bat != null && sol != null && chg != null && w.BaseOf(core).Count == 4 && w.CoreOf(chg!) == core, $"base of {w.BaseOf(core).Count}");
+    foreach (var m in w.Modules) foreach (var o in w.Modules) Is(m == o || !World.BoxOf(m).Hits(World.BoxOf(o)), $"{m.Kind} inside {o.Kind}");
+    Stand(bat!.Pos + (World.BoxOf(bat).Center - bat.Pos).With(1, 0) + fw * 0, fw); var port = World.BoxOf(bat); 
+    var pa = bat.Pos + (bat.Turn switch { 0 => new D3(0.7, 0.85, 0.57), 1 => new D3(0.57, 0.85, -0.7), 2 => new D3(-0.7, 0.85, -0.57), _ => new D3(-0.57, 0.85, 0.7) }); var outv = (pa - bat.Pos).With(1, 0); var nrm = bat.Turn switch { 0 => new D3(0, 0, 1), 1 => new D3(1, 0, 0), 2 => new D3(0, 0, -1), _ => new D3(-1, 0, 0) };
+    Stand(pa + nrm * 1.2, -nrm); p.Give("icell", 2); w.Ready(p, "icell"); Look(pa); Is(w.Look(p) is { Use: "fit industrial cell" }, $"no cell offered: {w.Look(p)}");
+    w.Submit(p.Id, new CInput(new() { Fire = true })); Run(w, 1.0); w.Submit(p.Id, new CInput(default)); Run(w, 0.1); var bs = w.BaseOf(core); Is(Math.Abs(w.Stored(bs).kwh - World.CellKwh) < 0.2 && p.Bag.GetValueOrDefault("icell") == 1, $"stored {w.Stored(bs).kwh:0.00} kWh, {p.Bag.GetValueOrDefault("icell")} cells");
+    sol!.On = false; double was = w.Stored(bs).kwh; core.At -= 3600; w.RunBase(core); double used = was - w.Stored(bs).kwh; Is(Math.Abs(used - 2.1) < 0.05 && Math.Abs(chg!.Part - 1.95 / World.CellKwh) < 0.01, $"used {used:0.00} kWh, charger at {chg.Part:0.00}");
+    for (int h = 0; h < 2; h++) { core.At -= 3600; w.RunBase(core); } Is(w.Stored(bs).kwh < 1e-6 && chg.Part < 1 && core.Draw < 2, $"ran dry wrong: {w.Stored(bs).kwh:0.00}, part {chg.Part:0.00}, draw {core.Draw:0.00}");
+    sol.On = true; double sun = Math.Max(0, w.SunOver(b.Id, (w.Spot(core.Frame)!.Origin + w.Spot(core.Frame)!.Rot * core.Pos).Norm()).sin); core.At -= 1800; w.RunBase(core); Console.WriteLine($"        sun {sun:0.00}: {core.Gen:0.00} kW in, {core.Draw:0.00} out, {w.Stored(bs).kwh:0.00} kWh");
+    Is(Math.Abs(core.Gen - 4.5 * sun) < 0.01, $"solar gave {core.Gen:0.00} kW at sun {sun:0.00}");
+    var save = w.Save(); var w2 = World.Load(save); Is(w2.Modules.Count == 4 && w2.Modules.Select(m => m.Kind).OrderBy(k => k).SequenceEqual(w.Modules.Select(m => m.Kind).OrderBy(k => k)) && w2.NextModule == w.NextModule, "not saved");
+    w.Connect(p, false); double off = w.Stored(bs).kwh; double part = chg.Part; core.At -= 7200; Run(w, 61); w.Connect(p, true); Run(w, 61); Is(Math.Abs(w.Stored(bs).kwh - off) < 0.2 && Math.Abs(chg.Part - part) < 0.05, $"ran while away: {off:0.00} -> {w.Stored(bs).kwh:0.00}");
+    chg.Cells = 0; var ca = chg.Pos + (chg.Turn switch { 0 => new D3(0, 0.3, 0.47), 1 => new D3(0.47, 0.3, 0), 2 => new D3(0, 0.3, -0.47), _ => new D3(-0.47, 0.3, 0) }); var cn = chg.Turn switch { 0 => new D3(0, 0, 1), 1 => new D3(1, 0, 0), 2 => new D3(0, 0, -1), _ => new D3(-1, 0, 0) };
+    p.Slot = -1; Stand(ca + cn * 1.1, -cn); Look(ca); Is(w.Look(p) is { Use: "pack up" }, $"no pack up: {w.Look(p)}"); Hold(w, p, 3.2); Is(p.Load?.Big == "kit_charger" && !w.Modules.Contains(chg), $"not packed: {p.Load?.Big}");
+    var cp = core.Pos + (core.Turn switch { 0 => new D3(0.45, 0.35, 0.74), 1 => new D3(0.74, 0.35, -0.45), 2 => new D3(-0.45, 0.35, -0.74), _ => new D3(-0.74, 0.35, 0.45) }); var cnn = core.Turn switch { 0 => new D3(0, 0, 1), 1 => new D3(1, 0, 0), 2 => new D3(0, 0, -1), _ => new D3(-1, 0, 0) };
+    p.Load = null; Stand(cp + cnn * 1.1, -cnn); Look(cp); Is(w.Look(p) is { Use: "" } l && l.Alt.Contains("other modules"), $"core packs up with modules round it: {w.Look(p)}");
+});
+T("bases: an extractor within 30 m of a base runs from its power and needs no cell; one further off does not", () =>
+{
+    var w = Landed(out var s, out var b, out var p); var g = w.Spot(s.LandedAt)!; var pl = w.PlacesNear(b.Id, g.Origin.Norm(), 40000).First(x => x.Kind == "outcrop" && w.FrameDef(x.Id).Fixtures.Count(f => f.Kind == Fx.Ore) >= 2);
+    Is(World.IsGround(pl.Id), "a place is not a ground frame: " + pl.Id); var seams = w.FrameDef(pl.Id).Fixtures.Where(f => f.Kind == Fx.Ore).ToList(); var f0 = seams[0]; var far = seams.Skip(1).OrderByDescending(f => (f.Box.Center - f0.Box.Center).Length).First();
+    Rig Rig_(Fixture f) { var r = new Rig { Id = w.Rigs.Count + 1, Owner = p.Id, OwnerName = p.Name, Site = pl.Id, Seam = f.Id, Kind = f.Idx, At = w.Now }; w.Rigs.Add(r); return r; }
+    var r0 = Rig_(f0); var r1 = Rig_(far); var at = f0.Box.Center + new D3(6, 0, 6); at = at.With(1, w.Floor(pl.Id, at));
+    var core = new Module { Id = w.NextModule++, Kind = "core", Owner = p.Id, OwnerName = p.Name, Frame = pl.Id, Pos = at, At = w.Now - 600 }; var bat = new Module { Id = w.NextModule++, Kind = "battery", Owner = p.Id, OwnerName = p.Name, Frame = pl.Id, Pos = at + new D3(3, 0, 0), Charge = 40 }; w.Modules.Add(core); w.Modules.Add(bat);
+    double dfar = w.Modules.Min(m => (m.Pos - far.Box.Center).Length); w.RunBase(core); var bs = w.BaseOf(core); Console.WriteLine($"        {pl.Name}: near seam fed to {r0.Power / 3600:0.0} h, far one ({dfar:0} m off) {r1.Power / 3600:0.0} h, base left {w.Stored(bs).kwh:0.0} kWh");
+    Is(r0.Power > World.CellLife * 0.99 && w.Read(r0).State == RigState.Running, $"near extractor not fed: {r0.Power:0} s, {w.Read(r0).State}"); Is(dfar <= World.RigReach || r1.Power == 0, "far extractor fed");
+    int fed = r1.Power > 0 ? 2 : 1; Is(Math.Abs(w.Stored(bs).kwh - (40 - fed * World.CellKwh - 0.1 * 600 / 3600)) < 0.05, $"base paid {40 - w.Stored(bs).kwh:0.00} kWh for {fed}");
+    bat.Charge = 5; core.Charge = 0; r0.Power = 0; core.At = w.Now - 60; w.RunBase(core); Is(r0.Power == 0 && w.Stored(w.BaseOf(core)).kwh > 4.9, $"a base under a tenth fed its extractors: {w.Stored(w.BaseOf(core)).kwh:0.00} kWh left, extractor {r0.Power:0} s");
+    bat.Charge = 20; r0.Power = 0; core.At = w.Now - 60; w.RunBase(core); Is(r0.Power > 0 && w.Stored(w.BaseOf(core)).kwh >= 0.1 * 68 - 0.01, $"kept less than a tenth: {w.Stored(w.BaseOf(core)).kwh:0.00} kWh left, extractor {r0.Power:0} s");
+});
 T("bikes: out of the hold of a landed ship, ridden twice as fast as a rover, one seat and no tray, and loaded again", () =>
 {
     var w = Landed(out var s, out var b, out var p); s.Cargo["bike"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3);

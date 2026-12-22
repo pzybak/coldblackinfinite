@@ -1,0 +1,143 @@
+namespace ColdBlack.Sim;
+
+/// <summary>What a kind of base module is: its size standing on the ground (x across its front, y up, z front to back), the power it makes at full sun and draws while it works, what it stores, and the parts of it that can be used.</summary>
+public sealed record ModuleDef(string Kind, string Name, D3 Size, double Sun, double Idle, double Work, double Store, (string part, D3 at, D3 size)[] Parts)
+{
+    /// <summary>The item a module is bought, carried and packed up as.</summary>
+    public string Kit => "kit_" + Kind;
+    public static readonly ModuleDef Core = new("core", "Base core", new(1.4, 3.0, 1.4), 0, 0.1, 0.1, 8, new[] { ("console", new D3(0, 1.45, 0.72), new D3(0.8, 0.6, 0.1)), ("base", new D3(0.45, 0.35, 0.74), new D3(0.35, 0.35, 0.12)) });
+    public static readonly ModuleDef Battery = new("battery", "Battery bank", new(2.2, 1.3, 1.1), 0, 0, 0, 60, new[] { ("port", new D3(0.7, 0.85, 0.57), new D3(0.3, 0.3, 0.1)), ("base", new D3(-0.75, 0.35, 0.57), new D3(0.35, 0.35, 0.1)) });
+    public static readonly ModuleDef Solar = new("solar", "Solar array", new(3.6, 2.4, 2.0), 4.5, 0, 0, 0, new[] { ("base", new D3(0, 0.55, 0.45), new D3(0.5, 0.4, 0.3)) });
+    public static readonly ModuleDef Charger = new("charger", "Cell charger", new(1.2, 1.4, 0.9), 0, 0.05, 2.0, 0, new[] { ("rack", new D3(0, 1.0, 0.47), new D3(0.8, 0.35, 0.1)), ("base", new D3(0, 0.3, 0.47), new D3(0.35, 0.3, 0.1)) });
+    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger };
+    public static ModuleDef Of(string kind) => All.First(d => d.Kind == kind);
+    public static bool IsKit(string id) => id.StartsWith("kit_") && All.Any(d => d.Kit == id);
+}
+
+/// <summary>A module set down on the ground. Modules of one owner within <see cref="World.LinkReach"/> of one another, in a chain from a core, make one base; the core keeps the base's name and clock.</summary>
+public class Module
+{
+    public int Id; public string Kind = "", Owner = "", OwnerName = "", Frame = "", Name = ""; public D3 Pos; /* the middle of its foot, in its ground frame */ public int Turn; /* quarter turns about up; its front faces +z turned so far */ public bool On = true;
+    /// <summary>Power stored, kWh (a core and a battery bank).</summary>
+    public double Charge;
+    /// <summary>A charger: how far the next cell is charged, 0 to 1, and how many charged cells stand in its rack.</summary>
+    public double Part; public int Cells;
+    /// <summary>A core: when its base was last worked out, and what it made and drew then (kW).</summary>
+    public double At, Gen, Draw;
+    public ModuleDef Def => ModuleDef.Of(Kind);
+}
+
+public partial class World
+{
+    public List<Module> Modules = new(); public int NextModule = 1; double _nextBase;
+    /// <summary>How far apart (m) modules can stand and still be one base; how near (m) an extractor must stand to run from a base's power; how many bases each player may have.</summary>
+    public const double LinkReach = 30, RigReach = 30; public const int BasesEach = 2;
+    /// <summary>What an extractor draws, kW; the power in an industrial cell, kWh (an extractor runs <see cref="CellLife"/> on one); the cells a charger's rack holds.</summary>
+    public const double RigKw = 1.5, CellKwh = CellLife / 3600 * RigKw; public const int RackCells = 4;
+
+    // ---------------------------------------------------------------- where its parts are
+    static D3 Turned(Module m, D3 v) => (m.Turn & 3) switch { 0 => v, 1 => new(v.Z, v.Y, -v.X), 2 => new(-v.X, v.Y, -v.Z), _ => new(-v.Z, v.Y, v.X) };
+    /// <summary>The box a module fills on the ground.</summary>
+    public static Box BoxOf(Module m) { var s = Turned(m, m.Def.Size); s = new(Math.Abs(s.X), s.Y, Math.Abs(s.Z)); return Box.At(m.Pos + new D3(0, s.Y / 2, 0), s.X, s.Y, s.Z); }
+    static Box PartBox(Module m, D3 at, D3 size) { var s = Turned(m, size); return Box.At(m.Pos + Turned(m, at), Math.Abs(s.X), s.Y, Math.Abs(s.Z)); }
+    /// <summary>A module's middle in its body's axes, so modules and extractors in different ground frames can be measured against one another.</summary>
+    D3 OnBody(string frame, D3 l) => Spot(frame) is { } g ? g.Origin + g.Rot * l : l;
+    public IEnumerable<Module> ModulesAt(string frame) => Modules.Where(m => m.Frame == frame);
+
+    /// <summary>A core and every module joined to it: the owner's modules in the same frame, each within LinkReach of one already in.</summary>
+    public List<Module> BaseOf(Module core)
+    {
+        var all = Modules.Where(m => m.Owner == core.Owner && m.Frame == core.Frame).ToList(); var on = new List<Module> { core }; var left = all.Where(m => m != core && m.Kind != "core").ToList();
+        for (bool more = true; more;) { more = false; foreach (var m in left.ToList()) if (on.Any(o => (o.Pos - m.Pos).Length <= LinkReach)) { on.Add(m); left.Remove(m); more = true; } }
+        return on;
+    }
+    /// <summary>The core whose base a module belongs to, if any.</summary>
+    public Module? CoreOf(Module m) => m.Kind == "core" ? m : Modules.Where(c => c.Kind == "core" && c.Owner == m.Owner && c.Frame == m.Frame).FirstOrDefault(c => BaseOf(c).Contains(m));
+    /// <summary>A base's stored power and the most it can hold, kWh.</summary>
+    public (double kwh, double max) Stored(List<Module> b) => (b.Sum(m => m.Charge), b.Sum(m => m.Def.Store));
+    /// <summary>Extractors close enough to a base to run from its power: its owner's, on the ground, within RigReach of one of its modules.</summary>
+    public List<Rig> RigsOn(List<Module> b) { var at = b.Select(m => OnBody(m.Frame, m.Pos)).ToList(); return Rigs.Where(r => r.Owner == b[0].Owner && IsGround(r.Site) && OnBody(r.Site, SeamOf(r).Box.Center) is var q && at.Any(a => (a - q).Length <= RigReach)).ToList(); }
+
+    // ---------------------------------------------------------------- running
+    /// <summary>Works out a base up to now, a minute at a time: the sun on its arrays, what its modules draw, its stores, the cells it charges and the extractors it feeds. A base only runs while its owner is in the world.</summary>
+    public void RunBase(Module core)
+    {
+        double dt = Now - core.At; core.At = Now; if (dt <= 0 || Mirror) return; if (!Awake(core.Owner)) return; var b = BaseOf(core); dt = Math.Min(dt, 3600);
+        double sun = Spot(core.Frame) is { } g ? Math.Max(0, SunOver(g.Body, (g.Origin + g.Rot * core.Pos).Norm()).sin) : 0;
+        double gen = b.Where(m => m.On).Sum(m => m.Def.Sun) * sun; var chargers = b.Where(m => m.Kind == "charger" && m.On && m.Cells < RackCells).ToList();
+        double idle = b.Where(m => m.On).Sum(m => m.Def.Idle), work = chargers.Sum(m => m.Def.Work - m.Def.Idle); var (kwh, max) = Stored(b);
+        double have = kwh + (gen - idle) * dt / 3600; double run = work <= 0 ? 0 : Math.Clamp(have / (work * dt / 3600), 0, 1);   /* the chargers slow, then stop, as the store runs dry */
+        have = Math.Clamp(have - work * run * dt / 3600, 0, max);
+        foreach (var c in chargers) { c.Part += (c.Def.Work - c.Def.Idle) * run * dt / 3600 / CellKwh; while (c.Part >= 1 && c.Cells < RackCells) { c.Part -= 1; c.Cells++; } if (c.Cells >= RackCells) c.Part = 0; }
+        foreach (var r in RigsOn(b)) { if (!r.On) continue; Settle(r); double want = (CellLife - r.Power) / 3600 * RigKw, give = Math.Min(want, Math.Max(0, have - max * 0.1)); if (give <= 0) continue; r.Power += give * 3600 / RigKw; have -= give; }   /* the extractors take what is left over a tenth */
+        Share(b, have); core.Gen = gen; core.Draw = idle + work * run;
+    }
+    /// <summary>Spreads a base's power over its stores by how much each holds.</summary>
+    static void Share(List<Module> b, double kwh) { double max = b.Sum(m => m.Def.Store); foreach (var m in b) m.Charge = max > 0 ? kwh * m.Def.Store / max : 0; }
+    /// <summary>Once a minute: every base works itself out.</summary>
+    void Bases() { if (Now < _nextBase) return; _nextBase = Now + 60; foreach (var c in Modules.Where(m => m.Kind == "core").ToList()) RunBase(c); }
+
+    // ---------------------------------------------------------------- setting down and packing up
+    /// <summary>Why a kit cannot be set down where the player stands, or "" if it can; and where it would go.</summary>
+    public (string why, D3 at, int turn, string frame) Siting(Player p, string kit)
+    {
+        var d = ModuleDef.All.First(x => x.Kit == kit); if (!IsGround(p.Frame) || !p.Walking) return ("set it down on open ground", D3.Zero, 0, p.Frame);
+        var fw = (p.Rot * D3.Forward).With(1, 0); if (fw.Length < 0.1) fw = D3.Forward; fw = fw.Norm(); int turn = ((int)Math.Round(Math.Atan2(-fw.X, -fw.Z) / (Math.PI / 2)) % 4 + 4) % 4;   /* its front to the player */
+        var m = new Module { Kind = d.Kind, Turn = turn }; var foot = BoxOf(m); double reach = Math.Max(foot.Size.X, foot.Size.Z) / 2 + 1.2; var at = p.Pos + fw * reach; var frame = p.Frame;
+        var mine = Modules.Where(o => o.Owner == p.Id && o.Kind == "core").ToList(); var wb = OnBody(p.Frame, at); var near = mine.FirstOrDefault(c => GroundBody(c.Frame) == GroundBody(p.Frame) && BaseOf(c).Any(o => (OnBody(o.Frame, o.Pos) - wb).Length <= LinkReach));
+        if (near != null && near.Frame != p.Frame && Spot(near.Frame) is { } hg)   /* the player stands in another ground frame than the base: the module goes in the base's */
+        { frame = near.Frame; at = hg.Rot.Inv() * (wb - hg.Origin); var f2 = (hg.Rot.Inv() * (Spot(p.Frame)!.Rot * fw)).With(1, 0).Norm(); turn = ((int)Math.Round(Math.Atan2(-f2.X, -f2.Z) / (Math.PI / 2)) % 4 + 4) % 4; m.Turn = turn; foot = BoxOf(m); }
+        double lo = double.MaxValue, hi = double.MinValue; foreach (var (x, z) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1), (0, 0) }) { var c = at + new D3(x * foot.Size.X / 2, 0, z * foot.Size.Z / 2); double h = Floor(frame, c, false); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
+        if (hi - lo > 0.9) return ("the ground is too steep here", at, turn, frame); at = at.With(1, hi - 0.05); m.Pos = at; m.Frame = frame; var box = BoxOf(m);
+        if (InCity(frame, at)) return ("not in a city", at, turn, frame);
+        foreach (var o in ModulesAt(frame)) if (BoxOf(o).Grow(0.3).Hits(box)) return ($"the {o.Def.Name.ToLower()} is in the way", at, turn, frame);
+        foreach (var v in Rovers) if (v.Frame == frame && RoverBoxes(v).Any(rb => rb.Hits(box))) return ($"the {v.Def.Noun()} is in the way", at, turn, frame);
+        foreach (var k in FrameDef(frame).Rocks) if (k.Touch(box.Center).gap < Math.Max(box.Size.X, box.Size.Z) / 2) return ("a rock is in the way", at, turn, frame);
+        if (d.Kind == "core") { if (near != null) return ("this base has a core already", at, turn, frame); if (mine.Count >= BasesEach) return ($"you have {BasesEach} bases already", at, turn, frame); }
+        else if (near == null) return (mine.Count == 0 ? "set down a base core first" : $"too far from your base: within {LinkReach:0} m of one of its modules", at, turn, frame);
+        return ("", at, turn, frame);
+    }
+    bool InCity(string frame, D3 at) => Spot(frame) is { } g && Sys.Bodies[g.Body].Land.Cities.Any(c => ((g.Origin + g.Rot * at).Norm() - c.C).Length * Sys.Bodies[g.Body].R < c.Reach * City.Edge + 200);
+    /// <summary>Sets down the kit the player carries as a module, or says why not and keeps it in hand.</summary>
+    bool SetDown(Player p)
+    {
+        if (p.Load is not { } l || !ModuleDef.IsKit(l.Big)) return false; var (why, at, turn, frame) = Siting(p, l.Big); if (why != "") { Tell(p, char.ToUpper(why[0]) + why[1..]); return true; }
+        var d = ModuleDef.All.First(x => x.Kit == l.Big); var m = new Module { Id = NextModule++, Kind = d.Kind, Owner = p.Id, OwnerName = p.Name, Frame = frame, Pos = at, Turn = turn, At = Now };
+        if (d.Kind == "core") m.Name = $"{p.Name}'s base"; foreach (var c in Modules.Where(c => c.Kind == "core" && c.Owner == p.Id && c.Frame == frame).ToList()) RunBase(c);   /* the base it joins is worked out up to now first */
+        Modules.Add(m); p.Load = null; Event("clunk", p.Id, 1); Tell(p, d.Kind switch { "core" => "Base core set down. Modules within 30 m of it join its base", "battery" => "Battery bank set down. Fit industrial cells to charge it", "solar" => "Solar array set down. It charges the base's batteries by day", _ => $"{d.Name} set down" }); return true;
+    }
+
+    // ---------------------------------------------------------------- looking and using
+    /// <summary>The module part a ray from the eye meets first, and how far along.</summary>
+    public (string key, double t)? ModuleRay(string frame, D3 o, D3 dir)
+    {
+        (string, double)? best = null; foreach (var m in ModulesAt(frame)) { var b = BoxOf(m); if ((b.Closest(o) - o).LengthSq > 25) continue; double tb = b.Ray(o, dir); if (double.IsInfinity(tb) || tb > Player.Reach + 0.5) continue; string key = $"bm{m.Id}.body"; double t = tb;
+            foreach (var (part, at, size) in m.Def.Parts) { double tp = PartBox(m, at, size).Grow(0.03).Ray(o, dir); if (tp - 0.1 < t) { t = tp - 0.1; key = $"bm{m.Id}.{part}"; } } if (best == null || t < best.Value.Item2) best = (key, t); }
+        return best;
+    }
+    (Module m, string part)? ModuleKey(string key) { int d = key.IndexOf('.'); if (d < 3 || !int.TryParse(key[2..d], out int id)) return null; var m = Modules.FirstOrDefault(x => x.Id == id); return m == null ? null : (m, key[(d + 1)..]); }
+    static string Kw(double k) => k >= 10 ? $"{k:0} kW" : $"{k:0.0} kW";
+    /// <summary>How long a base's store lasts at what it draws now, or how long it takes to fill.</summary>
+    static string Lasts(double kwh, double max, double net) => net < -1e-3 ? $"{kwh / -net:0.0} h left" : net > 1e-3 && kwh < max - 0.05 ? $"full in {(max - kwh) / net:0.0} h" : kwh >= max - 0.05 ? "full" : "steady";
+    Aim ModuleAim(Player p, string key)
+    {
+        if (ModuleKey(key) is not var (m, part)) return new(key, "", ""); bool may = May(p, m.Owner), free = p.Load == null; string whose = may ? "" : $"belongs to {m.OwnerName}"; var core = CoreOf(m); var b = core != null ? BaseOf(core) : new() { m }; var (kwh, max) = Stored(b); double net = core != null ? core.Gen - core.Draw : 0;
+        string power = core == null ? "not joined to a base" : $"{kwh:0.0} of {max:0} kWh, {Lasts(kwh, max, net)}";
+        if (part == "base") { bool alone = m.Kind != "core" || b.Count == 1; return new(key, $"{m.Def.Name}  pack up", may && free && alone ? "pack up" : "", 3, whose != "" ? whose : !free ? "your hands are full" : !alone ? "pack up the base's other modules first" : m.Kind == "charger" && m.Cells > 0 ? "take the cells first" : ""); }
+        switch (m.Kind)
+        {
+            case "core": return new(key, $"{core?.Name ?? m.Name}  {power}", "", 0, $"{Kw(m.Gen)} in, {Kw(m.Draw)} out, {b.Count} modules");
+            case "battery": { bool has = p.InHand == "icell", room = kwh < max - CellKwh * 0.5; return new(key, $"Battery bank  {power}", part == "port" && has && room && core != null ? "fit industrial cell" : "", 0.8, part != "port" ? "" : core == null ? "not joined to a base" : !room ? "full" : has ? "" : Want(p, "icell"), Tool: true); }
+            case "solar": { double sun = core != null && Spot(m.Frame) is { } g ? Math.Max(0, SunOver(g.Body, (g.Origin + g.Rot * m.Pos).Norm()).sin) : 0; return new(key, $"Solar array  {Kw(m.Def.Sun * sun)} of {Kw(m.Def.Sun)}", "", 0, sun <= 0 ? "the sun is down" : core == null ? "not joined to a base" : ""); }
+            case "charger": return new(key, $"Cell charger  {m.Cells} of {RackCells} charged{(m.Cells < RackCells ? $", next {m.Part * 100:0}%" : "")}", part == "rack" && may && m.Cells > 0 && free ? "take a charged cell" : m.On ? "switch off" : "switch on", 0.4, whose != "" ? whose : part == "rack" && m.Cells > 0 && !p.Fits("icell") ? "your pack is full" : core == null ? "not joined to a base" : "");
+        }
+        return new(key, m.Def.Name, "");
+    }
+    void DoModule(Player p, string key)
+    {
+        if (ModuleKey(key) is not var (m, part)) return; var core = CoreOf(m); if (core != null) RunBase(core);
+        if (part == "base") { if (!May(p, m.Owner) || p.Load != null || m.Kind == "core" && core != null && BaseOf(core).Count > 1) return; if (m.Kind == "charger" && m.Cells > 0) return; Modules.Remove(m); if (core != null && m != core) { var b = BaseOf(core); Share(b, Math.Min(Stored(b).kwh, Stored(b).max)); } p.Load = new() { Big = m.Def.Kit, Items = new() { [m.Def.Kit] = 1 } }; Event("clunk", p.Id, 1); return; }
+        if (m.Kind == "battery" && part == "port") { if (core == null || !p.Has("icell")) return; var b = BaseOf(core); var (kwh, max) = Stored(b); if (kwh > max - CellKwh * 0.5) return; p.Give("icell", -1); Share(b, Math.Min(max, kwh + CellKwh)); Event("clunk", p.Id, 0.8); return; }
+        if (m.Kind == "charger") { if (!May(p, m.Owner)) return; if (part == "rack" && m.Cells > 0) { if (!p.Fits("icell")) { Tell(p, "Your pack is full"); return; } m.Cells--; p.Give("icell"); Event("pick", p.Id, 1); } else { m.On = !m.On; Event("switch", p.Id, 1); } }
+    }
+}
