@@ -72,9 +72,11 @@ public sealed partial class Galaxy
     /// <summary>A star by id, made if it has not been: home, the first neighbour, or any made star. Null for an id that names no star.</summary>
     public Star? Get(string id)
     {
-        if (id == StarSystem.Home) return Home; if (id == Neighbour) return Next; if (Parse(id) is not { } c || !Inside(c.x, c.y, c.z)) return null;
-        foreach (var s in InCell(c.x, c.y, c.z)) if (s.Id == id) return s; return null;
+        if (id == StarSystem.Home) return Home; if (id == Neighbour) return Next; if (_byId.TryGetValue(id, out var got)) return got; if (Parse(id) is not { } c || !Inside(c.x, c.y, c.z)) return null;
+        foreach (var s in InCell(c.x, c.y, c.z)) if (s.Id == id) { if (_byId.Count > 100000) _byId.Clear(); _byId[id] = s; return s; } return null;
     }
+    /// <summary>Stars asked for by id, kept without a lock: the drive asks for its route's ends every tick.</summary>
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, Star> _byId = new();
     /// <summary>How many stars a cube was rolled to hold, counting any too close to home or the first neighbour that were never made (their numbers are skipped, so ids stay put). Cheap: no star is made.</summary>
     public int CountIn(int x, int y, int z)
     {

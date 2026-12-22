@@ -48,7 +48,7 @@ public partial class World
                 Undo(a); _ahead.Remove(id);   /* charged again, or by another ship: begun afresh for her time */
             }
             a = _ahead[id] = new Forth { Id = id, Jump = n, Wake = n + Dt, Seen = _aheadTick }; var g = Stars; double t0 = PrimeFrom(n);
-            if (x == null) a.Make = Task.Run(() => { var sys = StarSystem.Of(star); return new Made_(sys, Primer(sys, t0), t0, Reach(g, star)); });
+            if (x == null) a.Make = Task.Run(() => { var sys = StarSystem.Of(star); foreach (var b in sys.Bodies) if (b.Kind != BodyKind.Star) _ = b.Land; return new Made_(sys, Primer(sys, t0), t0, Reach(g, star)); });   /* the ground of every world worked out too, as a ship coming near would */
             else { a.Books = JsonSerializer.Serialize(x.Econ, Json); a.Read = Reads(id); if (!_within.ContainsKey((id, Light(true), FarTrade.Jumps)) || !_within.ContainsKey((id, Light(false), FarTrade.Jumps))) a.Reach = Task.Run(() => Reach(g, star)); }
         }
         foreach (var a in _ahead.Values.ToList())
@@ -59,6 +59,10 @@ public partial class World
     }
     /// <summary>The stars within two jumps for a light freighter full and empty: what the boards of a system ask first.</summary>
     static List<(Star, List<JumpDrive.Leg>)>[] Reach(Galaxy g, Star star) => new[] { WithinOf(g, star, Light(true), FarTrade.Jumps), WithinOf(g, star, Light(false), FarTrade.Jumps) };
+    /// <summary>Reaches being worked out on workers for systems just built (<see cref="Reaching"/>).</summary>
+    readonly Dictionary<string, Task<List<(Star, List<JumpDrive.Leg>)>[]>> _reaching = new();
+    /// <summary>For a system just built whose boards' reach is not known: worked out on a worker, so its first minute does not plan dozens of routes at once. Taken (and waited for) the first time it is asked.</summary>
+    void Reaching(string id) { if (Mirror || _reaching.ContainsKey(id) || _within.ContainsKey((id, Light(true), FarTrade.Jumps)) && _within.ContainsKey((id, Light(false), FarTrade.Jumps)) || Stars.Get(id) is not { } star) return; var g = Stars; _reaching[id] = Task.Run(() => Reach(g, star)); }
     void Keep(Star star, List<(Star, List<JumpDrive.Leg>)>[] r) { Keep(star.Id, Light(true), FarTrade.Jumps, r[0]); Keep(star.Id, Light(false), FarTrade.Jumps, r[1]); }
 
     /// <summary>What a catch-up step reads outside its system: how many of its traders are in other systems' books, which systems are built, and the supply jobs people hold to its stations.</summary>

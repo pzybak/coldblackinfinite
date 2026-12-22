@@ -81,6 +81,7 @@ public partial class World
     public List<(Star star, List<JumpDrive.Leg> legs)> Within(string from, double mass, int jumps, Func<Star, bool>? only = null)
     {
         if (only == null && _within.TryGetValue((from, mass, jumps), out var kept)) return kept.ToList();
+        if (only == null && _reaching.Remove(from, out var job)) { try { Keep(StarOf(from), job.Result); } catch (AggregateException) { } return Within(from, mass, jumps); }   /* worked out on a worker when the system was built */
         var l = WithinOf(Stars, StarOf(from), mass, jumps, only); if (only == null) Keep(from, mass, jumps, l); return l;
     }
     void Keep(string from, double mass, int jumps, List<(Star, List<JumpDrive.Leg>)> l) { if (_within.Count > 4000) _within.Clear(); _within[(from, mass, jumps)] = l.ToList(); }

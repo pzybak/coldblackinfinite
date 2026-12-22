@@ -101,7 +101,7 @@ public partial class World
         x = Systems[id] = new SysState { Id = id, Sys = made?.Sys ?? StarSystem.Of(star), Awake = false, Slept = double.IsNaN(slept) ? Now : slept }; var was = _here; _here = x;
         try
         {
-            if (!Mirror) Replace(); Clock(x);
+            if (!Mirror) { Replace(); Reaching(id); } Clock(x);
             if (Mirror) { Econ = Economy.Create(Sys); foreach (var s in Sys.Sites) if (s.Def == "wreck" && WreckAt(s.Id) == null) Wrecks.Add(NewWreck(s)); }
             else
             {
@@ -177,9 +177,10 @@ public partial class World
 
     // ---- the parts of a tick that go system by system
     /// <summary>Where every running system's bodies and sites will be at the end of this tick. A sleeping system's sites keep where they were.</summary>
+    Dictionary<string, (D3 pos, D3 vel)>? _siteSpare;
     void Ahead()
     {
-        var next = new Dictionary<string, (D3 pos, D3 vel)>(SiteNow.Count); foreach (var (k, v) in SiteNow) next[k] = v; SiteNext = next;
+        var next = _siteSpare != null && _siteSpare != SiteNow ? _siteSpare : new Dictionary<string, (D3 pos, D3 vel)>(SiteNow.Count); next.Clear(); foreach (var (k, v) in SiteNow) next[k] = v; _siteSpare = SiteNow; SiteNext = next;   /* last tick's table is used again, not made anew */
         foreach (var x in Running) { _here = x; BodyNext = Sys.Positions(Now + Dt); foreach (var s in Sys.Sites) SiteNext[s.Id] = SiteAt(s, Now + Dt); }
     }
     /// <summary>Does something once in every running system, then goes back to the one it was in.</summary>
