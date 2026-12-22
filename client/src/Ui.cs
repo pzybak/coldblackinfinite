@@ -201,8 +201,15 @@ public partial class Ui : Control
         }
         if (mine.Count == 0) Para(_body, "You have no ship. The shipyard can arrange one.", Ink); Sep(); Head("Bays"); var d = W.DefOf(W.Site(Sid)!);
         for (int i = 0; i < d.Berths.Count; i++) { var r = Row(); L(r, d.Berths[i].Name, Amber, 16, false, 90); var s = W.InBay(Sid, i); var t = W.CallerIn(Sid, i); L(r, s != null ? s.Name : t != null ? t.Name : "Free", s == null && t == null ? Dim : Ink, 16, true); L(r, s != null ? s.Owner == P.Id ? "Yours" : W.Players.FirstOrDefault(p => p.Id == s.Owner)?.Name ?? "" : t?.Company ?? "", Dim, 14); }
-        int stored = W.Ships.Count(x => x.Dock == DockState.Stored && x.DockedAt == Sid); Para(_body, $"{(W.Queue(Sid).Count is > 0 and var n ? $"{n} waiting to land. " : "")}{(stored > 0 ? $"{stored} in storage. " : "")}When the bays fill up, ships nobody is using go below. A ship with somebody aboard is never moved.", Dim, 12); Done();
-    }, () => P.Flies + string.Join(",", W.Ships.Select(s => $"{s.Dock}{s.Bay}{s.Queued}")) + string.Join(",", W.Econ.Traders.Select(t => t.Port + t.Bay)), "Concord Authority");
+        if (W.HiresRovers(Sid)) Hire_(); int stored = W.Ships.Count(x => x.Dock == DockState.Stored && x.DockedAt == Sid); Para(_body, $"{(W.Queue(Sid).Count is > 0 and var n ? $"{n} waiting to land. " : "")}{(stored > 0 ? $"{stored} in storage. " : "")}When the bays fill up, ships nobody is using go below. A ship with somebody aboard is never moved.", Dim, 12); Done();
+    }, () => P.Flies + string.Join(",", W.Ships.Select(s => $"{s.Dock}{s.Bay}{s.Queued}")) + string.Join(",", W.Econ.Traders.Select(t => t.Port + t.Bay)) + (W.HiredBy(P) is { } hv ? hv.Id + W.HireDue(hv) + W.HireNear(hv, Sid) : "") + P.Credits / World.HireDeposit, "Concord Authority");
+    /// <summary>The berth desk's rovers for hire on the ground: one to take, or the one out on hire and what it has cost so far.</summary>
+    void Hire_()
+    {
+        Sep(); Head("Rovers for hire"); var r = Row(); var v = W.HiredBy(P);
+        if (v == null) { L(r, $"{Cr(World.HireDeposit)} deposit, {Cr(World.HireHour)} an hour started. Handed in at any port or camp on this world.", Ink, 14, true); B(r, "Hire one", () => M.Send(new CTrade("hire")), P.Credits >= World.HireDeposit); return; }
+        bool near = W.HireNear(v, Sid); L(r, $"Yours since {Math.Max(0, (W.Now - v.HiredAt) / 3600):0.#} h ago, from {W.NameOf(v.HireFrom)}: {Cr(W.HireDue(v))} so far. {(near ? "Parked outside." : "Not parked outside.")}", near ? Green : Dim, 14, true); B(r, "Hand it in", () => M.Send(new CTrade("handin")), near && v.Tray.Count == 0);
+    }
     /// <summary>The yard's new hulls: what each does, what it costs, and a button to buy it once the loan is paid.</summary>
     void Hulls()
     {

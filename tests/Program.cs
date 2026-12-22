@@ -770,6 +770,29 @@ T("rovers: an extractor on the tray rides along, two canisters fit where a secon
     v.Battery = 40; Run(w, 60); Is(v.Battery > 42.5 && v.Battery < 44 && w.Look(p) is { Name: var cn } && cn.Contains("charging"), $"charging beside her: battery {v.Battery:0.0}%, {w.Look(p)?.Name}");
     Console.WriteLine($"        an extractor rode {moved:0} m on the tray; two canisters fit; a full tray stays out of the hold; beside her it charged to {v.Battery:0.0}% in a minute");
 });
+T("rovers: hired at a city port's or a camp's berth desk, set down outside, driven, kept out of a hold, handed in for what is left of the deposit, and fetched once it runs out", () =>
+{
+    foreach (var (seed, city) in new (ulong, bool)[] { (5, true), (7, false) })
+    {
+        var w = World.Create(seed, "T", false, true); var p = w.Players[0]; var site = city ? w.Sys.Sites.First(x => x.Id == w.Sys.Cities[0].Id) : w.Sys.Sites.First(x => x.Type == "Outpost"); var d = w.DefOf(site); if (city) { w.Submit(p.Id, new CCheat("dock " + site.Name)); Run(w, 3); }
+        p.Frame = site.Id; p.Walking = true; p.Seated = false; p.Up = D3.Up; p.SuitOn = true; p.Pos = d.Rooms[0].Box.Center.With(1, d.Rooms[0].Box.Min.Y + 0.05); p.Credits = 5000; Is(w.StationOf(p) == site.Id && w.HiresRovers(site.Id), $"not at {site.Name}");
+        w.Events.Clear(); w.Submit(p.Id, new CTrade("hire")); w.Tick(); var v = w.HiredBy(p); Is(v != null && p.Credits == 5000 - World.HireDeposit && v!.Frame == site.Ground, $"not hired: {p.Credits} cr, {w.Rovers.Count} rovers; {string.Join(" / ", w.Events.Select(e => e.Kind + " " + e.Text))}"); v = v!;
+        var (sp, _, sr, _) = w.FramePose(site.Id); var l = sr.Inv() * (w.RoverPose(v).pos - sp); Is(d.RoomAt(l + D3.Up * 0.5) < 0 && l.With(1, 0).Length < World.HireReturn && Math.Abs(v.Pos.Y - w.Floor(v.Frame, v.Pos)) < 0.3, $"not set down outside: {l} in its axes, room {d.RoomAt(l + D3.Up * 0.5)}");
+        w.Submit(p.Id, new CTrade("hire")); w.Tick(); Is(w.Rovers.Count(x => x.HireFrom != "") == 1 && p.Credits == 5000 - World.HireDeposit, "a second one hired");
+        Console.WriteLine($"        {site.Name}: set down {l.With(1, 0).Length:0} m from its middle, {(d.Gates.Count > 0 ? "by a gate" : "by the outer door")}");
+        // driven a little way, then back and parked: two hours and a bit cost three hours
+        var walk = (p.Frame, p.Pos); p.Frame = v.Frame; p.Pos = v.Pos; p.Rot = v.Rot; p.Walking = false; p.Grounded = 3; p.Rides = v.Id; v.Rider = p.Id; var a = v.Pos; for (int k = 0; k < 60 * 4; k++) { w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); }
+        (sp, _, sr, _) = w.FramePose(site.Id); double went = (sr.Inv() * (w.RoverPose(v).pos - sp)).With(1, 0).Length; for (int k = 0; k < 60 * 10 && p.Vel.With(1, 0).Length > 0.05; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3);
+        Is(p.Rides == "" && v.Rider == "", "not out of it"); Console.WriteLine($"        drove out to {went:0} m from the middle");
+        var gone = w.Rovers.Count; typeof(World).GetMethod("LoadRover", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(w, new object[] { p, v }); Is(w.Rovers.Count == gone && w.Rovers.Contains(v), "a hired rover went into a hold");
+        p.Frame = walk.Item1; p.Pos = walk.Item2; p.Walking = true; v.HiredAt = w.Now - 2.2 * 3600; Is(w.HireDue(v) == 3 * World.HireHour, $"due {w.HireDue(v)}");
+        if (!w.HireNear(v, site.Id)) { var gl = sr.Inv() * (w.RoverPose(v).pos - sp); Is(false, $"not near enough to hand in: {gl.With(1, 0).Length:0} m"); }
+        int was = p.Credits; w.Submit(p.Id, new CTrade("handin")); w.Tick(); Is(w.HiredBy(p) == null && p.Credits == was + World.HireDeposit - 3 * World.HireHour, $"not handed in: {p.Credits - was} cr back");
+        // one left out: fetched when the deposit is used up, its load set down
+        w.Submit(p.Id, new CTrade("hire")); w.Tick(); v = w.HiredBy(p)!; v.Tray.Add(new Drop { Big = "extractor", Pos = new(0, World.TrayFloor, World.TrayFront + 0.4) }); int drops = w.Drops.Count; v.HiredAt = w.Now - World.HireDeposit / World.HireHour * 3600 + 30; Run(w, 5); Is(w.HiredBy(p) == v, "fetched early");
+        Run(w, 61); Is(w.HiredBy(p) == null && w.Drops.Count == drops + 1 && w.Drops[^1].Big == "extractor", $"not fetched: {w.HiredBy(p) != null}, {w.Drops.Count - drops} set down");
+    }
+});
 T("rovers: a parked rover charges at an outpost, and not out on the plain", () =>
 {
     var w = World.Create(7, "T", false, true); var p = w.Players[0]; var camp = w.Sys.Sites.First(x => x.Type == "Outpost"); var (gp, _, gr, _) = w.FramePose(camp.Ground); var (sp, _, sr, _) = w.FramePose(camp.Id);

@@ -2,7 +2,7 @@ namespace ColdBlack.Sim;
 
 /// <summary>A small open ground vehicle: four wheels, two seats side by side (the driver's on the left), a battery. It rides in a ship's hold as cargo; taken out of the hold of a landed ship it is set down on the ground beside her, and driven back beside her it is loaded again.
 /// Parked, it stands still in a ground frame. Driven, its driver's own position is its position, so the driver's side predicts it like any other movement of theirs.</summary>
-public class Rover
+public partial class Rover
 {
     public string Id = "", Owner = "", OwnerName = "", Frame = "", Rider = ""; /// <summary>Who sits in the seat beside the driver's, if anyone.</summary>
     public string Passenger = ""; /// <summary>Where its wheels meet the ground, in its frame, and how it stands.</summary>
@@ -169,7 +169,7 @@ public partial class World
     /// <summary>A parked rover driven up beside a landed ship goes into her hold, if there is room.</summary>
     void LoadRover(Player p, Rover v)
     {
-        if (v.Rider != "" || !May(p, v.Owner)) return; if (v.Passenger != "") { Tell(p, "Somebody is sitting in it"); return; } if (v.Tray.Count > 0) { Tell(p, "Take what is on the tray off first"); return; } var (vp, _) = RoverPose(v); var s = Ships.Where(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad).MinBy(x => EnvGap(x, vp)); if (s == null) { Tell(p, "Drive it up beside a landed or docked ship of yours to load it"); return; }
+        if (v.Rider != "" || !May(p, v.Owner)) return; if (v.Passenger != "") { Tell(p, "Somebody is sitting in it"); return; } if (v.HireFrom != "") { Tell(p, $"A hired rover stays on this world. Hand it in at the berth desk of {NameOf(v.HireFrom)} or any port or camp here"); return; } if (v.Tray.Count > 0) { Tell(p, "Take what is on the tray off first"); return; } var (vp, _) = RoverPose(v); var s = Ships.Where(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad).MinBy(x => EnvGap(x, vp)); if (s == null) { Tell(p, "Drive it up beside a landed or docked ship of yours to load it"); return; }
         if (s.HoldMax - s.CargoBulk() < Items.Get("rover").Bulk) { Tell(p, $"No room in the hold of {s.Name}"); return; } Rovers.Remove(v); AddCargo(s, "rover", 1); Tidy(); Tell(p, $"Rover loaded into the hold of {s.Name}"); Event("rover_out", p.Id, 0.8);
     }
     /// <summary>What a parked rover is near enough to charge from, by name: a landed ship of its owner's (or one they share with) within loading distance, or the charging posts of an outpost (within <see cref="RoverPost"/> of it). Null for nothing, or when it is full.</summary>
@@ -199,10 +199,10 @@ public partial class World
     Aim RoverAim(Player p, string key)
     {
         if (RoverKey(key) is not { } v) return new(key, "", ""); var (vp, _) = RoverPose(v); bool near = Ships.Any(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad);
-        string name = $"Ground rover  battery {v.Battery:0}%" + (Charger(v) is { } ch ? $", charging from {ch}" : "") + (v.Tray.Count > 0 ? "  on the tray: " + string.Join(", ", v.Tray.Select(d => NameOf(d).ToLower())) : "");
+        string name = $"{(v.HireFrom != "" ? "Hired rover" : "Ground rover")}  battery {v.Battery:0}%" + (Charger(v) is { } ch ? $", charging from {ch}" : "") + (v.Tray.Count > 0 ? "  on the tray: " + string.Join(", ", v.Tray.Select(d => NameOf(d).ToLower())) : "");
         if (v.Rider != "") return v.Passenger == "" && p.Load == null ? new(key, name, $"ride with {Who(v.Rider)?.Name ?? "the driver"}") : new(key, name, "");
         if (p.Load == null && !May(p, v.Owner)) return v.Passenger == "" ? new(key, name, "sit in it") : new(key, name, "");
         if (p.Load is { } l) return TrayFits(v, l) ? new(key, name, "put it on the tray") : new(key, name, "", 0, "no room on the tray");
-        return new(key, name, "drive", 0, v.Tray.Count > 0 ? $"{{key:alt}} take the {NameOf(v.Tray[^1]).ToLower()} off the tray" : near ? "{key:alt} load into the hold" : "");
+        return new(key, name, "drive", 0, v.Tray.Count > 0 ? $"{{key:alt}} take the {NameOf(v.Tray[^1]).ToLower()} off the tray" : near && v.HireFrom == "" ? "{key:alt} load into the hold" : "");
     }
 }

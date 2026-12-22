@@ -42,6 +42,7 @@ public partial class Tester
         }
         await Shot("pt-gate-drive", (w, p, s) => { In(w, p, s, new(-4, 0.02, -35), new(-20.4, 1.8, -44.45)); Rover_(w, p, s, true, new(-14, 0, -44.45), new(-1, 0, 0), true); }, 300, Seed);
         await Shot("pt-gate-out", (w, p, s) => { In(w, p, s, new(-4, 0.02, -35), new(-20.4, 1.8, -44.45)); Rover_(w, p, s, false, new(-34, 0, -40), new(1, 0, 0.3), false); var st = Port(w); p.Frame = st.Ground; p.Walking = true; p.Pos = new D3(-48, 0, -26); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Aim2(p, new(-21, 3, -44)); }, 60, Seed);
+        await Shot("pt-hire", (w, p, s) => { In(w, p, s, new(-4, 0.02, -35), new(-20.4, 1.8, -44.45)); p.Credits = 4000; p.Loan.Debt = 0; p.Loan.Arrears = 0; p.Loan.Missed = 0; w.Submit(p.Id, new CTrade("hire")); w.Tick(); if (w.HiredBy(p) is not { } v) return; p.Frame = v.Frame; p.Walking = true; p.Pos = v.Pos + v.Rot * new D3(-5, 0, -7); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Aim2(p, v.Pos + v.Rot * new D3(0, 0.8, 4)); }, 60, Seed);
         await Shot("pt-gate-back", (w, p, s) => { In(w, p, s, new(-4, 0.02, -35), new(-20.4, 1.8, -44.45)); Rover_(w, p, s, false, new(-29.5, 0, -44.45), new(1, 0, 0), true); }, 300, Seed);
         await Shot("pt-concourse", (w, p, s) => In(w, p, s, new(15.5, 0.02, -28), new(11, 1.6, 10)), 60, Seed);
         await Shot("pt-hall", (w, p, s) => In(w, p, s, new(21, 0.02, 14), new(40, 3, -14)), 60, Seed);

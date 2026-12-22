@@ -66,7 +66,7 @@ public partial class World
         BodyNow = BodyNext; SiteNow = SiteNext; BodyAt = Now + Dt;
         foreach (var k in Wrecks) if (People.Any(p => p.Frame == k.Id)) RunCpu(k.Computer, true, new WreckBus(k, k.Computer));
         foreach (var p in People) { Interact(p, Dt); Arms(p, Dt); Move(p, Dt); ClearPlate(p); Live(p, Dt); if (!p.Pos.Finite) { p.Pos = new(0, 1, 2); p.Vel = D3.Zero; } }
-        Squatters(Dt); Locks(Dt); Now += Dt; Slow(); Scan(); Warn(); Traffic(); if (_scan % 60 == 0) { Harbour(); Boats(); } if (_scan % 60 == 29 && !Mirror) Charge(1); if (_scan % 6 == 0) Tidy(); Rounds(); Renew(); if (People.Any() && People.All(p => p.Asleep)) SkipNight();
+        Squatters(Dt); Locks(Dt); Now += Dt; Slow(); Scan(); Warn(); Traffic(); if (_scan % 60 == 0) { Harbour(); Boats(); } if (_scan % 60 == 29 && !Mirror) { Charge(1); Hires(); } if (_scan % 6 == 0) Tidy(); Rounds(); Renew(); if (People.Any() && People.All(p => p.Asleep)) SkipNight();
     }
     void RunCpu(Computer_ c, bool power, IBus bus) { if (!power) { c.Running = false; return; } if (!c.Running) { c.Running = true; c.Cpu.Reset(); } c.Cpu.Bus = bus; c.Cpu.Clock = Now; c.Cpu.Run(Dt); }
     void Slow()
@@ -119,7 +119,7 @@ public partial class World
     {
         if (t.What == "quit") { if (p.Jobs.FirstOrDefault(x => x.Id == t.Id) is { } qc) Quit(p, qc, ""); return; }
         var sid = StationOf(p); if (sid == null) return; var st = Econ.St(sid); var ship = ShipAt(p); int n = Math.Clamp(t.N, 1, 999);
-        if (Refused(p) && t.What is not ("recall" or "fly" or "pay" or "heal" or "rescue" or "newship" or "deliver" or "quit" or "name")) { Tell(p, $"Service refused. {p.Loan.Lender} has flagged this account"); return; }
+        if (Refused(p) && t.What is not ("recall" or "handin" or "fly" or "pay" or "heal" or "rescue" or "newship" or "deliver" or "quit" or "name")) { Tell(p, $"Service refused. {p.Loan.Lender} has flagged this account"); return; }
         bool Pay(int c) { if (p.Credits < c) { Tell(p, $"Not enough credits ({c} needed)"); return false; } p.Credits -= c; Event("cash", p.Id, 1); return true; }
         switch (t.What)
         {
@@ -162,6 +162,8 @@ public partial class World
                     if (p.Loan.Debt <= 0) Release(p); else { Tell(p, $"{p.Loan.Lender}: received {amt:#,0} cr. Balance {p.Loan.Debt:#,0} cr"); if (p.Loan.Arrears <= 0) Showed(p, "pay"); } break;
                 }
             case "heal": { int c = (int)(600 - p.Head - p.Torso - p.ArmL - p.ArmR - p.LegL - p.LegR) / 4; if (Pay(Math.Min(c, p.Credits))) { p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; p.Warmth = 100; } break; }
+            case "hire": Hire(p, sid, Pay); break;
+            case "handin": HandIn(p, sid); break;
             case "recall": CallUp(p, sid, t.Id); break;
             case "buyship": BuyShip(p, sid, t.Id, Pay); break;
             case "fly": TakeOut(p, sid, t.Id); break;

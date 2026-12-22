@@ -52,6 +52,8 @@ public partial class Tester
             await Shot(n, (w, p, s) => At(w, p, s, at, look), 60);
         await Shot("op-lock", (w, p, s) => { At(w, p, s, new(12, 0.02, -34.9), new(12, 1.2, -37.6)); var l = w.Econ.St(Op(w).Id).Lock; l.Out = true; l.In = false; l.P = 0; p.SuitOn = true; }, 60);
         await Shot("op-porch", (w, p, s) => { At(w, p, s, new(12, 0.02, -30), new(12, 1, -40)); Noon(w, p); p.Frame = Op(w).Ground; p.Pos = new(16, 0.3, -50); p.SuitOn = true; Aim2(p, new(12, 1.4, -37)); }, 90);
+        await Shot("op-hire", (w, p, s) => { At(w, p, s, new(12, 0.02, -30), new(12, 1, -40)); Noon(w, p); p.Credits = 4000; w.Submit(p.Id, new CTrade("hire")); w.Tick(); if (w.HiredBy(p) is not { } v) return; p.Frame = v.Frame; p.Walking = true; p.SuitOn = true; p.Pos = v.Pos + v.Rot * new D3(-4.5, 0, -5); p.Pos = p.Pos.With(1, w.Floor(p.Frame, p.Pos)); Aim2(p, v.Pos + v.Rot * new D3(0, 0.6, 0)); }, 90);
+        await Shot("op-hire-desk", (w, p, s) => { At(w, p, s, new(12, 0.02, -30), new(12, 1, -40)); p.Credits = 4000; w.Submit(p.Id, new CTrade("hire")); w.Tick(); if (w.HiredBy(p) is { } v) v.HiredAt -= 2.4 * 3600; }, 20, 7, () => M.Ui.Service("berths", 0));
         await Shot("op-plan", (w, p, s) => At(w, p, s, new(24.2, 0.02, -4.5), new(29.5, 1.5, -6.5)), 20, 7, () => M.Ui.Plan());
         await Shot("op-bay", (w, p, s) => { At(w, p, s, new(0, 0, 0), new(1, 0, 0)); InBay(w, s, p, 13, -9.5, new(-2, 3.4, -2)); }, 60);
     }
