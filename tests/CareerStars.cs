@@ -19,6 +19,7 @@ static partial class Career
                 if (job != null) { foreach (var x in Say(new CTrade("accept", job.Id))) yield return x; if (!P.Jobs.Contains(job)) { Bad($"could not take {job.Title}"); job = null; } else if (S.JumpDest != StarSystem.SystemOf(job.To)) Bad($"taking {job.Title} laid no jump course: '{S.JumpDest}'"); }
                 var far = job != null ? W.StarOf(StarSystem.SystemOf(job.To)) : W.Stars.Near(W.Stars.Home, 99).First().s; var there = W.SystemFor(far.Id).Econ.Stations.Where(o => Go(o.Id)).ToList(); if (there.Count == 0) { Bad($"no station to go to at {far.Name}"); yield break; }
                 var (good, to) = Best(St(Here), there); if (job != null) to = job.To; if (good != null) foreach (var x in Buy(good)) yield return x;
+                if (S.Fuel < S.FuelMax - 1) foreach (var x in Say(new CTrade("fuel"))) yield return x;   /* filled up first: the next star with anywhere to dock may be at the edge of the drive's reach */
                 foreach (var x in Jump(far.Id, r => ok = r)) yield return x; if (!ok) yield break;
                 to ??= there.MinBy(o => (W.SiteNow[o.Id].pos - S.Pos).Length)!.Id; foreach (var x in Fly(to, r => ok = r)) yield return x; if (!ok) yield break; Abroads++;
             }

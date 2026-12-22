@@ -1,7 +1,7 @@
 using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>Pictures of generated systems of different kinds: a busy core world, a frontier with one place to dock, a dead system of wrecks, and an empty one with a belt. Each a view from the cockpit and the system map.
+/// <summary>Pictures of generated systems of different kinds: a busy core world, a frontier with one place to dock, a dead system of wrecks, and a mining system with a belt. Each a view from the cockpit and the system map.
 /// Each is the nearest star to home of its kind. `tools/shots.sh OUT sys-`.</summary>
 public partial class Tester
 {
@@ -27,7 +27,7 @@ public partial class Tester
         await Shot("sys-frontier-map", (w, p, s) => { var y = GoTo(w, p, s, Settled.Frontier, y => y.Sites.Any(x => x.Def == "station" && x.Ground == "")); Facing(w, s, y.Sites.First(x => x.Def == "station").Id, 2200, D3.Up); }, 40, 7, () => M.Ui.Nav());
         await Shot("sys-derelict", (w, p, s) => { var y = GoTo(w, p, s, Settled.Derelict, y => y.Sites.Any(x => x.Def == "station")); Facing(w, s, y.Sites.First(x => x.Def == "station").Id, 1100, new D3(0.2, 0.3, 0.5));   /* its one station, a Drift den, over the world its wrecks circle (a wreck near a heavy world drifts out of frame in the frames a shot takes) */ }, 20);
         await Shot("sys-derelict-map", (w, p, s) => { var y = GoTo(w, p, s, Settled.Derelict, y => y.Sites.Any(x => x.Def == "station")); Facing(w, s, Lit(w, y, "wreck"), 220, D3.Up); }, 40, 7, () => M.Ui.Nav());
-        await Shot("sys-belt", (w, p, s) => { var y = GoTo(w, p, s, Settled.Empty, y => y.Sites.Any(x => x.Body == 0)); Facing(w, s, y.Sites.First(x => x.Body == 0).Id, 1800, new D3(0.3, 0.2, 0.4)); }, 20);
-        await Shot("sys-belt-map", (w, p, s) => { var y = GoTo(w, p, s, Settled.Empty, y => y.Sites.Any(x => x.Body == 0)); Facing(w, s, y.Sites.First(x => x.Body == 0).Id, 1800, D3.Up); }, 40, 7, () => M.Ui.Nav());
+        await Shot("sys-belt", (w, p, s) => { var y = GoTo(w, p, s, Settled.Mining, y => y.Sites.Any(x => x.Body == 0)); Facing(w, s, y.Sites.First(x => x.Body == 0).Id, 1800, new D3(0.3, 0.2, 0.4)); }, 20);
+        await Shot("sys-belt-map", (w, p, s) => { var y = GoTo(w, p, s, Settled.Mining, y => y.Sites.Any(x => x.Body == 0)); Facing(w, s, y.Sites.First(x => x.Body == 0).Id, 1800, D3.Up); }, 40, 7, () => M.Ui.Nav());
     }
 }

@@ -96,7 +96,7 @@ public partial class World
     }
     bool FarJob(StarSystem sys, SiteDef site, StationState s, ref Rng r, Contract c, double now)
     {
-        int roll = (int)r.Int(0, 99); string kind = roll < 50 ? "haul" : roll < 75 ? "dispatch" : "supply"; var stars = Within(sys.Id, Light(kind != "dispatch"), FarTrade.Jumps); if (stars.Count == 0) return false;
+        int roll = (int)r.Int(0, 99); string kind = roll < 50 ? "haul" : roll < 75 ? "dispatch" : "supply"; var stars = Within(sys.Id, Light(kind != "dispatch"), FarTrade.Jumps); stars.RemoveAll(x => JumpDrive.Fuel(Light(true), x.legs.Sum(l => l.Ly)) > HullDef.Kestrel.Fuel * 0.95); if (stars.Count == 0) return false;   /* on one tank with a full hold (a courier may carry trade goods too): a star on the way may have nowhere to fill up */
         var (star, legs) = stars[(int)r.Int(0, stars.Count - 1)]; var far = Chart(star.Id); if (far == null) return false; var orbit = far.Sites.Where(x => x.Def == "station" && x.Ground == "").ToList(); if (orbit.Count == 0) return false;
         double ly = legs.Sum(x => x.Ly); int jumps = legs.Count; SiteDef to; string good; int q, pay;
         switch (kind)
