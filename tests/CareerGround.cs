@@ -31,8 +31,23 @@ static partial class Career
         if (w.Now >= end) bad.Add($"{what}: still going after four hours"); if (p.Dead) bad.Add($"{what}: died, {p.Cause}");
         Console.WriteLine($"  {what} at {site.Name}: {bot.Line()}"); return bad;
     }
+    /// <summary>A drive picked up from a world the career saved (`CAREER_DUMP`, on a vehicle stuck or sunk): the bot, in the seat, drives on to its ship ("ship") or to the place of its job on the ground ("job"), and says how it went.
+    /// `dotnet run -c Release --project tests -- --drive FILE [ship|job]`; with `CAREER_GROUND_LOG=1` it tells the drive.</summary>
+    public static List<string> DriveOn(string file, string to)
+    {
+        var w = World.Load(File.ReadAllText(file)); var p = w.Players[0]; var bad = new List<string>(); var bot = new Bot(() => w, p.Id, x => { bad.Add(x); Console.WriteLine("  ISSUE " + x); });
+        bool ok = false; var run = bot.On(to, r => ok = r).GetEnumerator(); double end = w.Now + 3600; while (w.Now < end && !p.Dead && run.MoveNext()) { bot.Feed(); w.Tick(); foreach (var e in w.Events) if (e.Kind == "msg") bot.Heard(e); w.Events.Clear(); }
+        Console.WriteLine($"  {(ok ? "got there" : "did not get there")}: {bot.GroundLine()}"); if (!ok && bad.Count == 0) bad.Add("did not get there"); return bad;
+    }
     sealed partial class Bot
     {
+        /// <summary>For <see cref="DriveOn"/>: on from where the career left it, in the seat of its vehicle.</summary>
+        public IEnumerable<bool> On(string to, Action<bool> done)
+        {
+            _vid = P.Rides; if (V == null) { Bad("not in a vehicle"); done(false); yield break; } var job = P.Jobs.FirstOrDefault(c => W.PlaceOf(c.Site) != null);
+            if (to == "job" && job != null) { var pl = W.PlaceOf(job.Site)!; foreach (var x in Drive(() => WorldAt(MarkDir(pl.Body, pl.N)), 45, $"on to {pl.Name}", done)) yield return x; }
+            else foreach (var x in Drive(() => S.Pos, 4, "on to the ship", done, () => S.Landed && V is { } hv && Gap(S, W.RoverPose(hv).pos) < World.RoverLoad - 2)) yield return x;
+        }
         /// <summary>For a trial of hiring: never buys a vehicle of its own.</summary>
         public bool NoBuy;
         public int Drives, GroundJobs, Hires, Failed, NoWay; public double Driven; public long GroundEarned;
@@ -132,6 +147,7 @@ static partial class Career
             var hs = new Dictionary<(int, int), double>(); D3 At(int i, int j) => o + u * (i * C) + vv * (j * C);
             double H(int i, int j) { if (!hs.TryGetValue((i, j), out var h)) { h = W.Floor(f, At(i, j), false); hs[(i, j)] = h; } return h; }
             double Mid(int i, int j, int i2, int j2) => W.Floor(f, (At(i, j) + At(i2, j2)) / 2, false);
+            var built = new Dictionary<(int, int), bool>(); bool Built(int i, int j) { if (!built.TryGetValue((i, j), out var b)) built[(i, j)] = b = (At(i, j) - gl).With(1, 0).Length > 15 && W.Walled(f, At(i, j).With(1, H(i, j)), 4); return b; }   /* the buildings on the map: a camp's hangar and banks, never in the way of where it is going */
             var best = new Dictionary<(int, int), double> { [(0, 0)] = 0 }; var from = new Dictionary<(int, int), (int, int)>(); var q = new PriorityQueue<(int, int), double>(); q.Enqueue((0, 0), L); var goal = (n, 0); int seen = 0;
             while (q.Count > 0 && seen < 300000)
             {
@@ -140,7 +156,7 @@ static partial class Career
                 for (int di = -1; di <= 1; di++) for (int dj = -1; dj <= 1; dj++)
                 {
                     if (di == 0 && dj == 0) continue; var e = (c.Item1 + di, c.Item2 + dj); if (e.Item1 < lo || e.Item1 > n - lo || Math.Abs(e.Item2) > wide) continue;
-                    double run = C * Math.Sqrt(di * di + dj * dj), h1 = H(e.Item1, e.Item2), hm = Mid(c.Item1, c.Item2, e.Item1, e.Item2); if (!double.IsFinite(h1 + hm)) continue;
+                    double run = C * Math.Sqrt(di * di + dj * dj), h1 = H(e.Item1, e.Item2), hm = Mid(c.Item1, c.Item2, e.Item1, e.Item2); if (!double.IsFinite(h1 + hm) || Built(e.Item1, e.Item2)) continue;
                     if (Math.Abs(hm - h0) > lim * run / 2 || Math.Abs(h1 - hm) > lim * run / 2) continue;
                     double g = best[c] + run + Math.Max(0, h1 - h0) * 2; if (best.TryGetValue(e, out var old) && old <= g) continue; best[e] = g; from[e] = c; q.Enqueue(e, g + 1.5 * (At(e.Item1, e.Item2) - gl).With(1, 0).Length);   /* weighted towards the goal: a good way soon, not the best one late */
                 }

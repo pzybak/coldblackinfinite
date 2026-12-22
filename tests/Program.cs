@@ -20,6 +20,7 @@ if (args.Length > 1 && args[0] == "--replay") return Career.Replay(args[1], args
 if (args.Length > 0 && args[0] == "--restarts") { var rb = Career.Restarts(args.Length > 1 ? ulong.Parse(args[1]) : 7); foreach (var x in rb) Console.WriteLine("  " + x); Console.WriteLine($"{rb.Count} problems"); return rb.Count == 0 ? 0 : 1; }
 if (args.Length > 1 && args[0] == "--steep") { foreach (var a in args.Skip(1)) Console.WriteLine("  " + RoughDriveTests.Steep(ulong.Parse(a))); return 0; }
 if (args.Length > 3 && args[0] == "--rough") { var (sp, line, tr) = RoughDriveTests.Go(ulong.Parse(args[1]), args[2], double.Parse(args[3]) * Math.PI / 180, args.Length > 4 ? double.Parse(args[4]) : 2000); Console.WriteLine("  " + line); return tr ? 1 : 0; }   /* one drive across a rough moon: `--rough SEED rover|bike HEADING° [METRES]` */
+if (args.Length > 1 && args[0] == "--drive") { var db = Career.DriveOn(args[1], args.Length > 2 ? args[2] : "ship"); Console.WriteLine($"{db.Count} problems"); return db.Count == 0 ? 0 : 1; }
 if (args.Length > 1 && args[0] == "--ground") { var gb = Career.Trial(args[1], args.Length > 2 ? ulong.Parse(args[2]) : 7); foreach (var x in gb) Console.WriteLine("  " + x); Console.WriteLine($"{gb.Count} problems"); return gb.Count == 0 ? 0 : 1; }
 if (args.Length > 0 && args[0] == "--career") return Career.Run(args.Length > 1 ? double.Parse(args[1]) : 3, args.Length > 2 ? ulong.Parse(args[2]) : 7, args.Length > 3 ? int.Parse(args[3]) : 1);
 if (args.Length > 0 && args[0] == "--soak") return Soak.Run(args.Length > 1 ? double.Parse(args[1]) : 10, args.Length > 2 ? int.Parse(args[2]) : 10, true).Count == 0 ? 0 : 1;
@@ -1717,6 +1718,7 @@ Console.WriteLine("rough moons"); RoughDriveTests.All(T, Is);
 Console.WriteLine("generated systems"); SystemGenTests.All(T, Is);
 Console.WriteLine("work done ahead"); AheadTests.All(T, Is);
 Console.WriteLine("forgetting"); ForgetTests.All(T, Is);
+Console.WriteLine("saves"); Career.SaveTests(T, Is);
 Console.WriteLine($"\n{ok} passed, {bad} failed"); return bad;
 
 class Check(string m) : Exception(m);

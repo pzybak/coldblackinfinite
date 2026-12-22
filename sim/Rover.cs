@@ -104,6 +104,8 @@ public partial class World
     }
     /// <summary>What stops the vehicle somebody drives from going on half a metre the way it faces, or null: for the career bot's reports.</summary>
     public string? RoverAhead(Player p) { if (RoverOf(p) is not { } v) return null; var f = (p.Rot * D3.Forward).With(1, 0); if (f.Length < 1e-3) return null; f = f.Norm(); return RoverBlocked(p, v, p.Pos + f * 0.5, f, f.Cross(D3.Up), p.Grounded > 0, true); }
+    /// <summary>Whether a building stands within so many metres of a point of a frame (a camp's hangar, hab and banked regolith, a city's walls), as a map shows them: for a driver planning a way across the ground.</summary>
+    public bool Walled(string frame, D3 at, double r) { GatherAt(frame, at, r + 1); foreach (var b in _near) if (b.Max.Y > at.Y + 0.5 && b.Min.Y < at.Y + 2.2 && b.Grow(r).Has(at + D3.Up * 0.75)) return true; return false; }
     /// <summary>Why a rover cannot go to a point of its frame: a wall, a ship, another rover, a step or a slope too steep, water. Null if it can.</summary>
     /// <param name="away">Driving: a wall, a ship or another vehicle it is already too near stops it only going nearer, so it can always back off.</param>
     string? RoverBlocked(Player p, Rover v, D3 to, D3 f, D3 right, bool down = true, bool away = false)
@@ -118,7 +120,8 @@ public partial class World
             double sg = Math.Sign((to - p.Pos).With(1, 0).Dot(f)), lim = Math.Max(Math.Tan(k.Slope * Math.PI / 180), RoverGrip), t0 = ((e0 + f0) - (g0 + h0)) / 2 / (2 * k.HalfBase) * sg, t1 = ((e1 + f1) - (g1 + h1)) / 2 / (2 * k.HalfBase) * sg;
             if (Math.Abs(t1) > lim && Math.Abs(t1) > Math.Abs(t0) + 1e-5) return "slope";
         }
-        { double mid = Floor(p.Frame, to); if (double.IsFinite(mid) && mid > Math.Max(p.Pos.Y, (a1 + b1 + c1 + d1) / 4) + k.Body.Min.Y + 0.1 && mid > Floor(p.Frame, to, false) + 0.05 && mid > Floor(p.Frame, p.Pos)) return "rock"; }   /* a boulder between the wheels, higher than the belly (the ground itself it rides over); off one it may go */
+        { double mid = Floor(p.Frame, to), bare = Floor(p.Frame, to, false), in1 = mid - Math.Max(bare, down ? (a1 + b1 + c1 + d1) / 4 : Math.Max(p.Pos.Y, (a1 + b1 + c1 + d1) / 4)), in0 = Floor(p.Frame, p.Pos) - Math.Max(Floor(p.Frame, p.Pos, false), down ? (a0 + b0 + c0 + d0) / 4 : p.Pos.Y);
+          if (double.IsFinite(mid) && in1 > k.Body.Min.Y + 0.1 && mid > bare + 0.05 && in1 > in0 + 1e-3) return "rock"; }   /* a boulder between the wheels higher than the belly, measured from where the wheels will be: the wheels going down a slope with the boulder's top staying under it is no way past (the ground itself it rides over). Further off one it may always go */
         int gb = GroundBody(p.Frame); var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * to;
         if (gb >= 0 && Sys.Bodies[gb].Land is { HasSea: true } land && land.Height(BodyRot(gb, BodyAt).Inv() * (wp - BodyNow[gb]).Norm()) < land.Sea + 0.3) return "water";
         GatherAt(p.Frame, to, 4); double zl = k.Body.Max.Z - 0.2, wd = Math.Max(k.HalfTrack, k.Body.Max.X); foreach (var z in new[] { -zl, 0.0, zl }) { var c = to + f * z + D3.Up * 0.75; var cw = p.Pos + f * z + D3.Up * 0.75; foreach (var b in _near) if (b.Max.Y > to.Y + k.Step && b.Min.Y < to.Y + 2.2 && b.Grow(wd).Has(c) && !(away && (b.Closest(c) - c).Length > (b.Closest(cw) - cw).Length)) return "wall"; }   /* a floor under the wheels, or a ceiling over the driver, is no wall */
