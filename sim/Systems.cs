@@ -131,8 +131,8 @@ public partial class World
     }
 
     // ---- tuning: catching up
-    /// <summary>On waking, the last Replay seconds of a system's economy are run minute by minute, so traders are under way and boards are fresh; before that, its shelves settle toward their usual level with this time constant, seconds.</summary>
-    public const double Replay = 2 * 3600, Relax = 6 * 3600;
+    /// <summary>On waking, a sleeping system's economy is run again by its own rules: the last Replay seconds minute by minute, the Coarse seconds before that in steps of CoarseMin minutes; anything older than both is left out, its timetables moved on, so a system that slept long has recovered less than one kept awake, never more.</summary>
+    public const double Replay = 2 * 3600, Coarse = 22 * 3600; public const int CoarseMin = 5;
     /// <summary>A system that has slept catches up in one step, the way an extractor works out what it dug from when it was last looked at: its clock, the ships left in it, and its economy.</summary>
     internal void Rouse(SysState x)
     {
@@ -148,16 +148,13 @@ public partial class World
         }
         finally { _here = was; }
     }
-    /// <summary>The economy's missing time in one step: shelves settle toward their usual level, e^(-gap/Relax) of the way left, traders' timetables move on by the same gap, and the last Replay seconds are run in full.</summary>
+    /// <summary>The economy's missing time, run again by the rules it would have run by awake (see <see cref="Replay"/>): there is no shortcut that settles shelves faster than trade and production would, so leaving a system to sleep after selling into it gains nothing.</summary>
     void CatchUp(Economy e, double gone)
     {
-        double quiet = Math.Max(0, Math.Min(gone, Now - e.NextTick) - Replay);
-        if (quiet > 0)
-        {
-            double k = 1 - Math.Exp(-quiet / Relax); foreach (var st in e.Stations) foreach (var g in st.Stock.Keys.ToList()) if (st.Target.TryGetValue(g, out var want)) st.Stock[g] = Math.Max(0, st.Stock[g] + (want - st.Stock[g]) * k);
-            foreach (var t in e.Traders) { t.Eta += quiet; t.Leaves += quiet; t.CallT += quiet; t.WaitT += quiet; } e.NextTick += Math.Floor(quiet / 60) * 60;
-        }
+        double skip = Math.Floor(Math.Max(0, Math.Min(gone, Now - e.NextTick) - Replay - Coarse) / 60) * 60;
+        if (skip > 0) { foreach (var t in e.Traders) { t.Eta += skip; t.Leaves += skip; t.CallT += skip; t.WaitT += skip; } e.NextTick += skip; }   /* the oldest time is left out: nothing moves in it, trade or recovery */
         Econ.Ground ??= GroundJob; Econ.Camp ??= (s, r, c) => s.Type == "City" && r.Chance(55) && CityJob(s, r, c) || CampJob(s, r, c);
+        while (e.NextTick + CoarseMin * 60 <= Now - Replay) { e.Tick(Sys, e.NextTick, CoarseMin); e.NextTick += CoarseMin * 60; }
         while (e.NextTick <= Now) { e.Tick(Sys, e.NextTick); e.NextTick += 60; }
     }
 

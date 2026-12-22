@@ -11,7 +11,7 @@ public partial class Ship
 }
 
 /// <summary>The jump drive: the only way between the stars. It charges for <see cref="JumpDrive.Charge"/> seconds, only clear of every planet's and moon's gravity well, then takes the ship to the next star on her course for fuel set by her mass and the distance (<see cref="JumpDrive"/>).
-/// She comes out at the edge of the other system, on the side facing the star she left, and supercruises in from there.</summary>
+/// She comes out just outside the gravity well of the other system's main world, on the side facing the star she left, and supercruises in from there.</summary>
 public partial class World
 {
     /// <summary>The jumps from where a ship is to her course's end, worked out for her mass now; null when there is no course or no way.</summary>
@@ -50,14 +50,13 @@ public partial class World
         if (s.JumpT < JumpDrive.Transit) return true;
         s.Jumping = 0; s.JumpT = 0; Event("jump", s.Id, 0); Say(s, $"Arrived in the {Sys.Name} system. {(s.JumpDest == s.SysId ? "Course complete" : $"{RouteOf(s)?.Count ?? 0} jumps to go")}"); if (s.JumpDest == s.SysId) s.JumpDest = ""; return false;
     }
-    /// <summary>Takes a ship to another system: out at <see cref="JumpDrive.ArriveOut"/> times the furthest station's world from its star, on the side facing the star she left, clear of every well, on a circular orbit round the star.</summary>
+    /// <summary>Takes a ship to another system: <see cref="JumpDrive.ArriveOut"/> times the gravity well's radius out from the world of its main station, on the side facing the star she left, clear of every well, moving with that world and facing it.</summary>
     void Out(Ship s, Star from, Star to)
     {
-        s.SysId = to.Id; _grav.Remove(s.Id); Enter(to.Id); var pos = Sys.Positions(Now); double far = 0;
-        foreach (var x in Sys.Sites) if (x.Def == "station") { int b = x.Body; while (Sys.Bodies[b].Parent > 0) b = Sys.Bodies[b].Parent; far = Math.Max(far, pos[b].Length); }
-        var dir = (from.Ly - to.Ly).Norm(); if (dir.LengthSq < 0.5) dir = D3.Right; dir = (dir + new D3(0, 0.08, 0)).Norm(); s.Pos = dir * Math.Max(far, StarSystem.AU) * JumpDrive.ArriveOut;
-        for (int k = 0; k < 40 && InWell(s, pos) != null; k++) s.Pos *= 1.15;
-        var t = dir.Cross(D3.Up).Norm(); s.Vel = s.RefVel = t * Math.Sqrt(Sys.Bodies[0].Mu / s.Pos.Length); s.Rot = Quat.Look(-dir, D3.Up); s.AngVel = D3.Zero; s.Throttle = 0; s.Strafe = s.Rates = D3.Zero;
+        s.SysId = to.Id; _grav.Remove(s.Id); Enter(to.Id); var pos = Sys.Positions(Now); var main = Sys.Sites.FirstOrDefault(x => StarSystem.Local(x.Id) == "st0") ?? Sys.Sites.First(x => x.Def == "station"); int w = main.Body; while (Sys.Bodies[w].Parent > 0) w = Sys.Bodies[w].Parent;   /* the planet, not a moon of it */
+        var dir = (from.Ly - to.Ly).Norm(); if (dir.LengthSq < 0.5) dir = D3.Right; dir = (dir + new D3(0, 0.08, 0)).Norm(); var c = pos[w]; s.Pos = c + dir * Math.Sqrt(Sys.Bodies[w].Mu / JumpDrive.Well) * JumpDrive.ArriveOut;
+        for (int k = 0; k < 40 && InWell(s, pos) != null; k++) s.Pos = c + (s.Pos - c) * 1.15;   /* clear of its moons' wells too */
+        s.Vel = s.RefVel = Sys.BodyVel(w, Now); s.Rot = Quat.Look(c - s.Pos, D3.Up); s.AngVel = D3.Zero; s.Throttle = 0; s.Strafe = s.Rates = D3.Zero;
     }
 
     /// <summary>The autopilot's jump: out of the gravity well in supercruise, the drive charged, the jump made; again at each star until the course's end.</summary>

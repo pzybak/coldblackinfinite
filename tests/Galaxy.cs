@@ -58,17 +58,18 @@ static class GalaxyTests
             Is(home.Keys.Intersect(there.Keys).Count(g => Math.Abs(home[g] - there[g]) > 1) > 5, "prices the same in both systems");
             var g0 = s.Sites.First(x => x.Ground != "").Ground; Is(w.Spot(g0) == null, "another system's ground found from home"); w.Enter("s1"); Is(w.Spot(g0) != null, "its own ground not found"); var hg = w.Systems[StarSystem.Home].Sys.Sites.First(x => x.Ground != "").Ground; Is(w.Spot(hg) == null, "home's ground found from the neighbour"); w.Enter(StarSystem.Home);
         });
-        T("jump: out of the wells, charge, jump, come out at the edge with the fuel burned; the empty system sleeps, and catches up on the way back", () =>
+        T("jump: out of the wells, charge, jump, come out by the main world with the fuel burned; the empty system sleeps, and catches up on the way back", () =>
         {
             var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Mine(p)!; s.Fuel = s.FuelMax; s.JumpDest = "s1"; w.ToggleJump(s); Is(s.Jumping == 0, "charged inside a gravity well");
             Clear(w, s); Run(w, 0.1); var econ = w.Econ; double tick0 = econ.NextTick, fuel = s.Fuel, mass = JumpDrive.Mass(s), ly = w.Stars.Get("s1")!.To(w.Stars.Home); w.ToggleJump(s); Is(s.Jumping == 1, "would not charge: " + string.Join(" | ", s.Log.TakeLast(2)));
             Run(w, JumpDrive.Charge + 0.5); Is(s.SysId == "s1" && s.Jumping == 2, $"not between the stars: {s.SysId} {s.Jumping}"); Is(Math.Abs(fuel - s.Fuel - JumpDrive.Fuel(mass, ly)) < 0.05, $"burned {fuel - s.Fuel:0.00}, wanted {JumpDrive.Fuel(mass, ly):0.00}");
             Run(w, JumpDrive.Transit + 0.5); Is(s.Jumping == 0 && s.JumpDest == "", "still jumping"); Is(w.SysOf(p) == "s1" && w.Sys.Id == "s1", "the pilot did not come too"); Is(w.InWell(s) == null, "came out inside a well");
-            var dir = (w.Stars.Home.Ly - w.Stars.Get("s1")!.Ly).Norm(); Is(s.Pos.Norm().Dot(dir) > 0.95, "came out on the wrong side of the star"); Is(!w.Systems[StarSystem.Home].Awake, "home still running with nobody in it");
+            var dir = (w.Stars.Home.Ly - w.Stars.Get("s1")!.Ly).Norm(); var mw = w.Sys.Sites.First(x => StarSystem.Local(x.Id) == "st0").Body; while (w.Sys.Bodies[mw].Parent > 0) mw = w.Sys.Bodies[mw].Parent; var rel = s.Pos - w.BodyNow[mw]; double wr = Math.Sqrt(w.Sys.Bodies[mw].Mu / JumpDrive.Well);
+            Is(rel.Length < wr * 3 && rel.Norm().Dot(dir) > 0.9, $"came out {rel.Length / 1e6:0} Mm from the main world (well {wr / 1e6:0} Mm), facing {rel.Norm().Dot(dir):0.00}"); Is((s.Vel - w.Sys.BodyVel(mw, w.Now)).Length < 50, "not moving with the main world"); Is(!w.Systems[StarSystem.Home].Awake, "home still running with nobody in it");
             Run(w, 300); Is(econ.NextTick == tick0 || econ.NextTick <= tick0 + 60, "home's economy ran while asleep"); Is(w.Systems["s1"].Econ.NextTick > w.Now - 61, "the neighbour's economy is not running");
-            var st = econ.Stations[0]; var g = st.Target.Keys.MaxBy(k => Math.Abs(st.Target[k] - st.Stock[k]))!; double gap0 = Math.Abs(st.Target[g] - st.Stock[g]); w.SetClock(w.Now + 30 * 3600);   /* a day and more away */
+            var st = econ.Stations[0]; var before = st.Stock.ToDictionary(k => k.Key, k => k.Value); w.SetClock(w.Now + 30 * 3600);   /* a day and more away */
             s.JumpDest = StarSystem.Home; s.Fuel = s.FuelMax; Clear(w, s); Run(w, 0.1); w.ToggleJump(s); Run(w, JumpDrive.Charge + JumpDrive.Transit + 1); Is(s.SysId == StarSystem.Home && s.Jumping == 0, "did not get home");
-            Is(w.Systems[StarSystem.Home].Awake && !w.Systems["s1"].Awake, "the wrong system asleep"); Is(econ.NextTick > w.Now - 61, $"home's economy did not catch up: next tick {econ.NextTick:0}, now {w.Now:0}"); Is(Math.Abs(st.Target[g] - st.Stock[g]) < gap0 || gap0 < 2, "the shelves did not settle while home slept");
+            Is(w.Systems[StarSystem.Home].Awake && !w.Systems["s1"].Awake, "the wrong system asleep"); Is(econ.NextTick > w.Now - 61, $"home's economy did not catch up: next tick {econ.NextTick:0}, now {w.Now:0}"); Is(st.Stock.Any(k => Math.Abs(k.Value - before[k.Key]) > 1), "the shelves did not move while home slept");
         });
         T("traffic control: coming up on a station at the next star, its power's control hails the ship, even a power already heard at home", () =>
         {
@@ -76,6 +77,19 @@ static class GalaxyTests
             var st = w.Systems["s1"].Sys.Sites.First(x => x.Def == "station" && x.Ground == ""); var (at, v) = w.SiteNow[st.Id]; s.Pos = at + new D3(30000, 4000, 0); s.Vel = s.RefVel = v; w.Moved(s); p.Space = StarSystem.Home + "/" + st.Faction;
             var heard = new List<string>(); for (int i = 0; i < 60 * 3; i++) { w.Tick(); heard.AddRange(w.Events.Where(e => e.Kind == "radio" && e.Who == p.Id).Select(e => e.Text)); w.Events.Clear(); }
             Is(heard.Any(h => h.StartsWith(st.Name + " control")), $"no hail from {st.Name} ({st.Faction}): {string.Join(" | ", heard)}");
+        });
+        T("sleeping is no shortcut: goods dumped on a station recover no faster while its system sleeps than while it is awake", () =>
+        {
+            const double away = 36 * 3600; var (good, gapAwake) = (default(string), 0.0); double gapAsleep = 0;
+            foreach (bool sleep in new[] { false, true })
+            {
+                var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Mine(p)!; var econ = w.Econ; var st = econ.Stations.First(x => x.Used.Count > 0); good ??= st.Used.Keys.First(); st.Stock[good] = st.Target[good] * 40;   /* a player has flooded it, more than a day and a half can clear */
+                if (!sleep) { double end = w.Now + away; while (econ.NextTick <= end) { econ.Tick(w.Sys, econ.NextTick); econ.NextTick += 60; } gapAwake = st.Stock[good] - st.Target[good]; continue; }
+                s.Fuel = s.FuelMax; s.JumpDest = "s1"; Clear(w, s); Run(w, 0.1); w.ToggleJump(s); Run(w, JumpDrive.Charge + JumpDrive.Transit + 1); Is(!w.Systems[StarSystem.Home].Awake, "home is not asleep");
+                w.SetClock(w.Now + away - JumpDrive.Charge - JumpDrive.Transit - 1); s.JumpDest = StarSystem.Home; s.Fuel = s.FuelMax; Clear(w, s); Run(w, 0.1); var sw = System.Diagnostics.Stopwatch.StartNew(); w.ToggleJump(s); Run(w, JumpDrive.Charge + JumpDrive.Transit + 1); Is(w.Systems[StarSystem.Home].Awake, "home did not wake");
+                gapAsleep = st.Stock[good] - st.Target[good]; Console.WriteLine($"        {good}: {gapAwake:0} over its usual level after {away / 3600:0} h awake, {gapAsleep:0} after the same asleep; the jump home and catch-up took {sw.ElapsedMilliseconds} ms");
+            }
+            Is(gapAwake > 0, "the glut cleared awake: flood it more"); Is(gapAsleep >= gapAwake * 0.97, $"the sleeping station shed its glut faster: {gapAsleep:0} left asleep, {gapAwake:0} awake");
         });
         T("sleeping costs nothing: a system with nobody in it is not ticked", () =>
         {
