@@ -158,5 +158,29 @@ def greens(s, r):
     s.box(-.16, .16, 0, .06, -.11, .11, "glass_frost", .01)
     for i in range(9):
         a = r.uniform(0, 6.28); d = r.uniform(0, .08); x, z = d * math.cos(a) * 1.3, d * math.sin(a); s.soft(x - .04, x + .04, .05, .1 + r.uniform(0, .04), z - .03, z + .03, "paint_fern", .02, .01, 3)
-FN = dict(ferrite=ore(ferrite), cuprite=ore(cuprite), rareearth=ore(rareearth), steel=steel_, wire=wire, polymer=polymer, chem=chem, organics=organics, textile=textile, electronics=electronics, machine=machine, arms=arms, spirits=spirits, scrap=scrap, ration=ration, water=water, feast=feast, bandage=bandage, splint=splint, medkit=medkit, trauma=trauma, stim=stim, patch=patch, cable=cable, sealant=sealant, parts=parts, o2can=o2can, cell=cell, suit=suit, drill=drill_, recorder=recorder, bp_fab=blue("glow_amber"), bp_elec=blue("glow_blue"), bp_med=blue("glow_med"), parcel=parcel, airtank=airtank, fuelrod=fuelrod, greens=greens)
+def helium3(s, r):
+    """Helium-3 from a giant's air: two squat pressure flasks, white with a cold blue band and hazard rings, in a dark steel cradle with a lit gauge window."""
+    s.box(-.46, .46, 0, .06, -.24, .24, "steel_dark", .01)
+    for x in (-.22, .22):
+        s.lathe((x, .06, 0), Y, [(.02, 0), (0, .16), (.03, .2), (.08, .21), (.56, .21), (.64, .17), (.69, .09), (.7, .05), (.72, .05), (.72, 0)], "white", 40); s.lathe((x, .36, 0), Y, [(0, .211), (0, .213), (.08, .213), (.08, .211)], "paint_blue", 40)
+        for y in (.14, .6): s.lathe((x, y, 0), Y, [(0, .211), (0, .2125), (.03, .2125), (.03, .211)], "hazard", 40)
+        s.lathe((x, .78, 0), Y, [(0, .05), (.04, .05), (.06, .035), (.09, .03), (.09, 0)], "brass", 10); s.box(x - .02, x + .02, .28, .48, .205, .215, "glow_cold", 0)
+    for y in (.2, .55): s.box(-.46, .46, y - .02, y + .02, -.03, .03, "steel_dark", .006)
+def iridium(s, r):
+    """Iridium ingots: six small grey bars stacked crosswise, each stamped with a tag, tied with a steel band."""
+    for k, (x, y, z, a) in enumerate(((-.2, 0, -.12, 0), (.2, 0, -.12, 0), (-.2, 0, .12, 0), (.2, 0, .12, 0), (0, .12, -.17, 1.5708), (0, .12, .17, 1.5708))):
+        at(s, (x + r.uniform(-.01, .01), y, z), a + r.uniform(-.03, .03)); s.box(-.17, .17, 0, .11, -.095, .095, "zinc", .02); s.box(-.07, .07, .11, .113, -.04, .04, "tag", 0)
+    home(s); s.box(-.012, .012, -.002, .235, -.3, .3, "steel", .003)
+def vintage(s, r):
+    """Orbital vintage: a pale wooden case of six wine bottles, their dark necks and red seals standing out of it."""
+    crate(s, .42, .3, .28)
+    for x in (-.27, 0, .27):
+        for z in (-.13, .13): s.lathe((x, .02, z), Y, [(0, .11), (.4, .11), (.47, .06), (.5, .045), (.62, .042), (.62, 0)], "bottle_amber", 20); s.lathe((x, .6, z), Y, [(0, .046), (.05, .046), (.05, 0)], "hide_oxblood", 16)
+def relics(s, r):
+    """Salvaged relics: an old brass-cornered trunk, scratched and dented, with a ship's bell and a framed plate tied to its lid."""
+    case(s, .44, .42, .26, "rusty", .3)
+    for x in (-.44, .44):
+        for z in (-.26, .26): s.box(x - .03, x + .03, 0, .42, z - .03, z + .03, "brass", .006)
+    s.lathe((-.18, .42, 0), Y, [(0, .1), (.04, .1), (.16, .08), (.2, .04), (.22, .02), (.22, 0)], "brass", 24); s.box(.05, .36, .42, .44, -.16, .14, "steel_dark", .006); s.box(.08, .33, .44, .445, -.13, .11, "label", 0)
+FN = dict(ferrite=ore(ferrite), cuprite=ore(cuprite), rareearth=ore(rareearth), steel=steel_, wire=wire, polymer=polymer, chem=chem, organics=organics, textile=textile, electronics=electronics, machine=machine, arms=arms, spirits=spirits, scrap=scrap, ration=ration, water=water, feast=feast, bandage=bandage, splint=splint, medkit=medkit, trauma=trauma, stim=stim, patch=patch, cable=cable, sealant=sealant, parts=parts, o2can=o2can, cell=cell, suit=suit, drill=drill_, recorder=recorder, bp_fab=blue("glow_amber"), bp_elec=blue("glow_blue"), bp_med=blue("glow_med"), parcel=parcel, airtank=airtank, fuelrod=fuelrod, greens=greens, helium3=helium3, iridium=iridium, vintage=vintage, relics=relics)
 ALL = {"item_" + k: I_(k, 600 + i, f) for i, (k, f) in enumerate(FN.items())}

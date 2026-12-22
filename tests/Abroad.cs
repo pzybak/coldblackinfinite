@@ -97,8 +97,10 @@ static class AbroadTests
             foreach (bool sleep in new[] { false, true })
             {
                 var w = New(); Quiet(w); var st = w.Econ.St(sid); good = good != "" ? good : st.Made.Keys.Where(g => Items.Get(g).Freight).MaxBy(g => st.Made[g])!; st.Stock[good] = 0;   /* a player bought every one */
+                w.Econ.Abroad = (_, _, _, _) => false;   /* trade with the next star is trade, not a gain from sleep: kept out of both runs, as the awake run never wakes the neighbour */
                 if (!sleep) { double end = w.Now + away; while (w.Econ.NextTick <= end) { w.Econ.Tick(w.Sys, w.Econ.NextTick); w.Econ.NextTick += 60; } awake = st.Stock[good]; continue; }
-                Jump(w, "s1"); w.SetClock(w.Now + away - 2 * (JumpDrive.Charge + JumpDrive.Transit + 1)); Jump(w, StarSystem.Home); asleep = st.Stock[good];
+                Jump(w, "s1"); w.Systems["s1"].Econ.Traders.Clear();
+                w.SetClock(w.Now + away - 2 * (JumpDrive.Charge + JumpDrive.Transit + 1)); Jump(w, StarSystem.Home); asleep = st.Stock[good];
             }
             Console.WriteLine($"        {good} at {sid}: {awake:0} after {away / 3600:0} h awake, {asleep:0} asleep"); Is(asleep <= awake * 1.05 + 2, $"refilled faster asleep: {asleep:0} against {awake:0}");
         });

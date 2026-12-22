@@ -31,7 +31,7 @@ public partial class World
         foreach (var kind in new[] { "wk", "fd" })
         {
             var here = Sys.Sites.Where(s => s.Def == (kind == "wk" ? "wreck" : "field")).ToList(); int good = 0; foreach (var s in here) { if (!Spent(s)) { good++; continue; } if (RigsAt(s.Id).Count > 0) continue; if (!InUse(s)) Turn(s); good++; }   // somebody still there will leave soon; machines may stand for ever
-            if (good < want && here.Count < MostSlots) { var slot = kind + here.Count; Turns[TurnKey(slot)] = 0; var s = Sys.Wander(kind, here.Count, 0, slot); Sys.Sites.Add(s); Open(s); }
+            if (good < Sys.Wanted(kind, want) && here.Count < MostSlots) { var slot = kind + here.Count; Turns[TurnKey(slot)] = 0; var s = Sys.Wander(kind, here.Count, 0, slot); Sys.Sites.Add(s); Open(s); }
         }
     }
     void Open(SiteDef s) { SiteNow[s.Id] = SiteAt(s, Now); if (s.Def == "wreck") { Wrecks.Add(NewWreck(s)); Occupy(s); } _targets = null; }

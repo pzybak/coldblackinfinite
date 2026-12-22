@@ -86,7 +86,7 @@ public static class Civ
             new[] { "No customs here. We trust you until you give us a reason.", "The council fines what the Authority would jail you for. Don't test that.", "Companies get a berth like anyone else. Just not a vote.", "The camps down on the moons are always short of something. Ask at the board." }),
         new("Vanguard Protectorate", "the Protectorate", 0xb3261e, "Discipline, strength, the border held. Buys weapons, ships and the people to fly them.",
             "Grey armour plate, stencilled unit numbers, sandbagged checkpoints at every hatch.", "Curfew bells, and orders read over the tannoy.",
-            new(new[] { ("spirits", "spirits, under the dry law") }, 1, 0.5, 1.5, true), new[] { "requisition", "clear", "patrol" }, "Concord Authority",
+            new(new[] { ("spirits", "spirits, under the dry law"), ("vintage", "wine, under the dry law") }, 1, 0.5, 1.5, true), new[] { "requisition", "clear", "patrol" }, "Concord Authority",
             new[] { "Protectorate picket. State your business and keep your guns cold.", "Martial law is in force in Protectorate space. Docking is a privilege.", "Picket control. You are being watched. Proceed." },
             new[] { "Hold inspected by the picket. Cleared.", "Inspection complete. Proceed to the checkpoint." },
             new[] { "Martial law. And the dry law: spirits are seized at the dock.", "The Protectorate pays well for arms, and better for pilots.", "A fine here is a test of loyalty. Pay it." }),

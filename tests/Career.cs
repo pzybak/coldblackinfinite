@@ -12,10 +12,11 @@ static partial class Career
         string Day() => $"day {w.Now / 86400:0.00}"; void Bad(string x) { var line = $"{Day()}: {x}"; if (issues.Count < 400) issues.Add(line); Console.WriteLine("  ISSUE " + line);
             if (x.Contains(": hull ") && dumps < 6 && ring.FirstOrDefault(r => r.t < w.Now - 40).json is { } before) { Directory.CreateDirectory(dumpDir); var f = Path.Combine(dumpDir, $"hit{++dumps}.json"); File.WriteAllText(f, before); Console.WriteLine($"  saved the world from before it: --replay {f}"); } }
         var bots = w.Players.Select(p => new Bot(() => w, p.Id, Bad)).ToList(); var startPrices = Books(w).Stations.ToDictionary(x => x.Id, x => Items.List.Where(i => x.Target.ContainsKey(i.Id)).ToDictionary(i => i.Id, i => x.Mid(i.Id)));
-        var runs = bots.Select(b => b.Play().GetEnumerator()).ToList(); var live = runs.Select(_ => true).ToList(); int day = -1;
+        var runs = bots.Select(b => b.Play().GetEnumerator()).ToList(); var ids = w.Players.Select(p => p.Id).ToList(); var live = runs.Select(_ => true).ToList(); int day = -1;
         while (w.Now < days * 86400 && live.Any(x => x))
         {
-            for (int i = 0; i < runs.Count; i++) if (live[i]) { try { bots[i].Feed(); live[i] = runs[i].MoveNext(); } catch (Exception ex) { Bad($"Bot{i + 1} threw: {ex.GetType().Name}: {ex.Message} at {ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}"); live[i] = false; } }   /* a bug in the bot or in the sim it calls: noted, and that bot stops */
+            for (int i = 0; i < runs.Count; i++) if (live[i]) { try { w.Viewer = ids[i]; w.Look();   /* each bot sees its own system, as its own client would */ bots[i].Feed(); live[i] = runs[i].MoveNext(); } catch (Exception ex) { Bad($"Bot{i + 1} threw: {ex.GetType().Name}: {ex.Message} at {ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}"); live[i] = false; } }   /* a bug in the bot or in the sim it calls: noted, and that bot stops */
+            w.Viewer = ""; w.Look();
             if (w.Now % 20 < World.Dt / 2) { ring.Enqueue((w.Now, w.Save())); while (ring.Count > 5) ring.Dequeue(); }
             try { w.Tick(); } catch (Exception ex) { Bad($"the world threw: {ex.GetType().Name}: {ex.Message} at {ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}"); break; }
             foreach (var e in w.Events) if (e.Kind == "msg") foreach (var b in bots) b.Heard(e); w.Events.Clear();   // as the host does, each tick

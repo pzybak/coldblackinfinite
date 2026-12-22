@@ -37,7 +37,11 @@ public static class Items
         new("kit_computer", "Base computer", 10, 6800, "", "A console on a base's data bus: what the base stores and makes, every module and its wear, switched on and off from the prompt, or by a program of your own."),
         new("fuelrod", "Fuel rod", 6, 3800, "", "Fuel for a base's reactor: three weeks at full power."),
         new("greens", "Fresh greens", 1, 14, "eat", "Leaves and sprouts grown at a base. Restores food."),
-        new("kit_charger", "Cell charger", 12, 2400, "", "Charges industrial cells from a base's power, one every three hours, four to a rack. The base also runs its owner's extractors within 30 m with no cell at all.")
+        new("kit_charger", "Cell charger", 12, 2400, "", "Charges industrial cells from a base's power, one every three hours, four to a rack. The base also runs its owner's extractors within 30 m with no cell at all."),
+        new("helium3", "Helium-3", 3, 170, "", "Fusion fuel skimmed from a giant's air. Refined only over gas and ice giants, in mining and industrial systems."),
+        new("iridium", "Iridium ingots", 3, 440, "", "A rare metal from rich seams, smelted only in mining systems."),
+        new("vintage", "Orbital vintage", 3, 260, "", "Wine from the farm rings of agricultural systems. Sold where people have money to spend."),
+        new("relics", "Salvaged relics", 3, 520, "", "Fittings, keepsakes and old-world things stripped from wrecks, sold by the scavengers of dead systems. Collectors in the core pay well.")
     };
     static readonly Dictionary<string, Item> Map = List.ToDictionary(i => i.Id);
     public static Item Get(string id) => Map[id];
@@ -135,13 +139,13 @@ public partial class Economy
         var e = new Economy { R = new(Rng.Hash(sys.Seed, "economy")) };
         foreach (var s in sys.Sites.Where(s => s.Def == "station")) e.Open(s, sys.CityOf(s.Id)?.Trade ?? 1);
         string[] names = { "Margin Call", "Second Wind", "Dry Tonnage", "Ketterick", "Long Haul Lucy", "Ansel 114", "Ansel 120", "Ansel 131", "Blue Ledger", "Orrery", "Tin Psalm", "Halfway Debt", "Nadir", "Wren", "Small Mercy", "Ansel 207", "Ansel 212", "Ansel 218", "Parson's Tare", "Kite", "Old Tom Ballast", "Third Notice", "Ansel 231", "Lark of Vex", "Two Kettles", "Ansel 240", "Marrow", "Plain Dealing", "Ansel 244", "Sixpence" };
-        foreach (var n in names) { var at = e.R.Pick(e.Stations).Id; e.Traders.Add(new() { Name = n, Company = n.StartsWith("Ansel") ? "Ansel Freight" : "Independent", From = at, To = at, Hold = (int)e.R.Int(70, 190), Credits = e.R.Int(15000, 50000) }); }
+        foreach (var n in names.Take(TradersFor(sys))) { var at = e.R.Pick(e.Stations).Id; e.Traders.Add(new() { Name = n, Company = n.StartsWith("Ansel") ? "Ansel Freight" : "Independent", From = at, To = at, Hold = (int)e.R.Int(70, 190), Credits = e.R.Int(15000, 50000) }); }
         return e;
     }
     /// <summary>Starts the books of a station, for a new game or for one that was not there when the game was saved.</summary>
     public void Open(SiteDef s, double scale = 1)
     {
-        var st = new StationState { Id = s.Id }; Shelve(st, s.Type, scale); Stations.Add(st);
+        var st = new StationState { Id = s.Id }; Lean(st, s, scale); Shelve(st, s.Type, scale); Stations.Add(st);
     }
     /// <summary>Opens a shelf for everything the station deals in that it has none for, so goods added since a save was made are on sale in it.</summary>
     /// <param name="scale">how much more than an orbital station a place trades: a city's port, by its people</param>
@@ -247,11 +251,12 @@ public partial class Economy
             c.Kind = "supply"; c.Good = R.Pick(big); c.To = s.Id; c.Qty = 1; c.Pay = (int)(Items.Get(c.Good).Price * 1.45 + R.Int(2, 6) * 100); c.Title = $"Salvage a {Items.Get(c.Good).Name.ToLower()} for {site.Name}";
         }
         else if (roll >= 46 && roll < 60 && Ground != null && Ground(site, R, c)) { }   // work on the ground of a body
-        else if (roll < 46)
+        else if (roll < 46 && sys.Sites.Any(x => x.Def == "wreck"))
         {
             var w = R.Pick(sys.Sites.Where(x => x.Def == "wreck").ToList()); c.Kind = "salvage"; c.Site = w.Id; c.To = s.Id; c.Pay = (int)R.Int(26, 44) * 100; c.Title = $"Recover the flight recorder from {w.Name[10..]}";
         }
         else if (roll >= 60 && roll < 72 && LiftDown(sys, s, site, c)) { }   // a camp on a moon running short of what this place makes
+        else if (!HaulFrom(sys, s)) Want(sys, s, site, c);   /* nowhere to haul to and nothing to haul: something it uses, wanted */
         else
         {
             var d = R.Pick(sys.Sites.Where(x => x.Def == "station" && x.Id != s.Id && x.Ground == "").ToList()); c.Kind = "haul"; c.Good = R.Pick(s.Made.Keys.Where(g => Items.Get(g).Freight).ToList()); c.To = d.Id; int size = (int)R.Int(0, 9); c.Qty = (int)Math.Min(size < 4 ? R.Int(6, 14) : size < 8 ? R.Int(14, 26) : R.Int(26, 38), HullDef.Kestrel.Hold / Items.Get(c.Good).Bulk);  // small, medium, and loads that fill a Kestrel's hold

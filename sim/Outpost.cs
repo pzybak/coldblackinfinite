@@ -83,17 +83,22 @@ public partial class StarSystem
         string[] trade = { "Orecore Extraction", "Halden Metals" }; string[] what = { "Camp", "Diggings", "Claim", "Pit" };
         for (int k = 0; k < pick.Count; k++)
         {
-            var b = pick[k]; var land = b.Land; D3 best = D3.Up; double score = double.MaxValue, hb = 0;
-            for (int t = 0; t < 32; t++)
-            {
-                double lat = Math.Asin(r.Range(-0.8, 0.8)), lon = r.Range(-Math.PI, Math.PI); var n = new D3(Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat), Math.Cos(lat) * Math.Cos(lon)); var e1 = n.Perp(); var e2 = n.Cross(e1);
-                double lo = double.MaxValue, hi = double.MinValue, sum = 0; int c = 0;
-                foreach (var (u, v) in Ring) { var m = (n * b.R + (e1 * u + e2 * v) * OutpostFlat).Norm(); double h = land.Height(m, 4); lo = Math.Min(lo, h); hi = Math.Max(hi, h); sum += h; c++; }
-                if (land.HasSea && lo < land.Sea + 4) continue; double sc = hi - lo; if (sc < score) { score = sc; best = n; hb = sum / c; }
-            }
-            var id = World.GroundId(b.Id, best, r.Range(0, Math.Tau)); land.Flats.Add((Unpack(id), OutpostFlat, hb));
+            var b = pick[k]; var id = CampSpot(b, ref r);
             s.Sites.Add(new SiteDef { Id = s.Ref($"op{k}"), Name = $"{Word(ref r)} {r.Pick(what)}", Type = "Outpost", Def = "station", Body = b.Id, Seed = r.Next(), Ground = id, Faction = owner, Companies = new[] { trade[k % 2], "Sunfall Power" } });
         }
+    }
+    /// <summary>Where a camp stands on a body: the flattest of 32 places tried, above any sea; the ground there is levelled for it. Its ground id (home's form).</summary>
+    static string CampSpot(Body b, ref Rng r)
+    {
+        var land = b.Land; D3 best = D3.Up; double score = double.MaxValue, hb = 0;
+        for (int t = 0; t < 32; t++)
+        {
+            double lat = Math.Asin(r.Range(-0.8, 0.8)), lon = r.Range(-Math.PI, Math.PI); var n = new D3(Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat), Math.Cos(lat) * Math.Cos(lon)); var e1 = n.Perp(); var e2 = n.Cross(e1);
+            double lo = double.MaxValue, hi = double.MinValue, sum = 0; int c = 0;
+            foreach (var (u, v) in Ring) { var m = (n * b.R + (e1 * u + e2 * v) * OutpostFlat).Norm(); double h = land.Height(m, 4); lo = Math.Min(lo, h); hi = Math.Max(hi, h); sum += h; c++; }
+            if (land.HasSea && lo < land.Sea + 4) continue; double sc = hi - lo; if (sc < score) { score = sc; best = n; hb = sum / c; }
+        }
+        var id = World.GroundId(b.Id, best, r.Range(0, Math.Tau)); land.Flats.Add((Unpack(id), OutpostFlat, hb)); return id;
     }
     /// <summary>Points round a spot and across it, as multiples of a radius: the ground an outpost would stand on.</summary>
     static readonly (double, double)[] Ring = Enumerable.Range(0, 12).Select(i => (Math.Cos(i * Math.PI / 6), Math.Sin(i * Math.PI / 6))).Concat(Enumerable.Range(0, 6).Select(i => (0.5 * Math.Cos(i * Math.PI / 3), 0.5 * Math.Sin(i * Math.PI / 3)))).Append((0.0, 0.0)).ToArray();

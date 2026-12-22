@@ -21,15 +21,8 @@ public partial class StarSystem
 {
     /// <summary>The powers that own stations, as the generator names them. Systems other than home take theirs from this list by name.</summary>
     public static string[] Factions => Civ.Flags;
-    /// <summary>A system other than home, built from its star: its ground ids carry its id, and its stations are owned by powers shuffled from the same list.</summary>
-    public static StarSystem Of(Star star)
-    {
-        var s = Generate(star.Seed, star.Id); if (star.Id == Home) return s;
-        foreach (var x in s.Sites) if (x.Ground != "") x.Ground = World.InSystem(x.Ground, s.Id); foreach (var c in s.Cities) c.SysId = s.Id;
-        var r = new Rng(Rng.Hash(star.Seed, "powers")); var f = Factions.ToArray(); for (int i = f.Length - 1; i > 0; i--) { int j = (int)r.Int(0, i); (f[i], f[j]) = (f[j], f[i]); }
-        foreach (var x in s.Sites) if (Array.IndexOf(Factions, x.Faction) is >= 0 and var k) x.Faction = f[k];
-        return s;
-    }
+    /// <summary>A system from its star: home as it always was; any other built round the star's kind and its owners (<see cref="KindOf"/>, <see cref="OwnersOf"/>), its ground ids carrying its id.</summary>
+    public static StarSystem Of(Star star) => star.Id == Home ? Generate(star.Seed) : Generate(star.Seed, star.Id, KindOf(star), OwnersOf(star));
 }
 
 public partial class World

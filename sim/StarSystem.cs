@@ -18,7 +18,7 @@ public class Body
     public double SurfaceG => Mu / (R * R);
 }
 /// <summary>Where a station, wreck or asteroid field rides: a circular orbit, computed from the clock like the planets.</summary>
-public class SiteDef
+public partial class SiteDef
 {
     public string Id = "", Name = "", Type = "", Def = ""; public int Body; public double Sma, Incl, Lan, M0; public ulong Seed;
     public string[] Companies = Array.Empty<string>(); public string Faction = "";
@@ -46,8 +46,11 @@ public partial class StarSystem
     public static string Word(ref Rng r) => r.Pick(A) + r.Pick(B) + r.Pick(C);
     public static readonly string[] Companies = { "Orecore Extraction", "Halden Metals", "Tessaract Shipworks", "Kessler-Vance Arms", "Saint Clair Biomedical", "Lattice Systems", "Ansel Freight", "Gatewright Consortium", "Pell & Okafor Credit", "Sunfall Power" };
 
-    public static StarSystem Generate(ulong seed, string id = Home)
+    /// <summary>A system from its seed. Given its star's kind, it is built round that star and its owners (<see cref="Generated"/>): every system but home is (<see cref="Of"/>). Without, it is built the way home always was,
+    /// so every world keeps its home system to the last number, and the address only labels it.</summary>
+    public static StarSystem Generate(ulong seed, string id = Home, StarKind? sun = null, string[]? owners = null)
     {
+        if (sun != null) return Generated(seed, id, sun, owners ?? OwnersRoll(seed, id == "s1"));
         var r = new Rng(Rng.Hash(seed, "system")); var s = new StarSystem { Id = id, Seed = seed, Name = Word(ref r) };
         // star: mass in thousandths of a sun; luminosity ~ M^3.5, radius ~ M^0.8
         double m = r.Int(350, 1400) / 1000.0, lum = Math.Pow(m, 3.5), tStar = 5772 * Math.Pow(m, 0.54);
@@ -83,13 +86,13 @@ public partial class StarSystem
         for (int i = 0; i < 3; i++) { var b = i == 0 ? home : r.Pick(planets); s.Sites.Add(Site(ref r, s.Ref($"fd{i}"), $"Rock cluster {Word(ref r)}-{r.Int(10, 99)}", "Asteroids", "field", b, r.Int(36, 45) / 10.0)); }
         // the Warren has a roll of its own, so systems made before there was one keep everything else where it was
         { var q = new Rng(Rng.Hash(seed, "warren")); var b = order[^1]; var st = Site(ref q, s.Ref("st4"), $"{Word(ref q)} Warren", "Habitat", "station", b, q.Int(14, 22) / 10.0); double gap = Math.Abs((st.Sma - s.Sites.Where(x => x.Body == b.Id).Select(x => x.Sma).DefaultIfEmpty(0).MinBy(x => Math.Abs(x - st.Sma))) / b.R); if (gap < 0.02) st.Sma += b.R * 0.05; st.Faction = factions[2]; st.Companies = new[] { comp[3], comp[6], comp[9] }; s.Sites.Insert(4, st); }
-        Air.Fill(s); Outposts(s, seed); PlaceCities(s, seed); return s;
+        Air.Fill(s); Outposts(s, seed); PlaceCities(s, seed); s.Sun = KindFrom(s.Bodies[0]); return s;
     }
     public static readonly string[] Lost = { "Patient Margin", "Ninth Invoice", "Low Tithe", "Saint of Ballast", "Quiet Collateral", "Iron Remittance", "Second Mortgage", "Fair Copy", "Widow's Portion", "Net Thirty", "Honest Weight", "Cold Comfort", "Late Amendment", "Paid in Kind", "Long Division", "Small Print", "Good Faith", "Final Draft", "Kindly Remit", "Tare Weight", "Plain Tobacco", "Without Prejudice", "Salt and Iron", "Further Notice" };
     /// <summary>A wreck ("wk") or rock cluster ("fd") that was not there at the start: the same one every time for the same system, slot and turn.</summary>
     public SiteDef Wander(string kind, int slot, int turn, string local)
     {
-        if (turn == 0 && slot < 3) return Sites.First(s => Local(s.Id) == local); var r = new Rng(Rng.Hash(Seed, $"{kind}{slot}-{turn}")); var planets = Bodies.Where(b => b.Parent == 0).ToList(); var b = r.Pick(planets); bool wreck = kind == "wk";
+        if (turn == 0 && Sites.FirstOrDefault(s => Local(s.Id) == local) is { } first) return first; var r = new Rng(Rng.Hash(Seed, $"{kind}{slot}-{turn}")); var planets = Bodies.Where(b => b.Parent == 0 && b.Kind != BodyKind.Star).ToList(); var b = r.Pick(planets); bool wreck = kind == "wk";
         var s = Site(ref r, Ref(local), wreck ? $"Derelict: {Lost[(slot * 7 + turn * 5 + (int)r.Int(0, 2)) % Lost.Length]}" : $"Rock cluster {Word(ref r)}-{r.Int(10, 99)}", wreck ? "Derelict" : "Asteroids", wreck ? "wreck" : "field", b, (wreck ? r.Int(24, 33) : r.Int(36, 45)) / 10.0);
         for (int k = 0; k < 40 && Sites.Any(o => o.Body == b.Id && o.Id != s.Id && Math.Abs(o.Sma - s.Sma) < b.R * 0.02); k++) s.Sma += b.R * 0.023; return s;
     }
