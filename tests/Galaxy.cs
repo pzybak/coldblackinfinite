@@ -70,6 +70,13 @@ static class GalaxyTests
             s.JumpDest = StarSystem.Home; s.Fuel = s.FuelMax; Clear(w, s); Run(w, 0.1); w.ToggleJump(s); Run(w, JumpDrive.Charge + JumpDrive.Transit + 1); Is(s.SysId == StarSystem.Home && s.Jumping == 0, "did not get home");
             Is(w.Systems[StarSystem.Home].Awake && !w.Systems["s1"].Awake, "the wrong system asleep"); Is(econ.NextTick > w.Now - 61, $"home's economy did not catch up: next tick {econ.NextTick:0}, now {w.Now:0}"); Is(Math.Abs(st.Target[g] - st.Stock[g]) < gap0 || gap0 < 2, "the shelves did not settle while home slept");
         });
+        T("traffic control: coming up on a station at the next star, its power's control hails the ship, even a power already heard at home", () =>
+        {
+            var w = New(); Quiet(w); var p = w.Players[0]; Sit(w, p); var s = w.Mine(p)!; s.Fuel = s.FuelMax; s.JumpDest = "s1"; Clear(w, s); Run(w, 0.1); w.ToggleJump(s); Run(w, JumpDrive.Charge + JumpDrive.Transit + 1); Is(s.SysId == "s1", "did not jump");
+            var st = w.Systems["s1"].Sys.Sites.First(x => x.Def == "station" && x.Ground == ""); var (at, v) = w.SiteNow[st.Id]; s.Pos = at + new D3(30000, 4000, 0); s.Vel = s.RefVel = v; w.Moved(s); p.Space = StarSystem.Home + "/" + st.Faction;
+            var heard = new List<string>(); for (int i = 0; i < 60 * 3; i++) { w.Tick(); heard.AddRange(w.Events.Where(e => e.Kind == "radio" && e.Who == p.Id).Select(e => e.Text)); w.Events.Clear(); }
+            Is(heard.Any(h => h.StartsWith(st.Name + " control")), $"no hail from {st.Name} ({st.Faction}): {string.Join(" | ", heard)}");
+        });
         T("sleeping costs nothing: a system with nobody in it is not ticked", () =>
         {
             var w = New(); Quiet(w); var s = w.Ships[0]; s.Fuel = s.FuelMax; s.JumpDest = "s1"; Clear(w, s); Run(w, 0.1); w.ToggleJump(s); Run(w, JumpDrive.Charge + JumpDrive.Transit + 1); Is(s.SysId == "s1", "did not jump");

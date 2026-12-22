@@ -22,7 +22,7 @@ public static class SaveUpgrade
         static IEnumerable<JsonObject> Each(JsonNode? a) => (a as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>();
         static void Fix(JsonNode? o, params string[] fields) { if (o != null) foreach (var f in fields) if (o[f] is { } v) o[f] = Full((string)v!); }
         static void Keys(JsonObject d, string field) { if (d[field] is not JsonObject old) return; var n = new JsonObject(); foreach (var (k, v) in old) n[Full(k)] = v?.DeepClone(); d[field] = n; }
-        static void Job(JsonObject c) { c["Id"] = Full("c" + (int)c["Id"]!); Fix(c, "From", "To", "Site"); }
+        static void Job(JsonObject c) { c["Id"] = c["Id"] is JsonValue v && v.TryGetValue<int>(out var n) ? Full("c" + n) : Full((string)c["Id"]!); Fix(c, "From", "To", "Site"); if (c["Stops"] is JsonArray st) for (int i = 0; i < st.Count; i++) st[i] = Full((string)st[i]!); }   /* faction jobs, ids and stops, only in saves made since: kept whole */
 
         foreach (var p in Each(d["Players"])) Fix(p, "Frame", "TermAt");
         foreach (var s in Each(d["Ships"])) Fix(s, "Target", "DockedAt");

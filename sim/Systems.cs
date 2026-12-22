@@ -20,7 +20,7 @@ public class SysSave { public string Id = ""; public Economy Econ = new(); publi
 public partial class StarSystem
 {
     /// <summary>The powers that own stations, as the generator names them. Systems other than home take theirs from this list by name.</summary>
-    public static readonly string[] Factions = { "Concord Authority", "Halcyon Charter", "Hollow Republics", "Vanguard Protectorate" };
+    public static string[] Factions => Civ.Flags;
     /// <summary>A system other than home, built from its star: its ground ids carry its id, and its stations are owned by powers shuffled from the same list.</summary>
     public static StarSystem Of(Star star)
     {
