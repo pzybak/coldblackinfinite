@@ -63,7 +63,7 @@ public partial class World
         p.Look = Math.Clamp(p.Look + i.LookX, -2.6, 2.6); p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.3, 1.2); p.Walking = false; p.Up = D3.Up; p.Crouched = false;
         int gb = GroundBody(p.Frame); double g = gb >= 0 ? GroundG(gb) : 9.81, grip = RoverGrip * g; var k = v.Def;
         var f = (p.Rot * D3.Forward).With(1, 0); f = f.Length < 1e-3 ? D3.Forward : f.Norm(); var right = f.Cross(D3.Up); double sp = p.Vel.Dot(f), side = p.Vel.Dot(right), vy = p.Vel.Y; bool down = p.Grounded > 0;
-        double th = v.Battery > 0 ? Math.Clamp(-i.Z, -1, 1) : 0, steer = Math.Clamp(-i.X, -1, 1);
+        double th = v.Battery > 0 ? Math.Clamp(-i.Z, -1, 1) : 0, steer = Math.Clamp(-i.X, -1, 1); var rot0 = p.Rot;
         if (down)
         {
             double a; if (i.Jump) a = -Math.Sign(sp) * Math.Min(grip, k.Brake);
@@ -73,17 +73,18 @@ public partial class World
             double slope = (p.Rot * D3.Forward).Y; bool go = th != 0 && !i.Jump; a -= g * slope; if (!go) a -= Math.Sign(sp) * 0.15; double was = sp; sp += a * dt;
             if (Math.Abs(g * slope) < grip && (was != 0 && (!go || Math.Sign(th) != Math.Sign(was)) && Math.Sign(sp) != Math.Sign(was) || was == 0 && !go)) sp = 0;   /* brakes and rolling bring it to a stop and hold it there, unless the slope is too steep for the tyres */
             double yaw = sp * Math.Tan(steer * 0.55 / (1 + Math.Abs(sp) / 6)) / (2 * k.HalfBase); if (Math.Abs(sp * yaw) > grip) yaw = Math.Sign(yaw) * grip / Math.Max(0.1, Math.Abs(sp));   /* round a bend only as fast as the tyres hold */
-            side -= Math.Sign(side) * Math.Min(Math.Abs(side), grip * dt); p.Rot = (Quat.Axis(D3.Up, yaw * dt) * p.Rot).Norm(); f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up);
+            side -= Math.Sign(side) * Math.Min(Math.Abs(side), grip * dt); rot0 = p.Rot; p.Rot = (Quat.Axis(D3.Up, yaw * dt) * p.Rot).Norm(); f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up);
         }
         var mv = (f * sp + right * side) * dt; var to = p.Pos + new D3(mv.X, 0, mv.Z);
-        if (mv.LengthSq > 1e-12 && RoverBlocked(p, v, to, f, right) is { } why)
-        {   // into something: it stops dead
-            if (Math.Abs(sp) > 2) { Event("rover_bump", p.Id, Math.Min(1, Math.Abs(sp) / 10)); if (Math.Abs(sp) > 9) Hurt(p, "torso", (Math.Abs(sp) - 9) * 6, "a rover crash"); } sp = side = 0; to = p.Pos;
+        if (mv.LengthSq > 1e-12 && RoverBlocked(p, v, to, f, right, down, true) is { } why)
+        {   // into something: it stops dead, and does not leap up off the ground at the speed it was climbing. A bank too steep to climb stops it without a crash
+            if (Math.Abs(sp) > 2) { Event("rover_bump", p.Id, Math.Min(1, Math.Abs(sp) / (why == "slope" ? 20 : 10))); if (Math.Abs(sp) > 9 && why != "slope") Hurt(p, "torso", (Math.Abs(sp) - 9) * 6, "a rover crash"); } sp = side = 0; to = p.Pos; if (down) vy = 0; p.Rot = rot0; f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up);   /* nor does it turn into what stopped it */
         }
         var (hfl, hfr, hrl, hrr) = Wheels(p.Frame, to, f, right, k); double ground = (hfl + hfr + hrl + hrr) / 4, y = p.Pos.Y;
         if (down && ground < y + vy * dt - g * dt * dt / 2 - 0.03 && vy >= -0.5) { vy -= g * dt; y += vy * dt; p.Grounded = 0; }   /* the ground falls away faster than it falls: off a crest */
         else if (down) { double lim = Math.Abs(sp) * 0.8 + 0.5; vy = Math.Clamp((ground - y) / dt, -lim, lim); y = ground; p.Grounded = 3; }
-        else { vy -= g * dt; y += vy * dt; if (y <= ground) { if (vy < -7) Hurt(p, "torso", (-vy - 7) * 5, "a rover landing"); if (vy < -2) Event("rover_bump", p.Id, Math.Min(1, -vy / 8)); y = ground; vy = 0; p.Grounded = 3; } }
+        else { vy -= g * dt; y += vy * dt; if (y <= ground) { var (o1, o2, o3, o4) = Wheels(p.Frame, p.Pos, f, right, k); double hit = (ground - (o1 + o2 + o3 + o4) / 4) / dt - vy;   /* how fast it comes down onto the ground, not how fast it falls: onto a slope falling away as fast is no landing at all */
+            if (hit > 7) Hurt(p, "torso", (hit - 7) * 5, "a rover landing"); if (hit > 2) Event("rover_bump", p.Id, Math.Min(1, hit / 8)); y = ground; vy = 0; p.Grounded = 3; } }
         p.Pos = new(to.X, y, to.Z); p.Vel = f * sp + right * side + D3.Up * vy;
         if (p.Grounded > 0)
         {   // sit on the four wheels
@@ -98,16 +99,21 @@ public partial class World
         double H(double x, double z) { var q = c + f * z + right * x; var h = Floor(frame, q); return double.IsFinite(h) ? h : c.Y; }
         return (H(-k.HalfTrack, k.HalfBase), H(k.HalfTrack, k.HalfBase), H(-k.HalfTrack, -k.HalfBase), H(k.HalfTrack, -k.HalfBase));
     }
+    /// <summary>What stops the vehicle somebody drives from going on half a metre the way it faces, or null: for the career bot's reports.</summary>
+    public string? RoverAhead(Player p) { if (RoverOf(p) is not { } v) return null; var f = (p.Rot * D3.Forward).With(1, 0); if (f.Length < 1e-3) return null; f = f.Norm(); return RoverBlocked(p, v, p.Pos + f * 0.5, f, f.Cross(D3.Up), p.Grounded > 0, true); }
     /// <summary>Why a rover cannot go to a point of its frame: a wall, a ship, another rover, a step or a slope too steep, water. Null if it can.</summary>
-    string? RoverBlocked(Player p, Rover v, D3 to, D3 f, D3 right)
+    /// <param name="away">Driving: a wall, a ship or another vehicle it is already too near stops it only going nearer, so it can always back off.</param>
+    string? RoverBlocked(Player p, Rover v, D3 to, D3 f, D3 right, bool down = true, bool away = false)
     {
         var k = v.Def; var (a0, b0, c0, d0) = Wheels(p.Frame, p.Pos, f, right, k); var (a1, b1, c1, d1) = Wheels(p.Frame, to, f, right, k); double run = new D3(to.X - p.Pos.X, 0, to.Z - p.Pos.Z).Length;
-        if (Math.Max(Math.Max(a1 - a0, b1 - b0), Math.Max(c1 - c0, d1 - d0)) > k.Step * Math.Max(1, run * 4)) return "step";
-        if ((a1 + b1 + c1 + d1 - a0 - b0 - c0 - d0) / 4 > run * Math.Tan(k.Slope * Math.PI / 180) + 0.002) return "slope";
+        double over = down ? 0 : Math.Max(0, p.Pos.Y - (a0 + b0 + c0 + d0) / 4);   /* in the air off a crest: only ground rising past its wheels stops it, not the slope under them */
+        if (Math.Max(Math.Max(a1 - a0, b1 - b0), Math.Max(c1 - c0, d1 - d0)) > over + k.Step * Math.Max(1, run * 4)) return "step";
+        if (down && run > 1e-9) { double span = Math.Max(run, 0.5); var (a2, b2, c2, d2) = run >= 0.5 ? (a1, b1, c1, d1) : Wheels(p.Frame, p.Pos + (to - p.Pos).With(1, 0) / run * span, f, right, k); if ((a2 + b2 + c2 + d2 - a0 - b0 - c0 - d0) / 4 > span * Math.Tan(k.Slope * Math.PI / 180) + 0.002) return "slope"; }   /* measured over half a metre at least, so the ground's finest grain does not stop it at a crawl where it climbs at speed */
+        { double mid = Floor(p.Frame, to); if (double.IsFinite(mid) && mid > Math.Max(p.Pos.Y, (a1 + b1 + c1 + d1) / 4) + k.Body.Min.Y + 0.1 && mid > Floor(p.Frame, to, false) + 0.05 && mid > Floor(p.Frame, p.Pos)) return "rock"; }   /* a boulder between the wheels, higher than the belly (the ground itself it rides over); off one it may go */
         int gb = GroundBody(p.Frame); var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * to;
         if (gb >= 0 && Sys.Bodies[gb].Land is { HasSea: true } land && land.Height(BodyRot(gb, BodyAt).Inv() * (wp - BodyNow[gb]).Norm()) < land.Sea + 0.3) return "water";
-        GatherAt(p.Frame, to, 4); double zl = k.Body.Max.Z - 0.2, wd = Math.Max(k.HalfTrack, k.Body.Max.X); foreach (var z in new[] { -zl, 0.0, zl }) { var c = to + f * z + D3.Up * 0.75; foreach (var b in _near) if (b.Max.Y > to.Y + k.Step && b.Min.Y < to.Y + 2.2 && b.Grow(wd).Has(c)) return "wall"; }   /* a floor under the wheels, or a ceiling over the driver, is no wall */
-        foreach (var s in Ships) if ((s.Landed || s.Dock == DockState.Docked) && !s.Destroyed && (s.Pos - wp).LengthSq < 80 * 80) foreach (var z in new[] { -zl, 0.0, zl }) if (EnvGap(s, fp + fr * (to + f * z + D3.Up * 0.75)) < wd) return "ship";
+        GatherAt(p.Frame, to, 4); double zl = k.Body.Max.Z - 0.2, wd = Math.Max(k.HalfTrack, k.Body.Max.X); foreach (var z in new[] { -zl, 0.0, zl }) { var c = to + f * z + D3.Up * 0.75; var cw = p.Pos + f * z + D3.Up * 0.75; foreach (var b in _near) if (b.Max.Y > to.Y + k.Step && b.Min.Y < to.Y + 2.2 && b.Grow(wd).Has(c) && !(away && (b.Closest(c) - c).Length > (b.Closest(cw) - cw).Length)) return "wall"; }   /* a floor under the wheels, or a ceiling over the driver, is no wall */
+        foreach (var s in Ships) if ((s.Landed || s.Dock == DockState.Docked) && !s.Destroyed && (s.Pos - wp).LengthSq < 80 * 80) foreach (var z in new[] { -zl, 0.0, zl }) { double gap = EnvGap(s, fp + fr * (to + f * z + D3.Up * 0.75)); if (gap < wd && !(away && gap > EnvGap(s, fp + fr * (p.Pos + f * z + D3.Up * 0.75)))) return "ship"; }
         foreach (var o in Rovers) if (o != v && o.Rider == "" && RoverPose(o).pos is var op && (op - wp).Length < 3.2 && (op - wp).Dot(fr * f) > 0) return "rover";
         return null;
     }
