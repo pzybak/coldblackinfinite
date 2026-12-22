@@ -42,7 +42,7 @@ public partial class World
     /// <summary>Takes one big thing out of the hold and into the player's hands.</summary>
     bool Unstow(Player p, Dictionary<string, int> from, string id)
     {
-        if (VehicleDef.IsVehicle(id)) return Deploy(p, from, id); if (p.Load != null) { Tell(p, "Your hands are full"); return false; } if (from.GetValueOrDefault(id) < 1) return false; Add(from, id, -1); p.Load = new() { Big = id, Items = new() { [id] = 1 } }; Tell(p, $"{Items.Get(id).Name} in hand. C puts it down"); Event("pick", p.Id, 1); return true;
+        if (VehicleDef.IsVehicle(id)) return Deploy(p, from, id); if (p.Load != null) { Tell(p, "Your hands are full"); return false; } if (from.GetValueOrDefault(id) < 1) return false; Add(from, id, -1); p.Load = new() { Big = id, Items = new() { [id] = 1 } }; Tell(p, $"{Items.Get(id).Name} in hand. {{key:alt}} puts it down"); Event("pick", p.Id, 1); return true;
     }
     static bool HandsFull(Fx k) => k is not (Fx.DoorPanel or Fx.AirlockPanel or Fx.Hold or Fx.Ore);
 }
