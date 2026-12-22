@@ -97,7 +97,7 @@ public partial class World
     // ---------------------------------------------------------------- landing clearance
     public void RequestDock(Ship s)
     {
-        if (Mirror) return;
+        if (Mirror || Hailed(s)) return;
         var st = Site(s.Target); if (st?.Def != "station") st = Nearest(s.Pos, DockRange); if (st?.Def != "station") { Say(s, "No station in range"); return; }
         if ((SiteNow[st.Id].pos - s.Pos).Length > DockRange) { Say(s, $"Too far from {st.Name}. Clearance is given within {DockRange / 1000:0} km"); return; }
         if (Barred(Who(s.Owner), st) is { } no) { if (!Recent(s.Id + "barred", 20)) Say(s, no); return; }

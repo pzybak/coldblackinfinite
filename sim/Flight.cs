@@ -15,7 +15,7 @@ public partial class World
     public D3 TargetPos(Ship s) => s.Target == "" ? s.Pos : PosOf(s.Target);
     /// <summary>Attitude of a site. Stations hold still; wrecks drift at whatever angle they were left at.</summary>
     public Quat SiteRot(SiteDef s, bool next = false) { if (s.Ground != "" && Spot(s.Ground) is { } g) return GroundPose(g, next).rot; if (s.Def == "station") return Quat.Identity; var r = new Rng(s.Seed); return Quat.FromVec(new(r.Int(-90, 90) / 100.0, r.Int(-150, 150) / 100.0, r.Int(-60, 60) / 100.0)); }
-    public StructureDef DefOf(SiteDef s) => s.Def switch { "station" => StructureDef.StationOf(s.Type), "wreck" => StructureDef.WreckOf(s.Id), "outcrop" => PlaceDef(PlaceOf(s.Id)!), _ => Fields.TryGetValue(s.Id, out var f) ? f : Fields[s.Id] = StructureDef.Field(s.Seed, s.Type == StarSystem.RichField) };
+    public StructureDef DefOf(SiteDef s) => s.Def switch { "station" => StructureDef.StationOf(s.Type), "wreck" => StructureDef.WreckOf(s.Id), "outcrop" => PlaceDef(PlaceOf(s.Id)!), "beacon" or "pod" or "cache" => FindDef(s), _ => Fields.TryGetValue(s.Id, out var f) ? f : Fields[s.Id] = s.Type == FindSeam ? StructureDef.Seam(s.Seed) : StructureDef.Field(s.Seed, s.Type == StarSystem.RichField) };
 
     public SiteDef? Nearest(D3 p, double within) { SiteDef? best = null; foreach (var s in Sys.Sites) { var d = (SiteNow[s.Id].pos - p).Length; if (d < within) { within = d; best = s; } } return best; }
 
@@ -182,7 +182,7 @@ public partial class World
     /// <summary>For a place on the ground: how high over it, in supercruise floors, supercruise is aimed, how near that the drive is dropped, and within how far of it a ship already low over its body flies the rest without the drive.</summary>
     public const double OverAt = 1.1, OverRange = 250000, OverDrop = 6000;
     /// <summary>Where the autopilot stops for a target, in the target's own axes, and the radius it keeps clear of.</summary>
-    static (D3 p, double clear) Standoff(SiteDef t) => t.Def switch { "station" => (new(0, 200, 0), 170), "wreck" => (new(34, 2, 6), 30), _ => (new(0, 85, 0), 70) };
+    static (D3 p, double clear) Standoff(SiteDef t) => t.Def switch { "station" => (new(0, 200, 0), 170), "wreck" => (new(34, 2, 6), 30), "beacon" => (new(0, 45, 80), 70), "pod" => (new(0, 12, 26), 14), "cache" => (new(0, 10, 30), 12), _ => (new(0, 85, 0), 70) };
     /// <summary>Out on the way, a ship lying in the autopilot's path (one parked there, its owner gone, or simply stopped, or a trader coming or going that has stopped to let her by) is gone round rather than pushed against: slow toward it and slide sideways off its line.</summary>
     D3 Around(Ship s, D3 want, SiteDef? near)
     {

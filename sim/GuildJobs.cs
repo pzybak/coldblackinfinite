@@ -29,7 +29,7 @@ public partial class World
     /// <summary>Whether a guild survey job is done: the pilot holds a survey of its system with enough worlds scanned and set down on.</summary>
     public bool Explored(Player p, Contract c) { var (seen, landed) = Surveyed(p, c.Site); return seen >= c.Qty && landed >= c.Land; }
     /// <summary>Whether a job can be handed in at this station: its own desk, or any guild desk for a guild survey.</summary>
-    public bool HandsInAt(Contract c, string sid) => c.To == sid || c.Kind == "explore" && Guild(sid);
+    public bool HandsInAt(Contract c, string sid) => c.To == sid || c.Kind == "passage" || c.Kind == "explore" && Guild(sid);
     /// <summary>What is left to do of a guild survey, for the objective and the contracts page.</summary>
     public string ExploreTodo(Player p, Contract c)
     {

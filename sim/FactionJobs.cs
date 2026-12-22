@@ -40,7 +40,7 @@ public partial class World
         {
             case "patrol":
                 {   // fly past two to four places and log the transponders there, then report back
-                    var places = SitesOf(site.Id).Where(x => x.Ground == "" && x.Id != site.Id && x.Def is "station" or "field" or "wreck").ToList(); if (places.Count < 2) return false; int k = (int)r.Int(2, Math.Min(4, places.Count));
+                    var places = SitesOf(site.Id).Where(x => x.Ground == "" && x.Id != site.Id && x.Def is "station" or "field" or "wreck" && !IsFind(x.Id)).ToList(); if (places.Count < 2) return false; int k = (int)r.Int(2, Math.Min(4, places.Count));
                     for (int i = places.Count - 1; i > 0; i--) { int j = (int)r.Int(0, i); (places[i], places[j]) = (places[j], places[i]); }
                     c.Kind = "patrol"; c.Stops = places.Take(k).Select(x => x.Id).ToList(); c.Site = c.Stops[0]; c.Qty = k; c.To = site.Id; c.Pay = (int)(600 + k * 450 + r.Int(0, 300));
                     c.Title = $"Patrol for {f.Short}: log transponders at {string.Join(", ", c.Stops.Take(k - 1).Select(NameOf))} and {NameOf(c.Stops[^1])}"; return true;
@@ -59,7 +59,7 @@ public partial class World
                 }
             case "insure":
                 {   // the underwriters want the recorder of a wreck
-                    var wrecks = SitesOf(site.Id).Where(x => x.Def == "wreck" && x.Ground == "").ToList(); if (wrecks.Count == 0) return false; var w = r.Pick(wrecks);
+                    var wrecks = SitesOf(site.Id).Where(x => x.Def == "wreck" && x.Ground == "" && !IsFind(x.Id)).ToList(); if (wrecks.Count == 0) return false; var w = r.Pick(wrecks);
                     c.Kind = "salvage"; c.Site = w.Id; c.To = site.Id; c.Pay = (int)(r.Int(32, 52) * 100); c.Title = $"Charter underwriters: recover the flight recorder from {w.Name[10..]}"; return true;
                 }
             case "requisition":

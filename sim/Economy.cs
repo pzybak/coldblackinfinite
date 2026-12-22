@@ -257,9 +257,9 @@ public partial class Economy
             c.Kind = "supply"; c.Good = R.Pick(big); c.To = s.Id; c.Qty = 1; c.Pay = (int)(Items.Get(c.Good).Price * 1.45 + R.Int(2, 6) * 100); c.Title = $"Salvage a {Items.Get(c.Good).Name.ToLower()} for {site.Name}";
         }
         else if (roll >= 46 && roll < 60 && Ground != null && Ground(site, R, c)) { }   // work on the ground of a body
-        else if (roll < 46 && sys.Sites.Any(x => x.Def == "wreck"))
+        else if (roll < 46 && sys.Sites.Any(x => x.Def == "wreck" && !World.IsFind(x.Id)))
         {
-            var w = R.Pick(sys.Sites.Where(x => x.Def == "wreck").ToList()); c.Kind = "salvage"; c.Site = w.Id; c.To = s.Id; c.Pay = (int)R.Int(26, 44) * 100; c.Title = $"Recover the flight recorder from {w.Name[10..]}";
+            var w = R.Pick(sys.Sites.Where(x => x.Def == "wreck" && !World.IsFind(x.Id)).ToList()); c.Kind = "salvage"; c.Site = w.Id; c.To = s.Id; c.Pay = (int)R.Int(26, 44) * 100; c.Title = $"Recover the flight recorder from {w.Name[10..]}";
         }
         else if (roll >= 60 && roll < 72 && LiftDown(sys, s, site, c)) { }   // a camp on a moon running short of what this place makes
         else if (!HaulFrom(sys, s)) Want(sys, s, site, c);   /* nowhere to haul to and nothing to haul: something it uses, wanted */

@@ -47,7 +47,7 @@ public partial class World
     public void ToClinic(Player p, string station) { var d = DefOf(Site(station)!); p.Frame = station; p.Pos = d.Clinic; p.Rot = Quat.Axis(D3.Up, d.ClinicYaw); p.Pitch = 0; p.Up = D3.Up; p.Vel = D3.Zero; p.Walking = true; p.Crouched = p.Seated = false; }
 
     /// <summary>A ship nobody can be looking after: its owner is offline and nobody is aboard. It is shut down and keeps its place until somebody comes.</summary>
-    public bool Parked(Ship s) { if (Unclaimed(s)) return true; if (s.Owner == "" || s.Dock is not (DockState.Free or DockState.Docked or DockState.Stored) || Who(s.Owner) is not { Online: false }) return false; foreach (var p in People) if (p.Frame == s.Id || s.Dock == DockState.Docked && p.Frame == s.DockedAt && RoomOf(p).ship == s) return false; return true; }
+    public bool Parked(Ship s) { if (Unclaimed(s) || Distressed(s)) return true; if (s.Owner == "" || s.Dock is not (DockState.Free or DockState.Docked or DockState.Stored) || Who(s.Owner) is not { Online: false }) return false; foreach (var p in People) if (p.Frame == s.Id || s.Dock == DockState.Docked && p.Frame == s.DockedAt && RoomOf(p).ship == s) return false; return true; }
     void Hold(Ship s, double dt)
     {
         if (s.Landed) { Sit(s, dt); return; } s.AngVel = s.Felt = D3.Zero; s.Warn = null; if (s.Dock != DockState.Free) { var (at, v) = SiteNext[s.DockedAt]; s.Vel = s.RefVel = v; s.Pos = at + (s.Dock == DockState.Docked ? SiteRot(Site(s.DockedAt)!) * BayOf(s).Ship : D3.Zero); if (s.Dock == DockState.Docked) s.Rot = SiteRot(Site(s.DockedAt)!) * BayOf(s).Rot; return; }
@@ -67,7 +67,7 @@ public partial class World
         if (key.StartsWith("drop")) return Drops.FirstOrDefault(d => "drop" + d.Id == key) is { Owner: { Length: > 0 } o } && !May(p, o) ? $"belongs to {Who(o)?.Name}" : null;
         if (Ship_(frame) is not { } s || May(p, s.Owner)) return null; var x = key.StartsWith("leaf") || key.StartsWith("crate") || key.StartsWith("fire") || key.StartsWith("fault") ? null : s.Def.Fix(key); if (Open(key, x)) return null;
         if ((key.StartsWith("leaf") || x?.Kind is Fx.DoorPanel or Fx.AirlockPanel) && RoomOf(p) is var (inside, room) && inside == s && room >= 0) return null;
-        return Unclaimed(s) ? $"{s.Name}: locked from inside" : $"{s.Name} belongs to {Who(s.Owner)?.Name ?? "somebody else"}";
+        return Unclaimed(s) || Distressed(s) ? $"{s.Name}: locked from inside" : $"{s.Name} belongs to {Who(s.Owner)?.Name ?? "somebody else"}";
     }
     /// <summary>Everybody hears it: the radio is open.</summary>
     void Chat(Player p, string text) { text = new string((text ?? "").Where(c => !char.IsControl(c)).Take(MaxChat).ToArray()).Trim(); if (text != "") foreach (var q in People) Event("chat", q.Id, q == p ? 1 : 0, $"{p.Name}\n{text}"); }

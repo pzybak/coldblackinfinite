@@ -43,7 +43,7 @@ public partial class World
     {
         string pre = id + "/"; bool In(string frame) => frame != "" && SysOf(frame) == id;
         return Ships.Any(s => s.SysId == id) || People.Any(p => SysOf(p) == id) || Rovers.Any(r => In(r.Frame)) || Modules.Any(m => In(m.Frame)) || Rigs.Any(r => In(r.Site)) || Drops.Any(d => In(d.Frame))
-            || Players.Any(p => p.Jobs.Any(c => In(c.To) || In(c.From) || In(c.Site))) || Turns.Keys.Any(k => k.StartsWith(pre)) || _ahead.ContainsKey(id);
+            || Players.Any(p => p.Jobs.Any(c => In(c.To) || In(c.From) || In(c.Site))) || Turns.Keys.Any(k => k.StartsWith(pre)) || _ahead.ContainsKey(id) || Finds.Any(f => f.Sys == id);
     }
     /// <summary>Once a game minute: systems asleep longer than <see cref="ForgetAfter"/> with nothing in them are forgotten.</summary>
     void Forget()

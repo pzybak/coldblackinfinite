@@ -19,7 +19,7 @@ public partial class World
         {
             var s = Sys.Wander(slot[..2], int.Parse(slot[2..]), turn, LocalId(slot, turn)); int i = Sys.Sites.FindIndex(x => SlotOf(x.Id).slot == slot); if (i >= 0) Sys.Sites[i] = s; else Sys.Sites.Add(s);
         }
-        _targets = null;
+        Replant(); _targets = null;
     }
     bool Spent(SiteDef s) { if (s.Def == "wreck") return WreckAt(s.Id) is { } w && Picked(w); double all = 0, left = 0; foreach (var f in DefOf(s).Fixtures) if (f.Kind == Fx.Ore) { all += OreMax(f); left += TopLeft(s.Id, f); } return left < all * 0.12; }
     bool InUse(SiteDef s) { if (RigsAt(s.Id).Count > 0 || Players.Any(p => p.Jobs.Any(c => c.Site == s.Id))) return true; var at = SiteNow[s.Id].pos; return People.Any(p => p.Frame == s.Id) || Ships.Any(x => !x.Destroyed && x.SysId == SysHere && !Unclaimed(x) && (x.Dock == DockState.Free && (x.Pos - at).Length < Nearby)); }
@@ -30,7 +30,7 @@ public partial class World
         int want = SlotsWanted;
         foreach (var kind in new[] { "wk", "fd" })
         {
-            var here = Sys.Sites.Where(s => s.Def == (kind == "wk" ? "wreck" : "field")).ToList(); int good = 0; foreach (var s in here) { if (!Spent(s)) { good++; continue; } if (RigsAt(s.Id).Count > 0) continue; if (!InUse(s)) Turn(s); good++; }   // somebody still there will leave soon; machines may stand for ever
+            var here = Sys.Sites.Where(s => s.Def == (kind == "wk" ? "wreck" : "field") && !IsFind(s.Id)).ToList(); int good = 0; foreach (var s in here) { if (!Spent(s)) { good++; continue; } if (RigsAt(s.Id).Count > 0) continue; if (!InUse(s)) Turn(s); good++; }   // somebody still there will leave soon; machines may stand for ever
             if (good < Sys.Wanted(kind, want) && here.Count < MostSlots) { var slot = kind + here.Count; Turns[TurnKey(slot)] = 0; var s = Sys.Wander(kind, here.Count, 0, slot); Sys.Sites.Add(s); Open(s); }
         }
     }

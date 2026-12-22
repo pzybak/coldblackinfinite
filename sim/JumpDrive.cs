@@ -54,7 +54,7 @@ public partial class World
             Leap(s, 0); return true;
         }
         if (s.JumpT < JumpDrive.Transit) return true;
-        s.Jumping = 0; s.JumpT = 0; Event("jump", s.Id, 0); Say(s, $"Arrived in the {Sys.Name} system. {(s.JumpDest == s.SysId ? "Course complete" : $"{RouteOf(s)?.Count ?? 0} jumps to go")}"); if (s.JumpDest == s.SysId) { s.JumpDest = ""; CourseOn(s); } return false;
+        s.Jumping = 0; s.JumpT = 0; Event("jump", s.Id, 0); Say(s, $"Arrived in the {Sys.Name} system. {(s.JumpDest == s.SysId ? "Course complete" : $"{RouteOf(s)?.Count ?? 0} jumps to go")}"); Sensed(s);   /* only a real jump: the console's star does not roll for finds */ if (s.JumpDest == s.SysId) { s.JumpDest = ""; CourseOn(s); } return false;
     }
     /// <summary>The moment of the jump, the drive charged: the fuel burned and the ship gone to the next star, in her place in a convoy's formation.</summary>
     void Leap(Ship s, int slot, JumpDrive.Leg? leg = null)

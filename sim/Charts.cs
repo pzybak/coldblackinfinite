@@ -1,7 +1,7 @@
 namespace ColdBlack.Sim;
 
 /// <summary>What one pilot has seen of a system nobody has charted, not yet sold: the star itself, the worlds passed close enough to scan, and those set down on.</summary>
-public class Survey { public string Star = ""; public double At; public List<int> Seen = new(), Landed = new(); }
+public class Survey { public string Star = ""; public double At; public List<int> Seen = new(), Landed = new(); /* lost probes' data caches read there (sim/FindWork.cs) */ public int Caches; }
 /// <summary>A system on everyone's chart: who sold its data first, when, and the worlds known there from every survey sold since.</summary>
 public class Discovery { public string By = ""; public double At; public List<int> Seen = new(), Landed = new(); }
 
@@ -35,7 +35,7 @@ public partial class World
     {
         var s = Stars.Get(v.Star); if (s == null) return 0; Discovered.TryGetValue(v.Star, out var d);
         int worlds = v.Seen.Count(i => d == null || !d.Seen.Contains(i)), ground = v.Landed.Count(i => d == null || !d.Landed.Contains(i));
-        double pay = (d == null ? ChartPay : ChartPay * ChartedShare) + worlds * WorldPay + ground * LandPay; return (int)Math.Round(pay * (1 + (s.Ly - Stars.Home.Ly).Length * PayPerLy) / 10) * 10;
+        double pay = (d == null ? ChartPay : ChartPay * ChartedShare) + worlds * WorldPay + ground * LandPay + v.Caches * CachePay; return (int)Math.Round(pay * (1 + (s.Ly - Stars.Home.Ly).Length * PayPerLy) / 10) * 10;
     }
     Survey SurveyOf(Player p, string star) { var v = p.Surveys.FirstOrDefault(x => x.Star == star); if (v == null) { v = new Survey { Star = star, At = Now }; p.Surveys.Add(v); } return v; }
 
