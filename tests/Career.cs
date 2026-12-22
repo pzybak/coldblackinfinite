@@ -17,7 +17,7 @@ static partial class Career
         {
             for (int i = 0; i < runs.Count; i++) if (live[i]) { try { w.Viewer = ids[i]; w.Look();   /* each bot sees its own system, as its own client would */ bots[i].Feed(); live[i] = runs[i].MoveNext(); } catch (Exception ex) { Bad($"Bot{i + 1} threw: {ex.GetType().Name}: {ex.Message} at {ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}"); live[i] = false; } }   /* a bug in the bot or in the sim it calls: noted, and that bot stops */
             w.Viewer = ""; w.Look();
-            if (w.Now % 20 < World.Dt / 2) { ring.Enqueue((w.Now, w.Save())); while (ring.Count > 5) ring.Dequeue(); }
+            if ((long)(w.Now / 20) != (long)((w.Now - World.Dt) / 20)) { ring.Enqueue((w.Now, w.Save())); while (ring.Count > 5) ring.Dequeue(); }
             try { w.Tick(); } catch (Exception ex) { Bad($"the world threw: {ex.GetType().Name}: {ex.Message} at {ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}"); break; }
             foreach (var e in w.Events) if (e.Kind == "msg") foreach (var b in bots) b.Heard(e); w.Events.Clear();   // as the host does, each tick
             if ((int)(w.Now / 86400) != day && bots.All(b => b.Between))   // once a day, with nobody in the middle of a stop: the summary, the save, the economy
