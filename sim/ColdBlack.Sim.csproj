@@ -10,5 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets/**/*" LogicalName="%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="ColdBlack.Tests" />
   </ItemGroup>
 </Project>

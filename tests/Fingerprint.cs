@@ -1,0 +1,28 @@
+using System.Security.Cryptography; using System.Text; using ColdBlack.Sim;
+
+/// <summary>Hashes of what the world comes to in a few fixed runs: systems built and primed, woken after a day asleep, and bots trading and jumping across several systems.
+/// Run it before and after a change meant only to make things faster: the lines must match. `dotnet run -c Release --project tests -- --fingerprint [SEED]`.</summary>
+static partial class Career
+{
+    static string Hash(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)))[..16];
+    static string Books(Economy e) => System.Text.Json.JsonSerializer.Serialize(e, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+    public static int Fingerprint(ulong seed)
+    {
+        var w = World.Create(seed, "Bot1", false, true); var stars = w.Stars.Near(w.Stars.Home, 30).Select(x => x.s).Take(12).ToList();
+        foreach (var s in stars) w.Build(s.Id); Console.WriteLine($"  built:  {Hash(string.Concat(stars.Select(s => Books(w.Systems[s.Id].Econ))))}");
+        Console.WriteLine($"  charts: {Hash(string.Concat(w.Stars.Near(w.Stars.Home, 30).Select(x => x.s).Skip(12).Take(20).Select(s => string.Join(";", w.Chart(s.Id)!.Sites.Where(x => x.Ground == "").Select(x => $"{x.Id} {x.Name} {x.Type} {x.Body} {x.Sma} {x.Faction}")))))}");
+        w.SetClock(w.Now + 86400); foreach (var s in stars) { w.Rouse(w.Systems[s.Id]); w.Systems[s.Id].Awake = false; } Console.WriteLine($"  woken:  {Hash(string.Concat(stars.Select(s => Books(w.Systems[s.Id].Econ))))}");
+        Console.WriteLine($"  world:  {Hash(w.Save())}");
+        // bots across four systems, two of them wandering from star to star, as the load test plays them but without the network
+        var v = World.Create(seed, "Bot1", false, true); for (int i = 2; i <= 8; i++) v.Join("Bot" + i).Online = true; var sys = new List<string> { StarSystem.Home }; foreach (var (s, _) in v.Stars.Near(v.Stars.Home, 60)) { if (sys.Count >= 4) break; if (Tradeable(v, s.Id)) sys.Add(s.Id); }
+        var bots = new List<Bot>(); for (int i = 0; i < v.Players.Count; i++)
+        {
+            var p = v.Players[i]; p.Admin = true; var id = sys[i % sys.Count]; if (id != StarSystem.Home) v.Submit(p.Id, new CCheat("star " + id)); v.Tick(); var l = Stations(v, id); v.Submit(p.Id, new CCheat("dock " + StarSystem.Local(l[i / sys.Count % l.Count].Id))); v.Submit(p.Id, new CCheat("fill")); v.Tick();
+            var ms0 = v.Mine(p)!; p.Credits = 20000; p.Frame = ms0.Id; p.Pos = ms0.Def.Stand; p.Walking = true; p.Seated = false; bots.Add(new Bot(() => v, p.Id, _ => { }) { First = l[(i / sys.Count + 1) % l.Count].Id, Roams = i % 4 == 3 ? 2 : 1, _abroad = i % 4 == 3 ? 1 : 0 });
+        }
+        var runs = bots.Select(b => b.Play().GetEnumerator()).ToList(); var live = runs.Select(_ => true).ToList(); double end = v.Now + 12 * 60;
+        while (v.Now < end) { for (int i = 0; i < runs.Count; i++) if (live[i]) { bots[i].Feed(); live[i] = runs[i].MoveNext(); } v.Events.Clear(); v.Tick(); }
+        Console.WriteLine($"  bots:   {Hash(v.Save())}  ({v.Systems.Count} systems, jumps {bots.Sum(b => b.Jumps)}, trips {bots.Sum(b => b.Trips)})");
+        return 0;
+    }
+}

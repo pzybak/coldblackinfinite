@@ -91,7 +91,7 @@ public partial class World
     public IEnumerable<SysState> Running => Systems.Values.Where(x => x.Awake);
 
     /// <summary>A system, built and its clock set if it has not been: its wrecks lived in and its economy run through the hours before anyone came, the same way a new world's is.</summary>
-    SysState Build(string id, Economy? books = null, double slept = double.NaN)
+    internal SysState Build(string id, Economy? books = null, double slept = double.NaN)
     {
         if (Systems.TryGetValue(id, out var x)) return x; var star = Stars.Get(id); if (star == null) return Systems[StarSystem.Home];
         x = Systems[id] = new SysState { Id = id, Sys = StarSystem.Of(star), Awake = false, Slept = double.IsNaN(slept) ? Now : slept }; var was = _here; _here = x;
@@ -110,7 +110,7 @@ public partial class World
         return x;
     }
     /// <summary>A new economy for a system, run through the ten hours before now so its shelves are stocked and its traders under way, as a new world's is.</summary>
-    Economy Prime(StarSystem sys)
+    internal Economy Prime(StarSystem sys)
     {
         var e = Economy.Create(sys); double t0 = Math.Floor(Now / 60) * 60 - 36000; foreach (var t in e.Traders) t.Eta = t.Leaves = t0 + e.R.Int(0, 3600);
         for (int i = 0; i < 600; i++) e.Tick(sys, t0 + i * 60); e.NextTick = t0 + 36000; while (e.NextTick < Now) e.NextTick += 60; foreach (var t in e.Traders) t.Eta = Math.Max(Now, t.Eta); return e;

@@ -55,8 +55,8 @@ static partial class Career
             // the opening, as the first hour leaves it: heater on its own circuit, gravity, the leak patched, the hold's valve open, in the pilot seat
             { var s = S; s.D("heater").Circuit = 1; foreach (var b in s.Breakers) b.Closed = true; foreach (var f in s.Faults.ToList()) s.Repair(f); foreach (var r in s.Rooms) r.Valve = 1; } foreach (var x in Wait(3)) yield return x;
             { var p = P; var f = S.Def.Fix("seat"); p.Pos = new(0.8, 0.05, -6.8); var v = f.Box.Center - p.Eye; p.Rot = Quat.Look(new D3(v.X, 0, v.Z), D3.Up); p.Pitch = Math.Atan2(v.Y, Math.Sqrt(v.X * v.X + v.Z * v.Z)); W.Submit(_id, new CInput(new() { Use = true })); }
-            foreach (var x in Wait(0.1)) yield return x; W.Submit(_id, new CInput(default)); foreach (var x in Wait(0.5)) yield return x; if (!P.Seated) { Bad("could not sit down"); yield break; }
-            bool ok = false; foreach (var x in Fly(Books(W).Stations[0].Id, r => ok = r)) yield return x; if (!ok) yield break;
+            foreach (var x in Wait(0.1)) yield return x; W.Submit(_id, new CInput(default)); foreach (var x in Wait(0.5)) yield return x; if (!P.Seated) { Bad($"could not sit down: frame {P.Frame} ship {S.Id} dock {S.Dock} asleep {P.Asleep} dead {P.Dead} walking {P.Walking} look {W.Look(P)?.Key}"); yield break; }
+            bool ok = false; foreach (var x in Fly(First ?? Books(W).Stations[0].Id, r => ok = r)) yield return x; if (!ok) yield break;
             while (!P.Dead)
             {
                 var st = St(Here);

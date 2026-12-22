@@ -22,6 +22,9 @@ if (args.Length > 1 && args[0] == "--ground") { var gb = Career.Trial(args[1], a
 if (args.Length > 0 && args[0] == "--career") return Career.Run(args.Length > 1 ? double.Parse(args[1]) : 3, args.Length > 2 ? ulong.Parse(args[2]) : 7, args.Length > 3 ? int.Parse(args[3]) : 1);
 if (args.Length > 0 && args[0] == "--soak") return Soak.Run(args.Length > 1 ? double.Parse(args[1]) : 10, args.Length > 2 ? int.Parse(args[2]) : 10, true).Count == 0 ? 0 : 1;
 if (args.Length >= 2 && args[0] == "--load") return Load.Run(args[1], args.Length > 2 ? int.Parse(args[2]) : 100, args.Length > 3 ? int.Parse(args[3]) : 40, args.Length > 4 ? args[4] : "");
+if (args.Length > 0 && args[0] == "--scale") return Career.Scale(args.Length > 1 ? int.Parse(args[1]) : 32, args.Length > 2 ? int.Parse(args[2]) : 16, args.Length > 3 ? double.Parse(args[3]) : 8, args.Length > 4 ? ulong.Parse(args[4]) : 7);
+if (args.Length > 0 && args[0] == "--hitches") return Career.Hitches(args.Length > 1 ? ulong.Parse(args[1]) : 7);
+if (args.Length > 0 && args[0] == "--fingerprint") return Career.Fingerprint(args.Length > 1 ? ulong.Parse(args[1]) : 7);
 /* `--part k/n` runs every n-th test from the k-th (from 0), so the suite can run as n processes side by side */
 int part = 0, parts = 1; { int pi = Array.IndexOf(args, "--part"); if (pi >= 0 && pi + 1 < args.Length) { var kn = args[pi + 1].Split('/'); part = int.Parse(kn[0]); parts = int.Parse(kn[1]); args = args.Where((_, i) => i != pi && i != pi + 1).ToArray(); } }
 int bad = 0, ok = 0, seen = 0; var filter = args.FirstOrDefault() ?? "";

@@ -59,6 +59,8 @@ public partial class World
     /// <summary>Systems worked out from the chart for their names and stations only, never run: for addresses in systems nobody has been to.</summary>
     readonly Dictionary<string, StarSystem> _charts = new();
     /// <summary>A system's stations and bodies without running it: the running one if it is built, else made from its star and kept.</summary>
+    /// <summary>How many systems are kept as charts only.</summary>
+    public int ChartCount => _charts.Count;
     public StarSystem? Chart(string id) { if (Systems.TryGetValue(id, out var x)) return x.Sys; if (_charts.TryGetValue(id, out var c)) return c; var star = Stars?.Get(id); return star == null ? null : _charts[id] = StarSystem.Of(star); }
 
     /// <summary>Gives the system being worked on the world's hooks into its economy.</summary>

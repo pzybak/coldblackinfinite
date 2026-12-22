@@ -11,7 +11,7 @@ static partial class Career
         /// <summary>Every dozen trips or so, a run to the next star: buy what sells better there, jump, dock, sell, buy what sells better at home, jump back and dock. Picks up the way home if a run broke off abroad.</summary>
         IEnumerable<bool> Abroad()
         {
-            bool ok = false;
+            bool ok = false; if (Roams != 0) { if (Roams == 2) foreach (var x in Roam()) yield return x; yield break; }   /* the load test's players: stay in their own system, or wander from star to star */
             if (S.SysId == StarSystem.Home)
             {
                 if (Trips < _abroad || Saving || P.Jobs.Count > 0 || S.Dock != DockState.Docked || P.Credits < 2000) yield break; _abroad = Trips + 12;
