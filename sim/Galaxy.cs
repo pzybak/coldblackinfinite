@@ -140,10 +140,13 @@ public static partial class JumpDrive
     /// <summary>Her mass now, tonnes: hull, what is in the hold, and the fuel in her tanks.</summary>
     public static double Mass(Ship s) => s.H.Mass + s.CargoBulk() * CargoTonnes + s.Fuel * FuelTonnes;
     /// <summary>The longest jump, light years, for a ship of this mass.</summary>
-    public static double Range(double mass) => Reach * Math.Cbrt(RefMass / Math.Max(1, mass));
+    public static double Range(double mass, double drive = 1) => Reach * drive * Math.Cbrt(RefMass / Math.Max(1, mass));
+    /// <summary>Her longest jump now, light years: her mass and her hull's drive.</summary>
+    public static double Range(Ship s) => Range(Mass(s), s.H.Drive);
     /// <summary>Fuel a jump of so many light years burns for a ship of this mass.</summary>
     public static double Fuel(double mass, double ly) => FuelPerLy * ly * mass / RefMass;
 
     /// <summary>One leg of a route.</summary>
-    public sealed record Leg(Star From, Star To, double Ly, double Fuel);
+    /// <summary>One jump of a route: from, to, how far, the fuel it burns, and whether she fills her tanks at its start (a station there sells fuel, and what is left would not see her to the next star that does).</summary>
+    public sealed record Leg(Star From, Star To, double Ly, double Fuel, bool Refuel = false);
 }

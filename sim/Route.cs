@@ -14,12 +14,23 @@ public static partial class JumpDrive
 
     /// <summary>The cheapest chain of jumps from one star to another for a ship of this mass, each no longer than her reach: by fuel (and so distance), or with <paramref name="fewest"/> by the number of jumps (ties to less fuel). The mass is taken as it is now for every leg; her reach is rounded down to a hundredth of a light year, so a route stays the same while her mass barely changes.
     /// Empty from a star to itself; null if there is no way, or none found within <see cref="MostSearched"/> stars.</summary>
-    public static List<Leg>? Route(Galaxy g, string from, string to, double mass, bool fewest = false)
+    /// With a <paramref name="tank"/> (her tanks' size) the route is one she can fly on the fuel she has (<paramref name="fuel"/>) and what she can buy on the way: a star with a station in orbit sells fuel (<see cref="Galaxy.Fuelled"/>), and no stretch between two such stars may burn more than a full tank.
+    /// The legs where she must fill up are marked. Without a tank, fuel is not counted (traders, and jobs sized to one tank).</summary>
+    public static List<Leg>? Route(Galaxy g, string from, string to, double mass, bool fewest = false, double drive = 1, double tank = 0, double fuel = 0)
     {
-        var a = g.Get(from); var b = g.Get(to); if (a == null || b == null) return null; if (a.Id == b.Id) return new(); double reach = Math.Floor(Range(mass) * 100) / 100;
-        var path = g.Path(a, b, reach, fewest); if (path == null) return null; var legs = new List<Leg>();
-        for (int i = 1; i < path.Length; i++) { double ly = path[i - 1].To(path[i]); legs.Add(new(path[i - 1], path[i], ly, Fuel(mass, ly))); } return legs;
+        var a = g.Get(from); var b = g.Get(to); if (a == null || b == null) return null; if (a.Id == b.Id) return new(); double reach = Math.Floor(Range(mass, drive) * 100) / 100;
+        double heavy = mass + Math.Max(0, tank - fuel) * FuelTonnes, perLy = tank > 0 ? Fuel(heavy, 1) : 0, start = Math.Floor(fuel / FuelStep) * FuelStep;   /* counted at her heaviest, full tanks, and her fuel rounded down, so the plan is never too hopeful and is not made again for every drop burned */
+        var path = g.Path(a, b, reach, fewest, tank, start, perLy); if (path == null) return null; var legs = new List<Leg>(); double f = start;   /* what she has; the first star fills her up if it sells fuel and she needs it */
+        for (int i = 1; i < path.Length; i++)
+        {
+            double ly = path[i - 1].To(path[i]); bool fill = false;
+            if (tank > 0 && g.Fuelled(path[i - 1])) { double need = 0; for (int k = i; k < path.Length; k++) { need += perLy * path[k - 1].To(path[k]); if (g.Fuelled(path[k])) break; } if (f < need - 1e-9) { fill = true; f = tank; } }
+            f -= perLy * ly; legs.Add(new(path[i - 1], path[i], ly, Fuel(mass, ly), fill));
+        }
+        return legs;
     }
+    /// <summary>Her fuel is counted in steps of this much when a route is planned for it.</summary>
+    public const double FuelStep = 5;
 }
 
 public sealed partial class Galaxy
@@ -28,11 +39,12 @@ public sealed partial class Galaxy
     /// <summary>How many stars the last search weighed: for tests and timings.</summary>
     public int Searched;
     /// <summary>The stars of the best chain from a to b with jumps no longer than reach, a and b included; null for none. Kept for a while: the drive asks every tick.</summary>
-    public Star[]? Path(Star a, Star b, double reach, bool fewest)
+    public Star[]? Path(Star a, Star b, double reach, bool fewest, double tank = 0, double fuel = 0, double perLy = 0)
     {
-        var key = $"{a.Id}>{b.Id}>{reach:R}>{fewest}"; lock (_paths) if (_paths.TryGetValue(key, out var have)) return have;
-        var p = Search(a, b, reach, fewest, 4 * JumpDrive.IslandLook, 1, out bool gaveUp);   /* a short search first: most routes are found in it, and one from an island ends there */
-        if (p == null && gaveUp && !(Island(b, reach) is { } ib && !ib.Contains(a.Id))) { p = Search(a, b, reach, fewest, JumpDrive.MostSearched, 1, out gaveUp); if (p == null && gaveUp) p = Search(a, b, reach, fewest, JumpDrive.MostSearched, 2, out _); }
+        var key = $"{a.Id}>{b.Id}>{reach:R}>{fewest}>{tank:R}>{fuel:R}>{perLy:R}"; lock (_paths) if (_paths.TryGetValue(key, out var have)) return have;
+        Star[]? Go(int most, double more, out bool gave) => Search(a, b, reach, fewest, most, more, tank, fuel, perLy, out gave);
+        var p = Go(4 * JumpDrive.IslandLook, 1, out bool gaveUp);   /* a short search first: most routes are found in it, and one from an island ends there */
+        if (p == null && gaveUp && !(Island(b, reach) is { } ib && !ib.Contains(a.Id))) { p = Go(JumpDrive.MostSearched, 1, out gaveUp); if (p == null && gaveUp) p = Go(JumpDrive.MostSearched, 2, out _); }
         lock (_paths) { if (_paths.Count > 200) _paths.Clear(); _paths[key] = p; } return p;
     }
     /// <summary>The stars reachable from one, if there are only a few (an island); null if the search runs past <see cref="JumpDrive.IslandLook"/> stars, which means the island is big or there is none.</summary>
@@ -42,10 +54,12 @@ public sealed partial class Galaxy
         while (q.TryDequeue(out var x)) foreach (var n in Within(x.Ly, reach)) if (seen.Add(n.Id)) { if (seen.Count > JumpDrive.IslandLook) return null; q.Enqueue(n); }
         return seen;
     }
-    sealed class Node { public Star S = null!; public double G; public Node? Prev; public bool Done; }
-    /// <summary>A*: by fuel the cost of a jump is its length (and a hair per jump, so ties go to fewer), the estimate the straight line; by jumps the cost is one a jump (and a hair per light year), the estimate the jumps the straight line needs at full reach. Both estimates never overstate, so short routes are the best there is; long ones weigh the estimate by <see cref="JumpDrive.Greedy"/>.</summary>
-    Star[]? Search(Star a, Star b, double reach, bool fewest, int most, double more, out bool gaveUp)
+    sealed class Node { public Star S = null!; public double G, F; public Node? Prev; public bool Done; }
+    /// <summary>A*: by fuel the cost of a jump is its length (and a hair per jump, so ties go to fewer), the estimate the straight line; by jumps the cost is one a jump (and a hair per light year), the estimate the jumps the straight line needs at full reach. Both estimates never overstate, so short routes are the best there is; long ones weigh the estimate by <see cref="JumpDrive.Greedy"/>.
+    /// With <paramref name="perLy"/> (fuel a light year) the search also carries the fuel left: a star with a station fills the tanks to <paramref name="tank"/>, no jump may burn more than is left, and a star may be reached again with more fuel left at a higher cost (the cheaper arrival is no use if it is stranded).</summary>
+    Star[]? Search(Star a, Star b, double reach, bool fewest, int most, double more, double tank, double fuel, double perLy, out bool gaveUp)
     {
+        if (perLy > 0) return Fueled(a, b, reach, fewest, most, more, tank, fuel, perLy, out gaveUp);
         gaveUp = false;
         double eps = 1e-4 / reach, D = (a.Ly - b.Ly).Length, w = D <= JumpDrive.ExactLy ? 1 : (D <= JumpDrive.FarLy ? JumpDrive.Greedy : JumpDrive.Greedier) * more;
         double H(D3 p) { double d = (p - b.Ly).Length; return fewest ? (w > 1 ? d / reach : Math.Ceiling(d / reach - 1e-9)) + eps * d : d; }

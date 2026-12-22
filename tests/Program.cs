@@ -1704,6 +1704,7 @@ T("a tick fits easily in a frame", () => { var w = New(); Quiet(w); Run(w, 2); v
 CivTests.Run(T, Is);
 Console.WriteLine("galaxy"); GalaxyTests.All(T, Is);
 Console.WriteLine("galaxy at scale"); GalaxyScaleTests.All(T, Is);
+Console.WriteLine("fuel stops"); RouteFuelTests.All(T, Is);
 Console.WriteLine("abroad"); AbroadTests.All(T, Is);
 Console.WriteLine("ground in every system"); GroundSysTests.All(T, Is);
 Console.WriteLine("generated systems"); SystemGenTests.All(T, Is);

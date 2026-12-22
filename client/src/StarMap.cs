@@ -16,7 +16,7 @@ public partial class Ui
         if (MapFor != W.SysHere) { MapFor = W.SysHere; MapAt = W.StarOf(W.SysHere).Ly; MapLy = 60; }
         var vs = GetViewportRect().Size; Show("stars", "Star chart", vs.X - 60, vs.Y - 50, () =>
         {
-            var here = W.StarOf(W.SysHere); var ship = W.Mine(P); double mass = ship == null ? HullDef.Kestrel.Mass : JumpDrive.Mass(ship), range = JumpDrive.Range(mass);
+            var here = W.StarOf(W.SysHere); var ship = W.Mine(P); double mass = ship == null ? HullDef.Kestrel.Mass : JumpDrive.Mass(ship), range = ship == null ? JumpDrive.Range(mass) : JumpDrive.Range(ship);
             var h = Row(); h.AddThemeConstantOverride("separation", 18); float tall = vs.Y - 190; h.AddChild(new StarMapView { U = this, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new(400, tall) });
             var sc = new ScrollContainer { CustomMinimumSize = new(456, tall), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled }; h.AddChild(sc); var side = new VBoxContainer { CustomMinimumSize = new(440, 0) }; side.AddThemeConstantOverride("separation", 5); sc.AddChild(side);
             L(side, $"{here.Name} system", Ink, 26); Para(side, $"{here.Kind.Class} star, catalogued {here.Catalog}. In {Owners(here.Claim)}.", Dim, 13);
@@ -39,7 +39,7 @@ public partial class Ui
                 else
                 {
                     var t = Row(side); L(t, "Jump", Dim, 13, true); Num(t, "ly", 60, Dim, 13); Num(t, "fuel", 60, Dim, 13); int shown = 0;
-                    foreach (var l in route) { if (++shown > 14 && shown < route.Count) continue; if (shown == route.Count && route.Count > 15) L(side, $"... {route.Count - 15} more jumps", Dim, 13); var q = Row(side); L(q, $"{l.From.Name} to {l.To.Name}", Ink, 14, true); Num(q, $"{l.Ly:0.00}", 60, Ink, 14); Num(q, $"{l.Fuel:0}", 60, ship != null && l.Fuel > ship.Fuel ? Red : Ink, 14); }
+                    foreach (var l in route) { if (++shown > 14 && shown < route.Count) continue; if (shown == route.Count && route.Count > 15) L(side, $"... {route.Count - 15} more jumps", Dim, 13); var q = Row(side); L(q, $"{(l.Refuel ? "Fill up at " : "")}{l.From.Name} to {l.To.Name}", l.Refuel ? Green : Ink, 14, true); Num(q, $"{l.Ly:0.00}", 60, Ink, 14); Num(q, $"{l.Fuel:0}", 60, Ink, 14); }
                     double all = route.Sum(l => l.Fuel); var tq = Row(side); L(tq, $"{route.Count} jump{(route.Count > 1 ? "s" : "")}", Amber, 15, true); Num(tq, $"{route.Sum(l => l.Ly):#,0.00}", 60, Amber, 15); Num(tq, $"{all:#,0}", 60, Amber, 15);
                     if (ship != null && all > ship.Fuel) Para(side, route.Count > 1 ? "Not enough fuel aboard for the whole route: refuel at a station on the way." : "Not enough fuel aboard for this jump.", Red, 14);
                 }

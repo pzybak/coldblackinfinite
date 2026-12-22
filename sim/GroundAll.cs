@@ -21,8 +21,9 @@ public partial class World
     void InSysOf(string frame, Action a) => InSysOf(frame, () => { a(); return 0; });
 
     // ---- tuning: how long a sleeping system's ground keeps working
-    /// <summary>The longest a sleeping system's ground machines work on with nobody in it, seconds: the same span its economy is run again for on waking (<see cref="Replay"/> + <see cref="Coarse"/>). Past that they stand still, and the time is left out, so a system left asleep longer makes no more than one kept awake, and less.</summary>
-    public const double GroundAwake = Replay + Coarse;
+    /// <summary>The longest a sleeping system's ground machines work on with nobody in it, seconds: a week, so a player's bases keep going while they are away at other stars (the user's call). They work by the same rules as awake, a minute at a time; past the week they stand still and the time is left out.
+    /// They can make no more asleep than awake: the freight hand does not call while its system sleeps (frozen prices could pay more than live ones) and sells what it holds when somebody comes, and what a base makes is bounded by its own machines and stores.</summary>
+    public const double GroundAwake = 7 * 86400;
     /// <summary>Whether a frame's system has slept longer than its ground machines keep working.</summary>
     public bool Stilled(string frame) => !Mirror && Systems.TryGetValue(SysOf(frame), out var x) && !x.Awake && Now - x.Slept > GroundAwake;
     /// <summary>The moment the ground machines of a frame's system have worked up to: now, or when they stood still in a long sleep.</summary>
