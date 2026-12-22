@@ -80,6 +80,12 @@ def cafe_inside(s, zb, D):
 def lights_down(s, y, pts, r=0.08):
     for x, z in pts: s.lathe((x, y, z), (0, -1, 0), [(0, r), (0.012, r)], "glow_street", 10)
 
+def glass_canopy(s, band):
+    """A cantilevered canopy of tinted glass that sweeps out from the fascia and curves down at its tip, on four steel ribs, a band of the shop's colour along its edge and a lit line under it."""
+    arc = [(0.05 + 1.6 * math.sin(t * math.pi / 2), 3.98 - 0.55 * (1 - math.cos(t * math.pi / 2)) ** 1.6) for t in (i / 10 for i in range(11))]
+    s.bar(arc + [(z, y - 0.025) for z, y in reversed(arc)], -W + 0.15, W - 0.15, "glass_rail", 0)
+    for x in (-W + 0.4, -W / 3, W / 3, W - 0.4): s.tube([(x, y - 0.06, z) for z, y in arc[::2]], 0.03, "steel_dark", 8, 0.2, 4)
+    z1, y1 = arc[-1]; s.box(-W + 0.15, W - 0.15, y1 - 0.16, y1 - 0.02, z1 - 0.04, z1 + 0.02, band, 0.006); s.box(-W + 0.3, W - 0.3, y1 - 0.175, y1 - 0.16, z1 - 0.03, z1, "glow_street", 0)
 def shop(name, seed, glow, inside, awning=None):
     """A shop: a stall riser of stone, the window set back in a bronze frame, a door to one side; its name in light on the fascia above; a canopy, or an awning, over the pavement. Inside, its goods."""
     s = new(name, seed); H, zg, D = HI, -0.6, 3.6; clad = s.r.choice(["stone", "marble", "concrete_pale"])
@@ -89,7 +95,7 @@ def shop(name, seed, glow, inside, awning=None):
     s.box(-2.85, 2.85, 3.75, 3.9, zg - 0.06, 0.05, clad, 0)
     room(s, 3.75, zg, D); inside(s, zg - D, D)
     sign(s, -2.5, 2.5, 4.15, 4.75, 0.05, glow)
-    if awning: s.bar([(0.05, 3.95), (1.55, 3.35), (1.55, 3.12), (1.5, 3.12), (1.5, 3.3), (0.05, 3.85)], -W + 0.15, W - 0.15, awning, 0)
+    if awning: glass_canopy(s, awning)
     else: canopy(s, 3.9, 1.35)
     return s
 def lobby():
