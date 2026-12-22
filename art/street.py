@@ -5,14 +5,16 @@ from station import *
 def new(name, seed): s = Set(name, seed); s.limit, s.reach = 4.0, 4.0; return s
 
 def lamp():
-    """A tall slim post tapering as it rises, sweeping out over the road into a thin blade of light; a lit line down its road side, a plinth of stone, an access hatch."""
-    s = new("st_lamp", 301)
+    """A tall slim mast tapering to a needle, and a halo of light: a curved arm leaves the mast below its tip and carries a ring 1.7 m across, hung level over the kerb lane, lit beneath and round its inside; a lit line down the mast's road side, a stone plinth, an access hatch."""
+    s = new("st_lamp", 301); C, R0, R1, Y = 1.75, 0.7, 0.86, 7.3   # the ring's centre out over the road, its inner and outer radius, its height
     s.box(-0.24, 0.24, 0, 0.35, -0.24, 0.24, "granite", 0.03); s.box(-0.2, 0.2, 0.35, 0.38, -0.2, 0.2, "steel_dark", 0.01)
-    s.lathe((0, 0.38, 0), (0, 1, 0), [(0, 0.1), (0.4, 0.1), (3.0, 0.075), (6.6, 0.055), (7.2, 0.05)], "steel_dark", 18)
+    s.lathe((0, 0.38, 0), (0, 1, 0), [(0, 0.1), (0.4, 0.1), (3.0, 0.075), (6.6, 0.055), (7.6, 0.035), (8.6, 0.0)], "steel_dark", 18)
     s.box(-0.04, 0.04, 0.9, 1.5, 0.085, 0.1, "steel", 0.004)   # the hatch
     s.box(-0.025, 0.025, 2.4, 6.4, 0.05, 0.08, "glow_street", 0)   # a lit line on the road side
-    pts = [(0, 7.0, 0), (0, 7.45, 0.25), (0, 7.62, 0.9), (0, 7.6, 1.8), (0, 7.48, 2.6)]; s.tube(pts, 0.045, "steel_dark", 10, 0.3, 6)
-    s.box(-0.16, 0.16, 7.32, 7.48, 1.1, 2.85, "steel_dark", 0.03); s.box(-0.13, 0.13, 7.28, 7.32, 1.16, 2.79, "glow_street", 0); s.box(-0.165, 0.165, 7.36, 7.4, 1.08, 2.87, "glow_street", 0)
+    pts = [(0, 6.9, 0.04), (0, 7.35, 0.35), (0, Y + 0.12, C - R1 + 0.02)]; s.tube(pts, 0.04, "steel_dark", 10, 0.3, 6)
+    s.lathe((0, Y, C), (0, 1, 0), [(0, R0), (0, R1), (0.13, R1), (0.13, R0), (0, R0)], "steel_dark", 40)   # the ring
+    s.lathe((0, Y - 0.006, C), (0, 1, 0), [(0, R0 + 0.025), (0, R1 - 0.025)], "glow_street", 40)   # lit beneath
+    s.lathe((0, Y, C), (0, 1, 0), [(0.025, R0 - 0.004), (0.11, R0 - 0.004)], "glow_street", 40)   # and round its inside
     return s
 def tree(far=False):
     """A street tree, a plane or a lime, some eight metres: a clear trunk, a crown of spreading limbs in leaf. Its square iron grate is let into the paving. The far one is the same crown in a few soft masses."""
