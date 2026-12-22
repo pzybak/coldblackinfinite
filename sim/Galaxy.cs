@@ -66,8 +66,8 @@ public static class JumpDrive
     public const double Charge = 12, Transit = 6;
     /// <summary>The pull (m/s²) of any one planet or moon a ship must be clear of before the drive will charge: out of its gravity well. The star's own pull does not count.</summary>
     public const double Well = 0.003;
-    /// <summary>A ship comes out of a jump this many times the radius of the gravity well (<see cref="Well"/>) of the world the system's main station is at, on the side facing the star she came from: a short supercruise from the station, and the drive free to charge again at once.</summary>
-    public const double ArriveOut = 1.15;
+    /// <summary>A ship comes out of a jump this many of the star's own radii from it (a sun eight times as wide as ours from home, for a star like ours), on the side facing the star she came from, and supercruises out to the worlds from there.</summary>
+    public const double ArriveOut = 30;
 
     /// <summary>Her mass now, tonnes: hull, what is in the hold, and the fuel in her tanks.</summary>
     public static double Mass(Ship s) => s.H.Mass + s.CargoBulk() * CargoTonnes + s.Fuel * FuelTonnes;

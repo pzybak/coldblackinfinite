@@ -65,9 +65,9 @@ A cube root rather than a square root, so that a full Pelican still makes the ne
   - Fuel is burned when the charge completes.
   - Then follows a 6 s transit, with the supercruise tunnel on screen.
   - The arrival message says how many jumps are left.
-- **Arrival.** The ship comes out `ArriveOut` = 1.15 times the radius of the gravity well (the distance at which the pull falls to `Well`) of the planet the system's main station (`st0`) is at, on the side facing the star it came from, facing that planet and moving with it. That is a few hundred thousand km from an Earth-sized world: a short supercruise to the station, the local sun a proper sun, and the drive free to charge again at once.
+- **Arrival (Elite style).** The ship comes out `ArriveOut` = 30 of the star's own radii from it (about 0.14 AU from a star like ours, its disc eight times as wide as the Sun from Earth), on the side facing the star it came from, on a circular orbit round the star, facing it. From there it supercruises out to the worlds. Every arrival opens on the system's sun, and no one world is favoured.
   - It is pushed out by ×1.15 steps until it is clear of every well.
-  - It is given the planet's own velocity.
+  - It is put on a circular orbit around the star.
 - **The jump autopilot** (mode 5, bind 5):
   - It climbs out of the well in supercruise: radially away from the body pulling hardest, tilted toward the next star.
   - Once out of the well, it drops out, turns to the star, charges and jumps.
@@ -127,8 +127,8 @@ Shots: `starchart`, `jumpcharge`, `jumping`, `arrive`, `arrivesun`.
 - **Not played.** Range, fuel price and the 12 s charge have not been played. They are first guesses.
 
 ## Decisions (22 December)
-- Arrivals come in close: just outside the main world's gravity well (above).
+- Arrivals come in close, by the star, Elite style (above). A first try put them just outside the main station's world; the user chose the star instead.
 - Range falls with the cube root of mass: kept.
-- The gravity-well limit stays at 3 mm/s². With arrivals just outside it, a round trip is a short supercruise in, docking, and the same climb back out; a tighter limit would make the climb from a gas giant's moons tedious, a looser one would let ships jump from beside a station.
+- The gravity-well limit stays at 3 mm/s². A round trip is a supercruise from the star to the station, docking, and a climb out of that world's well before the next jump; a tighter limit would make the climb from a gas giant's moons tedious, a looser one would let ships jump from beside a station.
 - Ground machines outside home: being made to work everywhere.
 - Catch-up: by the economy's own rules, capped, never faster than awake (above).
