@@ -28,6 +28,14 @@ public partial class World
     /// <summary>What is solid of a hab: its shell and whichever doors are shut.</summary>
     public static IEnumerable<Box> HabWalls(Module m) { foreach (var b in HabShell) yield return TurnedBox(m, b); if (!m.In) yield return TurnedBox(m, DoorIn); if (!m.Out) yield return TurnedBox(m, DoorOut); }
     /// <summary>The boxes somebody walks into round a module: a hab's walls, anything else's whole box.</summary>
+    /// <summary>Where somebody who has died wakes, if not aboard: in a hab of their own on the world they died on (or any of theirs, when no ship of theirs has a medbay), with air in its room and power in its base. The bunk's spare suit and the base's stores see them right.</summary>
+    Module? WakeHab(Player p, bool bay)
+    {
+        int died = GroundBody(p.Frame); bool Fit(Module h) => h.Owner == p.Id && h.Kind == "hab" && RoomP(h) >= 0.6 && CoreOf(h) is { } c && Stored(BaseOf(c)).kwh > 0;
+        return Modules.Where(Fit).FirstOrDefault(h => died >= 0 && GroundBody(h.Frame) == died) ?? (bay ? null : Modules.FirstOrDefault(Fit));
+    }
+    /// <summary>Wakes somebody in a hab, standing between the bunk and the table, facing the inner door; the inner door shut behind nobody.</summary>
+    void WakeIn(Player p, Module h) { p.Frame = h.Frame; p.Pos = h.Pos + Turned(h, new D3(-0.4, HabDeck, -1.1)); p.Rot = Quat.Look(Turned(h, new D3(0, 0, 1)), D3.Up); p.Seated = false; p.SuitOn = false; Tell(p, $"You wake in your hab at {CoreOf(h)?.Name ?? "your base"}."); }
     public static IEnumerable<Box> Solids(Module m) => m.Kind == "hab" ? HabWalls(m) : m.Kind == "pad" ? new[] { BoxOf(m), PartBox(m, new D3(3.2, 0.8, 3.2), new D3(0.3, 1.6, 0.3)) } : new[] { BoxOf(m) };
     /// <summary>The deck under a point inside a hab in a ground frame, or -infinity.</summary>
     double HabFloor(string frame, D3 l) { foreach (var m in Modules) if (m.Kind == "hab" && m.Frame == frame) { var q = Local(m, l); if (q.Y > -1 && q.Y < 2 && (Math.Abs(q.X) < 3.0 && q.Z > -2.45 && q.Z < 0.95 || Math.Abs(q.X) < 0.95 && q.Z >= 0.95 && q.Z < 2.45)) return m.Pos.Y + HabDeck; } return double.NegativeInfinity; }

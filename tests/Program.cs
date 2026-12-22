@@ -763,7 +763,7 @@ T("bases: modules wear as the base runs and work worse past half worn; spare par
     for (int h = 0; h < 48; h++) { w.Now += 3600; w.RunBase(core); } var all = w.BaseOf(core); Console.WriteLine($"        48 h with a drone: wear {string.Join(" ", all.Select(m => $"{m.Kind} {m.Wear:0.00}"))}; steel left {rf.Bin.GetValueOrDefault("steel")}");
     Is(all.Sum(m => m.Wear) < 0.6 * all.Count - 0.6, "the drone mended too little"); Is(rf.Bin.GetValueOrDefault("steel") is > 0 and < 10, "the drone used no steel, or all of it");
 });
-T("bases: a hab fills from the base's tanks; in through its lock, breathing without a suit, and out again; its walls stand in the way; without power its air goes stale", () =>
+T("bases: a hab fills from the base's tanks; in through its lock, breathing without a suit, and out again; its walls stand in the way; without power its air goes stale; you wake there when you die on its world", () =>
 {
     var w = Landed(out var s, out var b, out var p); p.Seated = false; p.SuitOn = true; p.Slot = -1; var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var f = s.LandedAt;
     var fw = (gp.rot.Inv() * side).With(1, 0).Norm(); var c0 = gp.rot.Inv() * (s.Pos + side * (s.Def.Envelope.Max.X + 16) - gp.pos);
@@ -782,6 +782,8 @@ T("bases: a hab fills from the base's tanks; in through its lock, breathing with
     Is(hab.Out && !hab.In && World.RoomP(hab) > 0.95 && tk.Air > air0, $"not out: out {hab.Out}, room {World.RoomP(hab):0.00}, tanks {air0:0.0} -> {tk.Air:0.0}");
     Stand(L(0, 0, 1.6), new D3(0, 0, -1)); Look(L(0.8, 1.35, 1.65)); Hold(w, p, 0.2); Run(w, World.LockTime + 1); Stand(L(-1, 0, -1), new D3(0, 0, -1));
     bat.Charge = 0; core.Charge = 0; for (int h = 0; h < 3; h++) { core.At -= 3600; w.RunBase(core); } Is(hab.Stale > 0.6 && !w.Breathable(p, out _, out _), $"stale {hab.Stale:0.00} with no power");
+    bat.Charge = 50; hab.Stale = 0; p.SuitOn = true; Stand(L(0, 0, 8), new D3(0, 0, 1)); w.Kill(p, "test"); Is(p.Dead, "not dead"); w.Submit(p.Id, new CRespawn()); w.Tick();
+    Is(!p.Dead && p.Frame == f && w.InHab(f, p.Pos + D3.Up * 0.6) is ({ } wh, 0) && wh == hab && w.Breathable(p, out pr, out _) && pr > 0.9, $"did not wake in the hab: frame {p.Frame}, at {World.Local(hab, p.Pos)}");
 });
 T("bases: ice under the ground towards the poles of cold worlds; a drill digs it, a melter makes water you can drink, an electrolyser makes air for the tanks, all on the base's power", () =>
 {
