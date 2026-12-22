@@ -146,7 +146,7 @@ public partial class World
                 }
             case "deliver":
                 {
-                    var c = p.Jobs.FirstOrDefault(x => x.Id == t.Id); if (c == null || c.To != sid) return; if (c.Expires < Now) { Quit(p, c, "Contract expired"); return; }   /* not a moment after it ran out, whatever the clock of the place it was taken in */
+                    var c = p.Jobs.FirstOrDefault(x => x.Id == t.Id); if (c == null || c.To != sid) return; if (c.Expires > 0 && c.Expires < Now) { Quit(p, c, "Contract expired"); return; }   /* not a moment after it ran out, whatever the clock of the place it was taken in */
                     if (c.Kind == "courier") { Tell(p, $"The parcel goes to {AddressOf(c)}"); return; } if (c.Kind == "freight") { Tell(p, $"The crates go to {AddressOf(c)}"); return; }
                     if (c.Kind == "pickup") { if (c.Got == 0 || !p.Has("parcel")) { Tell(p, $"The parcel is to be collected at {AddressOf(c)}"); return; } p.Give("parcel", -1); } else
                     if (c.Kind == "survey") { if (c.Qty > 0) { Tell(p, $"{c.Qty} more places to chart"); return; } }
