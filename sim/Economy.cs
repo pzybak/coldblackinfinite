@@ -157,38 +157,40 @@ public partial class Economy
     }
     public StationState St(string id) => Stations.First(s => s.Id == id);
 
-    /// <summary>One minute of economy. Production needs its inputs: a factory starved of steel makes fewer machines.</summary>
-    public void Tick(StarSystem sys, double now)
+    /// <summary>One minute of economy, or several in one step when a sleeping system catches up (by the same rules: nothing comes back faster than it would have). Production needs its inputs: a factory starved of steel makes fewer machines.</summary>
+    public void Tick(StarSystem sys, double now, int minutes = 1)
     {
-        const double h = 1 / 60.0;
+        double h = minutes / 60.0, relax = minutes == 1 ? 0.002 : 1 - Math.Pow(0.998, minutes);
         foreach (var s in Stations)
         {
             double fed = s.Used.Count == 0 ? 1 : s.Used.Average(u => Math.Min(1, s.Stock[u.Key] / Math.Max(1, u.Value * 2)));
             foreach (var (g, n) in s.Used) s.Stock[g] = Math.Max(0, s.Stock[g] - n * h);
-            foreach (var (g, n) in s.Made) if (s.Ratio(g) < 3) s.Stock[g] += n * h * (0.25 + 0.75 * fed);
-            foreach (var g in s.Stock.Keys.ToList()) if (!s.Made.ContainsKey(g) && !s.Used.ContainsKey(g)) s.Stock[g] += (s.Target[g] * 0.7 - s.Stock[g]) * 0.002;  // small local workshops and odds and ends
+            foreach (var (g, n) in s.Made) if (s.Ratio(g) < 3) { double add = n * h * (0.25 + 0.75 * fed); s.Stock[g] = minutes == 1 ? s.Stock[g] + add : Math.Min(s.Stock[g] + add, 3 * Math.Max(1, s.Target[g])); }   /* a long step stops where minute steps would have stopped */
+            foreach (var g in s.Stock.Keys.ToList()) if (!s.Made.ContainsKey(g) && !s.Used.ContainsKey(g)) s.Stock[g] += (s.Target[g] * 0.7 - s.Stock[g]) * relax;  // small local workshops and odds and ends
         }
+        var inbound = new Dictionary<(string, string), double>(); foreach (var o in Traders) if (o.Qty > 0) inbound[(o.To, o.Good)] = inbound.GetValueOrDefault((o.To, o.Good)) + o.Qty;   /* what is on its way where, kept up to date below: the same sums as asking every trader, without asking every trader */
         foreach (var t in Traders)
         {
             if (now < t.Eta) continue;
-            var here = St(t.To); if (t.Qty > 0) { t.Credits += here.SellValue(t.Good, t.Qty); here.Stock[t.Good] += t.Qty; t.Qty = 0; }
-            t.From = t.To; double best = 25; string? good = null, dest = null; int qty = 0;
+            var here = St(t.To); if (t.Qty > 0) { t.Credits += here.SellValue(t.Good, t.Qty); here.Stock[t.Good] += t.Qty; inbound[(t.To, t.Good)] -= t.Qty; t.Qty = 0; }
+            t.From = t.To; double best = 25; string? good = null, dest = null; int qty = 0; var ask = new Dictionary<string, int>();   /* this station's asking price for each good, worked out once a search */
             foreach (var d in Stations)
             {
                 if (d == here) continue;
                 foreach (var g in d.Target.Keys)
                 {
-                    if (!here.Stock.TryGetValue(g, out var have) || here.Ratio(g) < 0.6) continue;
-                    int q = (int)Math.Min(Math.Min(t.Hold * 4 / Items.Get(g).Bulk, have * 0.4), t.Credits / here.Ask(g)); if (q < 1) continue;
-                    double coming = d.Stock[g] + Traders.Where(o => o.To == d.Id && o.Good == g).Sum(o => o.Qty); q = Math.Min(q, (int)(d.Target[g] * 2 - coming)); if (q < 1) continue;  // no more than they can use
+                    if (!here.Stock.TryGetValue(g, out var have) || here.Ratio(g) < 0.6) continue; if (!ask.TryGetValue(g, out var a)) ask[g] = a = here.Ask(g);
+                    int q = (int)Math.Min(Math.Min(t.Hold * 4 / Items.Get(g).Bulk, have * 0.4), t.Credits / a); if (q < 1) continue;
+                    double coming = d.Stock[g] + inbound.GetValueOrDefault((d.Id, g)); q = Math.Min(q, (int)(d.Target[g] * 2 - coming)); if (q < 1) continue;  // no more than they can use
                     double sold = coming + q * 0.5, p = Items.Get(g).Price * Math.Clamp(Math.Pow(d.Target[g] / Math.Max(1, sold), 0.45), 0.4, 3.2) * 0.94;
-                    double gain = (p - here.Ask(g)) * q; if (gain <= 25) continue; gain *= 1 + 8 * Math.Max(0, 1 - sold / d.Target[g] * 2);  // stations with empty shelves pay a bonus on arrival, so small essentials get carried too
+                    double gain = (p - a) * q; if (gain <= 25) continue; gain *= 1 + 8 * Math.Max(0, 1 - sold / d.Target[g] * 2);  // stations with empty shelves pay a bonus on arrival, so small essentials get carried too
                     if (gain > best) { best = gain; good = g; dest = d.Id; qty = q; }
                 }
             }
             if (good == null) { if (R.Chance(4)) { t.To = R.Pick(Stations).Id; t.Eta = now + R.Int(1800, 5400); t.Leaves = now + 300; } else t.Leaves = t.Eta = now + 300; t.Credits = Math.Max(t.Credits, 8000); continue; }
-            t.Credits -= here.BuyCost(good, qty); here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; t.Eta = now + R.Int(2400, 6600); t.Leaves = now + Math.Min(2400, (t.Eta - now) * 0.42);
+            t.Credits -= here.BuyCost(good, qty); here.Stock[good] -= qty; t.Good = good; t.Qty = qty; t.To = dest!; inbound[(dest!, good)] = inbound.GetValueOrDefault((dest!, good)) + qty; t.Eta = now + R.Int(2400, 6600); t.Leaves = now + Math.Min(2400, (t.Eta - now) * 0.42);
         }
+        if (minutes > 1) return;   /* a catch-up's long steps leave the boards alone: nobody reads them, and the minute steps at its end post them fresh */
         foreach (var s in Stations) { s.Board.RemoveAll(c => c.Expires < now + 3600 || c.Kind == "supply" && c.Faction == "" && c.Qty > 1 && s.Ratio(c.Good) >= 1 || c.Kind == "haul" && c.Camp && St(c.To).Ratio(c.Good) >= 0.8);   /* a shortage the traders, or somebody, have made up is no longer worth posting */ while (s.Board.Count(c => c.Faction == "") < 6) s.Board.Add(MakeContract(sys, s, now)); Posts?.Invoke(sys, s, now); }
     }
 

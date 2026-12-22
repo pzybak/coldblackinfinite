@@ -28,8 +28,11 @@ Built 22 December. The home system and one generated neighbour, a jump drive, a 
 - **Which systems run.** A system ticks only while somebody online is in it. If nobody is online anywhere, home ticks, as before.
 - **What a sleeping system costs.** Its traders, planets and books stand still. It costs nothing but memory.
 - **Waking up.** When somebody arrives, `CatchUp` brings the system up to date in one step:
-  - **The quiet part** is the time asleep less the last `Replay` = 2 h. Over that time, every shelf moves `1 - e^(-quiet / Relax)` of the way to its target, with `Relax` = 6 h. Trader timers move forward by the same amount.
-  - **The last 2 h** of economy are replayed minute by minute, so contracts, prices and news are fresh.
+  - **No shortcut.** The economy is run again by the same rules it runs by awake (production, use, traders), never by a formula that settles shelves on its own. So selling into a station and leaving its system to sleep gains nothing: it comes back no nearer its usual prices than if it had stayed awake (test "sleeping is no shortcut").
+  - **The last `Replay` = 2 h** are replayed minute by minute, so contracts, prices and news are fresh.
+  - **The `Coarse` = 22 h before that** are replayed in `CoarseMin` = 5-minute steps (`Economy.Tick(sys, now, minutes)`: the same rates times the step, a made good stops at the same cap, the job boards are left alone and posted fresh in the minute steps).
+  - **Anything older** is left out: trader timers move on by it and nothing changes in it. A system asleep for days has recovered from what players did less than an awake one, never more. A round trip at one station already loses on the spread, so slower recovery cannot be milked either.
+  - **Cost:** about 120 ms for a full day's catch-up on the home system's 8 stations and 30 traders. The traders' search now keeps a running tally of what is on its way where and each good's asking price, instead of asking every trader for every candidate, so awake systems got cheaper too.
   - **Drifting ships** in that system are carried along with the place or body they were near.
 - **A newly built system** is warmed up the way an empty world is: 600 minutes of economy.
 - **Home asleep.** Drops and contracts still expire once a minute, because they belong to everybody.
@@ -62,9 +65,9 @@ A cube root rather than a square root, so that a full Pelican still makes the ne
   - Fuel is burned when the charge completes.
   - Then follows a 6 s transit, with the supercruise tunnel on screen.
   - The arrival message says how many jumps are left.
-- **Arrival.** The ship comes out at 1.4 times the distance from the star of the planet of the furthest station, on the side facing the star it came from.
+- **Arrival.** The ship comes out `ArriveOut` = 1.15 times the radius of the gravity well (the distance at which the pull falls to `Well`) of the planet the system's main station (`st0`) is at, on the side facing the star it came from, facing that planet and moving with it. That is a few hundred thousand km from an Earth-sized world: a short supercruise to the station, the local sun a proper sun, and the drive free to charge again at once.
   - It is pushed out by ×1.15 steps until it is clear of every well.
-  - It is put on a circular orbit around the star.
+  - It is given the planet's own velocity.
 - **The jump autopilot** (mode 5, bind 5):
   - It climbs out of the well in supercruise: radially away from the body pulling hardest, tilted toward the next star.
   - Once out of the well, it drops out, turns to the star, charges and jumps.
@@ -119,7 +122,13 @@ Shots: `starchart`, `jumpcharge`, `jumping`, `arrive`, `arrivesun`.
 ## Open
 - **Ground machines only at home.** Rovers, extractors, base modules, rover hire, rounds and wear run on home's clock. Outside home, setting one down or hiring one is refused with a radio line ("The claims registry has no office in ... yet").
 - **Raiders and squatters** only live at home.
-- **Arrival far out.** Arrival is far out (tens of AU on wide systems). The local star then looks like a dim point, not a sun. Either bring arrivals in closer or draw a far sun brighter.
 - **Threads.** With systems split across clients, the client's worker threads (ground, cities) read `World.Sys`, which follows the context. That is safe while one system is shown, but it is worth a look if a host shows one system and serves another.
 - **Pose anchor.** The client's pose anchor may jump for a frame at the moment of a jump. The tunnel hides it.
 - **Not played.** Range, fuel price and the 12 s charge have not been played. They are first guesses.
+
+## Decisions (22 December)
+- Arrivals come in close: just outside the main world's gravity well (above).
+- Range falls with the cube root of mass: kept.
+- The gravity-well limit stays at 3 mm/s². With arrivals just outside it, a round trip is a short supercruise in, docking, and the same climb back out; a tighter limit would make the climb from a gas giant's moons tedious, a looser one would let ships jump from beside a station.
+- Ground machines outside home: being made to work everywhere.
+- Catch-up: by the economy's own rules, capped, never faster than awake (above).
