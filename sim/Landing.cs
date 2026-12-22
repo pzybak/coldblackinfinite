@@ -150,6 +150,7 @@ public partial class World
     public (D3 dir, double slope) FlatSpot(int i, D3 pos, double look = SetDownLook)
     {
         var b = Sys.Bodies[i]; var inv = BodyRot(i, Now).Inv(); var n0 = inv * (pos - BodyNow[i]).Norm(); var e1 = n0.Perp(); var e2 = n0.Cross(e1); var best = n0; double bs = double.MaxValue, bsl = 90; var keep = PlacesNear(i, n0, look + PlaceKeep + 40).Select(q => (q.N, PlaceKeep + PlaceDef(q).Envelope.Size.X / 2)).ToList();
+        foreach (var st in Sys.Sites) if (st.Ground != "" && st.Type != "City" && Spot(st.Ground) is { } sg && sg.Body == i) { var sn = (inv * (SiteNow[st.Id].pos - BodyNow[i])).Norm(); double sr = PlaceKeep + DefOf(st).Envelope.Size.Length / 2; if ((sn - n0).Length * b.R < look + sr + 40) keep.Add((sn, sr)); }   /* and clear of a camp: off its roof pad, the point under her is the camp itself */
         var at = new List<D3>(); for (double r = 0, step = look / 6; r <= look; r += step) for (int k = 0, m = r == 0 ? 1 : 12; k < m; k++) { double a = Math.Tau * k / m; at.Add((n0 * b.R + (e1 * Math.Cos(a) + e2 * Math.Sin(a)) * r).Norm()); }
         var city = b.Land.Cities.Count > 0 ? CityAt(i, n0) : null; if (city != null)
         {   // in a city the open ground is where the streets cross, so those are looked at too

@@ -202,7 +202,7 @@ public partial class World
                 } break;
             case CItem c: ItemCmd(p, c, ship); Tidy(); break; case CCrew c: if (Who(c.Id) is { } mate && mate != p) { if (c.On) p.Crew.Add(c.Id); else p.Crew.Remove(c.Id); Tell(mate, $"{p.Name} {(c.On ? "lets you use their ship and machines" : "no longer lets you use their ship and machines")}"); } break; case CSay c: Chat(p, c.Text); break;
             case CSlot c: SlotCmd(p, c); break;
-            case CTrade t: Trade(p, t); break;
+            case CTrade t: Trade(p, t); Tidy(); break;   // the hold's grid follows what was bought or sold at once, so a save between ticks is whole
             case CKey k: if (TermOf(p) is { } tc && tc.Term.Keys.Count < 256) { tc.Term.Keys.Enqueue(k.Ch); tc.Cpu.Raise(2); } break;
             case CLeaveTerminal: if (p.AtTerminal) StandFromTerminal(p); p.AtTerminal = false; break;
             case CFlash f when p.AtTerminal && f.Source.Length <= MaxSource && Comp(p, f.Computer) is { } c: Install(p, c, Prepare(f, c.Cpu.Mem.Length)); break;
