@@ -28,6 +28,8 @@ public partial class World
     public List<Find> Finds = new();
     /// <summary>When each star was last rolled for, while that was less than <see cref="Quiet"/> ago.</summary>
     public Dictionary<string, double> FindRolled = new(); int _nextFind = 1;
+    /// <summary>Ships come out of a jump this tick: their sensors look round at its end, once nothing else is going through the lists of ships and wrecks.</summary>
+    readonly List<Ship> _arrived = new();
 
     // ---- tuning (first guesses for the balance pass)
     /// <summary>How long a find lasts, s: between these.</summary>
@@ -109,7 +111,7 @@ public partial class World
     void Plant(SysState x, Find f)
     {
         if (x.Forgotten) return; if (!x.Sys.Sites.Any(y => y.Id == f.Id)) x.Sys.Sites.Add(f.Site); x.Targets = null;
-        var was = _here; _here = x; try { SiteNow[f.Id] = SiteAt(f.Site, Now); if (SiteNext != SiteNow) SiteNext[f.Id] = SiteAt(f.Site, Now + Dt); }   /* between ticks the two are one table, and the tick works out where it goes next */ finally { _here = was; } if (f.Site.Def == "wreck" && WreckAt(f.Id) == null) Wrecks.Add(NewWreck(f.Site));
+        var was = _here; _here = x; try { double t = Math.Abs(x.BodyAt - (Now + Dt)) < 1e-6 ? Now + Dt : Now; SiteNow[f.Id] = SiteAt(f.Site, t); if (SiteNext != SiteNow) SiteNext[f.Id] = SiteAt(f.Site, t + Dt); }   /* at the end of a tick everything is a tick on already; between ticks the two tables are one, and the next tick works out where it goes */ finally { _here = was; } if (f.Site.Def == "wreck" && WreckAt(f.Id) == null) Wrecks.Add(NewWreck(f.Site));
     }
     /// <summary>On rebuilding a system's sites: its finds go back in.</summary>
     void Replant() { foreach (var f in Finds) if (f.Sys == SysHere && !Sys.Sites.Any(y => y.Id == f.Id)) Sys.Sites.Add(f.Site); }
@@ -128,6 +130,7 @@ public partial class World
     /// <summary>Once a second: finds whose time is up are gone (not while anybody is in one or a machine stands on it); a ship helped leaves; distress calls reach ships coming near; data caches are read; marked cargo taken up is noted.</summary>
     void Finding()
     {
+        if (_arrived.Count > 0) { var was0 = SysHere; foreach (var s in _arrived) if (!s.Destroyed) { Enter(s.SysId); Sensed(s); } _arrived.Clear(); Enter(was0); }
         if (Mirror || _scan % 60 != 41) return; var was = SysHere;
         foreach (var f in Finds.ToList())
         {
