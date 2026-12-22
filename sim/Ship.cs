@@ -4,7 +4,7 @@ namespace ColdBlack.Sim;
 
 public class RoomState { public double Gas, Temp = 20, Valve = 1, Fire; /* how much of the gas is air from outside that nobody can breathe, 0 to 1 */ public double Foul; }
 public class Breaker { public double Rating, Heat, Load; public bool Closed = true, Bypass; }
-public class Dev { public int Circuit; public bool On = true, Cable = true, Powered; public double Health = 100, Load, Work; }
+public partial class Dev { public int Circuit; public bool On = true, Cable = true, Powered; public double Health = 100, Load, Work; }
 /// <summary>A concrete thing that is broken, where it is, and what caused it. Nothing lands here at random.</summary>
 public class Fault
 {
@@ -43,7 +43,7 @@ public class Computer_
 {
     public string Name = "", Device = ""; [NoNet] public Cpu Cpu = new(); public string[] Wiring = Array.Empty<string>(); public Terminal Term = new(); public string Source = "", Lang = "asm"; public bool Running;
 }
-public class SlotState { public string Module = "", Recipe = ""; public double Progress; public int Repeat; }
+public partial class SlotState { public string Module = "", Recipe = ""; public double Progress; public int Repeat; }
 
 public enum DockState { Free, Settling, Lowering, Docked, Raising, /* below, in storage */ Stored, /* on its way back up */ Recall }
 public enum Sc { Off, Charging, On }
@@ -128,14 +128,14 @@ public partial class Ship
         var defs = Def.Devices; double V(int i) => Def.Rooms[i].Box.Volume;
         // --- what each device is trying to do
         double avg = Enumerable.Range(0, Rooms.Length).Where(i => P(i) > 0.3).Select(i => Rooms[i].Temp).DefaultIfEmpty(21).Min();
-        D("o2gen").Work = Air < AirMax * 0.985 && Water > 0.2 ? 1 : 0; D("recycler").Work = Water < WaterMax * 0.97 ? 1 : 0; D("heater").Work = avg < 20.5 ? 1 : avg < 21.5 ? D("heater").Work : 0; D("charger").Work = charging ? 1 : 0; D("drive").Work = Super != Sc.Off ? 1 : 0;
-        for (int i = 0; i < 2; i++) D("slot" + i).Work = Slots[i].Recipe != "" || Slots[i].Module == "medbay" && Slots[i].Progress > 0 ? 1 : 0;
+        D("o2gen").Work = Air < AirMax * 0.985 && Water > 0.2 ? 1 : 0; D("recycler").Work = Water < WaterMax * 0.97 ? 1 : 0; D("heater").Work = avg < 20.5 ? 1 : avg < 21.5 ? D("heater").Work : 0; D("charger").Work = charging ? 1 : 0; D("drive").Work = Super != Sc.Off || Jumping > 0 ? 1 : 0;
+        for (int i = 0; i < 2; i++) D("slot" + i).Work = Slots[i].Recipe != "" && !Slots[i].Jam || Slots[i].Purge > 0 || Slots[i].Module == "medbay" && Slots[i].Progress > 0 ? 1 : 0;
         // --- circuits
         foreach (var b in Breakers) b.Load = 0;
         for (int i = 0; i < Devs.Length; i++)
         {
             var v = Devs[i]; var b = Breakers[v.Circuit]; bool hot = (b.Closed || b.Bypass) && BusUp; bool empty = defs[i].Id.StartsWith("slot") && Slots[defs[i].Id[4] - '0'].Module == "";
-            v.Powered = hot && v.Cable && v.Health > 20 && v.On && !empty; v.Load = v.Powered ? defs[i].Idle + (defs[i].Work - defs[i].Idle) * v.Work : 0; b.Load += v.Load;
+            v.Powered = hot && v.Cable && v.Health > 20 && v.On && !empty && !v.Shed && !ForCharge(i); v.Load = v.Powered ? defs[i].Idle + (defs[i].Work - defs[i].Idle) * v.Work : 0; b.Load += v.Load;
         }
         for (int i = 0; i < Breakers.Length; i++)
         {
@@ -149,7 +149,8 @@ public partial class Ship
         }
         // --- supply
         double total = Breakers.Sum(b => b.Load), cap = Fuel > 0 ? ReactorMax * Reactor / 100 : 0; if (Dock == DockState.Docked) cap = 60;
-        else Fuel = Math.Max(0, Fuel - dt * (Math.Min(total, cap) / FuelKw) / 480);
+        Boosting = Jumping == 1 && Boost && D("drive").Powered ? Math.Min(Math.Max(0, cap - total), EngRoom.BoostKw * (ChargeRate / (EngRoom.ChargeK(TuneNow) * (DriveFault ? EngRoom.FaultCharge : 1)) - 1) / EngRoom.BoostMax) : 0; total += Boosting; Manage(cap, total, now);   /* spare power into the drive's charge: straight off the reactor to its capacitors, through no breaker */
+        if (Dock != DockState.Docked) Fuel = Math.Max(0, Fuel - dt * (Math.Min(total, cap) / FuelKw) / 480);
         Battery = Math.Clamp(Battery + Math.Min(cap - total, 6) * dt, 0, BatteryMax);
         if (Battery <= 0 && total > cap && BusUp) { foreach (var b in Breakers) b.Closed = false; Note(now, $"Main bus undervoltage: {total:0.0} kW wanted, {cap:0.0} kW available. All breakers opened"); }
         BusUp = cap > 0.5 || Battery > 0;
@@ -193,12 +194,7 @@ public partial class Ship
             else if (r.Foul > 0.02 && r.Gas > 0.03 * V(lk)) { f = Math.Min(f, r.Gas); r.Gas -= f; Air = Math.Min(AirMax, Air + f * (1 - r.Foul)); if (r.Gas <= 0.03 * V(lk)) { r.Gas = 0; r.Foul = 0; } }   // purged of the outside air before it is filled
             else { f = Math.Min(Math.Min(f, Air), Math.Max(0, V(lk) - r.Gas)); Mix(r, f, 0); Air -= f; if (P(lk) > 0.99 || Air <= 0) AirlockPump = 0; }
         }
-        // --- modules
-        for (int i = 0; i < 2; i++)
-        {
-            var s = Slots[i]; if (s.Recipe == "" || !D("slot" + i).Powered) continue; var rc = Items.Recipes.First(x => x.Id == s.Recipe); s.Progress += dt; if (s.Progress < rc.Seconds) continue;
-            Cargo[rc.Out] = Cargo.GetValueOrDefault(rc.Out) + rc.Count; s.Progress = 0; s.Recipe = --s.Repeat > 0 && TakeInputs(rc) ? s.Recipe : "";
-        }
+        Machines(dt, now);
         int bits = 0; if (Faults.Any(f => f.Kind == "breach") || Enumerable.Range(0, Rooms.Length).Any(i => i != lk && P(i) < 0.6)) bits |= 1; if (Rooms.Any(r => r.Fire > 0)) bits |= 2; if (Breakers.Any(b => !b.Closed)) bits |= 4; if (Air < AirMax * 0.15) bits |= 8; if (avg < 8) bits |= 16; if (Battery < BatteryMax * 0.15) bits |= 32; if (!GravityOn) bits |= 64;
         if (bits != AlarmBits) { AlarmBits = bits; foreach (var c in Computers) if (c.Wiring.Contains("alarms")) c.Cpu.Raise(3); }
     }
@@ -216,7 +212,7 @@ public partial class Ship
     public void Repair(Fault f)
     {
         Faults.Remove(f); for (int i = 0; i < Devs.Length; i++) if (Def.Devices[i].Name == f.Target) { if (f.Kind == "cable") Devs[i].Cable = true; else if (f.Kind == "device") Devs[i].Health = 100; }
-        if (f.Target == "Reactor") Reactor = 100;
+        if (f.Target == "Reactor") Reactor = 100; if (f.Kind == "device" && f.Target == DriveName) DriveWear = Math.Min(DriveWear, EngRoom.MendedWear);
     }
     /// <summary>Something hit the hull at a point. Damage lands on whatever is behind that spot.</summary>
     public void Impact(D3 at, double energy, string cause, double now, ref Rng r)

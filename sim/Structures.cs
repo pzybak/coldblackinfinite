@@ -5,7 +5,9 @@ public enum Fx
     Bunk, PilotSeat, Terminal, Plc, Reactor, Battery, O2Gen, Heater, Recycler, GravGen, Drive, Galley, Locker, Charger, Slot, Hold,
     Breaker, Plug, Socket, Valve, AirlockPanel, DoorPanel,
     Container, Log, Recorder, Ore, Strip, Part, Clamp, Isolator,
-    Market, Board, Finance, Shipyard, Clinic, Npc, Berths, Seal, Sensors
+    Market, Board, Finance, Shipyard, Clinic, Npc, Berths, Seal, Sensors,
+    /// <summary>The engineer's console in the engine room.</summary>
+    Engineer
 }
 /// <summary>Something in the world a player can look at and use. Face = direction its front points.</summary>
 public record Fixture(string Id, Fx Kind, int Idx, Box Box, D3 Face, string Name, int Room);
@@ -122,6 +124,7 @@ public partial class StructureDef
         d.Prop("battery", Fx.Battery, Box.Of(1.6, 2.4, 0, 1.1, 5.7, 6.9), NX, "Battery bank", 6);
         d.Prop("grav", Fx.GravGen, Box.Of(0.65, 1.5, 0, 0.8, 6.25, 6.95), NZ, "Gravity generator", 6);
         d.Prop("drive", Fx.Drive, Box.Of(-2.4, -0.75, 0, 1.2, 6.5, 7), NZ, "Supercruise drive", 6);
+        d.Prop("eng", Fx.Engineer, Box.Of(-1.64, -0.64, 0, 1.08, 3.2, 3.66), PZ, "Engineer's console", 6); d.Solids.Add(new(Box.Of(-1.64, -0.64, 1.08, 1.86, 3.2, 3.36), "prop"));   /* on the forward bulkhead, clear of the switchboard: the drive, power and wear on its screens */
         for (int i = 0; i < 6; i++)
         {
             d.Prop($"brk{i}", Fx.Breaker, Box.At(new(-2.34, 1.86, 3.65 + (5 - i) * 0.44), 0.12, 0.24, 0.16), PX, $"Breaker {i + 1}: {Circuits[i]}", 6, i, false);

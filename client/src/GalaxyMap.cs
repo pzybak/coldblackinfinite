@@ -110,7 +110,7 @@ public partial class StarMapView : Control
 
     public override void _Draw()
     {
-        if (U.M.W == null) return; DrawRect(new(Vector2.Zero, Size), new("05070a")); var here = W.StarOf(W.SysHere); var ship = W.Mine(U.M.P); double mass = ship == null ? HullDef.Kestrel.Mass : JumpDrive.Mass(ship), range = JumpDrive.Range(mass), px = Px; _hits.Clear();
+        if (U.M.W == null) return; DrawRect(new(Vector2.Zero, Size), new("05070a")); var here = W.StarOf(W.SysHere); var ship = W.Mine(U.M.P); double mass = ship == null ? HullDef.Kestrel.Mass : JumpDrive.Mass(ship), range = ship == null ? JumpDrive.Range(mass) : JumpDrive.Range(ship), px = Px; _hits.Clear();
         var f = _have; double half = Math.Min(U.MapLy / 2, 2600);
         if (f != null)
         {
@@ -134,7 +134,7 @@ public partial class StarMapView : Control
         {
             var q = Scr(s.Ly); if (q.X < -20 || q.Y < -20 || q.X > Size.X + 20 || q.Y > Size.Y + 20) continue; float rr = Mathf.Clamp(1.1f + 0.45f * (float)Math.Log10(Math.Max(s.Kind.Lum, 1e-4)) + boost, 0.9f, 7);
             if (a > 0.5f) _hits.Add((s, q));
-            if (names && a > 0.5f && s.Id != here.Id) { double ly = here.To(s); T(Type.Text, s.Name, q.X + rr + 4, q.Y + 5, 13, ly <= range ? Ink : new Color(Ink, 0.6f)); if (near && ly <= range * 3) T(Type.Text, $"{ly:0.0} ly, {JumpDrive.Fuel(mass, ly):0} fuel", q.X + rr + 4, q.Y + 20, 11, Dim); }
+            if (names && a > 0.5f && s.Id != here.Id) { double ly = here.To(s); T(Type.Text, s.Name, q.X + rr + 4, q.Y + 5, 13, ly <= range ? Ink : new Color(Ink, 0.6f)); if (near && ly <= range * 3) T(Type.Text, $"{ly:0.0} ly, {JumpDrive.Fuel(mass, ly) * (ship?.JumpBurn ?? 1):0} fuel", q.X + rr + 4, q.Y + 20, 11, Dim); }
             if (been.Contains(s.Id)) DrawArc(q, rr + 4, 0, Mathf.Tau, 24, Green, 1.5f, true); else if (known.Contains(s.Id)) DrawArc(q, rr + 4, 0, Mathf.Tau, 24, new Color(Green, 0.45f), 1, true);
             if (s.Claim.IsWild && W.Discovered.TryGetValue(s.Id, out var dv))   /* a wild star somebody has charted: a small diamond, and close in the discoverer's name */
             {
@@ -185,8 +185,8 @@ public partial class Ui
     /// <summary>The route to a star for the ship as she is, planned on a worker so a route across the galaxy never stops the game; null while it is being planned (ready false) or if there is none.</summary>
     public List<JumpDrive.Leg>? RouteTo(string to, out bool ready)
     {
-        var here = W.SysHere; var ship = W.Mine(P); double mass = ship == null ? HullDef.Kestrel.Mass : JumpDrive.Mass(ship), drive = ship?.H.Drive ?? 1, tank = ship?.FuelMax ?? HullDef.Kestrel.Fuel, fuel = ship == null ? tank : Math.Floor(ship.Fuel / JumpDrive.FuelStep) * JumpDrive.FuelStep; bool fewest = ship?.JumpFewest ?? false; var key = $"{here}>{to}>{Math.Floor(JumpDrive.Range(mass, drive) * 100)}>{fewest}>{fuel}";
-        if (!_plans.TryGetValue(key, out var t)) { if (_plans.Count > 40) _plans.Clear(); var g = W.Stars; _plans[key] = t = Task.Run(() => JumpDrive.Route(g, here, to, mass, fewest, drive, tank, fuel)); }
-        ready = t.IsCompleted; return ready ? JumpDrive.Route(W.Stars, here, to, mass, fewest, drive, tank, fuel) : null;
+        var here = W.SysHere; var ship = W.Mine(P); double mass = ship == null ? HullDef.Kestrel.Mass : JumpDrive.Mass(ship), drive = ship?.Drive ?? 1, burn = ship?.JumpBurn ?? 1, tank = ship?.FuelMax ?? HullDef.Kestrel.Fuel, fuel = ship == null ? tank : Math.Floor(ship.Fuel / JumpDrive.FuelStep) * JumpDrive.FuelStep; bool fewest = ship?.JumpFewest ?? false; var key = $"{here}>{to}>{Math.Floor(JumpDrive.Range(mass, drive) * 100)}>{fewest}>{fuel}>{burn}";
+        if (!_plans.TryGetValue(key, out var t)) { if (_plans.Count > 40) _plans.Clear(); var g = W.Stars; _plans[key] = t = Task.Run(() => JumpDrive.Route(g, here, to, mass, fewest, drive, tank, fuel, burn)); }
+        ready = t.IsCompleted; return ready ? JumpDrive.Route(W.Stars, here, to, mass, fewest, drive, tank, fuel, burn) : null;
     }
 }

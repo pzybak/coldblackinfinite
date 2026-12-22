@@ -20,7 +20,7 @@ public partial class Ui
             var h = Row(); h.AddThemeConstantOverride("separation", 18); float tall = vs.Y - 190; h.AddChild(new StarMapView { U = this, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new(400, tall) });
             var sc = new ScrollContainer { CustomMinimumSize = new(456, tall), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled }; h.AddChild(sc); var side = new VBoxContainer { CustomMinimumSize = new(440, 0) }; side.AddThemeConstantOverride("separation", 5); sc.AddChild(side);
             L(side, $"{here.Name} system", Ink, 26); Para(side, $"{here.Kind.Class} star, catalogued {here.Catalog}. In {Owners(here.Claim)}.", Dim, 13);
-            Para(side, ship == null ? "You have no ship." : $"{ship.Name}, {mass:0} t with her fuel and what is in the hold. The jump drive reaches {range:0.0} ly at that mass and burns {JumpDrive.Fuel(mass, 1):0.0} fuel a light year. {ship.Fuel:0} of {ship.FuelMax:0} fuel aboard.", Dim, 14);
+            Para(side, ship == null ? "You have no ship." : $"{ship.Name}, {mass:0} t with her fuel and what is in the hold. The jump drive reaches {range:0.0} ly at that mass and burns {JumpDrive.Fuel(mass, 1) * ship.JumpBurn:0.0} fuel a light year. {ship.Fuel:0} of {ship.FuelMax:0} fuel aboard.", Dim, 14);
             // search and view
             var fr = Row(side); var fe = new LineEdit { Text = _starFind, PlaceholderText = "Star name or catalogue name", SizeFlagsHorizontal = SizeFlags.ExpandFill }; fr.AddChild(fe);
             void Search(string t) { _starFind = t; Found = W.Stars.Find(t, MapAt, 8); if (Found.Count > 0) { Look(Found[0], Math.Min(MapLy, 80)); StarSel = Found[0].Id; } Refill(); }

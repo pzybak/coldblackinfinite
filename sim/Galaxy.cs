@@ -144,7 +144,9 @@ public static partial class JumpDrive
     /// <summary>The longest jump, light years, for a ship of this mass.</summary>
     public static double Range(double mass, double drive = 1) => Reach * drive * Math.Cbrt(RefMass / Math.Max(1, mass));
     /// <summary>Her longest jump now, light years: her mass and her hull's drive.</summary>
-    public static double Range(Ship s) => Range(Mass(s), s.H.Drive);
+    public static double Range(Ship s) => Range(Mass(s), s.Drive);
+    /// <summary>Fuel a jump of so many light years burns for her as she is: her mass and her drive's setting.</summary>
+    public static double Fuel(Ship s, double ly) => Fuel(Mass(s), ly) * s.JumpBurn;
     /// <summary>Fuel a jump of so many light years burns for a ship of this mass.</summary>
     public static double Fuel(double mass, double ly) => FuelPerLy * ly * mass / RefMass;
 
