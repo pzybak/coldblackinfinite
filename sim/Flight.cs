@@ -141,7 +141,7 @@ public partial class World
         // --- velocity Verlet under gravity from every body
         if (!_grav.TryGetValue(s.Id, out var g0)) g0 = Sys.Gravity(s.Pos, BodyNow); var drag = AirDrag(s, dt); if (s.Destroyed) return; var th = s.Rot * acc + drag; s.Felt += s.Rot.Inv() * drag;
         s.Pos += s.Vel * dt + (g0 + th) * (0.5 * dt * dt); var g1 = Sys.Gravity(s.Pos, BodyNext); _grav[s.Id] = g1; s.Vel += (g0 + g1) * (0.5 * dt) + th * dt;
-        int over = near == null ? Over(s.Pos) : -1; if (over >= 0) s.Ref = Sys.Bodies[over].Name; s.RefVel = near != null ? SiteNext[near.Id].vel : over >= 0 ? SurfaceVel(over, s.Pos, Now + Dt) : s.RefVel + (g0 + g1) * (0.5 * dt);
+        int over = near == null || near.Ground != "" ? Over(s.Pos) : -1; if (over >= 0 && near == null) s.Ref = Sys.Bodies[over].Name; s.RefVel = near != null && over < 0 ? SiteNext[near.Id].vel : over >= 0 ? /* over the ground, near a camp or not, it is the ground under her that moves with her: the camp kilometres off moves otherwise on a spinning world */ SurfaceVel(over, s.Pos, Now + Dt) : s.RefVel + (g0 + g1) * (0.5 * dt);
         Collide(s, near, dt); if (s.Dock == DockState.Free) Bump(s, near); if (_scan % 6 == 0) s.Warn = s.Dock == DockState.Free && !s.Destroyed ? Ahead(s, near) : null;
     }
 

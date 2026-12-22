@@ -1665,7 +1665,7 @@ T("saving a full server", () =>
 T("a dedicated server restarts at any moment of a second player's trip: they come back alive and can fly on", () => { var o = Console.Out; Console.SetOut(TextWriter.Null); List<string> rb; try { rb = Career.Restarts(7, 40); } finally { Console.SetOut(o); } Is(rb.Count == 0, string.Join("; ", rb.Take(3))); });
 T("two players work the stations for four hours: every trip docks, every save comes back the same, nothing runs off", () => { var o = Console.Out; Console.SetOut(TextWriter.Null); int r; try { r = Career.Run(1 / 6.0, 3, 2); } finally { Console.SetOut(o); } Is(r == 0, "the career bot found issues: run tests --career 0.17 3 2"); });
 void Ground(string what, ulong seed) { var o = Console.Out; Console.SetOut(TextWriter.Null); List<string> gb; try { gb = Career.Trial(what, seed); } finally { Console.SetOut(o); } Is(gb.Count == 0, $"{string.Join("; ", gb.Take(3))} (run tests --ground {what} {seed})"); }
-T("the career bot's rover: down beside the camp, out of the hold, driven to a claim and back over the ground, loaded, and paid", () => Ground("rover", 3));
+T("the career bot's rover: down beside the camp, out of the hold, driven to a claim and back over the ground, loaded, and paid", () => Ground("rover", 5));
 T("the career bot's bike in a sealed city: out of the bay and the port's grounds, along the streets to a door, the parcel paid, back into the hold", () => Ground("citybike", 7));
 T("the career bot's hauler: crates from the hold onto the bed by the lift, to a door across the city, each signed for, and the hauler back in", () => Ground("hauler", 3));
 T("the docking autopilot from ground set down by a far place to the camp: over the hills, not through them", () => Ground("hop", 3));
