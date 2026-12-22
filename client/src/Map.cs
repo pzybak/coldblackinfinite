@@ -78,7 +78,7 @@ public partial class MapView : Control
 public partial class Ui
 {
     public string Sel = "", Good = ""; MapView? _map; public static string Far(double d) => d < 1e7 ? $"{d / 1000:#,0} km" : d < 2e9 ? $"{d / 1e6:#,0} Mm" : $"{d / StarSystem.AU:0.###} AU";
-    public void Pick(string id) { Sel = id == Sel ? "" : id; Refill(); } public void Target(string id) { if (P.Seated) { M.Send(new CShip("target", 0, id)); Sel = id; Refill(); } else M.Hud.Msg("Sit in the pilot seat to set a course"); }
+    public void Pick(string id) { Sel = id == Sel ? "" : id; if (id != "") M.Snd.Play("click", 0.35f, 1.15f, true); Refill(); } public void Target(string id) { if (P.Seated) { M.Send(new CShip("target", 0, id)); Sel = id; M.Snd.Play("click", 0.5f, 0.9f, true); Refill(); } else { M.Hud.Msg("Sit in the pilot seat to set a course"); M.Snd.Play("deny", 0.5f, 1, true); } }
     string Age(Bulletin b) => b.Live ? "live" : (W.Now - b.At) / 60 is var m && m < 60 ? $"{m:0} min old" : $"{(W.Now - b.At) / 3600:0.0} h old";
     /// <summary>Text column of fixed width, right-aligned.</summary>
     void Num(Container r, string s, float w, Color? c = null, int z = 15) => L(r, s, c, z, false, w).HorizontalAlignment = HorizontalAlignment.Right;

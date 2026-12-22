@@ -29,9 +29,11 @@ public partial class World
     List<(Module m, double kw)> Wanting(List<Module> b)
     {
         var (ice, water) = WetOf(b); var (air, amax) = AirOf(b); var l = new List<(Module, double)>();
-        foreach (var m in b) { if (!m.On) continue; double kw = m.Def.Work - m.Def.Idle; bool busy = m.Kind switch { "charger" => m.Cells < RackCells, "icedrill" => m.Ice < HopperKg - 0.01 && IceUnder(m) > 0, "melter" => ice > 0.01 && m.Water < MelterKg - 0.01, "electrolyser" => water > 0.01 && air < amax - 0.01, "greenhouse" => water > 0.01 && m.Crop < CropMax, "refinery" => Refining(b, m), "drone" => Mending(b, m), _ => false }; if (busy && kw > 0) l.Add((m, kw)); }
+        foreach (var m in b) { double kw = m.Def.Work - m.Def.Idle; if (Busy(b, m, ice, water, air, amax) && kw > 0) l.Add((m, kw)); }
         return l;
     }
+    /// <summary>Whether a module has work to do: switched on, and the cells, ice, water, room or ore it needs there. The client hears its machines by this too.</summary>
+    public bool Busy(List<Module> b, Module m, double ice, double water, double air, double amax) => m.On && m.Kind switch { "charger" => m.Cells < RackCells, "icedrill" => m.Ice < HopperKg - 0.01 && IceUnder(m) > 0, "melter" => ice > 0.01 && m.Water < MelterKg - 0.01, "electrolyser" => water > 0.01 && air < amax - 0.01, "greenhouse" => water > 0.01 && m.Crop < CropMax, "refinery" => Refining(b, m), "drone" => Mending(b, m), _ => false };
     /// <summary>What a base's machines make in dt seconds when they run at the share run (0 to 1) of full power: cells, ice, water and air, in that order, so ice dug this minute can be melted in it.</summary>
     void Work(List<Module> b, List<(Module m, double kw)> busy, double run, double dt)
     {
