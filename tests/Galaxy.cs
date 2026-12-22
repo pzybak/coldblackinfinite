@@ -33,7 +33,7 @@ static class GalaxyTests
             Is(Math.Abs(JumpDrive.Range(JumpDrive.RefMass) - JumpDrive.Reach) < 1e-9, "reach at the reference mass"); Is(JumpDrive.Range(80) < JumpDrive.Range(40) && JumpDrive.Range(40) < JumpDrive.Range(20), "heavier should jump shorter");
             Is(Math.Abs(JumpDrive.Fuel(JumpDrive.RefMass, 2) - 2 * JumpDrive.FuelPerLy) < 1e-9, "fuel per light year"); Is(Math.Abs(JumpDrive.Fuel(76, 3) - 2 * JumpDrive.Fuel(38, 3)) < 1e-9 && JumpDrive.Fuel(38, 4) > JumpDrive.Fuel(38, 2), "fuel should grow with mass and distance");
             var s = Ship.New("x", "Test"); double m0 = JumpDrive.Mass(s); s.Cargo["steel"] = 10; Is(Math.Abs(JumpDrive.Mass(s) - m0 - 10 * Items.Get("steel").Bulk * JumpDrive.CargoTonnes) < 1e-9, "cargo does not weigh"); s.Fuel -= 20; Is(JumpDrive.Mass(s) < m0 + 10, "fuel does not weigh");
-            foreach (var h in HullDef.All) { double full = h.Mass + h.Hold * JumpDrive.CargoTonnes + h.Fuel * JumpDrive.FuelTonnes; Is(JumpDrive.Range(full) >= Galaxy.NearHi, $"a full {h.Name} cannot reach the nearest star: {JumpDrive.Range(full):0.0} ly"); Is(JumpDrive.Fuel(full, Galaxy.NearHi) < h.Fuel, $"a full {h.Name} cannot carry the fuel for it"); }
+            foreach (var h in HullDef.All) { double full = h.Mass + h.Hold * JumpDrive.CargoTonnes + h.Fuel * JumpDrive.FuelTonnes; Is(JumpDrive.Range(full, h.Drive) >= Galaxy.NearHi, $"a full {h.Name} cannot reach the nearest star: {JumpDrive.Range(full, h.Drive):0.0} ly"); Is(JumpDrive.Fuel(full, Galaxy.NearHi) < h.Fuel, $"a full {h.Name} cannot carry the fuel for it"); }
         });
         T("neighbour system: its own addresses, ground and stations, owned by the same powers, trading at its own prices", () =>
         {

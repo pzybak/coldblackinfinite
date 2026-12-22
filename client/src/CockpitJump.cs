@@ -6,7 +6,7 @@ public partial class ShipView
 {
     bool DrawJump(Pen p)
     {
-        if (S.JumpDest == "" && S.Jumping == 0) return false; var legs = _w.RouteOf(S); var hop = _w.Stars.Get(S.Jumping > 0 ? S.JumpHop : legs is { Count: > 0 } ? legs[0].To.Id : S.JumpDest); double mass = JumpDrive.Mass(S), range = JumpDrive.Range(mass);
+        if (S.JumpDest == "" && S.Jumping == 0) return false; var legs = _w.RouteOf(S); var hop = _w.Stars.Get(S.Jumping > 0 ? S.JumpHop : legs is { Count: > 0 } ? legs[0].To.Id : S.JumpDest); double mass = JumpDrive.Mass(S), range = JumpDrive.Range(S);
         p.R(20, 18, 62, 62, CViolet); p.Ic("pin", 28, 26, 46, new("04080b")); var name = hop?.Name ?? "?"; p.T(Type.Bold, name, 98, 48, Pen.Fit(Type.Bold, name, 480, 42), CInk); p.T(Type.Text, legs is { Count: > 1 } ? $"jump 1 of {legs.Count} to {_w.Stars.Get(S.JumpDest)?.Name}" : "star system", 98, 78, 26, CDim);
         if (S.Jumping == 2) { p.T(Type.Bold, "BETWEEN THE STARS", 300, 200, 48, CViolet, 0); p.R(100, 236, 400, 14, new Color(CInk, 0.1f)); p.R(100, 236, 400 * (float)Math.Clamp(S.JumpT / JumpDrive.Transit, 0, 1), 14, CViolet); return true; }
         var leg = legs is { Count: > 0 } ? legs[0] : null; double ly = leg?.Ly ?? (hop == null ? 0 : _w.StarOf(S.SysId).To(hop)), fuel = leg?.Fuel ?? JumpDrive.Fuel(mass, ly);

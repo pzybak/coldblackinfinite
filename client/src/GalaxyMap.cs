@@ -7,7 +7,7 @@ namespace ColdBlack.Client;
 public partial class StarMapView : Control
 {
     public Ui U = null!; World W => U.M.W!; Galaxy G => W.Stars;
-    static readonly Color Ink = new("e9e1cf"), Dim = new(0.91f, 0.88f, 0.81f, 0.55f), Amber = new("ffae3d"), Cyan = new("6fdcf0"), Violet = new("a79bff"), Green = new("7fd09a");
+    static readonly Color FuelC = new("7fd8ff"); static readonly Color Ink = new("e9e1cf"), Dim = new(0.91f, 0.88f, 0.81f, 0.55f), Amber = new("ffae3d"), Cyan = new("6fdcf0"), Violet = new("a79bff"), Green = new("7fd09a");
     /// <summary>The most stars drawn one by one; where a view would hold more, the first ones of each cube are drawn and the glow holds the rest.</summary>
     public const int Budget = 7000;
     /// <summary>Views wider than this (light years) draw no single stars; below <see cref="StarsFull"/> the stars are at full share.</summary>
@@ -142,7 +142,7 @@ public partial class StarMapView : Control
         var route = sel == "" || sel == here.Id ? null : U.RouteTo(sel, out _);
         if (route != null)
         {
-            Vector2? last = null; var box = new Rect2(-40, -40, Size.X + 80, Size.Y + 80); foreach (var l in route) { var a = Scr(l.From.Ly); var b = Scr(l.To.Ly); last = b; if (!box.HasPoint(a) && !box.HasPoint(b) && (b - a).Length() < Size.X) continue; DrawLine(a, b, new Color(Amber, 0.9f), 2, true); if ((b - a).Length() > 90) T(Type.Text, $"{l.Ly:0.0} ly, {l.Fuel:0}", (a.X + b.X) / 2 + 6, (a.Y + b.Y) / 2 - 6, 12, Amber); last = b; if ((b - a).Length() > 6) DrawCircle(b, 2.5f, Amber); }
+            Vector2? last = null; var box = new Rect2(-40, -40, Size.X + 80, Size.Y + 80); foreach (var l in route) { var a = Scr(l.From.Ly); var b = Scr(l.To.Ly); last = b; if (!box.HasPoint(a) && !box.HasPoint(b) && (b - a).Length() < Size.X) continue; DrawLine(a, b, new Color(Amber, 0.9f), 2, true); if ((b - a).Length() > 90) T(Type.Text, $"{l.Ly:0.0} ly, {l.Fuel:0}", (a.X + b.X) / 2 + 6, (a.Y + b.Y) / 2 - 6, 12, Amber); last = b; if ((b - a).Length() > 6) DrawCircle(b, 2.5f, Amber); if (l.Refuel) { DrawArc(a, 6, 0, Mathf.Tau, 16, FuelC, 1.5f, true); if ((b - a).Length() > 40) T(Type.Text, "fuel", a.X + 8, a.Y + 14, 11, FuelC); } }   /* a ring where she fills her tanks */
             if (last is { } e) T(Type.Bold, $"{route.Count} jumps, {route.Sum(l => l.Ly):0} ly, {route.Sum(l => l.Fuel):0} fuel", e.X + 12, e.Y + 28, 13, Amber);
         }
         // landmarks: here, home, the capitals, the chosen star, the course, the search
@@ -179,8 +179,8 @@ public partial class Ui
     /// <summary>The route to a star for the ship as she is, planned on a worker so a route across the galaxy never stops the game; null while it is being planned (ready false) or if there is none.</summary>
     public List<JumpDrive.Leg>? RouteTo(string to, out bool ready)
     {
-        var here = W.SysHere; var ship = W.Mine(P); double mass = ship == null ? HullDef.Kestrel.Mass : JumpDrive.Mass(ship); bool fewest = ship?.JumpFewest ?? false; var key = $"{here}>{to}>{Math.Floor(JumpDrive.Range(mass) * 100)}>{fewest}";
-        if (!_plans.TryGetValue(key, out var t)) { if (_plans.Count > 40) _plans.Clear(); var g = W.Stars; _plans[key] = t = Task.Run(() => JumpDrive.Route(g, here, to, mass, fewest)); }
-        ready = t.IsCompleted; return ready ? JumpDrive.Route(W.Stars, here, to, mass, fewest) : null;
+        var here = W.SysHere; var ship = W.Mine(P); double mass = ship == null ? HullDef.Kestrel.Mass : JumpDrive.Mass(ship), drive = ship?.H.Drive ?? 1, tank = ship?.FuelMax ?? HullDef.Kestrel.Fuel, fuel = ship == null ? tank : Math.Floor(ship.Fuel / JumpDrive.FuelStep) * JumpDrive.FuelStep; bool fewest = ship?.JumpFewest ?? false; var key = $"{here}>{to}>{Math.Floor(JumpDrive.Range(mass, drive) * 100)}>{fewest}>{fuel}";
+        if (!_plans.TryGetValue(key, out var t)) { if (_plans.Count > 40) _plans.Clear(); var g = W.Stars; _plans[key] = t = Task.Run(() => JumpDrive.Route(g, here, to, mass, fewest, drive, tank, fuel)); }
+        ready = t.IsCompleted; return ready ? JumpDrive.Route(W.Stars, here, to, mass, fewest, drive, tank, fuel) : null;
     }
 }

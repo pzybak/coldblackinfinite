@@ -6,6 +6,8 @@ public sealed class HullDef
     public string Id = "", Name = "", Kind = "", Maker = "Tessaract Shipworks", Mark = "", Blurb = ""; public int Price;
     /// <summary>Tonnes, empty. Shown at the shipyard.</summary>
     public double Mass;
+    /// <summary>How far her jump drive reaches against an ordinary one at the same mass (<see cref="JumpDrive.Range"/>): a hauler carries a bigger drive, so a full hold still gets her out of home's neighbourhood.</summary>
+    public double Drive = 1;
     /// <summary>The speed flight assist holds, and the thrust forward, in reverse, sideways, up (belly thrusters) and down.</summary>
     public double Cap, Fwd, Back, Side, Up, Down;
     /// <summary>Cargo space, air tank, water tank, fuel tank, battery (kJ) and reactor (kW).</summary>
@@ -45,7 +47,7 @@ public sealed class HullDef
     public static readonly HullDef Pelican = new()
     {
         Id = "pelican", Name = "Pelican", Kind = "heavy lander", Mark = "TSW-7", Price = 140000, Mass = 110, Cap = 180, Fwd = 14, Back = 10, Side = 6, Up = 28, Down = 8,
-        Hold = 400, Air = 900, Water = 200, Fuel = 220, Battery = 6000, Reactor = 60, Burn = 2, _make = () => StructureDef.Pelican,
+        Hold = 400, Air = 900, Water = 200, Fuel = 220, Drive = 1.15, Battery = 6000, Reactor = 60, Burn = 2, _make = () => StructureDef.Pelican,
         Spheres = new (D3, double)[] { (new(0, 1.1, -10.5), 1.9), (new(0, 1.2, -6), 2.9), (new(0, 1.2, -1.5), 3.6), (new(0, 1.2, 3), 3.6), (new(0, 1.2, 7.5), 3.9), (new(0, 1.2, 11.5), 3.9), (new(0, 1.2, 14), 2.6) },
         Outline = new[] { Box.Of(-4.15, 4.15, -0.55, 2.95, -12.45, 15) }, Feet = new D3[] { new(-2.55, -1.3, -6.55), new(2.55, -1.3, -6.55), new(3.25, -1.3, 11.7), new(-3.25, -1.3, 11.7) },
         Blurb = "Two bunks, a mess, a workshop, and a hold twice the size of a Kestrel's. Her belly thrusters will hold her up where a Kestrel falls out of the sky. She is slow, she is thirsty, and she will carry anything.",

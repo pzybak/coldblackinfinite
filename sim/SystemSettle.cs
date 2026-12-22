@@ -2,15 +2,11 @@ namespace ColdBlack.Sim;
 
 public partial class StarSystem
 {
-    /// <summary>Stations, camps, cities, wrecks and rocks for a generated system, by its character (<see cref="Settled"/>). Stations go where their work is: the exchange over the main world, farms over the mildest,
-    /// smelters over the world with most moons to mine, foundries beside the smelters. Camps go on airless moons first, cities on worlds with air. Then the points of interest (<see cref="Oddities"/>).</summary>
-    static void Settle(StarSystem s, List<double> belts)
+    /// <summary>The orbital stations a generated system is to have (type, and whether it is a lone one out at the edge), and its camps: the first rolls of <see cref="Settle"/>, apart so the route planner can ask whether a star sells fuel without building it (<see cref="Fuelled"/>).</summary>
+    static (List<(string type, bool edge)> plan, List<string> comp, int camps) Plan(StarSystem s, ref Rng r)
     {
-        var c = s.Character; var r = new Rng(Rng.Hash(s.Seed, "stations")); var planets = s.Bodies.Where(b => b.Parent == 0 && b.Kind != BodyKind.Star).ToList();
-        string own0 = s.Owners.FirstOrDefault() ?? "", own1 = s.Owners.Length > 1 ? s.Owners[1] : own0;
+        var c = s.Character;
         var comp = Companies.ToList(); for (int i = comp.Count - 1; i > 0; i--) { int j = (int)r.Int(0, i); (comp[i], comp[j]) = (comp[j], comp[i]); }
-        var air = s.Bodies.Where(b => b.Landable && b.SurfaceP > 0 && !Air.Giant(b)).OrderByDescending(Habitable).ToList();
-        var main = air.FirstOrDefault(b => b.Parent == 0 && Habitable(b) > 0.2) ?? planets.Where(b => !Air.Giant(b)).OrderBy(b => Math.Abs(b.TempK - 285)).FirstOrDefault() ?? planets[0];
 
         // ---- orbital stations
         var plan = new List<(string type, bool edge)>(); void P(string t, bool e = false) => plan.Add((t, e));
@@ -24,8 +20,19 @@ public partial class StarSystem
             case Settled.Derelict: if (r.Chance(65)) P("Habitat"); break;
         }
         int camps = c switch { Settled.Core => 2, Settled.Industrial => (int)r.Int(2, 3), Settled.Mining => (int)r.Int(3, 4), Settled.Farming => 1, Settled.Frontier => 1, _ => 0 };
-        var ground = s.Bodies.Where(b => b.Landable).ToList(); if (c == Settled.Frontier && plan.Count == 0 && ground.Count == 0) P("Habitat");   /* nowhere to land: the one place there is, is in orbit */
+        if (c == Settled.Frontier && plan.Count == 0 && !s.Bodies.Any(b => b.Landable)) P("Habitat");   /* nowhere to land: the one place there is, is in orbit */
         if (c is Settled.Core or Settled.Industrial or Settled.Mining or Settled.Frontier && r.Chance(22)) P(r.Chance(60) ? "Habitat" : "Trade hub", true);   // a lone station out at the edge
+        return (plan, comp, camps);
+    }
+    /// <summary>Stations, camps, cities, wrecks and rocks for a generated system, by its character (<see cref="Settled"/>). Stations go where their work is: the exchange over the main world, farms over the mildest,
+    /// smelters over the world with most moons to mine, foundries beside the smelters. Camps go on airless moons first, cities on worlds with air. Then the points of interest (<see cref="Oddities"/>).</summary>
+    static void Settle(StarSystem s, List<double> belts)
+    {
+        var c = s.Character; var r = new Rng(Rng.Hash(s.Seed, "stations")); var planets = s.Bodies.Where(b => b.Parent == 0 && b.Kind != BodyKind.Star).ToList();
+        string own0 = s.Owners.FirstOrDefault() ?? "", own1 = s.Owners.Length > 1 ? s.Owners[1] : own0;
+        var (plan, comp, camps) = Plan(s, ref r); var ground = s.Bodies.Where(b => b.Landable).ToList();
+        var air = s.Bodies.Where(b => b.Landable && b.SurfaceP > 0 && !Air.Giant(b)).OrderByDescending(Habitable).ToList();
+        var main = air.FirstOrDefault(b => b.Parent == 0 && Habitable(b) > 0.2) ?? planets.Where(b => !Air.Giant(b)).OrderBy(b => Math.Abs(b.TempK - 285)).FirstOrDefault() ?? planets[0];
         var hosts = new List<Body>(); int n = 0;
         foreach (var (type, edge) in plan)
         {

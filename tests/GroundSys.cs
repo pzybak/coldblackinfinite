@@ -51,7 +51,7 @@ static class GroundSysTests
             var c2 = Put(w, p, pl.Id, "core", f.Box.Center + new D3(6, 0, 6)); c2.At = w.Now - 600; Put(w, p, pl.Id, "battery", f.Box.Center + new D3(9, 0, 6)).Charge = 40; w.RunBase(c2); Is(r!.Power > World.CellLife * 0.99, $"the base did not feed the extractor: {r.Power:0} s");
             w.Now += 900; Is(w.Read(r).Ore > 0 && w.Read(r).State == RigState.Running, $"the extractor does not dig: {w.Read(r)}"); Console.WriteLine($"        on {b.Name} in the neighbour's system: rover charged to {charged:0.0}% in a minute, base charger {chg.Part * 100:0.0}%, extractor dug {w.Read(r).Ore} in 15 min");
         });
-        T("ground in every system: a base and its extractor left asleep in the neighbour's system make what they would have awake for the first day, then stand still: never more; it wakes without a jump", () =>
+        T("ground in every system: a base and its extractor left asleep in the neighbour's system make what they would have awake for the first week, then stand still: never more; it wakes without a jump", () =>
         {
             var w = Down(out var s, out var p, out var b); var (pl, f) = Outcrop(w, s, b); var (core, rig) = Works(w, p, pl, f); Is(w.BaseOf(core).Count == 15, $"base of {w.BaseOf(core).Count}: " + string.Join(", ", w.Modules.Where(m => !w.BaseOf(core).Contains(m)).Select(m => $"{m.Kind} at {m.Pos}")) + $" left out; core at {core.Pos}"); int cid = core.Id;
             w.ToClinic(p, w.Systems[StarSystem.Home].Sys.Ref("st0")); Run(w, 0.1); Is(!w.Systems["s1"].Awake && w.SysOf(p) == StarSystem.Home, "the neighbour is still awake with nobody in it");
@@ -65,9 +65,9 @@ static class GroundSysTests
             foreach (int i in new[] { 0, 1, 3, 5, 7 }) Is(Math.Abs(z[i] - a[i]) <= 1e-6 * Math.Max(1, Math.Abs(a[i])), $"asleep for 20 h made {z[i]} {TallyNames[i]} against {a[i]} awake");
             Is(z[4] <= a[4] && z[6] <= a[6] + 1e-6, $"asleep the freight hand paid or brought more: {z[4]} cr, rod {z[6]:0} against {a[4]} cr, rod {a[6]:0} awake");   /* it waits for somebody to come, holding what it would have sold */
             Is(Me(A).Credits != 20000 && a[3] > 0, "the base made and sold nothing: the test proves nothing");
-            Pass(5); var z25 = Tally(B, Core(B), Me(B)); Pass(11); a = Tally(A, Core(A), Me(A)); z = Tally(B, Core(B), Me(B)); Console.WriteLine($"        36 h, awake / asleep: {Line(a, z)}");
+            int H = (int)(World.GroundAwake / 3600); Pass(H - 20 + 1); var z25 = Tally(B, Core(B), Me(B)); Pass(11); a = Tally(A, Core(A), Me(A)); z = Tally(B, Core(B), Me(B)); Console.WriteLine($"        {H + 12} h, awake / asleep: {Line(a, z)}");
             foreach (int i in new[] { 0, 1, 3, 4, 5 }) Is(z[i] <= a[i] + 1e-6 * Math.Max(1, Math.Abs(a[i])), $"asleep made more {TallyNames[i]}: {z[i]} against {a[i]} awake");   /* goods held for the freight hand, a rod not burnt and wear not taken while it stood still are a wait or a pause, not gain */
-            Is(z[7] == z25[7] && z[7] > a[7], $"the ground kept working past {World.GroundAwake / 3600:0} h asleep: wear {-z25[7]:0.000} at 25 h, {-z[7]:0.000} at 36 h, {-a[7]:0.000} awake");
+            Is(z[7] == z25[7] && z[7] > a[7], $"the ground kept working past {World.GroundAwake / 3600:0} h asleep: wear {-z25[7]:0.000} at {H + 1} h, {-z[7]:0.000} at {H + 12} h, {-a[7]:0.000} awake");
             Me(B).Frame = s.Id; Me(B).Pos = new(0, 0, -7.35); Run(B, 61); Run(A, 61); Is(B.Systems["s1"].Awake, "the neighbour did not wake"); Is(Me(B).Credits > 20000 && Tally(B, Core(B), Me(B))[2] == 0, $"the freight hand did not call once the neighbour woke: {Me(B).Credits} cr"); var z2 = Tally(B, Core(B), Me(B)); var a2 = Tally(A, Core(A), Me(A));
             foreach (int i in new[] { 0, 1, 3, 4, 5 }) Is(z2[i] <= a2[i] + 1e-6 * Math.Max(1, Math.Abs(a2[i])), $"waking made more {TallyNames[i]}: {z2[i]} against {a2[i]}");
             var again = World.Load(B.Save()); Is(again.Save() == World.Load(again.Save()).Save() && again.Modules.Count == B.Modules.Count && again.Rigs.Count == B.Rigs.Count, "the neighbour's ground does not load the same twice");

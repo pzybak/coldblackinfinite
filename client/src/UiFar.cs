@@ -19,7 +19,7 @@ public partial class Ui
         if (far.Count == 0) { Para(_body, "Nothing heard from any other system yet.", Ink, 16); return; }
         foreach (var sys in far)
         {
-            Sep(); var star = W.StarOf(sys.Key); var newest = sys.Max(x => x.Value.At); var route = W.Mine(P) is { } sh ? JumpDrive.Route(W.Stars, sh.SysId, sys.Key, JumpDrive.Mass(sh)) : null;
+            Sep(); var star = W.StarOf(sys.Key); var newest = sys.Max(x => x.Value.At); var route = W.Mine(P) is { } sh ? JumpDrive.Route(W.Stars, sh.SysId, sys.Key, JumpDrive.Mass(sh), sh.JumpFewest, sh.H.Drive, sh.FuelMax, sh.Fuel) : null;
             L(_body, $"{star.Name}, {W.StarOf(W.SysHere).To(star):0.0} ly{(route != null ? $", {route.Count} jump{(route.Count == 1 ? "" : "s")}, about {route.Sum(l => l.Fuel):0} fuel for your ship as she is" : "")}", Amber, 18);
             var by = sys.Select(x => x.Value.Via).Distinct().ToList(); var ships = by.Where(v => v != "" && v != "a pilot").OrderBy(v => v).ToList(); if (by.Contains("") || by.Contains("a pilot")) ships.Add("pilots");
             Para(_body, $"Newest news {World.Left(W.Now - newest)} old, oldest {World.Left(W.Now - sys.Min(x => x.Value.At))}. Brought by {(ships.Count > 1 ? string.Join(", ", ships.Take(ships.Count - 1)) + " and " + ships[^1] : ships.FirstOrDefault() ?? "pilots")}.", Dim, 13);

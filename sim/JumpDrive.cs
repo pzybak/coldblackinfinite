@@ -19,7 +19,7 @@ public partial class Ship
 public partial class World
 {
     /// <summary>The jumps from where a ship is to her course's end, worked out for her mass now; null when there is no course or no way.</summary>
-    public List<JumpDrive.Leg>? RouteOf(Ship s) => s.JumpDest == "" ? null : JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest);
+    public List<JumpDrive.Leg>? RouteOf(Ship s) => s.JumpDest == "" ? null : JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest, s.H.Drive, s.FuelMax, s.Fuel);
     /// <summary>The planet or moon pulling hardest on her, if that pull is over <see cref="JumpDrive.Well"/>: she is still in its gravity well. Needs her system entered.</summary>
     public (string name, double pull, int body)? InWell(Ship s, D3[]? at = null)
     {
@@ -30,7 +30,9 @@ public partial class World
     public string? CantJump(Ship s)
     {
         if (s.JumpDest == "") return "No course laid in. Choose a star on the galaxy chart"; if (s.JumpDest == s.SysId) return "Already in that system";
-        var legs = RouteOf(s); if (legs == null || legs.Count == 0) return $"{Stars.Get(s.JumpDest)?.Name ?? "That star"} is beyond reach at {JumpDrive.Mass(s):0} t";
+        var legs = RouteOf(s); string there = Stars.Get(s.JumpDest)?.Name ?? "That star";
+        if (legs == null || legs.Count == 0) return JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest, s.H.Drive) is { Count: > 0 } ? $"No way to {there} on the fuel aboard and what is sold on the way" : $"{there} is beyond reach at {JumpDrive.Mass(s):0} t";
+        if (legs[0].Refuel && s.Fuel < s.FuelMax - JumpDrive.FuelStep) return $"Fill the tanks here first: the stars ahead sell no fuel for {legs.TakeWhile((l, i) => i == 0 || !l.Refuel).Sum(l => l.Ly):0} ly";
         if (s.Dock != DockState.Free) return "Not while docked"; if (s.Landed) return "Not on the ground"; if (!s.D("drive").Powered) return "The drive has no power";
         if (s.Fuel < legs[0].Fuel + 0.5) return $"Not enough fuel: {legs[0].Fuel:0} needed for {legs[0].Ly:0.0} ly";
         if (InWell(s) is { } w) return $"Inside the gravity well of {w.name}: {w.pull:0.000} m/s², less than {JumpDrive.Well} needed"; return null;
