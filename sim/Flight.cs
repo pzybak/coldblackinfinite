@@ -237,9 +237,21 @@ public partial class World
         }
         var left = goal - lp; double ld = left.Length; double v = Math.Min(column ? 12 : 200, Math.Sqrt(2 * 5 * ld) * 0.85); if (column) v = Math.Min(v, 0.8 + ld * 0.28); else if (ld < 8) v = ld * 0.5;
         var vl = left.Norm() * v; if (column) { vl = flat * -0.8; vl.Y = flat.Length < 1.5 ? -v : 0; } _apVel = rot * vl;
-        if (dock && (flat.Length < 60 || column)) Turn(rot * bay!.Rot); else if (ld > 150) Turn(Quat.Look(rot * left, rot * D3.Up)); else Turn(Quat.Look(tp + rot * center - s.Pos, rot * D3.Up));
+        if (gb >= 0 && !column && ld > 400) KeepUp(s, gb, tp + rot * goal);
+        bool level = gb >= 0 && Sys.Bodies[gb].SurfaceG > s.H.Back * 0.8; var lh = new D3(left.X, 0, left.Z);   /* a world that pulls harder than her retros push: she comes down on her belly thrusters, level, never nose first */
+        if (dock && (flat.Length < 60 || column)) Turn(rot * bay!.Rot); else if (level && lh.Length > 1) Turn(Quat.Look(rot * lh, rot * D3.Up)); else if (ld > 150) Turn(Quat.Look(rot * left, rot * D3.Up)); else Turn(Quat.Look(tp + rot * center - s.Pos, rot * D3.Up));
         s.ApNote = column ? "Descending to pad" : dock ? "Docking approach" : wait ? $"Number {Queue(t.Id).IndexOf(s) + 1} in the queue" : "Approaching";
         if (!dock && !wait && ld < 4 && (s.Vel - s.RefVel).Length < 1.5 && goal.Equals(sp)) { s.Autopilot = 3; Say(s, $"On station at {t.Name}. Holding."); }
+    }
+
+    /// <summary>Flying low to a place on a world's ground: kept over the ground between, as the set-down keeps her (a height that grows with the way left), not on the straight line to it, which cuts through the hills and, a long way across a small world, under the curve of its ground.</summary>
+    void KeepUp(Ship s, int gb, D3 goal)
+    {
+        var b = Sys.Bodies[gb]; var c = BodyNow[gb]; var inv = BodyRot(gb, Now).Inv(); var up = (s.Pos - c).Norm(); var v = _apVel; var hz = v - up * v.Dot(up); var g = goal - s.Pos; double far = (g - up * g.Dot(up)).Length; if (far < 400) return;
+        var dir = hz.Length > 1e-3 ? hz.Norm() : (g - up * g.Dot(up)).Norm(); double floor = 0; foreach (var ahead in new[] { 0.0, 150, 300, 600, 1000 }) floor = Math.Max(floor, b.Land.Surf(inv * (s.Pos + dir * Math.Min(ahead, far) - c).Norm(), 2));
+        double alt = (s.Pos - c).Length - b.R - floor, hold = Math.Clamp(far * 0.06, 60, 500); if (alt >= hold) return;
+        double vs = Math.Min(40, (hold - alt) * 0.5 + 5); if (alt < hold * 0.5) hz *= Math.Max(0.15, alt / (hold * 0.5));   /* low: up first, and slow across till she is */
+        _apVel = hz + up * Math.Max(v.Dot(up), vs);
     }
 
     // ------------------------------------------------------------------ docking

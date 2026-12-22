@@ -18,6 +18,7 @@ if (args.Length > 0 && args[0] == "--worlds")
 }
 if (args.Length > 1 && args[0] == "--replay") return Career.Replay(args[1], args.Length > 2 ? double.Parse(args[2]) : 90);
 if (args.Length > 0 && args[0] == "--restarts") { var rb = Career.Restarts(args.Length > 1 ? ulong.Parse(args[1]) : 7); foreach (var x in rb) Console.WriteLine("  " + x); Console.WriteLine($"{rb.Count} problems"); return rb.Count == 0 ? 0 : 1; }
+if (args.Length > 1 && args[0] == "--ground") { var gb = Career.Trial(args[1], args.Length > 2 ? ulong.Parse(args[2]) : 7); foreach (var x in gb) Console.WriteLine("  " + x); Console.WriteLine($"{gb.Count} problems"); return gb.Count == 0 ? 0 : 1; }
 if (args.Length > 0 && args[0] == "--career") return Career.Run(args.Length > 1 ? double.Parse(args[1]) : 3, args.Length > 2 ? ulong.Parse(args[2]) : 7, args.Length > 3 ? int.Parse(args[3]) : 1);
 if (args.Length > 0 && args[0] == "--soak") return Soak.Run(args.Length > 1 ? double.Parse(args[1]) : 10, args.Length > 2 ? int.Parse(args[2]) : 10, true).Count == 0 ? 0 : 1;
 if (args.Length >= 2 && args[0] == "--load") return Load.Run(args[1], args.Length > 2 ? int.Parse(args[2]) : 100, args.Length > 3 ? int.Parse(args[3]) : 40, args.Length > 4 ? args[4] : "");
@@ -1663,6 +1664,12 @@ T("saving a full server", () =>
 });
 T("a dedicated server restarts at any moment of a second player's trip: they come back alive and can fly on", () => { var o = Console.Out; Console.SetOut(TextWriter.Null); List<string> rb; try { rb = Career.Restarts(7, 40); } finally { Console.SetOut(o); } Is(rb.Count == 0, string.Join("; ", rb.Take(3))); });
 T("two players work the stations for four hours: every trip docks, every save comes back the same, nothing runs off", () => { var o = Console.Out; Console.SetOut(TextWriter.Null); int r; try { r = Career.Run(1 / 6.0, 3, 2); } finally { Console.SetOut(o); } Is(r == 0, "the career bot found issues: run tests --career 0.17 3 2"); });
+void Ground(string what, ulong seed) { var o = Console.Out; Console.SetOut(TextWriter.Null); List<string> gb; try { gb = Career.Trial(what, seed); } finally { Console.SetOut(o); } Is(gb.Count == 0, $"{string.Join("; ", gb.Take(3))} (run tests --ground {what} {seed})"); }
+T("the career bot's rover: down beside the camp, out of the hold, driven to a claim and back over the ground, loaded, and paid", () => Ground("rover", 3));
+T("the career bot's bike in a sealed city: out of the bay and the port's grounds, along the streets to a door, the parcel paid, back into the hold", () => Ground("citybike", 7));
+T("the career bot's hauler: crates from the hold onto the bed by the lift, to a door across the city, each signed for, and the hauler back in", () => Ground("hauler", 3));
+T("the docking autopilot from ground set down by a far place to the camp: over the hills, not through them", () => Ground("hop", 3));
+T("a Pelican comes down to a port on a heavy world level on her belly thrusters, not nose first into the ground", () => Ground("land", 3));
 T("a session of flying, docking, trading and salvage on bad lines: every client still agrees with the server", () => { var bad = Soak.Run(3, 8, false); Is(bad.Count == 0, string.Join("; ", bad.Take(5))); });
 T("a dedicated server takes commands typed in chat, from admins only, and does not repeat them to others", () =>
 {

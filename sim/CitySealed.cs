@@ -19,8 +19,8 @@ public partial class Terrain
             yield return (sx, sz, ax, az, len, ox, oz);
         }
     }
-    /// <summary>Whether block (i, j) is built up enough to have its pavements furnished (and, in a sealed city, glazed).</summary>
-    public bool Furnished(City c, long i, long j) { var (x0, x1, z0, z1) = BlockAt(i, j); return Density(c, (x0 + x1) / 2, (z0 + z1) / 2) >= 0.05; }
+    /// <summary>Whether block (i, j) is built up enough to have its pavements furnished (and, in a sealed city, glazed). The port's grounds have no pavement, so no gallery fences their lawns off from the streets.</summary>
+    public bool Furnished(City c, long i, long j) { if (c.PortBlock(i, j)) return false; var (x0, x1, z0, z1) = BlockAt(i, j); return Density(c, (x0 + x1) / 2, (z0 + z1) / 2) >= 0.05; }
     /// <summary>The gallery glass along the kerbs of block (i, j) of a sealed city, as wall segments on the plane (from, to), the gaps for the locks left out.</summary>
     public void Glass(City c, long i, long j, Action<double, double, double, double> wall)
     {
