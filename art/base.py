@@ -243,6 +243,22 @@ def drone():
     s.cyl((0, 0.76, -0.05), (0, 0.66, 0.1), 0.015, "steel", 6); s.node("body")
     band(s, -0.56, 0.56, 0.6, 0.64, 0.58, "paint_sea"); handle(s, 0, 0.3, 0.62, 0.24); return s
 
+def lander():
+    """The freight hand's lander: a squat white cargo body over a slung orange container, four ducted jets on outriggers at its corners (their glowing throats in node jets), four splayed legs, a lit cockpit strip for the autopilot's sensors. About 5 m across; its feet at the origin."""
+    s = new("bm_lander", 816); s.limit = 8.0
+    s.box(-1.3, 1.3, 1.05, 1.95, -1.7, 1.7, "paint_white", 0.12); s.box(-1.0, 1.0, 1.95, 2.25, -1.3, 1.1, "paint_white", 0.1); s.box(-0.9, 0.9, 1.6, 1.75, 1.7, 1.72, "glow_cold", 0)
+    s.box(-1.0, 1.0, 0.45, 1.05, -1.3, 1.3, "paint_orange", 0.03)
+    for z in (-1.0, -0.33, 0.33, 1.0): s.box(-1.02, 1.02, 0.45, 1.05, z - 0.03, z + 0.03, "steel_dark", 0.005)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            x, z = sx * 2.0, sz * 1.9; s.cyl((sx * 1.2, 1.6, sz * 1.4), (x, 1.6, z), 0.08, "steel_dark", 10)
+            s.lathe((x, 1.2, z), (0, 1, 0), [(0, 0.5), (0.7, 0.5), (0.7, 0.42), (0, 0.42)], "paint_grey", 24); s.lathe((x, 1.25, z), (0, 1, 0), [(0, 0.12), (0.6, 0.12)], "steel_dark", 10)
+            s.cyl((sx * 1.1, 1.05, sz * 1.5), (sx * 1.7, 0.05, sz * 2.2), 0.05, "steel", 8); s.cyl((sx * 1.7, 0.0, sz * 2.2), (sx * 1.7, 0.06, sz * 2.2), 0.2, "rubber", 12)
+    s.node("jets", (0, 1.2, 0))
+    for sx in (-1, 1):
+        for sz in (-1, 1): s.lathe((sx * 2.0, 1.21, sz * 1.9), (0, 1, 0), [(0, 0.4), (0.02, 0.4), (0.02, 0.0)], "glow_heat", 20)
+    s.node("body"); return s
+
 KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal", hab="paint_signal", tanks="paint_sea", icedrill="paint_sea", melter="paint_sea", electrolyser="paint_sea", reactor="paint_ochre", silo="paint_orange", greenhouse="paint_fern", refinery="paint_orange", pad="paint_signal", drone="paint_sea")
 def kit(kind):
     """The crate a module comes in, 0.9 x 0.75 x 0.7 (sim/Heavy.cs SizeOf): white composite, rubber corners, two handles, a band in the module's colour and a stencil panel."""
@@ -257,4 +273,4 @@ def kit(kind):
         return s
     return go
 
-ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, "bm_icedrill": icedrill, "bm_melter": melter, "bm_electrolyser": electrolyser, "bm_reactor": reactor, "bm_silo": silo, "bm_greenhouse": greenhouse, "bm_refinery": refinery, "bm_pad": pad, "bm_drone": drone, **{"big_kit_" + k: kit(k) for k in KITS}}
+ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, "bm_icedrill": icedrill, "bm_melter": melter, "bm_electrolyser": electrolyser, "bm_reactor": reactor, "bm_silo": silo, "bm_greenhouse": greenhouse, "bm_refinery": refinery, "bm_pad": pad, "bm_drone": drone, "bm_lander": lander, **{"big_kit_" + k: kit(k) for k in KITS}}

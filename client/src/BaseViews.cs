@@ -4,10 +4,12 @@ namespace ColdBlack.Client;
 /// <summary>A base module as drawn (art/base.py): the core's console showing its base, a battery bank's gauge, the cells in a charger's rack, a solar array's wings turned to the sun.</summary>
 public partial class ModuleView : Node3D
 {
-    public Module M = null!; Node3D _m = null!; Node3D? _gauge, _wing; Node3D?[] _cells = new Node3D?[4], _doors = new Node3D?[4]; Vector3[] _shut = new Vector3[4]; float[] _open = new float[4]; OmniLight3D? _lamp, _lockLamp; Label3D? _screen; float _next; Node3D? _auger, _fill, _level, _lamps, _beacon; bool _busy, _lit; float _blink; Node3D? _drone; Vector3 _home, _to; bool _away; float _spin; Node3D? _belts; string _beltKey = "";
+    public Module M = null!; Node3D _m = null!; Node3D? _gauge, _wing; Node3D?[] _cells = new Node3D?[4], _doors = new Node3D?[4]; Vector3[] _shut = new Vector3[4]; float[] _open = new float[4]; OmniLight3D? _lamp, _lockLamp; Label3D? _screen; float _next; Node3D? _auger, _fill, _level, _lamps, _beacon; bool _busy, _lit; float _blink; Node3D? _drone; Vector3 _home, _to; bool _away; float _spin; Node3D? _lander, _jets; OmniLight3D? _jetLight; Module? _core; readonly List<MeshInstance3D> _skins = new(); float _worn = -1; static ShaderMaterial? _wearMat; Node3D? _belts; string _beltKey = "";
     public override void _Ready()
     {
         _m = Models.Make("bm_" + M.Kind, this); _gauge = Models.Part(_m, "gauge"); _wing = Models.Part(_m, "wing"); for (int i = 0; i < 4; i++) _cells[i] = Models.Part(_m, "cell" + i); _auger = Models.Part(_m, "auger"); _fill = Models.Part(_m, "fill"); _level = Models.Part(_m, "level"); _lamps = Models.Part(_m, "lamps"); _beacon = Models.Part(_m, "lamp"); _drone = Models.Part(_m, "drone"); if (_drone != null) _home = _to = _drone.Position;
+        foreach (var mi in Meshes(_m)) _skins.Add(mi);
+        if (M.Kind == "pad") { _lander = Models.Make("bm_lander", this); _lander.Visible = false; _jets = Models.Part(_lander, "jets"); _jetLight = new OmniLight3D { Position = new(0, 0.6f, 0), OmniRange = 14, LightEnergy = 2.5f, LightColor = new("ffb070"), ShadowEnabled = false }; _lander.AddChild(_jetLight); }
         if (M.Kind == "hab")
         {
             string[] dn = { "door_in_l", "door_in_r", "door_out_l", "door_out_r" }; for (int i = 0; i < 4; i++) if ((_doors[i] = Models.Part(_m, dn[i])) is { } d) _shut[i] = d.Position;
@@ -35,6 +37,32 @@ public partial class ModuleView : Node3D
             }
         }
     }
+    static IEnumerable<MeshInstance3D> Meshes(Node n) { foreach (var c in n.GetChildren()) { if (c is MeshInstance3D mi) yield return mi; foreach (var d in Meshes(c)) yield return d; } }
+    /// <summary>Dust, streaks and scuffs over every mesh of the model as it wears (shaders/wear.gdshader); none on a module still near new. Each mesh is told where it stands under the model's root, so the dust rises from the module's feet wherever its part is.</summary>
+    void Wear_()
+    {
+        _worn = (float)M.Wear; _wearMat ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/wear.gdshader") }; bool on = _worn > 0.08f; var inv = _m.GlobalTransform.AffineInverse();
+        foreach (var mi in _skins)
+        {
+            if (!IsInstanceValid(mi)) continue; mi.MaterialOverlay = on ? _wearMat : null; if (!on) continue; var t = inv * mi.GlobalTransform; var b = t.Basis;
+            mi.SetInstanceShaderParameter("wear", _worn); mi.SetInstanceShaderParameter("row_x", new Vector4(b.X.X, b.Y.X, b.Z.X, t.Origin.X)); mi.SetInstanceShaderParameter("row_y", new Vector4(b.X.Y, b.Y.Y, b.Z.Y, t.Origin.Y)); mi.SetInstanceShaderParameter("row_z", new Vector4(b.X.Z, b.Y.Z, b.Z.Z, t.Origin.Z));
+        }
+    }
+    /// <summary>Seconds the freight lander takes to come down from overhead, stands on the pad after the call, and takes to climb away; the height it comes from, m.</summary>
+    const double Descent = 120, Stand = 60, Climb = 60, From = 350;
+    /// <summary>A pad's freight lander, worked out from the pad's own clock: it comes down in the two minutes before the call, stands while the goods change hands, and climbs away, its jets lit while it flies. Nothing comes while the base is unpowered or its owner away (its clock stops then).</summary>
+    void Lander(World w)
+    {
+        if (_core == null || !M.On || !_lit) { _lander!.Visible = false; return; }
+        double t = M.Part * 3600 + Math.Max(0, w.Now - _core.At), lead = World.FreightHours * 3600 - t; double h; bool fly;
+        if (lead < 0) { h = 0; fly = false; }   /* down, the call not yet made: the base works itself out once a minute */
+        else if (lead <= Descent) { double k = lead / Descent; h = From * k * k; fly = lead > 0.5; }   /* slowing as it comes down */
+        else if (t <= Stand) { h = 0; fly = false; }
+        else if (t <= Stand + Climb) { double k = (t - Stand) / Climb; h = From * k * k; fly = true; }
+        else { _lander!.Visible = false; return; }
+        _lander!.Visible = true; _lander.Position = new Vector3((float)(h * 0.5), 0.2f + (float)h, (float)(h * 0.2)); _lander.Rotation = new Vector3(0, (float)(h / From) * 1.2f, 0);
+        float flick = 0.85f + 0.15f * Mathf.Sin((float)w.Now * 37); if (_jets != null) _jets.Visible = fly; _jetLight!.Visible = fly; _jetLight.LightEnergy = 2.5f * flick;
+    }
     /// <summary>Every quarter second: what its parts show.</summary>
     public void Tick(World w, float dt)
     {
@@ -42,8 +70,10 @@ public partial class ModuleView : Node3D
         for (int i = 0; i < 4; i++) if (_doors[i] is { } d) { bool open = i < 2 ? M.In : M.Out; _open[i] = Mathf.MoveToward(_open[i], open ? 1 : 0, dt * 1.6f); d.Position = _shut[i] + new Vector3((i % 2 == 0 ? -0.48f : 0.48f) * _open[i], 0, 0); }   /* the halves slide apart into the walls */
         if (_auger != null && _busy) _auger.RotateY(dt * 4.5f);
         if (_drone != null) { _spin += dt; var want = _away ? _to + new Vector3(Mathf.Cos(_spin * 0.7f) * 0.9f, Mathf.Sin(_spin * 2.1f) * 0.1f, Mathf.Sin(_spin * 0.7f) * 0.9f) : _home; _drone.Position = _drone.Position.MoveToward(want, dt * 2.5f); }   /* out to the module it mends and round it, then home to the dock */
+        if (_lander != null) Lander(w);
+        if (Mathf.Abs((float)M.Wear - _worn) > 0.01f || _drone != null && _away) Wear_();
         if (_beacon != null) { _blink = (_blink + dt) % 1.6f; _beacon.Visible = _lit && _blink < 0.25f; }
-        if ((_next -= dt) > 0) return; _next = 0.25f; var core = w.CoreOf(M); var b = core != null ? w.BaseOf(core) : new() { M }; var (kwh, max) = w.Stored(b);
+        if ((_next -= dt) > 0) return; _next = 0.25f; var core = _core = w.CoreOf(M); var b = core != null ? w.BaseOf(core) : new() { M }; var (kwh, max) = w.Stored(b);
         if (_gauge != null) _gauge.Scale = new(Mathf.Max(0.001f, (float)(max > 0 ? kwh / max : 0)), 1, 1);
         for (int i = 0; i < 4; i++) if (_cells[i] != null) _cells[i]!.Visible = i < M.Cells;
         if (_screen != null) _screen.Text = Console_(w, b, kwh, max);
