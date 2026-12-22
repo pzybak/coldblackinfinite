@@ -684,6 +684,23 @@ T("rovers: out of the hold of a landed ship, driven across the ground, out of th
     Is(least > 0.3, $"drove into her: {least:0.00} m"); for (int k = 0; k < 120; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.3);
     Beside(); Is(w.Look(p) is { Alt: var al } && al.Contains("load"), $"no loading offered: {w.Look(p)}"); Alt(w, p); Is(s.Cargo.GetValueOrDefault("rover") == 1 && w.Rovers.Count == 0, $"not loaded: {s.Cargo.GetValueOrDefault("rover")}");
 });
+T("bikes: out of the hold of a landed ship, ridden twice as fast as a rover, one seat and no tray, and loaded again", () =>
+{
+    var w = Landed(out var s, out var b, out var p); s.Cargo["bike"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3);
+    double bulk = s.CargoBulk(); w.Submit(p.Id, new CItem("take", "bike")); w.Tick(); Is(w.Rovers.Count == 1 && w.Rovers[0].Kind == "bike" && w.Rovers[0].Id.StartsWith("bk") && !s.Cargo.ContainsKey("bike"), $"not out: {w.Rovers.Count}"); var v = w.Rovers[0]; Is(Items.Get("bike").Bulk < Items.Get("rover").Bulk / 2, "as big as a rover");
+    D3 World_(Player q) { var (fp, _, fr, _) = w.FramePose(q.Frame); return fp + fr * q.Pos; } D3 OnGround(Player q) => w.BodyRot(b.Id, w.Now).Inv() * (World_(q) - w.BodyNow[b.Id]);
+    void Face(Player x, D3 wp) { var (fp, _, fr, _) = w.FramePose(x.Frame); var aim = fr.Inv() * (wp - fp) - x.Eye; x.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); x.Pitch = Math.Asin(aim.Norm().Y); }
+    void Beside(Player x, double side) { x.Frame = v.Frame; x.Walking = true; x.Up = D3.Up; x.Vel = D3.Zero; x.Seated = false; x.Pos = v.Pos + v.Rot * new D3(side, 0, 0); x.Pos = x.Pos.With(1, w.Floor(x.Frame, x.Pos)); Run(w, 0.3); Face(x, w.RoverPose(v).pos + w.RoverPose(v).rot * new D3(0, 0.7, 0)); }
+    p.Load = new Drop { Big = "extractor" }; Beside(p, -1.8); Is(w.Look(p) is { Key: var lk, Use: "" } && lk == "rover" + v.Id, $"offered a tray: {w.Look(p)}"); p.Load = null; Run(w, 0.1);
+    Beside(p, -1.8); Is(w.Look(p) is { Use: "ride" }, $"no ride offered: {w.Look(p)}"); Hold(w, p, 0.2); Is(p.Rides == v.Id && v.Rider == p.Id && Math.Abs((p.Eye - p.Pos).Y - VehicleDef.Bike.Eye.Y) < 0.05, "not on it");
+    var q = w.Join("Pal"); q.Online = true; q.SuitOn = true; q.Slot = -1; Beside(q, 1.8); Is(w.Look(q)?.Key != "rover" + v.Id || w.Look(q)?.Use == "", $"a second seat offered: {w.Look(q)}"); Hold(w, q, 0.2); Is(q.Rides == "" && v.Passenger == "", "a passenger got on");
+    var a = OnGround(p); double sunk = 0; for (int k = 0; k < 60 * 12; k++) { w.Submit(p.Id, new CInput(new() { Z = -1 })); w.Tick(); var hf = (p.Rot * D3.Forward).With(1, 0).Norm(); sunk = Math.Min(sunk, p.Pos.Y - (w.Floor(p.Frame, p.Pos + hf * 0.72) + w.Floor(p.Frame, p.Pos - hf * 0.72)) / 2); }
+    double run = (OnGround(p) - a).Length, sp = p.Vel.Length; Console.WriteLine($"        {run:0} m in 12 s on {b.Name}, {sp:0.0} m/s, battery {v.Battery:0.0}%, up {(p.Rot * D3.Up).Y:0.000}");
+    Is(run > 90 && sp > 15 && sunk > -0.1 && (p.Rot * D3.Up).Y > 0.8, $"rode {run:0.0} m, {sp:0.0} m/s, sank {sunk:0.00} m");
+    for (int k = 0; k < 60 * 45 && p.Vel.With(1, 0).Length > 0.05; k++) { w.Submit(p.Id, new CInput(new() { Jump = true })); w.Tick(); } w.Submit(p.Id, new CInput(default)); w.Tick(); w.Submit(p.Id, new CInput(new() { Use = true })); Run(w, 0.1); w.Submit(p.Id, new CInput(default)); Run(w, 0.5); Is(p.Rides == "" && v.Rider == "" && p.Walking, $"not off it: {p.Vel.Length:0.0} m/s");
+    var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var at = gp.rot.Inv() * (s.Pos + side * (s.Def.Envelope.Max.X + 4) - gp.pos); v.Frame = s.LandedAt; v.Pos = at.With(1, w.Floor(v.Frame, at)); v.Rot = Quat.Look((gp.rot.Inv() * -side).With(1, 0).Norm(), D3.Up);
+    Beside(p, -1.8); Is(w.Look(p) is { Alt: var al } && al.Contains("load"), $"no loading offered: {w.Look(p)}"); Alt(w, p); Is(s.Cargo.GetValueOrDefault("bike") == 1 && w.Rovers.Count == 0 && Math.Abs(s.CargoBulk() - bulk) < 1e-6, $"not loaded: {s.Cargo.GetValueOrDefault("bike")}");
+});
 T("rovers: a second player rides beside the driver, goes where the rover goes, gets out on the other side, and keeps it from being loaded", () =>
 {
     var w = Landed(out var s, out var b, out var p); s.Cargo["rover"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3);

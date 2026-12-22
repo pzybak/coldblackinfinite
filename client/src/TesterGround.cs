@@ -31,6 +31,10 @@ public partial class Tester
         await Shot("gr-rover-tray2", (w, p, s) => { Afoot(w, p, s, new(-10.8, 0, -8.2), new(-9, 0.7, -10.9)); var v = Parked(w, p, s, new(-9, 0, -12)); foreach (var (k, ore) in new[] { (0, "ferrite"), (1, "cuprite") }) v.Tray.Add(new Drop { Big = World.Canister, Items = { [ore] = 10 }, Pos = new(0, World.TrayFloor, World.TrayFront + 0.22 + k * 0.44) }); }, 50);
         await Shot("gr-rover-pair", (w, p, s) => { Afoot(w, p, s, new(-5.5, 0, -15.5), new(-9, 1.1, -12)); var v = Parked(w, p, s, new(-9, 0, -12)); var d = Other(w, "Driver", v.Frame, v.Pos, 0, q => { q.Walking = false; q.Rot = v.Rot; q.Grounded = 3; q.Rides = v.Id; q.God = false; }); v.Rider = d.Id; var r = Other(w, "Rider", v.Frame, v.Pos + v.Rot * World.SeatGap, 0, q => { q.Walking = false; q.Rot = v.Rot; q.Grounded = 3; q.Rides = v.Id; q.God = false; }); v.Passenger = r.Id; }, 50);
         await Shot("gr-rover-passenger", (w, p, s) => { Afoot(w, p, s, new(-14, 0, -2), new(-9, 0.8, -12)); var v = Parked(w, p, s, new(-9, 0, -12)); var d = Other(w, "Driver", v.Frame, v.Pos, 0, q => { q.Walking = false; q.Rot = v.Rot; q.Grounded = 3; q.Rides = v.Id; q.God = false; }); v.Rider = d.Id; p.Frame = v.Frame; p.Pos = v.Pos + v.Rot * World.SeatGap; p.Rot = v.Rot; p.Walking = false; p.Grounded = 3; p.Pitch = -0.15; p.Look = 0.45; p.Rides = v.Id; v.Passenger = p.Id; }, 50);
+        await Shot("gr-bike-out", (w, p, s) => { Afoot(w, p, s, new(-11.5, 0, -14.5), new(-9, 0.6, -12)); Parked(w, p, s, new(-9, 0, -12), "bike"); Parked(w, p, s, new(-5, 0, -13)); }, 50);
+        await Shot("gr-bike-side", (w, p, s) => { Afoot(w, p, s, new(-12.2, 0, -12), new(-9, 0.6, -12)); Parked(w, p, s, new(-9, 0, -12), "bike"); }, 50);
+        await Shot("gr-bike-seat", (w, p, s) => { Afoot(w, p, s, new(-14, 0, -2), new(-9, 0.8, -12)); var v = Parked(w, p, s, new(-9, 0, -12), "bike"); p.Frame = v.Frame; p.Pos = v.Pos; p.Rot = v.Rot; p.Walking = false; p.Grounded = 3; p.Pitch = -0.28; p.Look = 0; p.Rides = v.Id; v.Rider = p.Id; }, 50);
+        await Shot("gr-bike-ridden", (w, p, s) => { Afoot(w, p, s, new(-12.5, 0, -14), new(-9, 0.9, -12)); var v = Parked(w, p, s, new(-9, 0, -12), "bike"); var d = Other(w, "Rider", v.Frame, v.Pos, 0, q => { q.Walking = false; q.Rot = v.Rot; q.Grounded = 3; q.Rides = v.Id; q.God = false; }); v.Rider = d.Id; }, 50);
         await Shot("gr-rover-seat", (w, p, s) => { Afoot(w, p, s, new(-14, 0, -2), new(-9, 0.8, -12)); var v = Parked(w, p, s, new(-9, 0, -12)); p.Frame = v.Frame; p.Pos = v.Pos; p.Rot = v.Rot; p.Walking = false; p.Grounded = 3; p.Pitch = -0.32; p.Look = 0.15; p.Rides = v.Id; v.Rider = p.Id; p.Jobs.Add(new Contract { Id = "x", Kind = "stake", Qty = 1, Site = w.PlacesNear(w.GroundBody(s.LandedAt), w.BodyRot(w.GroundBody(s.LandedAt), w.BodyAt).Inv() * (s.Pos - w.BodyNow[w.GroundBody(s.LandedAt)]).Norm(), 80000)[0].Id, To = w.Sys.Sites.First(x => x.Type == "Outpost").Id, Expires = 1e9 }); }, 50);
         await Shot("gr-landed-seat", (w, p, s) => { OnMoon(w, s); p.Frame = s.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = -0.12; }, 40);
         foreach (var (tn, past) in new[] { ("day", -0.02), ("edge", 0.004), ("dusk", 0.012), ("night", 0.03) }) await Shot($"gr-terminator-{tn}", (w, p, s) =>
@@ -128,9 +132,9 @@ public partial class Tester
     }
     /// <summary>On foot on the ground beside her, at and looking at points given in her axes.</summary>
     /// <summary>A rover parked on the ground beside her, at a point in her landing axes, pointing the way she does.</summary>
-    static Rover Parked(World w, Player p, Ship s, D3 at)
+    static Rover Parked(World w, Player p, Ship s, D3 at, string kind = "rover")
     {
-        var g = s.LandPos + s.LandRot * at; var v = new Rover { Id = "rv1", Owner = p.Id, Frame = s.LandedAt, Pos = new D3(g.X, 0, g.Z), Battery = 83 }; v.Pos = v.Pos.With(1, w.Floor(v.Frame, v.Pos)); var f = (s.LandRot * D3.Forward).With(1, 0).Norm(); v.Rot = Quat.Look(f, D3.Up); w.Rovers.RemoveAll(x => x.Id == v.Id); w.Rovers.Add(v); return v;
+        var g = s.LandPos + s.LandRot * at; var v = new Rover { Id = VehicleDef.Of(kind).IdTag + "1", Kind = kind, Owner = p.Id, Frame = s.LandedAt, Pos = new D3(g.X, 0, g.Z), Battery = 83 }; v.Pos = v.Pos.With(1, w.Floor(v.Frame, v.Pos)); var f = (s.LandRot * D3.Forward).With(1, 0).Norm(); v.Rot = Quat.Look(f, D3.Up); w.Rovers.RemoveAll(x => x.Id == v.Id); w.Rovers.Add(v); return v;
     }
     static void Afoot(World w, Player p, Ship s, D3 at, D3 look)
     {

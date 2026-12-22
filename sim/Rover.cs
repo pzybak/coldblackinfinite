@@ -4,7 +4,9 @@ namespace ColdBlack.Sim;
 /// Parked, it stands still in a ground frame. Driven, its driver's own position is its position, so the driver's side predicts it like any other movement of theirs.</summary>
 public partial class Rover
 {
-    public string Id = "", Owner = "", OwnerName = "", Frame = "", Rider = ""; /// <summary>Who sits in the seat beside the driver's, if anyone.</summary>
+    public string Id = "", Owner = "", OwnerName = "", Frame = "", Rider = ""; /// <summary>"rover" or "bike" (<see cref="VehicleDef"/>).</summary>
+    public string Kind = "rover"; [System.Text.Json.Serialization.JsonIgnore] public VehicleDef Def => VehicleDef.Of(Kind);
+    /// <summary>Who sits in the seat beside the driver's, if anyone.</summary>
     public string Passenger = ""; /// <summary>Where its wheels meet the ground, in its frame, and how it stands.</summary>
     public D3 Pos; public Quat Rot = Quat.Identity; /// <summary>Charge left, %.</summary>
     public double Battery = 100;
@@ -15,16 +17,10 @@ public partial class Rover
 public partial class World
 {
     // ---- tuning
-    /// <summary>Wheels: half the distance between front and back axles, half the track, m.</summary>
-    public const double RoverHalfBase = 1.2, RoverHalfTrack = 0.85;
-    /// <summary>Top speed forward and in reverse, m/s; the most the motors and the brakes can do, m/s²; the grip of the tyres (times the weight).</summary>
-    public const double RoverTop = 12, RoverBack = 4, RoverPush = 2.6, RoverBrake = 5, RoverGrip = 0.9;
-    /// <summary>The highest step a wheel climbs, m, and the steepest slope the rover drives up, degrees.</summary>
-    public const double RoverStep = 0.45, RoverSlope = 32;
-    /// <summary>Metres a full battery drives.</summary>
-    public const double RoverRange = 60000;
-    /// <summary>The driver's eye over the rover's middle at the ground, in its axes.</summary>
-    public static readonly D3 RoverEye = new(-0.27, 1.72, 0.2);
+    /// <summary>The grip of the tyres (times the weight). The rest of how each kind drives is in <see cref="VehicleDef"/>.</summary>
+    public const double RoverGrip = 0.9;
+    /// <summary>The rover's driver's eye over its middle at the ground, in its axes.</summary>
+    public static D3 RoverEye => VehicleDef.Rover.Eye;
     /// <summary>From the driver's place to the passenger's, in the rover's axes: a passenger's own position is the rover's moved by this, so their eye is as a driver's would be there.</summary>
     public static readonly D3 SeatGap = new(0.54, 0, 0);
     /// <summary>How near (m) a rover must stand to a ship's outline to be loaded into her hold.</summary>
@@ -34,7 +30,7 @@ public partial class World
     /// <summary>The cargo tray: how long it is along the rover, m, where it starts and its floor (art/rover.py). Things go on it one behind the other.</summary>
     public const double TrayLength = 0.9, TrayFront = 0.72, TrayFloor = 0.7;
     /// <summary>Whether something this big goes on the rover's tray beside what is there.</summary>
-    public static bool TrayFits(Rover v, Drop d) => v.Tray.Sum(x => SizeOf(x.Big).Z) + SizeOf(d.Big).Z <= TrayLength + 0.02;
+    public static bool TrayFits(Rover v, Drop d) => v.Def.Tray && v.Tray.Sum(x => SizeOf(x.Big).Z) + SizeOf(d.Big).Z <= TrayLength + 0.02;
 
     public List<Rover> Rovers = new(); int _nextRover = 1;
     public Rover? RoverOf(Player p) => p.Rides == "" ? null : Rovers.FirstOrDefault(v => v.Id == p.Rides);
@@ -42,11 +38,11 @@ public partial class World
     /// <summary>Where a rover is and how it stands, in the world: its driver's place while it is driven.</summary>
     public (D3 pos, Quat rot) RoverPose(Rover v) { string f = v.Frame; D3 at = v.Pos; Quat r = v.Rot; if (v.Rider != "" && Who(v.Rider) is { Frame.Length: > 0 } d && d.Rides == v.Id) { f = d.Frame; at = d.Pos; r = d.Rot; } var (fp, _, fr, _) = FramePose(f); return (fp + fr * at, (fr * r).Norm()); }
     /// <summary>What a parked rover takes up for people walking round it: the box round its body, in its frame's axes.</summary>
-    static Box RoverBox(Rover v) { var lo = new D3(1e9, 1e9, 1e9); var hi = -lo; foreach (var x in new[] { -0.8, 0.8 }) foreach (var z in new[] { -1.45, 1.45 }) foreach (var y in new[] { 0.3, 1.2 }) { var c = v.Pos + v.Rot * new D3(x, y, z); lo = new(Math.Min(lo.X, c.X), Math.Min(lo.Y, c.Y), Math.Min(lo.Z, c.Z)); hi = new(Math.Max(hi.X, c.X), Math.Max(hi.Y, c.Y), Math.Max(hi.Z, c.Z)); } return new(lo, hi); }
+    static Box RoverBox(Rover v) { var lo = new D3(1e9, 1e9, 1e9); var hi = -lo; var bx = v.Def.Body; foreach (var x in new[] { bx.Min.X + 0.05, bx.Max.X - 0.05 }) foreach (var z in new[] { bx.Min.Z + 0.05, bx.Max.Z - 0.05 }) foreach (var y in new[] { 0.3, bx.Max.Y - 0.2 }) { var c = v.Pos + v.Rot * new D3(x, y, z); lo = new(Math.Min(lo.X, c.X), Math.Min(lo.Y, c.Y), Math.Min(lo.Z, c.Z)); hi = new(Math.Max(hi.X, c.X), Math.Max(hi.Y, c.Y), Math.Max(hi.Z, c.Z)); } return new(lo, hi); }
     /// <summary>How far along a ray (in somebody's frame) it meets a rover, or infinity.</summary>
     double RoverRay(string frame, D3 o, D3 d, Rover v)
     {
-        var (fp, _, fr, _) = FramePose(frame); var (vp, vr) = RoverPose(v); var inv = vr.Inv(); var lo = inv * (fp + fr * o - vp); var ld = inv * (fr * d); if (lo.Length > 8) return double.PositiveInfinity; return Box.Of(-0.85, 0.85, 0.2, 1.4, -1.5, 1.5).Ray(lo, ld);
+        var (fp, _, fr, _) = FramePose(frame); var (vp, vr) = RoverPose(v); var inv = vr.Inv(); var lo = inv * (fp + fr * o - vp); var ld = inv * (fr * d); if (lo.Length > 8) return double.PositiveInfinity; return v.Def.Body.Ray(lo, ld);
     }
 
     /// <summary>One step of driving: the motors, the brakes and the steering, as much as the tyres can hold on this world's weight; then the wheels follow the ground, or the rover flies off a crest and comes down again.</summary>
@@ -55,18 +51,18 @@ public partial class World
         if (RoverOf(p) is not { } v) { if (!Mirror) GetOff(p, true); return; }
         if (v.Rider != p.Id) { p.Look = Math.Clamp(p.Look + i.LookX, -2.6, 2.6); p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.3, 1.2); if (v.Passenger == p.Id) Ride(p, v); else if (!Mirror) GetOff(p, true); return; }
         p.Look = Math.Clamp(p.Look + i.LookX, -2.6, 2.6); p.Pitch = Math.Clamp(p.Pitch + i.LookY, -1.3, 1.2); p.Walking = false; p.Up = D3.Up; p.Crouched = false;
-        int gb = GroundBody(p.Frame); double g = gb >= 0 ? GroundG(gb) : 9.81, grip = RoverGrip * g;
+        int gb = GroundBody(p.Frame); double g = gb >= 0 ? GroundG(gb) : 9.81, grip = RoverGrip * g; var k = v.Def;
         var f = (p.Rot * D3.Forward).With(1, 0); f = f.Length < 1e-3 ? D3.Forward : f.Norm(); var right = f.Cross(D3.Up); double sp = p.Vel.Dot(f), side = p.Vel.Dot(right), vy = p.Vel.Y; bool down = p.Grounded > 0;
         double th = v.Battery > 0 ? Math.Clamp(-i.Z, -1, 1) : 0, steer = Math.Clamp(-i.X, -1, 1);
         if (down)
         {
-            double a; if (i.Jump) a = -Math.Sign(sp) * Math.Min(grip, RoverBrake);
-            else if (th != 0 && (Math.Sign(th) == Math.Sign(sp) || Math.Abs(sp) < 0.3)) a = th * Math.Min(grip, RoverPush) * (sp > RoverTop || sp < -RoverBack ? 0 : 1);
-            else a = th * Math.Min(grip, RoverBrake);   // against the way it is going: the brakes
-            if (Math.Abs(sp) > (sp > 0 ? RoverTop : RoverBack) + 0.5) a -= Math.Sign(sp) * Math.Min(grip, RoverBrake);   /* the motors hold it to its top speed down a hill */
+            double a; if (i.Jump) a = -Math.Sign(sp) * Math.Min(grip, k.Brake);
+            else if (th != 0 && (Math.Sign(th) == Math.Sign(sp) || Math.Abs(sp) < 0.3)) a = th * Math.Min(grip, k.Push) * (sp > k.Top || sp < -k.Back ? 0 : 1);
+            else a = th * Math.Min(grip, k.Brake);   // against the way it is going: the brakes
+            if (Math.Abs(sp) > (sp > 0 ? k.Top : k.Back) + 0.5) a -= Math.Sign(sp) * Math.Min(grip, k.Brake);   /* the motors hold it to its top speed down a hill */
             double slope = (p.Rot * D3.Forward).Y; bool go = th != 0 && !i.Jump; a -= g * slope; if (!go) a -= Math.Sign(sp) * 0.15; double was = sp; sp += a * dt;
             if (Math.Abs(g * slope) < grip && (was != 0 && (!go || Math.Sign(th) != Math.Sign(was)) && Math.Sign(sp) != Math.Sign(was) || was == 0 && !go)) sp = 0;   /* brakes and rolling bring it to a stop and hold it there, unless the slope is too steep for the tyres */
-            double yaw = sp * Math.Tan(steer * 0.55 / (1 + Math.Abs(sp) / 6)) / (2 * RoverHalfBase); if (Math.Abs(sp * yaw) > grip) yaw = Math.Sign(yaw) * grip / Math.Max(0.1, Math.Abs(sp));   /* round a bend only as fast as the tyres hold */
+            double yaw = sp * Math.Tan(steer * 0.55 / (1 + Math.Abs(sp) / 6)) / (2 * k.HalfBase); if (Math.Abs(sp * yaw) > grip) yaw = Math.Sign(yaw) * grip / Math.Max(0.1, Math.Abs(sp));   /* round a bend only as fast as the tyres hold */
             side -= Math.Sign(side) * Math.Min(Math.Abs(side), grip * dt); p.Rot = (Quat.Axis(D3.Up, yaw * dt) * p.Rot).Norm(); f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up);
         }
         var mv = (f * sp + right * side) * dt; var to = p.Pos + new D3(mv.X, 0, mv.Z);
@@ -74,34 +70,34 @@ public partial class World
         {   // into something: it stops dead
             if (Math.Abs(sp) > 2) { Event("rover_bump", p.Id, Math.Min(1, Math.Abs(sp) / 10)); if (Math.Abs(sp) > 9) Hurt(p, "torso", (Math.Abs(sp) - 9) * 6, "a rover crash"); } sp = side = 0; to = p.Pos;
         }
-        var (hfl, hfr, hrl, hrr) = Wheels(p.Frame, to, f, right); double ground = (hfl + hfr + hrl + hrr) / 4, y = p.Pos.Y;
+        var (hfl, hfr, hrl, hrr) = Wheels(p.Frame, to, f, right, k); double ground = (hfl + hfr + hrl + hrr) / 4, y = p.Pos.Y;
         if (down && ground < y + vy * dt - g * dt * dt / 2 - 0.03 && vy >= -0.5) { vy -= g * dt; y += vy * dt; p.Grounded = 0; }   /* the ground falls away faster than it falls: off a crest */
         else if (down) { double lim = Math.Abs(sp) * 0.8 + 0.5; vy = Math.Clamp((ground - y) / dt, -lim, lim); y = ground; p.Grounded = 3; }
         else { vy -= g * dt; y += vy * dt; if (y <= ground) { if (vy < -7) Hurt(p, "torso", (-vy - 7) * 5, "a rover landing"); if (vy < -2) Event("rover_bump", p.Id, Math.Min(1, -vy / 8)); y = ground; vy = 0; p.Grounded = 3; } }
         p.Pos = new(to.X, y, to.Z); p.Vel = f * sp + right * side + D3.Up * vy;
         if (p.Grounded > 0)
         {   // sit on the four wheels
-            var fw = (f * (2 * RoverHalfBase) + D3.Up * ((hfl + hfr - hrl - hrr) / 2)).Norm(); var sw = (right * (2 * RoverHalfTrack) + D3.Up * ((hfr + hrr - hfl - hrl) / 2)).Norm(); var up = sw.Cross(fw).Norm();
+            var fw = (f * (2 * k.HalfBase) + D3.Up * ((hfl + hfr - hrl - hrr) / 2)).Norm(); var sw = k.Seats == 1 ? right : (right * (2 * k.HalfTrack) + D3.Up * ((hfr + hrr - hfl - hrl) / 2)).Norm();   /* a bike's gyro keeps it upright across a slope */ var up = sw.Cross(fw).Norm();
             p.Rot = Quat.Slerp(p.Rot, Quat.Look(fw, up), Math.Min(1, 14 * dt));
         }
-        if (!Mirror) v.Battery = Math.Max(0, v.Battery - Math.Abs(sp) * dt * 100 / RoverRange); RiderFrames(p); v.Frame = p.Frame; v.Pos = p.Pos; v.Rot = p.Rot;
+        if (!Mirror) v.Battery = Math.Max(0, v.Battery - Math.Abs(sp) * dt * 100 / k.Range); RiderFrames(p); v.Frame = p.Frame; v.Pos = p.Pos; v.Rot = p.Rot;
     }
     /// <summary>The ground under each wheel (frame Y): front left, front right, rear left, rear right.</summary>
-    (double, double, double, double) Wheels(string frame, D3 c, D3 f, D3 right)
+    (double, double, double, double) Wheels(string frame, D3 c, D3 f, D3 right, VehicleDef k)
     {
         double H(double x, double z) { var q = c + f * z + right * x; var h = Floor(frame, q); return double.IsFinite(h) ? h : c.Y; }
-        return (H(-RoverHalfTrack, RoverHalfBase), H(RoverHalfTrack, RoverHalfBase), H(-RoverHalfTrack, -RoverHalfBase), H(RoverHalfTrack, -RoverHalfBase));
+        return (H(-k.HalfTrack, k.HalfBase), H(k.HalfTrack, k.HalfBase), H(-k.HalfTrack, -k.HalfBase), H(k.HalfTrack, -k.HalfBase));
     }
     /// <summary>Why a rover cannot go to a point of its frame: a wall, a ship, another rover, a step or a slope too steep, water. Null if it can.</summary>
     string? RoverBlocked(Player p, Rover v, D3 to, D3 f, D3 right)
     {
-        var (a0, b0, c0, d0) = Wheels(p.Frame, p.Pos, f, right); var (a1, b1, c1, d1) = Wheels(p.Frame, to, f, right); double run = new D3(to.X - p.Pos.X, 0, to.Z - p.Pos.Z).Length;
-        if (Math.Max(Math.Max(a1 - a0, b1 - b0), Math.Max(c1 - c0, d1 - d0)) > RoverStep * Math.Max(1, run * 4)) return "step";
-        if ((a1 + b1 + c1 + d1 - a0 - b0 - c0 - d0) / 4 > run * Math.Tan(RoverSlope * Math.PI / 180) + 0.002) return "slope";
+        var k = v.Def; var (a0, b0, c0, d0) = Wheels(p.Frame, p.Pos, f, right, k); var (a1, b1, c1, d1) = Wheels(p.Frame, to, f, right, k); double run = new D3(to.X - p.Pos.X, 0, to.Z - p.Pos.Z).Length;
+        if (Math.Max(Math.Max(a1 - a0, b1 - b0), Math.Max(c1 - c0, d1 - d0)) > k.Step * Math.Max(1, run * 4)) return "step";
+        if ((a1 + b1 + c1 + d1 - a0 - b0 - c0 - d0) / 4 > run * Math.Tan(k.Slope * Math.PI / 180) + 0.002) return "slope";
         int gb = GroundBody(p.Frame); var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * to;
         if (gb >= 0 && Sys.Bodies[gb].Land is { HasSea: true } land && land.Height(BodyRot(gb, BodyAt).Inv() * (wp - BodyNow[gb]).Norm()) < land.Sea + 0.3) return "water";
-        GatherAt(p.Frame, to, 4); foreach (var z in new[] { -1.3, 0.0, 1.3 }) { var c = to + f * z + D3.Up * 0.75; foreach (var b in _near) if (b.Max.Y > to.Y + RoverStep && b.Min.Y < to.Y + 2.2 && b.Grow(RoverHalfTrack).Has(c)) return "wall"; }   /* a floor under the wheels, or a ceiling over the driver, is no wall */
-        foreach (var s in Ships) if ((s.Landed || s.Dock == DockState.Docked) && !s.Destroyed && (s.Pos - wp).LengthSq < 80 * 80) foreach (var z in new[] { -1.3, 0.0, 1.3 }) if (EnvGap(s, fp + fr * (to + f * z + D3.Up * 0.75)) < RoverHalfTrack) return "ship";
+        GatherAt(p.Frame, to, 4); double zl = k.Body.Max.Z - 0.2, wd = Math.Max(k.HalfTrack, k.Body.Max.X); foreach (var z in new[] { -zl, 0.0, zl }) { var c = to + f * z + D3.Up * 0.75; foreach (var b in _near) if (b.Max.Y > to.Y + k.Step && b.Min.Y < to.Y + 2.2 && b.Grow(wd).Has(c)) return "wall"; }   /* a floor under the wheels, or a ceiling over the driver, is no wall */
+        foreach (var s in Ships) if ((s.Landed || s.Dock == DockState.Docked) && !s.Destroyed && (s.Pos - wp).LengthSq < 80 * 80) foreach (var z in new[] { -zl, 0.0, zl }) if (EnvGap(s, fp + fr * (to + f * z + D3.Up * 0.75)) < wd) return "ship";
         foreach (var o in Rovers) if (o != v && o.Rider == "" && RoverPose(o).pos is var op && (op - wp).Length < 3.2 && (op - wp).Dot(fr * f) > 0) return "rover";
         return null;
     }
@@ -132,7 +128,7 @@ public partial class World
     {
         if (RoverKey(key) is not { } v || p.Load != null || p.Seated || v.Rider == p.Id || v.Passenger == p.Id) return;
         if (v.Rider == "" && May(p, v.Owner)) { Carry(p, v.Frame); p.Walking = false; p.Pos = v.Pos; p.Rot = v.Rot; p.Vel = D3.Zero; p.Up = D3.Up; p.Pitch = 0; p.Look = 0; p.Grounded = 3; p.Crouched = false; p.AtTerminal = false; p.Rides = v.Id; v.Rider = p.Id; Event("rover_on", p.Id, 1); return; }
-        if (v.Passenger != "") return; if (v.Rider != "" && Who(v.Rider) is { } d && d.Vel.With(1, 0).Length > 2.5) { Tell(p, "Too fast to climb in"); return; }   /* into the seat beside the driver's */
+        if (v.Passenger != "" || v.Def.Seats < 2) return; if (v.Rider != "" && Who(v.Rider) is { } d && d.Vel.With(1, 0).Length > 2.5) { Tell(p, "Too fast to climb in"); return; }   /* into the seat beside the driver's */
         p.Walking = false; p.Vel = D3.Zero; p.Up = D3.Up; p.Pitch = 0; p.Look = 0; p.Grounded = 3; p.Crouched = false; p.AtTerminal = false; p.Rides = v.Id; v.Passenger = p.Id; Ride(p, v); Event("rover_on", p.Id, 1);
     }
     /// <summary>Out of the seat, onto the ground beside it: the driver on the left if there is room there, else on the right, the passenger the other way about. Not while it is going faster than a walk, unless they are dead or it has gone.</summary>
@@ -146,31 +142,31 @@ public partial class World
         var flat = look.With(1, 0); p.Rot = Quat.Look(flat.Length < 0.05 ? f : flat.Norm(), D3.Up); p.Pitch = Math.Asin(Math.Clamp(look.Y, -0.99, 0.99)); Event("rover_off", p.Id, 1);
     }
     /// <summary>Out of the hold of a landed ship onto the ground beside her: by the airlock if there is room, else round her. True if it went.</summary>
-    bool Deploy(Player p, Dictionary<string, int> from)
+    bool Deploy(Player p, Dictionary<string, int> from, string kind = "rover")
     {
-        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault("rover") < 1) return false;
+        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault(kind) < 1) return false; var K = VehicleDef.Of(kind); string Nm = K.Kind == "bike" ? "Bike" : "Rover", nm = Nm.ToLower();
         if (s.Dock == DockState.Docked && GateDeploy(s) is var (gat, gface))
         {   // down her ramp onto the floor of the bay, facing its gate
-            var gv = new Rover { Id = $"rv{_nextRover++}", Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = s.DockedAt, Pos = gat, Rot = Quat.Look(gface, D3.Up) };
-            if (RoverBlocked(new Player { Frame = s.DockedAt, Pos = gat }, gv, gat + gface * 0.01, gface, gface.Cross(D3.Up)) is { } why) { Tell(p, $"No room on the bay floor to set the rover down ({why})"); return false; }
-            Rovers.Add(gv); Add(from, "rover", -1); Tell(p, $"Rover driven down onto the floor of {BayOf(s).Name.ToLower()}"); Event("rover_out", p.Id, 1); return true;
+            var gv = new Rover { Id = $"{K.IdTag}{_nextRover++}", Kind = kind, Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = s.DockedAt, Pos = gat, Rot = Quat.Look(gface, D3.Up) };
+            if (RoverBlocked(new Player { Frame = s.DockedAt, Pos = gat }, gv, gat + gface * 0.01, gface, gface.Cross(D3.Up)) is { } why) { Tell(p, $"No room on the bay floor to set the {nm} down ({why})"); return false; }
+            Rovers.Add(gv); Add(from, kind, -1); Tell(p, $"{Nm} driven down onto the floor of {BayOf(s).Name.ToLower()}"); Event("rover_out", p.Id, 1); return true;
         }
-        if (!s.Landed) { Tell(p, "The rover goes out with the ship on the ground, or docked in a bay with a gate"); return false; }
+        if (!s.Landed) { Tell(p, $"The {nm} goes out with the ship on the ground, or docked in a bay with a gate"); return false; }
         var e = s.Def.Envelope; var (_, outward) = LadderAt(s); var sides = new List<D3> { outward, -outward, new D3(0, 0, 1), new D3(0, 0, -1) }; var (gp, _, gr, _) = FramePose(s.LandedAt); var ginv = gr.Inv(); var fwd = (ginv * (s.Rot * D3.Forward)).With(1, 0).Norm();
         foreach (var n in sides) foreach (var along in new[] { 0.0, 3, -3 })
         {
             var tan = new D3(-n.Z, 0, n.X); var l = e.Center.With(1, e.Min.Y) + n * (Math.Abs(n.X) * e.Size.X / 2 + Math.Abs(n.Z) * e.Size.Z / 2 + 3.2) + tan * along; var at = ginv * (s.Pos + s.Rot * l - gp); var hd = Math.Abs(n.X) > 0.5 ? fwd : fwd.Cross(D3.Up);
-            var h = Floor(s.LandedAt, at); if (!double.IsFinite(h)) continue; at = at.With(1, h); var right = hd.Cross(D3.Up); var (a, b, c, d) = Wheels(s.LandedAt, at, hd, right); if (Math.Max(Math.Max(a, b), Math.Max(c, d)) - Math.Min(Math.Min(a, b), Math.Min(c, d)) > 0.8) continue;
-            var probe = new Player { Frame = s.LandedAt, Pos = at }; var v = new Rover { Id = $"rv{_nextRover++}", Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = s.LandedAt, Pos = at.With(1, (a + b + c + d) / 4), Rot = Quat.Look(hd, D3.Up) };
-            if (RoverBlocked(probe, v, at + hd * 0.01, hd, right) is not null) continue; Rovers.Add(v); Add(from, "rover", -1); Tell(p, $"Rover driven down onto the ground beside {s.Name}"); Event("rover_out", p.Id, 1); return true;
+            var h = Floor(s.LandedAt, at); if (!double.IsFinite(h)) continue; at = at.With(1, h); var right = hd.Cross(D3.Up); var (a, b, c, d) = Wheels(s.LandedAt, at, hd, right, K); if (Math.Max(Math.Max(a, b), Math.Max(c, d)) - Math.Min(Math.Min(a, b), Math.Min(c, d)) > 0.8) continue;
+            var probe = new Player { Frame = s.LandedAt, Pos = at }; var v = new Rover { Id = $"{K.IdTag}{_nextRover++}", Kind = kind, Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = s.LandedAt, Pos = at.With(1, (a + b + c + d) / 4), Rot = Quat.Look(hd, D3.Up) };
+            if (RoverBlocked(probe, v, at + hd * 0.01, hd, right) is not null) continue; Rovers.Add(v); Add(from, kind, -1); Tell(p, $"{Nm} driven down onto the ground beside {s.Name}"); Event("rover_out", p.Id, 1); return true;
         }
-        Tell(p, "No level ground beside the ship to set the rover down on"); return false;
+        Tell(p, $"No level ground beside the ship to set the {nm} down on"); return false;
     }
     /// <summary>A parked rover driven up beside a landed ship goes into her hold, if there is room.</summary>
     void LoadRover(Player p, Rover v)
     {
         if (v.Rider != "" || !May(p, v.Owner)) return; if (v.Passenger != "") { Tell(p, "Somebody is sitting in it"); return; } if (v.HireFrom != "") { Tell(p, $"A hired rover stays on this world. Hand it in at the berth desk of {NameOf(v.HireFrom)} or any port or camp here"); return; } if (v.Tray.Count > 0) { Tell(p, "Take what is on the tray off first"); return; } var (vp, _) = RoverPose(v); var s = Ships.Where(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad).MinBy(x => EnvGap(x, vp)); if (s == null) { Tell(p, "Drive it up beside a landed or docked ship of yours to load it"); return; }
-        if (s.HoldMax - s.CargoBulk() < Items.Get("rover").Bulk) { Tell(p, $"No room in the hold of {s.Name}"); return; } Rovers.Remove(v); AddCargo(s, "rover", 1); Tidy(); Tell(p, $"Rover loaded into the hold of {s.Name}"); Event("rover_out", p.Id, 0.8);
+        if (s.HoldMax - s.CargoBulk() < Items.Get(v.Kind).Bulk) { Tell(p, $"No room in the hold of {s.Name}"); return; } Rovers.Remove(v); AddCargo(s, v.Kind, 1); Tidy(); Tell(p, $"{(v.Kind == "bike" ? "Bike" : "Rover")} loaded into the hold of {s.Name}"); Event("rover_out", p.Id, 0.8);
     }
     /// <summary>What a parked rover is near enough to charge from, by name: a landed ship of its owner's (or one they share with) within loading distance, or the charging posts of an outpost (within <see cref="RoverPost"/> of it). Null for nothing, or when it is full.</summary>
     public string? Charger(Rover v)
@@ -199,10 +195,10 @@ public partial class World
     Aim RoverAim(Player p, string key)
     {
         if (RoverKey(key) is not { } v) return new(key, "", ""); var (vp, _) = RoverPose(v); bool near = Ships.Any(x => (x.Landed || x.Dock == DockState.Docked) && !x.Destroyed && May(p, x.Owner) && EnvGap(x, vp) < RoverLoad);
-        string name = $"{(v.HireFrom != "" ? "Hired rover" : "Ground rover")}  battery {v.Battery:0}%" + (Charger(v) is { } ch ? $", charging from {ch}" : "") + (v.Tray.Count > 0 ? "  on the tray: " + string.Join(", ", v.Tray.Select(d => NameOf(d).ToLower())) : "");
-        if (v.Rider != "") return v.Passenger == "" && p.Load == null ? new(key, name, $"ride with {Who(v.Rider)?.Name ?? "the driver"}") : new(key, name, "");
-        if (p.Load == null && !May(p, v.Owner)) return v.Passenger == "" ? new(key, name, "sit in it") : new(key, name, "");
-        if (p.Load is { } l) return TrayFits(v, l) ? new(key, name, "put it on the tray") : new(key, name, "", 0, "no room on the tray");
-        return new(key, name, "drive", 0, v.Tray.Count > 0 ? $"{{key:alt}} take the {NameOf(v.Tray[^1]).ToLower()} off the tray" : near && v.HireFrom == "" ? "{key:alt} load into the hold" : "");
+        string name = $"{(v.HireFrom != "" ? "Hired rover" : v.Def.Name)}  battery {v.Battery:0}%" + (Charger(v) is { } ch ? $", charging from {ch}" : "") + (v.Tray.Count > 0 ? "  on the tray: " + string.Join(", ", v.Tray.Select(d => NameOf(d).ToLower())) : "");
+        bool seat = v.Passenger == "" && v.Def.Seats > 1; if (v.Rider != "") return seat && p.Load == null ? new(key, name, $"ride with {Who(v.Rider)?.Name ?? "the driver"}") : new(key, name, "");
+        if (p.Load == null && !May(p, v.Owner)) return seat ? new(key, name, "sit in it") : new(key, name, "");
+        if (p.Load is { } l) return TrayFits(v, l) ? new(key, name, "put it on the tray") : new(key, name, "", 0, v.Def.Tray ? "no room on the tray" : "nowhere to put it");
+        return new(key, name, v.Def.Seats == 1 ? "ride" : "drive", 0, v.Tray.Count > 0 ? $"{{key:alt}} take the {NameOf(v.Tray[^1]).ToLower()} off the tray" : near && v.HireFrom == "" ? "{key:alt} load into the hold" : "");
     }
 }

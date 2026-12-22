@@ -27,7 +27,7 @@ public class Player
     [JsonIgnore] public double Legs => Math.Min(1, (LegL + LegR) / 200 + (StimT > 0 ? 0.4 : 0)); [JsonIgnore] public double Arms => Math.Clamp((ArmL + ArmR) / 200 + (StimT > 0 ? 0.4 : 0), 0.25, 1);
     [JsonIgnore] public double MaxStamina => StimT > 0 ? 100 : 35 + 0.65 * Torso; [JsonIgnore] public bool Crawling => LegL <= 0 && LegR <= 0 && StimT <= 0;
     [JsonIgnore] public double Height => Crawling ? 0.7 : Crouched ? 1.15 : 1.75;
-    [JsonIgnore] public D3 Eye => Rides != "" ? Pos + Rot * World.RoverEye : Walking ? Pos + Up * (Seated ? 1.18 : Height - 0.13) : Pos; [JsonIgnore] public Quat View => Rides != "" ? Rot * Quat.Axis(D3.Up, Look) * Quat.Axis(D3.Right, Pitch) : Rot * Quat.Axis(D3.Right, Pitch);
+    [JsonIgnore] public D3 Eye => Rides != "" ? Pos + Rot * VehicleDef.OfId(Rides).Eye : Walking ? Pos + Up * (Seated ? 1.18 : Height - 0.13) : Pos; [JsonIgnore] public Quat View => Rides != "" ? Rot * Quat.Axis(D3.Up, Look) * Quat.Axis(D3.Right, Pitch) : Rot * Quat.Axis(D3.Right, Pitch);
 }
 /// <summary>One frame of controls. Axes are -1..1, look deltas are radians.</summary>
 public record struct MoveInput(double X, double Y, double Z, double Roll, double LookX, double LookY, bool Sprint, bool Crouch, bool Jump, bool Use, bool Alt, /* use what is in the hands */ bool Fire = false, /* quick slot to have in hand, 1 to 9; 10 empties the hand; 0 leaves it */ int Pick = 0);
