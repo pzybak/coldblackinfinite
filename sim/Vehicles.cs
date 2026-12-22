@@ -7,7 +7,7 @@ public record VehicleDef(string Kind, string Name, string IdTag, double HalfBase
 {
     /// <param name="HalfBase">Half the distance between front and back axles, m.</param> <param name="HalfTrack">Half the track, m; for a bike, where its tyres' contact is felt either side.</param>
     /// <param name="Top">Top speed forward, m/s.</param> <param name="Back">In reverse.</param> <param name="Push">The most the motors can do, m/s².</param> <param name="Brake">The brakes.</param>
-    /// <param name="Step">The highest step a wheel climbs, m.</param> <param name="Slope">The steepest slope it drives up, degrees.</param> <param name="Range">Metres a full battery drives.</param>
+    /// <param name="Step">The highest step a wheel climbs, m.</param> <param name="Slope">The steepest slope it climbs at speed, degrees; steeper, as far as its tyres hold, only at a crawl (World.Crawl).</param> <param name="Range">Metres a full battery drives.</param>
     /// <param name="Eye">The driver's eye over its middle at the ground, in its axes.</param> <param name="Body">The box round its body, in its axes, for rays and for people walking round it.</param> <param name="Seat">The top of the driver's seat over the ground, m.</param>
     /// <summary>From the driver's place to the passenger's, in its axes: a passenger's own position is the vehicle's moved by this.</summary>
     public D3 Gap { get; init; } = new(0.54, 0, 0);

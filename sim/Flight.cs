@@ -156,9 +156,17 @@ public partial class World
         double want = Math.Max(3000, Math.Max(0, thr) * limit); s.ScSpeed = want < s.ScSpeed ? s.ScSpeed + (want - s.ScSpeed) * Math.Min(1, 3 * dt) : Math.Min(want, s.ScSpeed * (1 + 1.1 * dt));
         s.Pos += s.Rot * D3.Forward * (s.ScSpeed * dt) ; _grav.Remove(s.Id);
         // the bubble rides along with the target or nearest body, so a moving planet does not slide away
-        var fr = s.ScFrom != "" && !s.ScClear && SiteNow.ContainsKey(s.ScFrom) ? SiteNow[s.ScFrom].vel : Site(s.Target) is { } ts && (SiteNow[ts.Id].pos - s.Pos).Length < 5e8 && !Hugging(s, SiteNow[ts.Id].pos) ? SiteNow[ts.Id].vel : Sys.BodyVel(Escort(s), Now); /* until it is clear of the place it left, it keeps that place's pace, so the place does not swing into it */ s.Pos += fr * dt; s.RefVel = fr; s.Vel = fr;
+        var fr = s.ScFrom != "" && !s.ScClear && SiteNow.ContainsKey(s.ScFrom) ? SiteNow[s.ScFrom].vel : Site(s.Target) is { } ts && (SiteNow[ts.Id].pos - s.Pos).Length < 5e8 && !Hugging(s, SiteNow[ts.Id].pos) ? Pace(s, ts) : Sys.BodyVel(Escort(s), Now); /* until it is clear of the place it left, it keeps that place's pace, so the place does not swing into it */ s.Pos += fr * dt; s.RefVel = fr; s.Vel = fr;
     }
 
+    /// <summary>The pace the bubble keeps going to a place: the place's own, but within a few drive floors of a body, and further from the place than from the floor, mostly the body's.
+    /// A station orbits a heavy world at 10 km/s; taken all at once just over the floor, a good part of that points down and puts her under the floor in a second or two (a Pelican up from Umborin III). A place on the ground moves with its body already.</summary>
+    D3 Pace(Ship s, SiteDef t)
+    {
+        var tv = SiteNow[t.Id].vel; if (GroundOf(t) >= 0) return tv; int i = Escort(s); var b = Sys.Bodies[i]; if (b.Kind == BodyKind.Star) return tv;
+        double fl = ScFloorOf(i), above = (BodyNow[i] - s.Pos).Length - b.R - fl, far = (SiteNow[t.Id].pos - s.Pos).Length; double k = Math.Clamp(Math.Max(above / Math.Max(1, far), (above - 2 * fl) / (3 * fl)), 0, 1);   /* all the place's own from five floors up, as before */
+        return k >= 1 ? tv : Sys.BodyVel(i, Now) * (1 - k) + tv * k;
+    }
     /// <summary>Whether the ship is low over a body that the target is not near: climbing away from a moon's ground, it keeps the moon's pace until it is clear, or the moon sweeps up into it.</summary>
     bool Hugging(Ship s, D3 target) { for (int i = 0; i < Sys.Bodies.Count; i++) { double r = Sys.Bodies[i].R; if ((BodyNow[i] - s.Pos).Length < r * 1.5 && (BodyNow[i] - target).Length > r * 3) return true; } return false; }
 

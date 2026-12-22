@@ -19,6 +19,8 @@ public partial class World
     // ---- tuning
     /// <summary>The grip of the tyres (times the weight). The rest of how each kind drives is in <see cref="VehicleDef"/>.</summary>
     public const double RoverGrip = 0.9;
+    /// <summary>How fast (m/s) a vehicle climbs ground steeper than its <see cref="VehicleDef"/> Slope: only at a crawl, and no steeper than its tyres hold (<see cref="RoverGrip"/>, 42°).</summary>
+    public const double Crawl = 1.2;
     /// <summary>The rover's driver's eye over its middle at the ground, in its axes.</summary>
     public static D3 RoverEye => VehicleDef.Rover.Eye;
     /// <summary>From the driver's place to the passenger's, in the rover's axes: a passenger's own position is the rover's moved by this, so their eye is as a driver's would be there.</summary>
@@ -72,6 +74,7 @@ public partial class World
             if (Math.Abs(sp) > (sp > 0 ? k.Top : k.Back) + 0.5) a -= Math.Sign(sp) * Math.Min(grip, k.Brake);   /* the motors hold it to its top speed down a hill */
             double slope = (p.Rot * D3.Forward).Y; bool go = th != 0 && !i.Jump; a -= g * slope; if (!go) a -= Math.Sign(sp) * 0.15; double was = sp; sp += a * dt;
             if (Math.Abs(g * slope) < grip && (was != 0 && (!go || Math.Sign(th) != Math.Sign(was)) && Math.Sign(sp) != Math.Sign(was) || was == 0 && !go)) sp = 0;   /* brakes and rolling bring it to a stop and hold it there, unless the slope is too steep for the tyres */
+            if (slope * Math.Sign(sp) > Math.Sin(k.Slope * Math.PI / 180) && Math.Abs(sp) > Crawl) sp -= Math.Sign(sp) * Math.Min(Math.Abs(sp) - Crawl, k.Brake * dt);   /* climbing steeper than it climbs at speed: down to its lowest gear, at a crawl, as far as the tyres hold. A dip it rolled or jumped into it can always climb out of */
             double yaw = sp * Math.Tan(steer * 0.55 / (1 + Math.Abs(sp) / 6)) / (2 * k.HalfBase); if (Math.Abs(sp * yaw) > grip) yaw = Math.Sign(yaw) * grip / Math.Max(0.1, Math.Abs(sp));   /* round a bend only as fast as the tyres hold */
             side -= Math.Sign(side) * Math.Min(Math.Abs(side), grip * dt); rot0 = p.Rot; p.Rot = (Quat.Axis(D3.Up, yaw * dt) * p.Rot).Norm(); f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up);
         }
@@ -94,9 +97,9 @@ public partial class World
         if (!Mirror) v.Battery = Math.Max(0, v.Battery - Math.Abs(sp) * dt * 100 / k.Range); RiderFrames(p); v.Frame = p.Frame; v.Pos = p.Pos; v.Rot = p.Rot;
     }
     /// <summary>The ground under each wheel (frame Y): front left, front right, rear left, rear right.</summary>
-    (double, double, double, double) Wheels(string frame, D3 c, D3 f, D3 right, VehicleDef k)
+    (double, double, double, double) Wheels(string frame, D3 c, D3 f, D3 right, VehicleDef k, bool rocks = true)
     {
-        double H(double x, double z) { var q = c + f * z + right * x; var h = Floor(frame, q); return double.IsFinite(h) ? h : c.Y; }
+        double H(double x, double z) { var q = c + f * z + right * x; var h = Floor(frame, q, rocks); return double.IsFinite(h) ? h : c.Y; }
         return (H(-k.HalfTrack, k.HalfBase), H(k.HalfTrack, k.HalfBase), H(-k.HalfTrack, -k.HalfBase), H(k.HalfTrack, -k.HalfBase));
     }
     /// <summary>What stops the vehicle somebody drives from going on half a metre the way it faces, or null: for the career bot's reports.</summary>
@@ -108,7 +111,13 @@ public partial class World
         var k = v.Def; var (a0, b0, c0, d0) = Wheels(p.Frame, p.Pos, f, right, k); var (a1, b1, c1, d1) = Wheels(p.Frame, to, f, right, k); double run = new D3(to.X - p.Pos.X, 0, to.Z - p.Pos.Z).Length;
         double over = down ? 0 : Math.Max(0, p.Pos.Y - (a0 + b0 + c0 + d0) / 4);   /* in the air off a crest: only ground rising past its wheels stops it, not the slope under them */
         if (Math.Max(Math.Max(a1 - a0, b1 - b0), Math.Max(c1 - c0, d1 - d0)) > over + k.Step * Math.Max(1, run * 4)) return "step";
-        if (down && run > 1e-9) { double span = Math.Max(run, 0.5); var (a2, b2, c2, d2) = run >= 0.5 ? (a1, b1, c1, d1) : Wheels(p.Frame, p.Pos + (to - p.Pos).With(1, 0) / run * span, f, right, k); if ((a2 + b2 + c2 + d2 - a0 - b0 - c0 - d0) / 4 > span * Math.Tan(k.Slope * Math.PI / 180) + 0.002) return "slope"; }   /* measured over half a metre at least, so the ground's finest grain does not stop it at a crawl where it climbs at speed */
+        if (down && run > 1e-9)
+        {   // the slope it stands on, nose to tail the way it goes, after the move against before: it may not climb onto one steeper than the tyres hold, nor go over the brink of one, such as a small young crater's wall, that it could not climb back up.
+            // Getting less steep is always allowed, so a vehicle set down or landed on a steep slope can still drive off it, and between the walls of a dip narrower than its wheels it can still go either way
+            var (e0, f0, g0, h0) = Wheels(p.Frame, p.Pos, f, right, k, false); var (e1, f1, g1, h1) = Wheels(p.Frame, to, f, right, k, false);   /* the ground's own slope: a boulder it rolls over or off is a step, not a slope */
+            double sg = Math.Sign((to - p.Pos).With(1, 0).Dot(f)), lim = Math.Max(Math.Tan(k.Slope * Math.PI / 180), RoverGrip), t0 = ((e0 + f0) - (g0 + h0)) / 2 / (2 * k.HalfBase) * sg, t1 = ((e1 + f1) - (g1 + h1)) / 2 / (2 * k.HalfBase) * sg;
+            if (Math.Abs(t1) > lim && Math.Abs(t1) > Math.Abs(t0) + 1e-5) return "slope";
+        }
         { double mid = Floor(p.Frame, to); if (double.IsFinite(mid) && mid > Math.Max(p.Pos.Y, (a1 + b1 + c1 + d1) / 4) + k.Body.Min.Y + 0.1 && mid > Floor(p.Frame, to, false) + 0.05 && mid > Floor(p.Frame, p.Pos)) return "rock"; }   /* a boulder between the wheels, higher than the belly (the ground itself it rides over); off one it may go */
         int gb = GroundBody(p.Frame); var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * to;
         if (gb >= 0 && Sys.Bodies[gb].Land is { HasSea: true } land && land.Height(BodyRot(gb, BodyAt).Inv() * (wp - BodyNow[gb]).Norm()) < land.Sea + 0.3) return "water";
