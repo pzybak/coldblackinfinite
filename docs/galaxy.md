@@ -212,6 +212,35 @@ Written for many stars. Contracts go to any orbital station within two jumps (ch
 
 Shots: `starchart`, `jumpcharge`, `jumping`, `arrive`, `arrivesun`; the chart at several zooms `map-near` (36 ly), `map-120`, `map-300`, `map-settled` (800 ly, territory), `map-route` (a 420 ly route), `map-arms` (9,000 ly), `map-disc` (the whole galaxy), `map-find` (a star 9,400 ly off found by its catalogue name, with the route); the sky `sky-stars` (toward the brightest neighbour) and `sky-core` (toward the galactic core) (`client/src/TesterGalaxy.cs`).
 
+## Performance at galaxy scale (23 December)
+Three test modes measure it (`tests/Scale.cs`, `tests/ScaleBench.cs`, `tests/Fingerprint.cs`):
+- `--scale [PLAYERS=32] [SYSTEMS=16] [MINUTES=8] [SEED=7]`: career bots spread over that many systems, behind the dedicated server's own code (`NetServer`, a replica handshake per player, the down link counted and then dropped). Players stay at their stations' boards, and one in four jumps to another star every few trips. It prints each tick's server time (mean, p50, p99, p99.9, worst, and the worst ticks with what was built), what each tick allocates, the systems built, awake and asleep, the bytes sent to each client, memory, and save size, save time and load time. About a minute.
+- `--hitches [SEED]`: the parts of going to another star, timed alone: generate, chart, prime, build, wake after a day, an economy minute; memory and save size per built system. Run with `DOTNET_TieredCompilation=0` for steady numbers.
+- `--fingerprint [SEED]`: hashes of generated books, charts, a system woken after a day, a whole save, and eight bots over four systems for 12 minutes. For a change meant only to be faster: the hashes must not change.
+
+Numbers on the development machine (32 players, 16 systems, 8 game minutes), before and after:
+| | before | after |
+|---|---|---|
+| server tick mean / p99 / p99.9 | 1.25 / 2.36 / 3.33 ms | 1.26 / 2.43 / 3.11 ms |
+| worst tick | 575 ms (first boards of far jobs), 187 ms (a save-sized minute) | 60 ms (a station's first ground jobs) |
+| a system built on arrival | 53 to 68 ms | 1.6 to 2.2 ms (made on a worker during the charge) |
+| a system woken on arrival | 1.5 ms (asleep minutes) | 1.4 ms |
+| allocated a tick | 546 KB | 525 KB |
+| network, each client | 9.6 KB a game second | same |
+| memory | 33 MB managed, 133 MB working set | 33 MB, 127 MB |
+| save | 3810 KB in 200 ms, loaded in 1300 ms | 3810 KB in 205 ms, loaded in 770 ms |
+
+`--hitches`: charting a system 17.6 ms to 0.8 ms; priming 54 to 38 ms; building 66 to 53 ms; waking after a day asleep 191 to 105 ms (worst 378 to 188); an economy minute 0.47 to 0.37 ms. A built system holds about 170 KB and saves about 65 KB.
+
+What changed, every part checked by the fingerprint:
+- **Work done ahead** (`sim/JumpAhead.cs`, tests "work done ahead"). When a ship starts charging for a star nobody has built, the system is generated and primed on a worker thread from the moment the charge would end; on arrival `Build` takes it if the clock and nothing else has moved. A sleeping destination is caught up a few of its five-minute steps a tick during the charge, with the clock set to the moment it will wake. What those steps read outside the system is noted (its traders in other systems' books, which systems are built, supply jobs held to it) and must still be so on waking; traders it sends to other stars are held back and sent on waking; a step that would send one to a system not built stops there. The books as they were are kept: saves hold them, and they are put back if the charge stops, the system wakes at another moment, or anything noted changes. Tests compare a world with `Foresee` on against one with it off, to the last digit, for a new system, a system asleep 20 hours, and a charge stopped and begun again with the system woken by somebody else.
+- **Charts without the ground.** `World.Chart` builds a light chart: worlds, stations, wrecks and rocks, no camps or cities (which need terrain). A ground place in it is asked for from the full build. 18 ms to 0.7 ms.
+- **The reach of a station's far boards** (`World.Within`): kept per star, mass and jumps; for a system just built it is worked out on a worker, and the routes of its first minute's boards come from there.
+- **Economy minute**: traders' searches no longer make garbage (inbound by station, a port's spare goods once a search, stocks relaxed in place).
+- Stars by id kept without a lock (the drive asks its route's ends every tick); the table of where every place will be next tick is used again, not made anew.
+
+Still open: a station's first ground jobs place outcrops and crashes on the ground (20 to 60 ms the first time, `PlacesNear`); the save is written on the server's main thread every five minutes (about 200 ms at 32 players; wrecks are 1.8 MB of it, about 90 KB each with their computers' memory, though most are untouched); systems are never forgotten, so memory and save grow by about 170 KB and 65 KB with every system ever built; bases in sleeping systems (now run for a week) are not in the load test; the client's frame time at scale (chart, sky, arrival) was not measured.
+
 ## Open
 - **The galaxy is not played.** Its scale, the kinds' shares, the territory layout and the planner's weights are first guesses.
 - **A full Pelican** (5.0 ly) cannot cross home's neighbourhood (it takes about 5.5 ly). Either that is the price of a hauler, or `Local` goes up to about 0.006, or the Pelican's reach does.
@@ -228,7 +257,6 @@ Shots: `starchart`, `jumpcharge`, `jumping`, `arrive`, `arrivesun`; the chart at
 - **Not played.** Range, fuel price and the 12 s charge have not been played. They are first guesses.
 
 - **Generated systems are not played.** The character weights, the share of wild systems with anything in them, and the rare goods' prices are first guesses.
-- **Building a system to read its chart** builds the terrain of its camp and city worlds too (about 9 ms). A chart-only build would make the galaxy map's details cheaper.
 - **Belt clusters that run out** are replaced round a planet, not in the belt.
 
 ## Decisions (22 December)
