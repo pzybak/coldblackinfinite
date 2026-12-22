@@ -5,8 +5,12 @@ namespace ColdBlack.Client;
 public partial class RoverView : Node3D
 {
     public Rover V = null!; Node3D _m = null!; Node3D[] _wheel = null!; SpotLight3D[] _lamp = null!; float _lean; int _steered; OmniLight3D? _cab; Label3D _screen = null!; float _roll, _steer, _next; Vector3 _was; Quaternion _wasQ = Quaternion.Identity; bool _has; Node3D? _tray; string _trayWas = "";
+    /// <summary>Every vehicle drawn just now: city traffic swings out round them (TrafficView).</summary>
+    public static readonly HashSet<RoverView> Live = new();
+    public override void _ExitTree() => Live.Remove(this);
     public override void _Ready()
     {
+        Live.Add(this);
         bool bike = V.Kind == "bike", big = V.Kind == "hauler"; _m = Models.Make(V.Kind, this); string[] n = bike ? new[] { "wheel_f", "wheel_r" } : big ? new[] { "wheel_fl", "wheel_fr", "wheel_ml", "wheel_mr", "wheel_rl", "wheel_rr" } : new[] { "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr" }; _wheel = n.Select(x => Models.Part(_m, x)).ToArray(); _steered = bike ? 1 : 2;
         var lamps = bike ? new[] { new Vector3(0, 0.8f, -0.97f) } : big ? new[] { new Vector3(-0.8f, 1.32f, -3.2f), new(0.8f, 1.32f, -3.2f) } : new[] { new Vector3(-0.45f, 0.86f, -1.72f), new(0.45f, 0.86f, -1.72f) }; _lamp = lamps.Select((at, i) => new SpotLight3D { SpotRange = bike ? 70 : 50, SpotAngle = bike ? 24 : 30, SpotAngleAttenuation = 0.9f, LightEnergy = bike ? 9 : 7, LightColor = new("f4efe2"), ShadowEnabled = i == 0, Position = at, Rotation = new(-0.08f, 0, 0), Visible = false }).ToArray(); foreach (var l in _lamp) AddChild(l);
         if (big) { _cab = new OmniLight3D { OmniRange = 2.4f, LightEnergy = 0.35f, LightColor = new("ffd9b0"), ShadowEnabled = false, Position = new(0, 2.85f, -1.7f), Visible = false }; AddChild(_cab); }   /* a dim lamp in the hauler's closed cab */

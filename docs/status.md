@@ -127,7 +127,7 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
   - *Merlin cabin*: the stool has no collision on purpose (people jumped on it); `art/build.sh` warns about it.
   - *The suit visor's lens bends the horizon* into a bowl on foot. It is the visor effect, not the ground; mention it if the user reports curved horizons.
   - *Builds*: only the Linux game and the Linux x64 server were started; the Windows and ARM packages were built but not run.
-- **City traffic and your vehicles:** a city's cars and flyers are drawn from its seed and the clock (`client/src/TrafficView.cs`) and know nothing of rovers, bikes or haulers, so they pass through one driven in the streets, and it through them. Making them give way needs cars with state of their own near the eye.
+- **City traffic and your vehicles:** a city's cars are drawn from its seed and the clock (`client/src/TrafficView.cs`), so they cannot stop for anything. Near the eye they swing out round up to four rovers, bikes or haulers in their lane and back in after (`obst` in `shaders/traffic.gdshader`), but they never brake, and a vehicle driven into a car still passes through it. Real give-way needs cars with state of their own near the eye.
 - **Balance.** Numbers are checked by tests for sanity, not tuned by people playing.
 - **Determinism.** Generation mixes integer hashing with floating-point math, so identical results across different CPUs are likely but not guaranteed as the document asks.
 

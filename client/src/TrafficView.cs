@@ -51,6 +51,8 @@ public partial class TrafficView : Node3D
         if (!on) return;
         double pg = Math.Floor(now / Tg), pa = Math.Floor(now / Ta);   /* the beat: how far into it, and which it is (kept small, so a float holds it exactly) */
         foreach (var m in _mats) { bool air = (bool)m.GetShaderParameter("air"); m.SetShaderParameter("tau", (float)(air ? now - pa * Ta : now - pg * Tg)); m.SetShaderParameter("per", (float)((air ? pa : pg) % 65536)); }
+        var eye = GetViewport()?.GetCamera3D()?.GlobalPosition ?? Vector3.Zero; var near = RoverView.Live.Where(v => IsInstanceValid(v) && v.IsVisibleInTree()).Select(v => (v, d: (v.GlobalPosition - eye).LengthSquared())).Where(x => x.d < 400 * 400).OrderBy(x => x.d).Take(4).Select(x => new Vector4(x.v.GlobalPosition.X, x.v.GlobalPosition.Y, x.v.GlobalPosition.Z, (float)x.v.V.Def.Body.Max.X)).ToArray();
+        var ob = new Vector4[4]; Array.Copy(near, ob, near.Length); foreach (var m in _mats) { m.SetShaderParameter("obst", ob); m.SetShaderParameter("obsts", near.Length); }
     }
     static void Fill(MultiMesh mm, float[] a) { int n = a.Length / 20; mm.InstanceCount = n; if (n > 0) mm.Buffer = a; }
 

@@ -8,6 +8,7 @@ uniform int model = -1; uniform int models = 1;   // which of the modelled bodie
 uniform float tau = 0.0;   // seconds into the beat
 uniform float per = 0.0;   // which beat (modulo 65536)
 uniform vec3 sky_light = vec3(0.0); uniform float eye_sun = 1.0; uniform float night = 0.0;
+uniform vec4 obst[4]; uniform int obsts = 0;   // people's own vehicles in the streets near the eye: where (world), and half their width; cars swing out round them
 varying flat vec3 paint; varying flat float part; varying float sun_vis; varying flat float glow;
 vec3 lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 uint hsh(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
@@ -20,6 +21,10 @@ void vertex() {
 		float e = x - cu.w, L = 8.0;
 		if (e >= L) { pos = vec2(cu.w - e, -lat); fwd = vec2(-1.0, 0.0); }
 		else if (e > -L) { float th = 1.5707963 * (e / L + 1.0); pos = vec2(cu.w - L + (L - 1.0) * sin(th), lat * cos(th)); fwd = normalize(vec2((L - 1.0) * cos(th), -lat * sin(th)) + vec2(1e-4, 0.0)); }
+	}
+	if (!air) for (int i = 0; i < obsts; i++) {   /* round a rover, bike or hauler standing or driven in its lane: out to the side as it comes up, and back after it has passed */
+		vec3 o = transpose(mat3(MODEL_MATRIX)) * (obst[i].xyz - MODEL_MATRIX[3].xyz); float d = pos.x - o.x, s = pos.y - o.z, need = obst[i].w + 1.4;
+		if (abs(s) < need && abs(o.y) < 8.0 && d > -18.0 && d < 10.0) { float w = smoothstep(-18.0, -6.0, d) * (1.0 - smoothstep(4.0, 10.0, d)); pos.y += (s < 0.0 ? -1.0 : 1.0) * (need - abs(s)) * w; }
 	}
 	vec3 p = VERTEX; float len = air ? 1.0 : mix(0.9, 1.12, r3); p.x *= len;
 	VERTEX = vec3(fwd.x * p.x - fwd.y * p.z, p.y, fwd.y * p.x + fwd.x * p.z) + vec3(pos.x, (COLOR.g - 0.5) / 20.0 * pos.x, pos.y); VERTEX *= show;
