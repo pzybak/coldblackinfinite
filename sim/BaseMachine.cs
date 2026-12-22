@@ -44,7 +44,7 @@ public partial class World
     /// <summary>What a base's reactors give this step, kWh, and what they burn of their rods: they make up what the sun and the store do not cover, and fill the store, up to their power.</summary>
     double Reactors(List<Module> b, double short_, double dt)
     {
-        var rs = b.Where(m => m.Kind == "reactor" && m.On && m.Fuel > 0).ToList(); if (rs.Count == 0 || short_ <= 0) return 0; double cap = rs.Count * ReactorKw * dt / 3600, give = Math.Min(cap, short_);
+        var rs = b.Where(m => m.Kind == "reactor" && m.On && m.Fuel > 0).ToList(); if (rs.Count == 0 || short_ <= 0) return 0; double cap = rs.Sum(r => ReactorKw * Eff(r)) * dt / 3600, give = Math.Min(cap, short_);
         foreach (var r in rs) r.Fuel = Math.Max(0, r.Fuel - dt * give / cap); return give;
     }
     /// <summary>Each minute: the base's silos take the ore out of the extractors it feeds, as long as they have room.</summary>

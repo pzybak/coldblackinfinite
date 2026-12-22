@@ -232,7 +232,18 @@ def pad():
     s.node("lamp", (3.2, 1.7, 3.2)); s.lathe((3.2, 1.6, 3.2), (0, 1, 0), [(0, 0.1), (0.14, 0.1), (0.2, 0.0)], "glow_red", 16); s.node("body")
     handle(s, 3.2, 0.5, 3.42, 0.22); return s
 
-KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal", hab="paint_signal", tanks="paint_sea", icedrill="paint_sea", melter="paint_sea", electrolyser="paint_sea", reactor="paint_ochre", silo="paint_orange", greenhouse="paint_fern", refinery="paint_orange", pad="paint_signal")
+def drone():
+    """A maintenance drone on its dock: a low cabinet with a lit landing ring on top and a steel hopper for plate; the drone (node drone) is a flat four-rotor frame with ducted fans, a sensor head and a small arm folded under it, sitting on the ring."""
+    s = new("bm_drone", 815); feet(s, 1.1, 1.1); shell(s, -0.58, 0.58, 0.22, 0.72, -0.58, 0.58)
+    s.lathe((0, 0.72, 0), (0, 1, 0), [(0, 0.42), (0.02, 0.42), (0.02, 0.36), (0, 0.36)], "glow_cyan", 32); s.box(-0.5, -0.2, 0.72, 0.9, -0.5, -0.2, "steel_dark", 0.02)
+    s.node("drone", (0, 0.74, 0))
+    s.box(-0.16, 0.16, 0.76, 0.86, -0.2, 0.2, "paint_white", 0.03); s.box(-0.06, 0.06, 0.72, 0.78, 0.12, 0.22, "paint_dark", 0.01); s.box(-0.03, 0.03, 0.73, 0.76, 0.22, 0.24, "glow_red", 0)
+    for x, z in ((-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3), (0.3, 0.3)):
+        s.cyl((0, 0.81, 0), (x, 0.81, z), 0.02, "steel_dark", 6); s.lathe((x, 0.77, z), (0, 1, 0), [(0, 0.15), (0.09, 0.15), (0.09, 0.13), (0, 0.13)], "paint_grey", 20); s.cyl((x, 0.8, z), (x, 0.82, z), 0.11, "steel", 12)
+    s.cyl((0, 0.76, -0.05), (0, 0.66, 0.1), 0.015, "steel", 6); s.node("body")
+    band(s, -0.56, 0.56, 0.6, 0.64, 0.58, "paint_sea"); handle(s, 0, 0.3, 0.62, 0.24); return s
+
+KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal", hab="paint_signal", tanks="paint_sea", icedrill="paint_sea", melter="paint_sea", electrolyser="paint_sea", reactor="paint_ochre", silo="paint_orange", greenhouse="paint_fern", refinery="paint_orange", pad="paint_signal", drone="paint_sea")
 def kit(kind):
     """The crate a module comes in, 0.9 x 0.75 x 0.7 (sim/Heavy.cs SizeOf): white composite, rubber corners, two handles, a band in the module's colour and a stencil panel."""
     def go():
@@ -246,4 +257,4 @@ def kit(kind):
         return s
     return go
 
-ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, "bm_icedrill": icedrill, "bm_melter": melter, "bm_electrolyser": electrolyser, "bm_reactor": reactor, "bm_silo": silo, "bm_greenhouse": greenhouse, "bm_refinery": refinery, "bm_pad": pad, **{"big_kit_" + k: kit(k) for k in KITS}}
+ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, "bm_icedrill": icedrill, "bm_melter": melter, "bm_electrolyser": electrolyser, "bm_reactor": reactor, "bm_silo": silo, "bm_greenhouse": greenhouse, "bm_refinery": refinery, "bm_pad": pad, "bm_drone": drone, **{"big_kit_" + k: kit(k) for k in KITS}}

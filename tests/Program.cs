@@ -748,6 +748,21 @@ T("bases: a reactor carries a base through the night on a rod that lasts weeks; 
     int want = 10000 + (int)(46 * World.FreightSells * 10) - (int)(3800 * World.FreightBuys); Console.WriteLine($"        the freight hand: credits {p.Credits} (want {want}), rod {re.Fuel / 86400:0.0} days, bin {rf.Bin.Values.Sum()}");
     Is(rf.Bin.Count == 0 && re.Fuel > World.RodLife && p.Credits == want, "the freight hand did not call as it should");
 });
+T("bases: modules wear as the base runs and work worse past half worn; spare parts mend one by hand; a drone keeps the base mended with the refinery's steel", () =>
+{
+    var w = Landed(out var s, out var b, out var p); var f = s.LandedAt; var g0 = w.FramePose(f); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var c = g0.rot.Inv() * (s.Pos + side * (s.Def.Envelope.Max.X + 14) - g0.pos); c = c.With(1, 0);
+    Module M(string k, D3 off) { var at = c + off; var m = new Module { Id = w.NextModule++, Kind = k, Owner = p.Id, OwnerName = p.Name, Frame = f, Pos = at.With(1, w.Floor(f, at)), At = w.Now }; w.Modules.Add(m); return m; }
+    var core = M("core", D3.Zero); var so = M("solar", new(4, 0, 0)); var bat = M("battery", new(-4, 0, 0)); bat.Charge = 30; var bs = w.BaseOf(core);
+    for (int d = 0; d < 5 * 24; d++) { w.Now += 3600; w.RunBase(core); } Is(Math.Abs(so.Wear - 0.1) < 0.002, $"wear after 5 days {so.Wear:0.000}"); so.Wear = 0.8; Console.WriteLine($"        wear 0.8: solar works at {World.Eff(so) * 100:0}%");
+    Is(World.Eff(so) < 0.6, $"wear {so.Wear:0.00}");
+    double sun = w.Spot(f) is { } g ? Math.Max(0, w.SunOver(g.Body, (g.Origin + g.Rot * so.Pos).Norm()).sin) : 0; core.At = w.Now - 60; w.RunBase(core); Is(sun <= 0 || Math.Abs(core.Gen - so.Def.Sun * sun * World.Eff(so)) < 0.01, $"a worn array gave {core.Gen:0.00} kW of {so.Def.Sun * sun:0.00}");
+    p.Seated = false; p.Frame = f; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Give("parts", 1);
+    var stand = so.Pos + World.Turned(so, new D3(0, 0, 2.2)); p.Pos = stand.With(1, w.Floor(f, stand)); w.Ready(p, "parts"); var aim = so.Pos + new D3(0, 1.2, 0) - p.Eye; p.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p.Pitch = Math.Asin(aim.Norm().Y); w.Tick();
+    Is(w.Look(p) is { Use: "mend with spare parts" }, $"mend: {w.Look(p)}, in hand {p.InHand}"); Hold(w, p, 2.2); Is(so.Wear < 0.35 && !p.Has("parts"), $"not mended by hand: {so.Wear:0.00}");
+    var dr = M("drone", new(0, 0, 4)); var rf = M("refinery", new(0, 0, -5)); rf.On = false; rf.Bin["steel"] = 10; foreach (var m in w.BaseOf(core)) m.Wear = 0.6; bat.Charge = 30; var re = M("reactor", new(-4, 0, 5)); re.Fuel = World.RodLife; re.Wear = 0.6;
+    for (int h = 0; h < 48; h++) { w.Now += 3600; w.RunBase(core); } var all = w.BaseOf(core); Console.WriteLine($"        48 h with a drone: wear {string.Join(" ", all.Select(m => $"{m.Kind} {m.Wear:0.00}"))}; steel left {rf.Bin.GetValueOrDefault("steel")}");
+    Is(all.Sum(m => m.Wear) < 0.6 * all.Count - 0.6, "the drone mended too little"); Is(rf.Bin.GetValueOrDefault("steel") is > 0 and < 10, "the drone used no steel, or all of it");
+});
 T("bases: a hab fills from the base's tanks; in through its lock, breathing without a suit, and out again; its walls stand in the way; without power its air goes stale", () =>
 {
     var w = Landed(out var s, out var b, out var p); p.Seated = false; p.SuitOn = true; p.Slot = -1; var gp = w.FramePose(s.LandedAt); var side = (s.Rot * new D3(1, 0, 0)).Norm(); var f = s.LandedAt;

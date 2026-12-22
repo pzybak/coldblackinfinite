@@ -29,7 +29,9 @@ public sealed record ModuleDef(string Kind, string Name, D3 Size, double Sun, do
     public static readonly ModuleDef Refinery = new("refinery", "Refinery", new(3.0, 3.2, 2.0), 0, 0.3, 5.0, 0, new[] { ("bin", new D3(0.8, 0.8, 1.02), new D3(0.8, 0.5, 0.1)), ("base", new D3(-1.1, 0.35, 1.02), new D3(0.3, 0.3, 0.1)) });
     /// <summary>A landing pad: a freight hand calls at it every few hours to sell what the base made and bring what it runs short of.</summary>
     public static readonly ModuleDef Pad = new("pad", "Landing pad", new(7.0, 0.2, 7.0), 0, 0.1, 0, 0, new[] { ("beacon", new D3(3.2, 1.2, 3.2), new D3(0.4, 1.4, 0.4)), ("base", new D3(3.2, 0.5, 3.42), new D3(0.3, 0.3, 0.1)) });
-    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger, Hab, Tanks, IceDrill, Melter, Electrolyser, Reactor, Silo, Greenhouse, Refinery, Pad };
+    /// <summary>A maintenance drone and its dock: it keeps the base mended with steel from the refinery (sim/BaseWear.cs).</summary>
+    public static readonly ModuleDef Drone = new("drone", "Maintenance drone", new(1.2, 1.1, 1.2), 0, 0.05, 0.6, 0, new[] { ("base", new D3(0, 0.3, 0.62), new D3(0.3, 0.3, 0.1)) });
+    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger, Hab, Tanks, IceDrill, Melter, Electrolyser, Reactor, Silo, Greenhouse, Refinery, Pad, Drone };
     public static ModuleDef Of(string kind) => All.First(d => d.Kind == kind);
     public static bool IsKit(string id) => id.StartsWith("kit_") && All.Any(d => d.Kit == id);
 }
@@ -52,6 +54,8 @@ public class Module
     public double Fuel, Crop; public Dictionary<string, int> Ore = new();
     /// <summary>A refinery: the goods it has made, waiting in its bin.</summary>
     public Dictionary<string, int> Bin = new();
+    /// <summary>How worn it is, 0 (new) to 1 (worn out). A drone: the module it is mending.</summary>
+    public double Wear; public int Tend;
     public ModuleDef Def => ModuleDef.Of(Kind);
 }
 
@@ -94,12 +98,12 @@ public partial class World
     {
         double dt = Now - core.At; core.At = Now; if (dt <= 0 || Mirror) return; if (!Awake(core.Owner)) return; var b = BaseOf(core); dt = Math.Min(dt, 3600);
         double sun = Spot(core.Frame) is { } g ? Math.Max(0, SunOver(g.Body, (g.Origin + g.Rot * core.Pos).Norm()).sin) : 0;
-        double gen = b.Where(m => m.On).Sum(m => m.Def.Sun) * sun; var busy = Wanting(b);
+        double gen = b.Where(m => m.On).Sum(m => m.Def.Sun * Eff(m)) * sun; var busy = Wanting(b);
         double idle = b.Where(m => m.On).Sum(m => m.Def.Idle), work = busy.Sum(x => x.kw); var (kwh, max) = Stored(b);
         double have = kwh + (gen - idle) * dt / 3600, nuke = Reactors(b, work * dt / 3600 + max - have, dt); have += nuke; gen += nuke * 3600 / dt; double run = work <= 0 ? 0 : Math.Clamp(have / (work * dt / 3600), 0, 1);   /* the machines slow together, then stop, as the store runs dry */
         have = Math.Clamp(have - work * run * dt / 3600, 0, max); Work(b, busy, run, dt);
         foreach (var r in RigsOn(b)) { if (!r.On) continue; Settle(r); double want = (CellLife - r.Power) / 3600 * RigKw, give = Math.Min(want, Math.Max(0, have - max * 0.1)); if (give <= 0) continue; r.Power += give * 3600 / RigKw; have -= give; }   /* the extractors take what is left over a tenth */
-        Convey(b, RigsOn(b), have > 0); Freight(b, dt, have > 0); Share(b, have); core.Gen = gen; core.Draw = idle + work * run; Breathe(b, dt, have > 0);
+        Convey(b, RigsOn(b), have > 0); Freight(b, dt, have > 0); Age(b, dt); Share(b, have); core.Gen = gen; core.Draw = idle + work * run; Breathe(b, dt, have > 0);
     }
     /// <summary>Spreads a base's power over its stores by how much each holds.</summary>
     static void Share(List<Module> b, double kwh) { double max = b.Sum(m => m.Def.Store); foreach (var m in b) m.Charge = max > 0 ? kwh * m.Def.Store / max : 0; }
@@ -149,11 +153,14 @@ public partial class World
     static string Kw(double k) => k >= 10 ? $"{k:0} kW" : $"{k:0.0} kW";
     /// <summary>How long a base's store lasts at what it draws now, or how long it takes to fill.</summary>
     static string Lasts(double kwh, double max, double net) => net < -1e-3 ? $"{kwh / -net:0.0} h left" : net > 1e-3 && kwh < max - 0.05 ? $"full in {(max - kwh) / net:0.0} h" : kwh >= max - 0.05 ? "full" : "steady";
-    Aim ModuleAim(Player p, string key)
+    /// <summary>What looking at a part of a module offers, with how worn it is said where nothing else is.</summary>
+    Aim ModuleAim(Player p, string key) { var a = ModuleAim_(p, key); return ModuleKey(key) is var (m, part) && part != "base" && a.Alt == "" && Worn(m) != "" ? a with { Alt = Worn(m) } : a; }
+    Aim ModuleAim_(Player p, string key)
     {
         if (ModuleKey(key) is not var (m, part)) return new(key, "", ""); bool may = May(p, m.Owner), free = p.Load == null; string whose = may ? "" : $"belongs to {m.OwnerName}"; var core = CoreOf(m); var b = core != null ? BaseOf(core) : new() { m }; var (kwh, max) = Stored(b); double net = core != null ? core.Gen - core.Draw : 0;
         string power = core == null ? "not joined to a base" : $"{kwh:0.0} of {max:0} kWh, {Lasts(kwh, max, net)}";
         if (part == "base") { bool alone = m.Kind != "core" || b.Count == 1; return new(key, $"{m.Def.Name}  pack up", may && free && alone ? "pack up" : "", 3, whose != "" ? whose : !free ? "your hands are full" : !alone ? "pack up the base's other modules first" : m.Kind == "charger" && m.Cells > 0 ? "take the cells first" : m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0 ? "empty it first" : ""); }
+        if (MendAim(p, m, part, key) is { } mend) return mend;
         if (MachineAim(p, m, part, key, core, b, may, free) is { } ma) return ma;
         switch (m.Kind)
         {
@@ -178,7 +185,7 @@ public partial class World
         if (part == "base" && m.Kind == "hab" && People.Any(q => InHab(q.Frame, q.Pos + q.Up * 0.6)?.hab == m)) { Tell(p, "Somebody is inside it"); return; }
         if (part == "base") { if (!May(p, m.Owner) || p.Load != null || m.Kind == "core" && core != null && BaseOf(core).Count > 1) return; if (m.Kind == "charger" && m.Cells > 0 || m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0) return; Modules.Remove(m); if (core != null && m != core) { var b = BaseOf(core); Share(b, Math.Min(Stored(b).kwh, Stored(b).max)); } p.Load = new() { Big = m.Def.Kit, Items = new() { [m.Def.Kit] = 1 } }; Event("clunk", p.Id, 1); return; }
         if (m.Kind == "battery" && part == "port") { if (core == null || !p.Has("icell")) return; var b = BaseOf(core); var (kwh, max) = Stored(b); if (kwh > max - CellKwh * 0.5) return; p.Give("icell", -1); Share(b, Math.Min(max, kwh + CellKwh)); Event("clunk", p.Id, 0.8); return; }
-        if (DoMachine(p, m, part)) return;
+        if (DoMend(p, m, part) || DoMachine(p, m, part)) return;
         if (m.Kind == "hab") { if (part == "bunk") { if (HabAir(p) is { ok: true }) p.Asleep = true; return; } if (part.StartsWith("panel") && HabGoal(m, part) is { } g && core != null && Stored(BaseOf(core)).kwh > 0) Ask(m, g); return; }
         if (m.Kind == "tanks" && part == "valve") { if (!p.Has("airtank")) return; var b = core != null ? BaseOf(core) : new() { m }; var (air, amax) = AirOf(b); if (air > amax - BottleAir * 0.5) return; p.Give("airtank", -1); Draw_(b, -BottleAir); Event("pump", p.Id, 0.6); return; }
         if (m.Kind == "melter" && part == "tap") { if (m.Water < TapKg || p.SuitOn || p.Water >= 96) return; m.Water -= TapKg; p.Water = Math.Min(100, p.Water + TapDrink); Event("use", p.Id, 1); return; }
