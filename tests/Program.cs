@@ -746,6 +746,20 @@ T("bases: a hab fills from the base's tanks; in through its lock, breathing with
     Stand(L(0, 0, 1.6), new D3(0, 0, -1)); Look(L(0.8, 1.35, 1.65)); Hold(w, p, 0.2); Run(w, World.LockTime + 1); Stand(L(-1, 0, -1), new D3(0, 0, -1));
     bat.Charge = 0; core.Charge = 0; for (int h = 0; h < 3; h++) { core.At -= 3600; w.RunBase(core); } Is(hab.Stale > 0.6 && !w.Breathable(p, out _, out _), $"stale {hab.Stale:0.00} with no power");
 });
+T("bases: ice under the ground towards the poles of cold worlds; a drill digs it, a melter makes water you can drink, an electrolyser makes air for the tanks, all on the base's power", () =>
+{
+    var w = Landed(out var s, out var b, out var p); int icy = 0, warm = 0; foreach (var bd in w.Sys.Bodies.Where(x => x.Landable)) { var r = new Rng((ulong)bd.Id + 5); for (int k = 0; k < 200; k++) { var n = new D3(r.Range(-1, 1), r.Range(-1, 1), r.Range(-1, 1)).Norm(); if (w.IceIn(bd.Id, n) > 0) icy++; } if (bd.TempK > 300 && bd.Kind != BodyKind.Ice) warm += Enumerable.Range(0, 50).Count(k => w.IceIn(bd.Id, new D3(Math.Sin(k), 0.1, Math.Cos(k)).Norm()) > 0); }
+    Console.WriteLine($"        {icy} icy spots of {200 * w.Sys.Bodies.Count(x => x.Landable)} on landable bodies; {warm} at the equators of warm ones"); Is(icy > 0 && warm == 0, "ice nowhere, or on a warm world's equator");
+    var rr = new Rng(3); D3 dir = D3.Up; double best = 0; Body? ib = null; foreach (var bd in w.Sys.Bodies.Where(x => x.Landable)) { for (int k = 0; k < 4000 && best < 0.4; k++) { var n = new D3(rr.Range(-1, 1), rr.Range(-1, 1), rr.Range(-1, 1)).Norm(); double ice = w.IceIn(bd.Id, n); if (ice > best) { best = ice; dir = n; ib = bd; } } if (best >= 0.4) break; }
+    Is(ib != null, "no ice on any landable body"); b = ib!; var f = World.GroundId(b.Id, dir, 0.0); Is(w.Spot(f) != null, "no ground frame at the ice"); D3? spot = D3.Zero; Console.WriteLine($"        ice {best:0.00} on {b.Name}");
+    Module M(string k, D3 at) { var m = new Module { Id = w.NextModule++, Kind = k, Owner = p.Id, OwnerName = p.Name, Frame = f, Pos = at.With(1, w.Floor(f, at)), At = w.Now, Name = "Ice base" }; w.Modules.Add(m); return m; }
+    var c = spot.Value; var core = M("core", c + new D3(4, 0, 0)); var bat = M("battery", c + new D3(4, 0, 4)); bat.Charge = 60; var dr = M("icedrill", c); var me = M("melter", c + new D3(-4, 0, 0)); var el = M("electrolyser", c + new D3(-4, 0, 4)); var tk = M("tanks", c + new D3(0, 0, 5));
+    Is(w.IceUnder(dr) > 0, "the drill stands on no ice"); var bs = w.BaseOf(core); for (int h = 0; h < 3; h++) { core.At -= 3600; w.RunBase(core); } double used = 60 - w.Stored(bs).kwh;
+    Console.WriteLine($"        3 h: hopper {dr.Ice:0.0} kg, water {me.Water:0.0} kg, air {tk.Air:0.0} m³, {used:0.0} kWh used");
+    Is(tk.Air > 1 && used > 5 && used <= 60, $"no air made: {tk.Air:0.0} m³, {used:0.0} kWh");
+    var p2 = w.Join("Thirsty"); w.Connect(p2, true); p2.Frame = f; p2.Walking = true; p2.Up = D3.Up; p2.SuitOn = false; p2.Water = 40; p2.Slot = -1; me.Water = 10; var tap = me.Pos + new D3(0.35, 0.95, 0.62); p2.Pos = (tap + new D3(0, 0, 1.0)).With(1, w.Floor(f, tap + new D3(0, 0, 1.0))); var aim = tap - p2.Eye; p2.Rot = Quat.Look(new D3(aim.X, 0, aim.Z), D3.Up); p2.Pitch = Math.Asin(aim.Norm().Y); w.Tick();
+    Is(w.Look(p2) is { Use: "drink" }, $"tap: {w.Look(p2)}, water {p2.Water:0}"); Hold(w, p2, 0.8); Is(p2.Water > 70 && me.Water < 10, $"drank nothing: {p2.Water:0}, tap {me.Water:0.0}");
+});
 T("bikes: out of the hold of a landed ship, ridden twice as fast as a rover, one seat and no tray, and loaded again", () =>
 {
     var w = Landed(out var s, out var b, out var p); s.Cargo["bike"] = 1; p.Seated = false; p.SuitOn = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; Run(w, 0.3);

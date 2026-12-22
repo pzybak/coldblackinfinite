@@ -13,7 +13,13 @@ public sealed record ModuleDef(string Kind, string Name, D3 Size, double Sun, do
     public static readonly ModuleDef Hab = new("hab", "Hab", new(6.0, 2.85, 4.9), 0, 0.5, 0.5, 0, new[] { ("panel_out", new D3(0.72, 1.35, 2.48), new D3(0.22, 0.3, 0.06)), ("panel", new D3(0.8, 1.35, 1.65), new D3(0.06, 0.3, 0.26)), ("panel_in", new D3(0.72, 1.35, 0.8), new D3(0.22, 0.3, 0.06)), ("bunk", new D3(-1.85, 0.5, -1.85), new D3(1.9, 0.6, 0.85)), ("base", new D3(2.0, 0.6, 0.98), new D3(0.35, 0.35, 0.1)) });
     /// <summary>Air tanks: the base's air, m³ at a breathing pressure, filled by hand from air bottles.</summary>
     public static readonly ModuleDef Tanks = new("tanks", "Air tanks", new(1.6, 2.1, 1.2), 0, 0, 0, 0, new[] { ("valve", new D3(0.45, 1.0, 0.62), new D3(0.3, 0.3, 0.1)), ("base", new D3(-0.45, 0.4, 0.62), new D3(0.35, 0.35, 0.1)) }, 200);
-    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger, Hab, Tanks };
+    /// <summary>An ice drill: an auger into icy ground, a hopper for what it digs (sim/BaseIce.cs).</summary>
+    public static readonly ModuleDef IceDrill = new("icedrill", "Ice drill", new(1.6, 3.2, 1.6), 0, 0.1, 3.0, 0, new[] { ("hopper", new D3(0, 1.0, 0.82), new D3(0.7, 0.45, 0.1)), ("base", new D3(0.55, 0.35, 0.82), new D3(0.3, 0.3, 0.1)) });
+    /// <summary>A melter: ice from the hoppers to water, with a tap.</summary>
+    public static readonly ModuleDef Melter = new("melter", "Ice melter", new(1.4, 1.7, 1.2), 0, 0.05, 1.5, 0, new[] { ("tap", new D3(0.35, 0.95, 0.62), new D3(0.25, 0.25, 0.12)), ("base", new D3(-0.4, 0.35, 0.62), new D3(0.3, 0.3, 0.1)) });
+    /// <summary>An electrolyser: water to air for the tanks.</summary>
+    public static readonly ModuleDef Electrolyser = new("electrolyser", "Electrolyser", new(1.8, 1.9, 1.2), 0, 0.05, 4.0, 0, new[] { ("base", new D3(0.6, 0.35, 0.62), new D3(0.3, 0.3, 0.1)) });
+    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger, Hab, Tanks, IceDrill, Melter, Electrolyser };
     public static ModuleDef Of(string kind) => All.First(d => d.Kind == kind);
     public static bool IsKit(string id) => id.StartsWith("kit_") && All.Any(d => d.Kit == id);
 }
@@ -30,6 +36,8 @@ public class Module
     public double At, Gen, Draw;
     /// <summary>Air tanks: the air in them, m³. A hab: the air in its room, m³; how stale it has gone, 0 to 1; its lock's pressure (0 to 1, atm), which way it is cycling, and which of its doors stand open.</summary>
     public double Air, Gas, Stale, LockP; public int Goal; public bool In, Out;
+    /// <summary>An ice drill: the ice in its hopper, kg. A melter: the water in it, kg.</summary>
+    public double Ice, Water;
     public ModuleDef Def => ModuleDef.Of(Kind);
 }
 
@@ -70,11 +78,10 @@ public partial class World
     {
         double dt = Now - core.At; core.At = Now; if (dt <= 0 || Mirror) return; if (!Awake(core.Owner)) return; var b = BaseOf(core); dt = Math.Min(dt, 3600);
         double sun = Spot(core.Frame) is { } g ? Math.Max(0, SunOver(g.Body, (g.Origin + g.Rot * core.Pos).Norm()).sin) : 0;
-        double gen = b.Where(m => m.On).Sum(m => m.Def.Sun) * sun; var chargers = b.Where(m => m.Kind == "charger" && m.On && m.Cells < RackCells).ToList();
-        double idle = b.Where(m => m.On).Sum(m => m.Def.Idle), work = chargers.Sum(m => m.Def.Work - m.Def.Idle); var (kwh, max) = Stored(b);
-        double have = kwh + (gen - idle) * dt / 3600; double run = work <= 0 ? 0 : Math.Clamp(have / (work * dt / 3600), 0, 1);   /* the chargers slow, then stop, as the store runs dry */
-        have = Math.Clamp(have - work * run * dt / 3600, 0, max);
-        foreach (var c in chargers) { c.Part += (c.Def.Work - c.Def.Idle) * run * dt / 3600 / CellKwh; while (c.Part >= 1 && c.Cells < RackCells) { c.Part -= 1; c.Cells++; } if (c.Cells >= RackCells) c.Part = 0; }
+        double gen = b.Where(m => m.On).Sum(m => m.Def.Sun) * sun; var busy = Wanting(b);
+        double idle = b.Where(m => m.On).Sum(m => m.Def.Idle), work = busy.Sum(x => x.kw); var (kwh, max) = Stored(b);
+        double have = kwh + (gen - idle) * dt / 3600; double run = work <= 0 ? 0 : Math.Clamp(have / (work * dt / 3600), 0, 1);   /* the machines slow together, then stop, as the store runs dry */
+        have = Math.Clamp(have - work * run * dt / 3600, 0, max); Work(b, busy, run, dt);
         foreach (var r in RigsOn(b)) { if (!r.On) continue; Settle(r); double want = (CellLife - r.Power) / 3600 * RigKw, give = Math.Min(want, Math.Max(0, have - max * 0.1)); if (give <= 0) continue; r.Power += give * 3600 / RigKw; have -= give; }   /* the extractors take what is left over a tenth */
         Share(b, have); core.Gen = gen; core.Draw = idle + work * run; Breathe(b, dt, have > 0);
     }
@@ -94,7 +101,8 @@ public partial class World
         if (near != null && near.Frame != p.Frame && Spot(near.Frame) is { } hg)   /* the player stands in another ground frame than the base: the module goes in the base's */
         { frame = near.Frame; at = hg.Rot.Inv() * (wb - hg.Origin); var f2 = (hg.Rot.Inv() * (Spot(p.Frame)!.Rot * fw)).With(1, 0).Norm(); turn = ((int)Math.Round(Math.Atan2(-f2.X, -f2.Z) / (Math.PI / 2)) % 4 + 4) % 4; m.Turn = turn; foot = BoxOf(m); }
         double lo = double.MaxValue, hi = double.MinValue; foreach (var (x, z) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1), (0, 0) }) { var c = at + new D3(x * foot.Size.X / 2, 0, z * foot.Size.Z / 2); double h = Floor(frame, c, false); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
-        if (hi - lo > (d.Kind == "hab" ? HabSlope : 0.9)) return ("the ground is too steep here", at, turn, frame); at = at.With(1, hi - 0.05); m.Pos = at; m.Frame = frame; var box = BoxOf(m);
+        if (hi - lo > (d.Kind == "hab" ? HabSlope : 0.9)) return ("the ground is too steep here", at, turn, frame);
+        if (d.Kind == "icedrill" && Spot(frame) is { } ig && IceIn(ig.Body, (ig.Origin + ig.Rot * at).Norm()) <= 0) return ("there is no ice under this ground", at, turn, frame); at = at.With(1, hi - 0.05); m.Pos = at; m.Frame = frame; var box = BoxOf(m);
         if (InCity(frame, at)) return ("not in a city", at, turn, frame);
         foreach (var o in ModulesAt(frame)) if (BoxOf(o).Grow(0.3).Hits(box)) return ($"the {o.Def.Name.ToLower()} is in the way", at, turn, frame);
         foreach (var v in Rovers) if (v.Frame == frame && RoverBoxes(v).Any(rb => rb.Hits(box))) return ($"the {v.Def.Noun()} is in the way", at, turn, frame);
@@ -140,6 +148,9 @@ public partial class World
                 if (part.StartsWith("panel")) return new(key, st, lg is null ? "" : lg < 0 ? "pump out and open the outer door" : "fill and open the inner door", 0, lg < 0 && !SuitWorks(p) && part != "panel_out" ? "vacuum outside: you have no suit on" : core == null ? "not joined to a base" : !(Stored(b).kwh > 0) ? "no power" : "");
                 return new(key, $"Hab  room {RoomP(m) * 100:0}% atm", "", 0, core == null ? "not joined to a base" : ""); }
             case "tanks": { var (air, amax) = AirOf(b); bool has = p.InHand == "airtank"; return new(key, $"Air tanks  {air:0} of {amax:0} m³", part == "valve" && has && air < amax - BottleAir * 0.5 ? "empty an air bottle into them" : "", 1.2, part != "valve" ? "" : air >= amax - BottleAir * 0.5 ? "full" : has ? "" : Want(p, "airtank"), Tool: true); }
+            case "icedrill": { double ice = IceUnder(m); return new(key, $"Ice drill  {m.Ice:0} of {HopperKg:0} kg, {ice * 100:0}% ice below", "", 0, core == null ? "not joined to a base" : ice <= 0 ? "no ice below" : m.Ice >= HopperKg - 0.01 ? "hopper full" : !(Stored(b).kwh > 0) ? "no power" : $"{DrillRate * ice:0} kg an hour"); }
+            case "melter": { bool thirsty = p.Water < 96; return new(key, $"Ice melter  {m.Water:0} of {MelterKg:0} kg water", part == "tap" && m.Water >= TapKg && thirsty && !p.SuitOn ? "drink" : "", 0.6, part != "tap" ? (core == null ? "not joined to a base" : "") : m.Water < TapKg ? "dry" : p.SuitOn ? "not through a suit" : !thirsty ? "not thirsty" : ""); }
+            case "electrolyser": { var (_, water) = WetOf(b); var (air, amax) = AirOf(b); return new(key, $"Electrolyser  {(water > 0.01 && air < amax - 0.01 && Stored(b).kwh > 0 ? $"{LyseRate * AirPerKg:0} m³ of air an hour" : "idle")}", "", 0, core == null ? "not joined to a base" : water <= 0.01 ? "no water" : amax <= 0 ? "no air tanks" : air >= amax - 0.01 ? "the tanks are full" : !(Stored(b).kwh > 0) ? "no power" : ""); }
             case "charger": return new(key, $"Cell charger  {m.Cells} of {RackCells} charged{(m.Cells < RackCells ? $", next {m.Part * 100:0}%" : "")}", part == "rack" && may && m.Cells > 0 && free ? "take a charged cell" : m.On ? "switch off" : "switch on", 0.4, whose != "" ? whose : part == "rack" && m.Cells > 0 && !p.Fits("icell") ? "your pack is full" : core == null ? "not joined to a base" : "");
         }
         return new(key, m.Def.Name, "");
@@ -152,6 +163,7 @@ public partial class World
         if (m.Kind == "battery" && part == "port") { if (core == null || !p.Has("icell")) return; var b = BaseOf(core); var (kwh, max) = Stored(b); if (kwh > max - CellKwh * 0.5) return; p.Give("icell", -1); Share(b, Math.Min(max, kwh + CellKwh)); Event("clunk", p.Id, 0.8); return; }
         if (m.Kind == "hab") { if (part == "bunk") { if (HabAir(p) is { ok: true }) p.Asleep = true; return; } if (part.StartsWith("panel") && HabGoal(m, part) is { } g && core != null && Stored(BaseOf(core)).kwh > 0) Ask(m, g); return; }
         if (m.Kind == "tanks" && part == "valve") { if (!p.Has("airtank")) return; var b = core != null ? BaseOf(core) : new() { m }; var (air, amax) = AirOf(b); if (air > amax - BottleAir * 0.5) return; p.Give("airtank", -1); Draw_(b, -BottleAir); Event("pump", p.Id, 0.6); return; }
+        if (m.Kind == "melter" && part == "tap") { if (m.Water < TapKg || p.SuitOn || p.Water >= 96) return; m.Water -= TapKg; p.Water = Math.Min(100, p.Water + TapDrink); Event("use", p.Id, 1); return; }
         if (m.Kind == "charger") { if (!May(p, m.Owner)) return; if (part == "rack" && m.Cells > 0) { if (!p.Fits("icell")) { Tell(p, "Your pack is full"); return; } m.Cells--; p.Give("icell"); Event("pick", p.Id, 1); } else { m.On = !m.On; Event("switch", p.Id, 1); } }
     }
 }

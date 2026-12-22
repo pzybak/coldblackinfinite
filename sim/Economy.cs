@@ -25,6 +25,9 @@ public static class Items
         new("kit_hab", "Hab", 48, 9800, "", "A room to live in on open ground, behind an airlock: a bunk, a table, heat and fresh air while the base has power. It takes its air from the base's air tanks."),
         new("kit_tanks", "Air tanks", 18, 2100, "", "Holds a base's air, 200 m³. Fill them from air bottles by hand."),
         new("airtank", "Air bottle", 3, 70, "", "Twenty-five cubic metres of breathing air under pressure, for a base's air tanks."),
+        new("kit_icedrill", "Ice drill", 22, 5200, "", "Digs the ice under a base, up to 30 kg an hour where it lies richest, into its own hopper. It must stand on icy ground: more of it towards the poles and on cold worlds. Draws 3 kW."),
+        new("kit_melter", "Ice melter", 14, 2600, "", "Melts a base's ice into water, 40 kg an hour, and holds 200 kg; it has a tap to drink from. Draws 1.5 kW."),
+        new("kit_electrolyser", "Electrolyser", 16, 4400, "", "Splits a base's water into air for its tanks, about 10 m³ an hour. Draws 4 kW."),
         new("kit_charger", "Cell charger", 12, 2400, "", "Charges industrial cells from a base's power, one every three hours, four to a rack. The base also runs its owner's extractors within 30 m with no cell at all.")
     };
     static readonly Dictionary<string, Item> Map = List.ToDictionary(i => i.Id);
@@ -116,7 +119,7 @@ public class Economy
     static readonly Dictionary<string, double> Least = new() { ["rounds"] = 160, ["bandage"] = 16, ["ration"] = 24, ["water"] = 24 };
     /// <summary>What each kind of station deals in besides: extractors, and machinery out of wrecks.</summary>
     static readonly string[] Parts = { "pump", "avionics", "capacitor", "thruster" };
-    static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump", "rover", "bike", "kit_core", "kit_battery", "kit_solar", "kit_charger", "kit_hab", "kit_tanks" }, ["City"] = new[] { "rover", "bike", "hauler", "pump", "avionics", "capacitor", "kit_core", "kit_battery", "kit_solar", "kit_charger", "kit_hab", "kit_tanks" } };
+    static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump", "rover", "bike", "kit_core", "kit_battery", "kit_solar", "kit_charger", "kit_hab", "kit_tanks", "kit_icedrill", "kit_melter", "kit_electrolyser" }, ["City"] = new[] { "rover", "bike", "hauler", "pump", "avionics", "capacitor", "kit_core", "kit_battery", "kit_solar", "kit_charger", "kit_hab", "kit_tanks", "kit_icedrill", "kit_melter", "kit_electrolyser" } };
 
     public static Economy Create(StarSystem sys)
     {

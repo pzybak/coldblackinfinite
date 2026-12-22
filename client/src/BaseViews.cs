@@ -4,10 +4,10 @@ namespace ColdBlack.Client;
 /// <summary>A base module as drawn (art/base.py): the core's console showing its base, a battery bank's gauge, the cells in a charger's rack, a solar array's wings turned to the sun.</summary>
 public partial class ModuleView : Node3D
 {
-    public Module M = null!; Node3D _m = null!; Node3D? _gauge, _wing; Node3D?[] _cells = new Node3D?[4], _doors = new Node3D?[4]; Vector3[] _shut = new Vector3[4]; float[] _open = new float[4]; OmniLight3D? _lamp, _lockLamp; Label3D? _screen; float _next;
+    public Module M = null!; Node3D _m = null!; Node3D? _gauge, _wing; Node3D?[] _cells = new Node3D?[4], _doors = new Node3D?[4]; Vector3[] _shut = new Vector3[4]; float[] _open = new float[4]; OmniLight3D? _lamp, _lockLamp; Label3D? _screen; float _next; Node3D? _auger, _fill, _level; bool _busy;
     public override void _Ready()
     {
-        _m = Models.Make("bm_" + M.Kind, this); _gauge = Models.Part(_m, "gauge"); _wing = Models.Part(_m, "wing"); for (int i = 0; i < 4; i++) _cells[i] = Models.Part(_m, "cell" + i);
+        _m = Models.Make("bm_" + M.Kind, this); _gauge = Models.Part(_m, "gauge"); _wing = Models.Part(_m, "wing"); for (int i = 0; i < 4; i++) _cells[i] = Models.Part(_m, "cell" + i); _auger = Models.Part(_m, "auger"); _fill = Models.Part(_m, "fill"); _level = Models.Part(_m, "level");
         if (M.Kind == "hab")
         {
             string[] dn = { "door_in_l", "door_in_r", "door_out_l", "door_out_r" }; for (int i = 0; i < 4; i++) if ((_doors[i] = Models.Part(_m, dn[i])) is { } d) _shut[i] = d.Position;
@@ -21,10 +21,13 @@ public partial class ModuleView : Node3D
     {
         if (_wing != null) { float want = 0; if (w.Spot(M.Frame) is { } g) { var s = g.Rot.Inv() * (w.BodyRot(g.Body, w.Now).Inv() * (w.BodyNow[0] - w.BodyNow[g.Body])).Norm(); var l = Unturn(s); if (l.Y > 0) want = Mathf.Clamp(Mathf.Atan2((float)l.Z, (float)l.Y), -1.05f, 1.05f); } var r = _wing.Rotation; r.X = Mathf.MoveToward(r.X, want, dt * 0.05f); _wing.Rotation = r; }   /* slowly, as a tracker does */
         for (int i = 0; i < 4; i++) if (_doors[i] is { } d) { bool open = i < 2 ? M.In : M.Out; _open[i] = Mathf.MoveToward(_open[i], open ? 1 : 0, dt * 1.6f); d.Position = _shut[i] + new Vector3((i % 2 == 0 ? -0.48f : 0.48f) * _open[i], 0, 0); }   /* the halves slide apart into the walls */
+        if (_auger != null && _busy) _auger.RotateY(dt * 4.5f);
         if ((_next -= dt) > 0) return; _next = 0.25f; var core = w.CoreOf(M); var b = core != null ? w.BaseOf(core) : new() { M }; var (kwh, max) = w.Stored(b);
         if (_gauge != null) _gauge.Scale = new(Mathf.Max(0.001f, (float)(max > 0 ? kwh / max : 0)), 1, 1);
         for (int i = 0; i < 4; i++) if (_cells[i] != null) _cells[i]!.Visible = i < M.Cells;
         if (_screen != null) _screen.Text = Console_(w, b, kwh, max);
+        if (_fill != null) _fill.Scale = new(1, Mathf.Max(0.001f, (float)(M.Ice / World.HopperKg)), 1); if (_level != null) _level.Scale = new(1, Mathf.Max(0.001f, (float)(M.Water / World.MelterKg)), 1);
+        if (_auger != null) _busy = M.On && kwh > 0 && core != null && M.Ice < World.HopperKg - 0.01 && w.IceUnder(M) > 0;
         if (_lamp != null) { _lamp.Visible = kwh > 0; _lockLamp!.Visible = kwh > 0; _lockLamp.LightColor = M.Goal != 0 ? new("ffb060") : new("dcefff"); }
     }
     D3 Unturn(D3 v) => (M.Turn & 3) switch { 0 => v, 1 => new(-v.Z, v.Y, v.X), 2 => new(-v.X, v.Y, -v.Z), _ => new(v.Z, v.Y, -v.X) };
@@ -34,7 +37,7 @@ public partial class ModuleView : Node3D
         double net = M.Gen - M.Draw; var rigs = w.RigsOn(b); string lasts = net < -1e-3 ? $"{kwh / -net:0.0} H LEFT" : net > 1e-3 && kwh < max - 0.05 ? $"FULL IN {(max - kwh) / net:0.0} H" : kwh >= max - 0.05 ? "FULL" : "STEADY";
         string bar = new string('|', (int)Math.Round(max > 0 ? kwh / max * 20 : 0)).PadRight(20, '.');
         var (air, amax) = World.AirOf(b); var habs = b.Where(m => m.Kind == "hab").ToList();
-        return $"{M.Name.ToUpper()}\n\nSTORE  {kwh:0.0} / {max:0} KWH\n[{bar}]\n{lasts}\n\nIN   {M.Gen:0.00} KW\nOUT  {M.Draw:0.00} KW\n{(amax > 0 ? $"\nAIR  {air:0} / {amax:0} M3" : "")}{string.Concat(habs.Select(h => $"\nHAB  {World.RoomP(h) * 100:0}%{(h.Stale > 0.3 ? " STALE" : "")}"))}\n\nMODULES     {b.Count}\nEXTRACTORS  {rigs.Count}";
+        return $"{M.Name.ToUpper()}\n\nSTORE  {kwh:0.0} / {max:0} KWH\n[{bar}]\n{lasts}\n\nIN   {M.Gen:0.00} KW\nOUT  {M.Draw:0.00} KW\n{(amax > 0 ? $"\nAIR  {air:0} / {amax:0} M3" : "")}{(b.Any(m => m.Kind is "icedrill" or "melter") && World.WetOf(b) is var (ice, wat) ? $"\nICE  {ice:0} KG   WATER  {wat:0} KG" : "")}{string.Concat(habs.Select(h => $"\nHAB  {World.RoomP(h) * 100:0}%{(h.Stale > 0.3 ? " STALE" : "")}"))}\n\nMODULES     {b.Count}\nEXTRACTORS  {rigs.Count}";
     }
 }
 

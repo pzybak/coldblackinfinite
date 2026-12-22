@@ -125,7 +125,46 @@ def tanks():
     s.box(0.3, 0.6, 0.85, 1.15, 0.5, 0.6, "paint_dark", 0.02); s.lathe((0.45, 1.0, 0.6), (0, 0, 1), [(0, 0.08), (0.03, 0.08), (0.03, 0)], "brass", 16); s.box(0.38, 0.52, 1.17, 1.24, 0.55, 0.6, "glow_green", 0)
     handle(s, -0.45, 0.4, 0.62, 0.26); s.node("body"); return s
 
-KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal", hab="paint_signal", tanks="paint_sea")
+def icedrill():
+    """An ice drill: a three-legged mast over a hole, a motor head on a carriage that walks down it (node auger, which turns: the auger's flights below it), the hopper at the front with a window on what is in it (node fill, scaled up as it fills), the pack-up handle beside the hopper."""
+    s = new("bm_icedrill", 807); s.limit = 6.0
+    for a in (90, 210, 330):
+        r = math.radians(a); fx, fz = 0.72 * math.cos(r), -0.72 * math.sin(r) * 0.9 - 0.05; s.cyl((fx, 0.02, fz), (0.0, 3.05, -0.05), 0.045, "paint_white", 10); s.cyl((fx, 0, fz), (fx, 0.08, fz), 0.12, "rubber", 14)
+    s.lathe((0, 3.0, -0.05), (0, 1, 0), [(0, 0.12), (0.18, 0.12), (0.2, 0.06)], "steel_dark", 16)
+    for x in (-0.1, 0.1): s.cyl((x, 0.4, -0.05), (x, 3.0, -0.05), 0.022, "steel", 8)   # the rails the carriage runs on
+    s.box(-0.22, 0.22, 2.1, 2.55, -0.27, 0.17, "paint_white", 0.04); s.box(-0.23, 0.23, 2.3, 2.36, -0.28, 0.18, "paint_sea", 0); s.lathe((0, 2.55, -0.05), (0, 1, 0), [(0, 0.12), (0.12, 0.1), (0.16, 0.0)], "steel_dark", 14)
+    s.node("auger", (0, 1.2, -0.05)); s.cyl((0, -0.6, -0.05), (0, 2.1, -0.05), 0.05, "steel", 10)
+    for i in range(16):
+        y = 0.05 + i * 0.12; a = i * 1.1; s.cyl((0.16 * math.cos(a), y, -0.05 + 0.16 * math.sin(a)), (-0.16 * math.cos(a), y + 0.06, -0.05 - 0.16 * math.sin(a)), 0.02, "steel", 6)
+    s.node("body")
+    s.lathe((0, 0, -0.05), (0, 1, 0), [(0, 0.3), (0.06, 0.32), (0.08, 0.2)], "concrete", 20)   # the collar round the hole
+    s.box(-0.4, 0.4, 0.68, 1.3, 0.25, 0.8, "paint_white", 0.04); s.box(-0.36, 0.36, 0.78, 1.22, 0.79, 0.81, "paint_grey", 0.01); s.box(-0.3, 0.3, 0.83, 1.17, 0.805, 0.815, "glass_dark", 0)
+    s.node("fill", (0, 0.83, 0.8)); s.box(-0.28, 0.28, 0.83, 1.15, 0.8, 0.805, "ice", 0); s.node("body")
+    s.cyl((0, 1.3, 0.5), (0, 1.9, 0.0), 0.08, "paint_grey", 12)   # the chute from the head to the hopper
+    for x in (-0.36, 0.36): s.box(x - 0.03, x + 0.03, 0, 0.68, 0.3, 0.76, "steel_dark", 0.005)
+    band(s, -0.4, 0.4, 1.32, 1.36, 0.8, "paint_sea"); handle(s, 0.55, 0.35, 0.82, 0.24); s.box(0.45, 0.65, 0.18, 0.5, 0.6, 0.76, "paint_white", 0.02); return s
+def melter():
+    """An ice melter: a squat cabinet with the melting drum on its back, a glowing window on the heater, a tap and a drip tray at the front right, a level gauge (node level), the pack-up handle at the front left."""
+    s = new("bm_melter", 808); feet(s, 1.3, 1.1); shell(s, -0.68, 0.68, 0.22, 1.25, -0.2, 0.58)
+    s.lathe((0, 0.22, -0.32), (0, 1, 0), [(0, 0.3), (1.15, 0.3), (1.3, 0.2), (1.38, 0.0)], "paint_white", 28); s.lathe((0, 0.8, -0.32), (0, 1, 0), [(0, 0.305), (0.06, 0.305)], "paint_sea", 28)
+    s.cyl((0, 1.38, -0.32), (0, 1.6, -0.32), 0.07, "steel_dark", 10); s.cyl((0, 1.55, -0.32), (0, 1.62, 0.1), 0.06, "paint_grey", 10)   # the ice comes in here
+    s.box(-0.5, -0.1, 0.75, 1.05, 0.58, 0.6, "paint_dark", 0.01); s.box(-0.46, -0.14, 0.79, 1.01, 0.6, 0.605, "glow_heat", 0)
+    s.box(0.18, 0.52, 0.78, 1.15, 0.58, 0.6, "paint_dark", 0.01); s.cyl((0.35, 1.05, 0.6), (0.35, 1.05, 0.72), 0.035, "steel", 10); s.cyl((0.35, 1.05, 0.72), (0.35, 0.96, 0.72), 0.03, "steel", 10); s.box(0.31, 0.39, 1.08, 1.12, 0.6, 0.66, "paint_sea", 0.01)   # the tap
+    s.box(0.2, 0.5, 0.78, 0.8, 0.58, 0.76, "steel", 0.01)
+    s.box(0.56, 0.62, 0.3, 1.15, 0.58, 0.6, "glass_dark", 0); s.node("level", (0.59, 0.3, 0.6)); s.box(0.57, 0.61, 0.3, 1.15, 0.6, 0.605, "glow_water", 0); s.node("body")
+    band(s, -0.66, 0.66, 1.18, 1.22, 0.59, "paint_sea"); handle(s, -0.4, 0.35, 0.62, 0.24); return s
+def electrolyser():
+    """An electrolyser: a long cabinet holding a stack of cells behind a window (the ribbed plates lit as it works), two gas domes on top piped to the base, the pack-up handle at the front right."""
+    s = new("bm_electrolyser", 809); feet(s, 1.7, 1.1); shell(s, -0.88, 0.88, 0.22, 1.35, -0.5, 0.58)
+    s.box(-0.7, 0.3, 0.55, 1.15, 0.58, 0.6, "paint_dark", 0.01); s.box(-0.66, 0.26, 0.59, 1.11, 0.6, 0.605, "glass_dark", 0)
+    for i in range(14): x = -0.62 + i * 0.065; s.box(x, x + 0.03, 0.62, 1.08, 0.5, 0.59, "steel" if i % 2 else "copper", 0.004)
+    s.box(-0.66, 0.26, 0.6, 0.62, 0.5, 0.59, "glow_cyan", 0)
+    for x, mat in ((-0.45, "paint_white"), (0.35, "paint_sea")): s.lathe((x, 1.35, -0.05), (0, 1, 0), [(0, 0.24), (0.18, 0.24), (0.3, 0.16), (0.36, 0)], mat, 24); s.cyl((x, 1.6, -0.05), (x, 1.75, -0.05), 0.03, "steel", 8)
+    s.cyl((-0.45, 1.75, -0.05), (0.35, 1.75, -0.05), 0.025, "steel", 8); s.cyl((0.35, 1.75, -0.05), (0.8, 1.75, -0.05), 0.025, "steel", 8); s.cyl((0.8, 1.75, -0.05), (0.8, 0.5, -0.45), 0.025, "steel", 8)
+    s.box(0.42, 0.78, 0.9, 1.15, 0.58, 0.6, "paint_dark", 0.01); s.box(0.45, 0.75, 0.93, 1.12, 0.6, 0.605, "glow_panel", 0)
+    band(s, -0.86, 0.86, 1.28, 1.32, 0.59, "paint_sea"); handle(s, 0.6, 0.35, 0.62, 0.24); return s
+
+KITS = dict(core="paint_signal", battery="paint_orange", solar="paint_ochre", charger="paint_teal", hab="paint_signal", tanks="paint_sea", icedrill="paint_sea", melter="paint_sea", electrolyser="paint_sea")
 def kit(kind):
     """The crate a module comes in, 0.9 x 0.75 x 0.7 (sim/Heavy.cs SizeOf): white composite, rubber corners, two handles, a band in the module's colour and a stencil panel."""
     def go():
@@ -139,4 +178,4 @@ def kit(kind):
         return s
     return go
 
-ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, **{"big_kit_" + k: kit(k) for k in KITS}}
+ALL = {"bm_core": core, "bm_battery": battery, "bm_solar": solar, "bm_charger": charger, "bm_hab": hab, "bm_tanks": tanks, "bm_icedrill": icedrill, "bm_melter": melter, "bm_electrolyser": electrolyser, **{"big_kit_" + k: kit(k) for k in KITS}}
