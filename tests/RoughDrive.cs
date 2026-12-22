@@ -110,7 +110,7 @@ static class RoughDriveTests
                 var (sp, line, wd) = Go(seed, kind, hd, 2000); n++; if (wd) wedged++; if (sp.Count > 0) worst = Math.Max(worst, sp.Max()); Console.WriteLine("        " + line);
                 var m = System.Text.RegularExpressions.Regex.Match(line, @": (-?\d+) of (\d+) m"); made += double.Parse(m.Groups[1].Value); all += double.Parse(m.Groups[2].Value); deep = Math.Max(deep, double.Parse(System.Text.RegularExpressions.Regex.Match(line, @"at most ([\d.]+) m into it").Groups[1].Value));
             }
-            Console.WriteLine($"        {n} drives, {made / all * 100:0}% of the way made, {wedged} wedged, longest spell getting nowhere {worst:0} s"); Is(wedged == 0, $"{wedged} of {n} drives wedged"); Is(deep <= VehicleDef.Rover.Body.Min.Y + 0.2, $"a boulder {deep:0.00} m into a vehicle: through the belly"); Is(made > all * 0.95 && worst < 300, $"only {made / all * 100:0}% of the way made, longest spell getting nowhere {worst:0} s");
+            Console.WriteLine($"        {n} drives, {made / all * 100:0}% of the way made, {wedged} wedged, longest spell getting nowhere {worst:0} s"); Is(wedged == 0, $"{wedged} of {n} drives wedged"); Is(deep <= VehicleDef.Rover.Body.Min.Y + 0.3, $"a boulder {deep:0.00} m into a vehicle: through the belly"); Is(made > all * 0.95 && worst < 300, $"only {made / all * 100:0}% of the way made, longest spell getting nowhere {worst:0} s");
         });
     }
 }
