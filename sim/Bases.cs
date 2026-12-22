@@ -25,7 +25,11 @@ public sealed record ModuleDef(string Kind, string Name, D3 Size, double Sun, do
     public static readonly ModuleDef Silo = new("silo", "Ore silo", new(2.2, 4.0, 2.2), 0, 0.3, 0, 0, new[] { ("chute", new D3(0, 0.95, 1.12), new D3(0.6, 0.45, 0.1)), ("base", new D3(0.75, 0.35, 1.12), new D3(0.3, 0.3, 0.1)) });
     /// <summary>A greenhouse: greens to eat and air for the tanks, from water and light.</summary>
     public static readonly ModuleDef Greenhouse = new("greenhouse", "Greenhouse", new(4.0, 2.6, 3.0), 0, 0.2, 2.0, 0, new[] { ("crop", new D3(0.9, 0.95, 1.52), new D3(0.8, 0.5, 0.1)), ("base", new D3(-1.5, 0.35, 1.52), new D3(0.3, 0.3, 0.1)) });
-    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger, Hab, Tanks, IceDrill, Melter, Electrolyser, Reactor, Silo, Greenhouse };
+    /// <summary>A refinery: the silos' ore into steel, wire and electronics.</summary>
+    public static readonly ModuleDef Refinery = new("refinery", "Refinery", new(3.0, 3.2, 2.0), 0, 0.3, 5.0, 0, new[] { ("bin", new D3(0.8, 0.8, 1.02), new D3(0.8, 0.5, 0.1)), ("base", new D3(-1.1, 0.35, 1.02), new D3(0.3, 0.3, 0.1)) });
+    /// <summary>A landing pad: a freight hand calls at it every few hours to sell what the base made and bring what it runs short of.</summary>
+    public static readonly ModuleDef Pad = new("pad", "Landing pad", new(7.0, 0.2, 7.0), 0, 0.1, 0, 0, new[] { ("beacon", new D3(3.2, 1.2, 3.2), new D3(0.4, 1.4, 0.4)), ("base", new D3(3.2, 0.5, 3.42), new D3(0.3, 0.3, 0.1)) });
+    public static readonly ModuleDef[] All = { Core, Battery, Solar, Charger, Hab, Tanks, IceDrill, Melter, Electrolyser, Reactor, Silo, Greenhouse, Refinery, Pad };
     public static ModuleDef Of(string kind) => All.First(d => d.Kind == kind);
     public static bool IsKit(string id) => id.StartsWith("kit_") && All.Any(d => d.Kit == id);
 }
@@ -46,6 +50,8 @@ public class Module
     public double Ice, Water;
     /// <summary>A reactor: seconds of full power left in its rod. A greenhouse: its ripe greens (and how far the next has grown). An ore silo: the ore in it, by item.</summary>
     public double Fuel, Crop; public Dictionary<string, int> Ore = new();
+    /// <summary>A refinery: the goods it has made, waiting in its bin.</summary>
+    public Dictionary<string, int> Bin = new();
     public ModuleDef Def => ModuleDef.Of(Kind);
 }
 
@@ -58,6 +64,8 @@ public partial class World
     public const double RigKw = 1.5, CellKwh = CellLife / 3600 * RigKw; public const int RackCells = 4;
 
     // ---------------------------------------------------------------- where its parts are
+    /// <summary>The lowest and highest ground under a foot of the size given (x and z) centred at a point: a grid of samples, finer under a big foot, so a bump under the middle of a pad is not missed.</summary>
+    public (double lo, double hi) FootSpan(string frame, D3 at, D3 size) { int n = Math.Max(size.X, size.Z) > 3 ? 4 : 2; double lo = double.MaxValue, hi = double.MinValue; for (int i = 0; i <= n; i++) for (int j = 0; j <= n; j++) { double h = Floor(frame, at + new D3((i / (double)n - 0.5) * size.X, 0, (j / (double)n - 0.5) * size.Z), false); lo = Math.Min(lo, h); hi = Math.Max(hi, h); } return (lo, hi); }
     public static D3 Turned(Module m, D3 v) => (m.Turn & 3) switch { 0 => v, 1 => new(v.Z, v.Y, -v.X), 2 => new(-v.X, v.Y, -v.Z), _ => new(-v.Z, v.Y, v.X) };
     /// <summary>The box a module fills on the ground.</summary>
     public static Box BoxOf(Module m) { var s = Turned(m, m.Def.Size); s = new(Math.Abs(s.X), s.Y, Math.Abs(s.Z)); return Box.At(m.Pos + new D3(0, s.Y / 2, 0), s.X, s.Y, s.Z); }
@@ -91,7 +99,7 @@ public partial class World
         double have = kwh + (gen - idle) * dt / 3600, nuke = Reactors(b, work * dt / 3600 + max - have, dt); have += nuke; gen += nuke * 3600 / dt; double run = work <= 0 ? 0 : Math.Clamp(have / (work * dt / 3600), 0, 1);   /* the machines slow together, then stop, as the store runs dry */
         have = Math.Clamp(have - work * run * dt / 3600, 0, max); Work(b, busy, run, dt);
         foreach (var r in RigsOn(b)) { if (!r.On) continue; Settle(r); double want = (CellLife - r.Power) / 3600 * RigKw, give = Math.Min(want, Math.Max(0, have - max * 0.1)); if (give <= 0) continue; r.Power += give * 3600 / RigKw; have -= give; }   /* the extractors take what is left over a tenth */
-        Convey(b, RigsOn(b), have > 0); Share(b, have); core.Gen = gen; core.Draw = idle + work * run; Breathe(b, dt, have > 0);
+        Convey(b, RigsOn(b), have > 0); Freight(b, dt, have > 0); Share(b, have); core.Gen = gen; core.Draw = idle + work * run; Breathe(b, dt, have > 0);
     }
     /// <summary>Spreads a base's power over its stores by how much each holds.</summary>
     static void Share(List<Module> b, double kwh) { double max = b.Sum(m => m.Def.Store); foreach (var m in b) m.Charge = max > 0 ? kwh * m.Def.Store / max : 0; }
@@ -108,8 +116,8 @@ public partial class World
         var mine = Modules.Where(o => o.Owner == p.Id && o.Kind == "core").ToList(); var wb = OnBody(p.Frame, at); var near = mine.FirstOrDefault(c => GroundBody(c.Frame) == GroundBody(p.Frame) && BaseOf(c).Any(o => (OnBody(o.Frame, o.Pos) - wb).Length <= LinkReach));
         if (near != null && near.Frame != p.Frame && Spot(near.Frame) is { } hg)   /* the player stands in another ground frame than the base: the module goes in the base's */
         { frame = near.Frame; at = hg.Rot.Inv() * (wb - hg.Origin); var f2 = (hg.Rot.Inv() * (Spot(p.Frame)!.Rot * fw)).With(1, 0).Norm(); turn = ((int)Math.Round(Math.Atan2(-f2.X, -f2.Z) / (Math.PI / 2)) % 4 + 4) % 4; m.Turn = turn; foot = BoxOf(m); }
-        double lo = double.MaxValue, hi = double.MinValue; foreach (var (x, z) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1), (0, 0) }) { var c = at + new D3(x * foot.Size.X / 2, 0, z * foot.Size.Z / 2); double h = Floor(frame, c, false); lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
-        if (hi - lo > (d.Kind == "hab" ? HabSlope : 0.9)) return ("the ground is too steep here", at, turn, frame);
+        var (lo, hi) = FootSpan(frame, at, foot.Size);
+        if (hi - lo > (d.Kind is "hab" or "pad" ? HabSlope : 0.9)) return ("the ground is too steep here", at, turn, frame);
         if (d.Kind == "icedrill" && Spot(frame) is { } ig && IceIn(ig.Body, (ig.Origin + ig.Rot * at).Norm()) <= 0) return ("there is no ice under this ground", at, turn, frame); at = at.With(1, hi - 0.05); m.Pos = at; m.Frame = frame; var box = BoxOf(m);
         if (InCity(frame, at)) return ("not in a city", at, turn, frame);
         foreach (var o in ModulesAt(frame)) if (BoxOf(o).Grow(0.3).Hits(box)) return ($"the {o.Def.Name.ToLower()} is in the way", at, turn, frame);
@@ -145,7 +153,7 @@ public partial class World
     {
         if (ModuleKey(key) is not var (m, part)) return new(key, "", ""); bool may = May(p, m.Owner), free = p.Load == null; string whose = may ? "" : $"belongs to {m.OwnerName}"; var core = CoreOf(m); var b = core != null ? BaseOf(core) : new() { m }; var (kwh, max) = Stored(b); double net = core != null ? core.Gen - core.Draw : 0;
         string power = core == null ? "not joined to a base" : $"{kwh:0.0} of {max:0} kWh, {Lasts(kwh, max, net)}";
-        if (part == "base") { bool alone = m.Kind != "core" || b.Count == 1; return new(key, $"{m.Def.Name}  pack up", may && free && alone ? "pack up" : "", 3, whose != "" ? whose : !free ? "your hands are full" : !alone ? "pack up the base's other modules first" : m.Kind == "charger" && m.Cells > 0 ? "take the cells first" : m.Kind == "silo" && m.Ore.Values.Sum() > 0 ? "empty it first" : ""); }
+        if (part == "base") { bool alone = m.Kind != "core" || b.Count == 1; return new(key, $"{m.Def.Name}  pack up", may && free && alone ? "pack up" : "", 3, whose != "" ? whose : !free ? "your hands are full" : !alone ? "pack up the base's other modules first" : m.Kind == "charger" && m.Cells > 0 ? "take the cells first" : m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0 ? "empty it first" : ""); }
         if (MachineAim(p, m, part, key, core, b, may, free) is { } ma) return ma;
         switch (m.Kind)
         {
@@ -168,7 +176,7 @@ public partial class World
     {
         if (ModuleKey(key) is not var (m, part)) return; var core = CoreOf(m); if (core != null) RunBase(core);
         if (part == "base" && m.Kind == "hab" && People.Any(q => InHab(q.Frame, q.Pos + q.Up * 0.6)?.hab == m)) { Tell(p, "Somebody is inside it"); return; }
-        if (part == "base") { if (!May(p, m.Owner) || p.Load != null || m.Kind == "core" && core != null && BaseOf(core).Count > 1) return; if (m.Kind == "charger" && m.Cells > 0 || m.Kind == "silo" && m.Ore.Values.Sum() > 0) return; Modules.Remove(m); if (core != null && m != core) { var b = BaseOf(core); Share(b, Math.Min(Stored(b).kwh, Stored(b).max)); } p.Load = new() { Big = m.Def.Kit, Items = new() { [m.Def.Kit] = 1 } }; Event("clunk", p.Id, 1); return; }
+        if (part == "base") { if (!May(p, m.Owner) || p.Load != null || m.Kind == "core" && core != null && BaseOf(core).Count > 1) return; if (m.Kind == "charger" && m.Cells > 0 || m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0) return; Modules.Remove(m); if (core != null && m != core) { var b = BaseOf(core); Share(b, Math.Min(Stored(b).kwh, Stored(b).max)); } p.Load = new() { Big = m.Def.Kit, Items = new() { [m.Def.Kit] = 1 } }; Event("clunk", p.Id, 1); return; }
         if (m.Kind == "battery" && part == "port") { if (core == null || !p.Has("icell")) return; var b = BaseOf(core); var (kwh, max) = Stored(b); if (kwh > max - CellKwh * 0.5) return; p.Give("icell", -1); Share(b, Math.Min(max, kwh + CellKwh)); Event("clunk", p.Id, 0.8); return; }
         if (DoMachine(p, m, part)) return;
         if (m.Kind == "hab") { if (part == "bunk") { if (HabAir(p) is { ok: true }) p.Asleep = true; return; } if (part.StartsWith("panel") && HabGoal(m, part) is { } g && core != null && Stored(BaseOf(core)).kwh > 0) Ask(m, g); return; }
