@@ -1,14 +1,63 @@
 # Galaxy: more than one star
 
-Built 22 December. The home system and one generated neighbour, a jump drive, a star chart with a route planner, systems that sleep, and per-system saves and network. Everything is built so that `Galaxy.Count` can grow without code changes; only the neighbour is generated for now.
+Built 22 December: first the home system and one generated neighbour, a jump drive, a star chart with a route planner, systems that sleep, and per-system saves and network; then (same day, later) a whole galaxy made from the seed on demand, faction territory, a planner for routes across thousands of light years, a chart from the whole disc down to a few light years, and the real neighbouring stars in the sky.
 
-## The chart (`sim/Galaxy.cs`)
-- `Galaxy.Of(worldSeed, n)` lays out `n` stars from the world seed. Nothing on it is saved.
-- **Home** is `home`, at the origin. It keeps the world seed, so home is the same system it always was.
-- **The neighbour** is `s1`, 4 to 5 ly away (`NearLo`, `NearHi`). Every hull reaches it fully loaded.
-- **Further stars** (`s2`, `s3`, ...) are scattered on a thin disc about `Spacing` = 5 ly apart, never closer than `MinSep` = 2 ly to each other.
-- **Seeds and names.** A system's seed is `Rng.Hash(world, "star:" + id)`. Its name is the name its generator gives its star, so the chart and the system always agree.
-- **Directions in the sky.** The chart's axes are the same as every system's own. A star that lies along +X from here is seen along +X in this sky. Arrivals use the same rule.
+## The galaxy (`sim/Galaxy.cs`, `GalaxyShape.cs`, `StarKinds.cs`, `StarNames.cs`, `Territory.cs`)
+A server holds only the systems people are in; the galaxy itself is never made whole.
+
+- **Shape.** A disc about as big as ours (`Galaxy.Total()` sums to about 5.7 × 10¹⁰ stars for seed 7): an exponential disc (scale length `Rd` = 9,000 ly, scale height `Hz` = 300 ly flaring outward, edge at `Edge` = 50,000 ly), four logarithmic spiral arms at 12° (`ArmLow` 0.65 between them, about 2.5 to 1 in them), and a bulge of scale 1,500 ly. Density is capped at `Most` = 0.25 stars/ly³ in the core, so a jump there still has a few hundred stars to choose from.
+- **Home.** At the chart's origin, `R0` = 26,000 ly from the core and `Above` = 55 ly above the plane, at the edge of an arm. The density there is `Local` = 0.005 stars/ly³ (the Sun's neighbourhood has 0.004 to 0.005). The core's direction and the arms' turn come from the seed.
+- **Axes.** The chart's axes are every system's own: +Y is galactic north, the galactic plane is the XZ plane. A star along +X from here is seen along +X in this sky, and arrivals use the same rule.
+- **Cubes.** Space is cut into cubes of `Cell` = 10 ly. A cube's star count is Poisson from the density at its middle, rolled from the cube's own hash (`CountIn`); its k-th star is made from the cube's hash and k alone (`Make`), so the first few of a cube can be made without the rest. `InCell` makes a cube's stars once and keeps them (up to 300,000 cubes, then the cache is let go; a cube made again is identical). `Near(point, ly)` and `Within` ask only the cubes they touch.
+- **Ids.** A made star's id is "g" and its cube and number in base 36 (`IdOf`, `Parse`), at most 12 characters and free of '/', ':', '_', '@', '.' and '-', so addresses ("gb4269igwsh/st0", "@gb4269igwsh:3_...") work unchanged. `Get(id)` makes only that cube.
+- **Fixed stars.** `home` keeps the world's seed and is at the origin. `s1`, the first neighbour, keeps the place, seed, name and station owners it had in the two-star galaxy (the same rolls), so old saves still find it; no made star lies within `MinSep` = 1.5 ly of either. Both are added to the cube they fall in, so every query sees them.
+- **Kinds (`StarKind`).** Spectral class ("G2 V", "K4 III", "DA"), mass, radius, luminosity and temperature, and a colour from the temperature. Shares per thousand: M 620, K 150, G 90, F 50, A 20, B 5, O 0.2, white dwarfs 55, giants 10. Young bright stars (O, B, A) are more common in the arms, giants and white dwarfs in the core. Within 40 ly of home: M 1571, K 381, G 247, F 155, white dwarfs 136, A 27, B 26, giants 23, O 1. Home and `s1` keep the star their generator rolls (`StarKind.Rolled`).
+- **Names.** Every star has a catalogue name that spells its place: its sector (a column of space 1,000 ly across, named by three syllables, shuffled by the seed) and its cube and number there, "Voskarin KX-B 301-4". `FromCatalog` reads it back to the id. Stars in claimed space also get a given name from their seed (`ProperName`); wild stars are called by their catalogue name.
+- **Search (`Find`).** By id or catalogue name, any star in the galaxy is found at once, without scanning. By given name (or its start), through an index of claimed space made the first time somebody searches: about 106,000 stars, about 0.7 s, once per world (on the chart's worker thread or the first search). Results are sorted by distance.
+
+### The interface for system generation
+`StarSystem.Generate(seed, id, star)` takes the `Star`: its `Name` (the system and its bodies are called by it) and its `Kind` (the star's mass, radius, temperature and luminosity replace the generator's own roll, which is still drawn so later rolls stay put). `star.Claim` says whose space it is. `StarSystem.Of(star)` hands the stations to `Galaxy.Owners(star)`: the generator's first power (the main station's) to the strongest owner, the others round them in turn; the Drift for a lawless or wild star. Home and `s1` pass no star and are generated as before.
+
+### Territory (`Territory.cs`)
+- **Holds.** Each power holds space round its capital (reach 120 to 130 ly) and 8 to 10 colonies strung out from it (reach 60 to 95 ly), laid out from the seed round home: the Authority's capital about 32 ly from home, the Charter's 48, the Republics' 62, the Protectorate's about 150 (behind the Authority, its rival). The old core round home is shared by the Authority, the Charter and the Republics, the three powers whose stations are there (`HomeClaim`; home's own owners are its generator's, unchanged). The Drift has seven havens 100 to 260 ly out.
+- **Claim (`ClaimAt`).** Each hold is full at its middle and fades to nothing at its reach. The strongest power owns a place if its hold is at least `ClaimLeast` = 0.15. Others within `ContestShare` = 0.6 of it share it (contested, up to three). Where every hold is weak but some reaches (`Fringe` = 0.03), the place is the Drift's (lawless). Past that, and past `Frontier` = 320 ly from home, it is wild: nobody's.
+- **Within 400 ly of home (seed 7):** each power 6 to 8%, contested 3%, the Drift's gaps 5%, wild 68%. Settled space is about 250 ly across in radius.
+- **Capitals (`Capitals`).** The brightest F, G or K star within 15 ly of each capital hold's middle.
+
+### Connectivity (test "a disc of tens of billions…")
+Share of stars cut off from the biggest cluster when every pair within the reach is joined (a 120 ly box, the middle 60 ly counted):
+
+| Where | Stars/ly³ | 5 ly | 6 ly | 8 ly | 10 ly |
+|---|---|---|---|---|---|
+| Home | 0.0050 | 99.5% | 2.8% | 0.0% | 0.0% |
+| In an arm (home's ring) | 0.0087 | 2.9% | 0.2% | 0.0% | 0.0% |
+| Between the arms | 0.0034 | 100% | 22% | 0.3% | 0.0% |
+| Outer disc (1.5 × home's radius) | 0.0010 | 100% | 100% | 90% | 4.5% |
+| Near the core | 0.15 | 0% | 0% | 0% | 0% |
+
+A full Kestrel (6.9 ly) crosses home's neighbourhood freely; only 0.1% of stars near home have no star within its reach. A full Pelican (5.0 ly) is just below what it takes to cross (about 5.5 ly at home's density) and is held to small clusters until her hold is lighter. Between the arms a Kestrel wants to be light; the outer disc takes 10 ly.
+
+## Route planner (`sim/Route.cs`)
+`JumpDrive.Route(galaxy, from, to, mass, fewest)`: A* over the stars, the neighbours of each found by asking the cubes within reach.
+- **By fuel** (the default): each jump costs its length (and a hair per jump, so ties go to fewer); the estimate is the straight line.
+- **By jumps** (`Ship.JumpFewest`, "Fewest jumps" on the chart, `CShip("routeby", 1)`): each jump costs one (and a hair per light year, so ties go to less fuel); the estimate is the straight line over the reach.
+- **Exact or weighted.** Routes up to `ExactLy` = 60 ly are the best there is (tested against brute force round home, by fuel and by jumps). Longer ones weigh the estimate by `Greedy` = 1.2, and by `Greedier` = 1.5 past `FarLy` = 400 ly: never dearer than the weight times the best, and far quicker.
+- **Bounded.** A first search of 12,000 stars finds most routes. If it fails, a flood of `IslandLook` = 3,000 stars round the destination finds out whether it is on an island the start cannot reach (then no route, at once). Otherwise a search of up to `MostSearched` = 120,000 stars, and if that fails, once more with the weight doubled.
+- **Reach.** The reach is rounded down to a hundredth of a light year. Routes are kept by (from, to, reach, mode), the last 200, so the drive, the autopilot and the cockpit can ask every frame.
+- **Timings** (seed 7, empty Kestrel 8.6 ly, test "long routes…"): 50 ly 9 jumps in under 10 ms; 200 ly 32 jumps in 3 ms (by jumps 30 ms); 1,000 ly about 170 jumps in under 10 ms; 3,000 ly 537 jumps by fuel in 17 ms, 500 by jumps in 38 ms. Routes run 1.1 to 1.25 times the straight line. A route of 9,400 ly (1,875 jumps) was plotted for the chart shot. A route to a star nobody can reach ends in under a second.
+
+## Star chart (`client/src/GalaxyMap.cs`, `client/src/StarMap.cs`, bind N)
+- **View.** From above the galactic plane, a cube of space: the stars within half the view's width above and below the chart's plane (the current system's plane until moved). Wheel to zoom (6 ly to 140,000 ly across), drag to pan, shift and wheel or "Plane up/down" to move the plane. Buttons go "Here", "Settled space" or "Galaxy".
+- **Every star.** Below about 100 ly across every star in view is drawn, clickable and labelled when zoomed in (name, distance and fuel near you). Further out the stars of each cube are drawn by rank (the first share of each cube, the last one partly), within a budget of 7,000. The glow holds the rest: stars per square light year through the slab, from the generator's own density, colour by arm and core. As you zoom in the glow gives way to the stars in proportion, so no region pops in or goes empty. At the whole disc's scale the glow is the disc: arms, core and the thinning edge.
+- **Territory.** Each power's space is shaded in its colour, contested space a little more, the Drift's darkly; borders are lit. Capitals are marked and named, and settled space is ringed at wide zooms.
+- **On the chart.** You are here; home; the drive's reach at your mass; the selected star; the course (violet ring); the route with each leg's distance and fuel when there is room, and the total. Visited stars (`Ship.Been`, logged on each arrival) have a green ring; stars you have price news of have a faint one. Search results are marked.
+- **Side list.** The system and its star class, catalogue name and owners; the ship's mass, reach and fuel; search (a given name in claimed space or a catalogue name anywhere, Enter or Find); plan by least fuel or fewest jumps; the selected star with its class, distance and owners, and the route's legs (the first 14, then a count), totals, fuel warnings, "Set jump course", "Clear course" and "Show"; the stars in reach.
+- **Fast.** The glow, the territory and which stars to draw are worked out on a worker thread whenever the view moves. Meanwhile the last result is drawn where it belongs, so panning and zooming stay smooth. The stars are one multimesh. Routes are planned on a worker ("Plotting the route...").
+
+## In the sky (`client/src/SpaceStars.cs`, `client/shaders/sky.gdshader`)
+- **Real stars.** Every star within `SkyLy` = 80 ly brighter than `Faintest` (luminosity over distance squared; the Sun is that faint at about 45 ly) is in its true direction. The `Glowing` = 10 brightest get a glow of their own; the rest (up to 2,500) are pin-points in one mesh facing the camera's middle, coloured by temperature and sized and brightened by apparent brightness. So most red dwarfs, even close ones, are too faint to see, as in the real sky.
+- **Milky Way.** It lies along the galactic plane, is shifted south by how far the star is above the plane, is brighter toward the galaxy's core (with a bulge glow there), and is brighter or fainter by how thick the stars are here. The shader's own scattered stars remain as the unresolved background.
+- When the system changes, the client rebuilds the sky, bodies, ground and air (`client/src/MainStars.cs`). The jump tunnel hides the rebuild.
 
 ## Systems (`sim/Systems.cs`)
 - **What a system holds.** Each system is a `SysState`: its `StarSystem`, its `Economy`, its body positions, its place cache, and whether it is awake.
@@ -22,7 +71,7 @@ Built 22 December. The home system and one generated neighbour, a jump drive, a 
 - **Where things are.**
   - A ship stores `SysId`.
   - A person is in the system of whatever their frame is: a ship, a site or a piece of ground.
-- **Station owners.** The neighbour's stations belong to the same powers as home's (`Civ.Flags`). The names are shuffled by the star's seed. No faction behaviour was added for this.
+- **Station owners.** A made star's stations go to the powers whose space it is in (see Territory). The neighbour `s1` keeps its old owners: home's powers shuffled by its seed.
 
 ## Sleep and catch-up
 - **Which systems run.** A system ticks only while somebody online is in it. If nobody is online anywhere, home ticks, as before.
@@ -94,20 +143,8 @@ A cube root rather than a square root, so that a full Pelican still makes the ne
   - **DRIVE lamp:** lights for the jump drive as well as for supercruise.
 - **Console.** The `star ID` command puts the ship where a jump would bring her.
 
-## Route planner
-`JumpDrive.Route(galaxy, from, to, mass)` is Dijkstra on fuel. Ties go to fewer jumps. Every leg must be within range at the given mass, and the mass is held constant along the route. It returns null when no route exists. It is tested against Bellman-Ford on 400 stars.
-
-## Star chart (`client/src/StarMap.cs`, bind N, or the "Star chart" button on the map)
-- **The view.** The chart is seen from above the galactic plane. It shows light-year rings, the drive's reach at the current mass, each star's distance and fuel, and the route to the selected star.
-- **The side list.** It shows the route's legs with distance and fuel, warns when the fuel aboard is short, and has "Set jump course" and "Clear course" buttons.
-- **Mouse.** Double-click a star to set the course.
-
-## In the sky (`client/src/SpaceStars.cs`)
-- Every other star within 30 ly is a billboard 200 km out, in the star's colour. Its brightness falls off with distance.
-- When the system changes, the client rebuilds the sky, bodies, ground and air (`client/src/MainStars.cs`). The jump tunnel hides the rebuild.
-
 ## Trade across systems (`sim/Abroad.cs`, built 22 December)
-Written for many stars; tested with the two there are. All numbers are named first guesses in `FarTrade`, not balanced.
+Written for many stars. Contracts go to any orbital station within two jumps (charted, never built). Traders go only to systems already built, so traders never make a server hold a system nobody has been to. All numbers are named first guesses in `FarTrade`, not balanced.
 
 - **Own books.** The neighbour has its own stations, books and contracts, from the same economy code, so its prices differ from home's.
 - **Contracts to other stars.** Each orbital station keeps `FarTrade.Slots` = 2 jobs to stations in other systems beside its six ordinary ones and its faction's two. They are made from rolls of their own (`Economy.NextFar`), so the ordinary board is unchanged. Destinations are orbital stations within `FarTrade.Jumps` = 2 jumps for a Kestrel with a full hold.
@@ -136,13 +173,15 @@ Written for many stars; tested with the two there are. All numbers are named fir
 ## Saves and network
 - **Saves.** `SaveData.Systems` holds every system except home: its id, its books and when it fell asleep. Home's books stay in `Econ` as before. Systems are rebuilt from their seed. Ships and players bring theirs back on load, even from a save without the list.
 - **Saves (22 December):** contracts to other systems are ordinary contracts with a `To` in another system; news (`Economy.Heard`), traders between the stars (`Economy.Inbound`) and the counts in and out are saved with each system's books.
-- **Network (protocol 14; 13 before trade across systems).** Traders carry `Abroad` and `Home`, price lists `Via`.
+- **Network (protocol 15: ships carry `JumpFewest` and `Been`; 14 before the galaxy, 13 before trade across systems).** Traders carry `Abroad` and `Home`, price lists `Via`.
   - The server enters each client's system before it builds that client's update. It sends only that system's ships, people, rovers, modules, traders (`t:sys`) and world blob (`w:sys`).
   - A client's mirror runs only the system it is looking at.
 - **Traffic control.** Each power's traffic control hails a ship arriving in its space, keyed by system and power. Coming up on a Charter station at the neighbour is a new hail even after Charter space at home.
 
-## Tests (`tests/Galaxy.cs`)
-They cover:
+## Tests (`tests/Galaxy.cs`, `tests/GalaxyScale.cs`)
+`tests/GalaxyScale.cs` covers: the same stars from the same seed in any order of making; ids naming their cube; `Near` against a brute-force box; the disc's numbers, kinds and the islands table above; territory (home's core, capitals, contested edges, the Drift, the wild, a made system's owners and kind); search by catalogue name anywhere and by given name; the planner against brute force round home by fuel and by jumps, and a route to a star with nobody in reach; long routes with timings; and home and `s1` exactly as old saves knew them, with a ship at a made star saved and loaded.
+
+`tests/Galaxy.cs` covers:
 - the chart;
 - the formulas, including that every hull reaches the neighbour;
 - the route planner;
@@ -156,9 +195,16 @@ They cover:
 
 `tests/GroundSys.cs` covers ground work in the neighbour: a rover out of the hold and charging, kits set down into a running base, an extractor anchored and fed; a base left asleep against one kept awake (equal for 20 h, the freight hand waiting and calling on waking, standing still past 24 h); rover hire, hand-in, and fetching while asleep; a mined-out field renewed and saved, and squatters there; the network sending each client only its own system's ground. Shots: `gr-s1-base`, `gr-s1-rover`.
 
-Shots: `starchart`, `jumpcharge`, `jumping`, `arrive`, `arrivesun`.
+Shots: `starchart`, `jumpcharge`, `jumping`, `arrive`, `arrivesun`; the chart at several zooms `map-near` (36 ly), `map-120`, `map-300`, `map-settled` (800 ly, territory), `map-route` (a 420 ly route), `map-arms` (9,000 ly), `map-disc` (the whole galaxy), `map-find` (a star 9,400 ly off found by its catalogue name, with the route); the sky `sky-stars` (toward the brightest neighbour) and `sky-core` (toward the galactic core) (`client/src/TesterGalaxy.cs`).
 
 ## Open
+- **The galaxy is not played.** Its scale, the kinds' shares, the territory layout and the planner's weights are first guesses.
+- **A full Pelican** (5.0 ly) cannot cross home's neighbourhood (it takes about 5.5 ly). Either that is the price of a hauler, or `Local` goes up to about 0.006, or the Pelican's reach does.
+- **Wild and Drift systems** get stations owned by the Drift. Whether the wild should have stations at all is for the system generator (`star.Claim.IsWild`).
+- **Names.** Given names repeat (about 10,000 combinations for about 100,000 settled stars); search lists them all, nearest first. Catalogue names are unique.
+- **The chart's plane.** The chart shows a cube round a plane. The height of a star is only shown by the slab (no 3D view). A rotating 3D view is the natural next step.
+- **Far bright stars.** The sky shows real stars to 80 ly. Brighter ones further off (giants, B stars) are left to the shader's background.
+- **The Milky Way lies along the ecliptic** of every system, because the chart's axes are the systems' axes. Tilting the galaxy against the systems would make the sky more natural, but every place that uses chart directions would have to turn with it.
 - **Ground work in a sleeping system** stops after 24 h. A player with a base in each system has to visit to keep both going: by design for now, worth a playtest.
 - **Freight hand** supplies (rods, air bottles) are still bought at list price × 1.3, not from the system's books.
 - **Base computers** do not run while their system sleeps.
@@ -167,6 +213,10 @@ Shots: `starchart`, `jumpcharge`, `jumping`, `arrive`, `arrivesun`.
 - **Not played.** Range, fuel price and the 12 s charge have not been played. They are first guesses.
 
 ## Decisions (22 December)
+- The galaxy is real-sized (tens of billions of stars), made only where asked; home's density is the Sun's. The first neighbour keeps its old id `s1` (not a cube id), so old saves need no upgrade.
+- Star ids name their cube; star names are given names in settled space and catalogue names everywhere, so any star can be found without an index of the galaxy.
+- Routes longer than 60 ly are planned a little greedily (at most 1.2 or 1.5 times the best), so a route across the galaxy takes milliseconds.
+- Traders between the stars go only to systems already built.
 - Arrivals come in close, by the star, Elite style (above). A first try put them just outside the main station's world; the user chose the star instead.
 - Range falls with the cube root of mass: kept.
 - The gravity-well limit stays at 3 mm/s². A round trip is a supercruise from the star to the station, docking, and a climb out of that world's well before the next jump; a tighter limit would make the climb from a gas giant's moons tedious, a looser one would let ships jump from beside a station.
