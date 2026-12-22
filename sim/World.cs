@@ -115,7 +115,7 @@ public partial class World
     static void AddCargo(Ship s, string id, int n) { var v = s.Cargo.GetValueOrDefault(id) + n; if (v <= 0) s.Cargo.Remove(id); else s.Cargo[id] = v; }
 
     public const int FuelPrice = 9, RescueFee = 2500, NewShipFee = 12000;
-    public int RepairCost(Ship s) => (int)((100 - s.Hull) * 14 + s.Faults.Sum(f => f.Kind == "device" ? 160 : 70));
+    public int RepairCost(Ship s) => (int)((100 - s.Hull) * 14 + s.Faults.Sum(f => f.Kind == "device" ? 160 : 70) + s.DriveWear * 22 + s.Slots.Sum(x => x.Wear) * 8);   /* wear: a drive worn to its fault costs about what five spare parts would, a refinery's every load about one part */
     public static readonly (string tier, int price)[] ComputerPrices = { ("Standard", 7800), ("Advanced", 26000) };
     void Trade(Player p, CTrade t)
     {
@@ -137,7 +137,7 @@ public partial class World
                     if (t.Hold) AddCargo(ship!, t.Id, -n); else p.Give(t.Id, -n); int got = (int)st.SellValue(t.Id, n); st.Stock[t.Id] += n; Tell(p, $"Sold {n} {Items.Get(t.Id).Name.ToLower()} from {(t.Hold ? "the hold" : "your pack")}"); if (t.Hold) Earn(p, got, $"{n} {Items.Get(t.Id).Name.ToLower()} sold", ship); else { p.Credits += got; Event("cash", p.Id, 1); } if (p.Loan.Bought.TryGetValue(t.Id, out var from) && from != sid) { Showed(p, "trade"); p.Loan.Bought.Clear(); } break;
                 }
             case "fuel": if (ship == null) return; { int u = (int)Math.Ceiling(ship.FuelMax - ship.Fuel), fp = FuelAt(p, sid); u = Math.Min(u, p.Credits / fp); if (u > 0 && Pay(u * fp)) { ship.Fuel = Math.Min(ship.FuelMax, ship.Fuel + u); Showed(p, "fuel"); } ship.Air = ship.AirMax; ship.Water = ship.WaterMax; } break;
-            case "repair": if (ship == null) return; { var c = YardCost(p, ship, sid); if (c > 0 && Pay(c)) { ship.Hull = 100; foreach (var f in ship.Faults.ToList()) ship.Repair(f); foreach (var d in ship.Devs) { d.Health = 100; d.Cable = true; } ship.Reactor = 100; ship.Note(Now, $"Yard repairs at {Site(sid)!.Name}"); } } break;
+            case "repair": if (ship == null) return; { var c = YardCost(p, ship, sid); if (c > 0 && Pay(c)) { ship.Hull = 100; foreach (var f in ship.Faults.ToList()) ship.Repair(f); foreach (var d in ship.Devs) { d.Health = 100; d.Cable = true; } ship.Reactor = 100; ship.Overhaul(); ship.Note(Now, $"Yard repairs at {Site(sid)!.Name}"); } } break;
             case "upgrade": if (ship == null) return; { var (tier, price) = ComputerPrices.FirstOrDefault(x => x.tier == t.Id); if (tier == null || Tier.Get(tier).Ips <= ship.Computers[0].Cpu.Tier.Ips || !Pay(price)) return; var c = ship.Computers[0]; c.Cpu = new(Tier.Get(tier)); Ship.FlashStock(c, "latticeos.asm"); c.Running = false; Array.Resize(ref c.Wiring, c.Cpu.Tier.Ports); for (int i = 8; i < c.Wiring.Length; i++) c.Wiring[i] ??= ""; } break;
             case "module": if (ship == null || t.N is < 0 or > 1) return; { var m = Items.Modules.FirstOrDefault(x => x.Id == t.Id); if (m == null || ship.Slots.Any(x => x.Module == m.Id)) return; var sl = ship.Slots[t.N]; var old = Items.Modules.FirstOrDefault(x => x.Id == sl.Module); if (Pay(m.Price - (old?.Price ?? 0) / 2)) { ship.Slots[t.N] = new() { Module = m.Id }; ship.Note(Now, $"{m.Name} fitted in slot {"AB"[t.N]}"); } } break;
             case "accept":
@@ -257,6 +257,7 @@ public partial class World
                     p.Give(c.Id, stow ? -n : n); AddCargo(ship, c.Id, stow ? n : -n); break;
                 }
             case "drop": { int n = Math.Min(Math.Max(1, c.N), p.Bag.GetValueOrDefault(c.Id)); if (n < 1) return; p.Give(c.Id, -n); Lay(new() { Id = _nextDrop++, Frame = p.Frame, Pos = p.Walking ? p.Pos + p.Up * 0.2 + p.Rot * D3.Forward * 0.5 : p.Pos, Items = new() { [c.Id] = n }, Expires = Now + 86400 }); break; }
+            case "tune": case "boost": case "prio": case "auto": case "mstop": case "mqueue": EngCmd(p, c, ship); break;
             case "craft": { var r = Items.Recipes.FirstOrDefault(x => x.Id == c.Id && x.Machine == "hand"); if (r == null || r.In.Any(i => !p.Has(i.id, i.n))) return; foreach (var (id, n) in r.In) p.Give(id, -n); p.Give(r.Out, r.Count); Event("craft", p.Id, 1); Showed(p, "make"); break; }
             case "machine":
                 {   // Id = slot:recipe

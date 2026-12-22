@@ -15,17 +15,17 @@ public static partial class JumpDrive
     /// <summary>The cheapest chain of jumps from one star to another for a ship of this mass, each no longer than her reach: by fuel (and so distance), or with <paramref name="fewest"/> by the number of jumps (ties to less fuel). The mass is taken as it is now for every leg; her reach is rounded down to a hundredth of a light year, so a route stays the same while her mass barely changes.
     /// Empty from a star to itself; null if there is no way, or none found within <see cref="MostSearched"/> stars.</summary>
     /// With a <paramref name="tank"/> (her tanks' size) the route is one she can fly on the fuel she has (<paramref name="fuel"/>) and what she can buy on the way: a star with a station in orbit sells fuel (<see cref="Galaxy.Fuelled"/>), and no stretch between two such stars may burn more than a full tank.
-    /// The legs where she must fill up are marked. Without a tank, fuel is not counted (traders, and jobs sized to one tank).</summary>
-    public static List<Leg>? Route(Galaxy g, string from, string to, double mass, bool fewest = false, double drive = 1, double tank = 0, double fuel = 0)
+    /// The legs where she must fill up are marked. <paramref name="burn"/> scales the fuel every jump burns: her drive's setting (<see cref="Ship.JumpBurn"/>). Without a tank, fuel is not counted (traders, and jobs sized to one tank).</summary>
+    public static List<Leg>? Route(Galaxy g, string from, string to, double mass, bool fewest = false, double drive = 1, double tank = 0, double fuel = 0, double burn = 1)
     {
         var a = g.Get(from); var b = g.Get(to); if (a == null || b == null) return null; if (a.Id == b.Id) return new(); double reach = Math.Floor(Range(mass, drive) * 100) / 100;
-        double heavy = mass + Math.Max(0, tank - fuel) * FuelTonnes, perLy = tank > 0 ? Fuel(heavy, 1) : 0, start = Math.Floor(fuel / FuelStep) * FuelStep;   /* counted at her heaviest, full tanks, and her fuel rounded down, so the plan is never too hopeful and is not made again for every drop burned */
+        double heavy = mass + Math.Max(0, tank - fuel) * FuelTonnes, perLy = tank > 0 ? Fuel(heavy, 1) * burn : 0, start = Math.Floor(fuel / FuelStep) * FuelStep;   /* counted at her heaviest, full tanks, and her fuel rounded down, so the plan is never too hopeful and is not made again for every drop burned */
         var path = g.Path(a, b, reach, fewest, tank, start, perLy); if (path == null) return null; var legs = new List<Leg>(); double f = start;   /* what she has; the first star fills her up if it sells fuel and she needs it */
         for (int i = 1; i < path.Length; i++)
         {
             double ly = path[i - 1].To(path[i]); bool fill = false;
             if (tank > 0 && g.Fuelled(path[i - 1])) { double need = 0; for (int k = i; k < path.Length; k++) { need += perLy * path[k - 1].To(path[k]); if (g.Fuelled(path[k])) break; } if (f < need - 1e-9) { fill = true; f = tank; } }
-            f -= perLy * ly; legs.Add(new(path[i - 1], path[i], ly, Fuel(mass, ly), fill));
+            f -= perLy * ly; legs.Add(new(path[i - 1], path[i], ly, Fuel(mass, ly) * burn, fill));
         }
         return legs;
     }

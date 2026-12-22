@@ -1717,6 +1717,7 @@ Console.WriteLine("abroad"); AbroadTests.All(T, Is);
 Console.WriteLine("syndicates"); SyndicateTests.All(T, Is);
 Console.WriteLine("convoys"); ConvoyTests.All(T, Is);
 Console.WriteLine("finds"); FindsTests.All(T, Is);
+Console.WriteLine("engine room"); EngineerTests.All(T, Is);
 Console.WriteLine("ground in every system"); GroundSysTests.All(T, Is);
 Console.WriteLine("rough moons"); RoughDriveTests.All(T, Is);
 Console.WriteLine("gaps"); GapsTests.All(T, Is);

@@ -43,8 +43,8 @@ public partial class World
         double reach = double.MaxValue, tank = double.MaxValue, start = double.MaxValue;
         foreach (var id in c.Ships)
         {
-            if (Ship_(id) is not { Destroyed: false } x) continue; double m = JumpDrive.Mass(x); reach = Math.Min(reach, Math.Floor(JumpDrive.Range(m, x.H.Drive) * 100) / 100);
-            double per = JumpDrive.Fuel(m + Math.Max(0, x.FuelMax - x.Fuel) * JumpDrive.FuelTonnes, 1); tank = Math.Min(tank, x.FuelMax / per); start = Math.Min(start, Math.Floor(x.Fuel / JumpDrive.FuelStep) * JumpDrive.FuelStep / per);
+            if (Ship_(id) is not { Destroyed: false } x) continue; double m = JumpDrive.Mass(x); reach = Math.Min(reach, Math.Floor(JumpDrive.Range(m, x.Drive) * 100) / 100);
+            double per = JumpDrive.Fuel(m + Math.Max(0, x.FuelMax - x.Fuel) * JumpDrive.FuelTonnes, 1) * x.JumpBurn; tank = Math.Min(tank, x.FuelMax / per); start = Math.Min(start, Math.Floor(x.Fuel / JumpDrive.FuelStep) * JumpDrive.FuelStep / per);
         }
         tank = Math.Floor(tank * 100) / 100; start = Math.Floor(start * 10) / 10;   /* in light years of the worst ship; rounded, so the plan stays the same while the numbers barely move */
         var path = Stars.Path(a, b, reach, lead.JumpFewest, tank, start, 1); if (path == null) return null; var legs = new List<JumpDrive.Leg>(); double f = start, mass = JumpDrive.Mass(s);
@@ -52,7 +52,7 @@ public partial class World
         {
             double ly = path[i - 1].To(path[i]); bool fill = false;
             if (Stars.Fuelled(path[i - 1])) { double need = 0; for (int k = i; k < path.Length; k++) { need += path[k - 1].To(path[k]); if (Stars.Fuelled(path[k])) break; } if (f < need - 1e-9) { fill = true; f = tank; } }
-            f -= ly; legs.Add(new(path[i - 1], path[i], ly, JumpDrive.Fuel(mass, ly), fill));
+            f -= ly; legs.Add(new(path[i - 1], path[i], ly, JumpDrive.Fuel(mass, ly) * s.JumpBurn, fill));
         }
         return legs;
     }

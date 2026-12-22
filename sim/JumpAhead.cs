@@ -42,7 +42,7 @@ public partial class World
         foreach (var s in Ships)
         {
             if (s.Destroyed || s.Jumping != 1 || s.JumpHop == "" || !Ticking(s.SysId) || Stars.Get(s.JumpHop) is not { } star) continue;
-            double j = s.JumpT, n = Now; while (true) { j += Dt; if (j >= JumpDrive.Charge) break; n += Dt; }   /* the tick the charge completes on, by the same sums the drive does */
+            double j = s.JumpT, n = Now; while (true) { j += Dt * s.ChargeRate; if (j >= JumpDrive.Charge) break; n += Dt; }   /* the tick the charge completes on, by the same sums the drive does */
             var id = star.Id; if (Systems.TryGetValue(id, out var x) && (x.Awake || n + Dt - x.Slept <= 60)) continue;
             if (_ahead.TryGetValue(id, out var a))
             {

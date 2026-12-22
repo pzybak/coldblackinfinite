@@ -19,7 +19,7 @@ public partial class Ship
 public partial class World
 {
     /// <summary>The jumps from where a ship is to her course's end, worked out for her mass now; null when there is no course or no way.</summary>
-    public List<JumpDrive.Leg>? RouteOf(Ship s) => s.JumpDest == "" ? null : ConvoyOf(s) is { } cv ? ConvoyRoute(cv, s) : JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest, s.H.Drive, s.FuelMax, s.Fuel);
+    public List<JumpDrive.Leg>? RouteOf(Ship s) => s.JumpDest == "" ? null : ConvoyOf(s) is { } cv ? ConvoyRoute(cv, s) : JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest, s.Drive, s.FuelMax, s.Fuel, s.JumpBurn);
     /// <summary>The planet or moon pulling hardest on her, if that pull is over <see cref="JumpDrive.Well"/>: she is still in its gravity well. Needs her system entered.</summary>
     public (string name, double pull, int body)? InWell(Ship s, D3[]? at = null)
     {
@@ -31,7 +31,7 @@ public partial class World
     {
         if (s.JumpDest == "") return "No course laid in. Choose a star on the galaxy chart"; if (s.JumpDest == s.SysId) return "Already in that system";
         var legs = RouteOf(s); string there = Stars.Get(s.JumpDest)?.Name ?? "That star";
-        if (legs == null || legs.Count == 0) return JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest, s.H.Drive) is { Count: > 0 } ? $"No way to {there} on the fuel aboard and what is sold on the way" : $"{there} is beyond reach at {JumpDrive.Mass(s):0} t";
+        if (legs == null || legs.Count == 0) return JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest, s.Drive) is { Count: > 0 } ? $"No way to {there} on the fuel aboard and what is sold on the way" : $"{there} is beyond reach at {JumpDrive.Mass(s):0} t";
         if (legs[0].Refuel && s.Fuel < s.FuelMax - JumpDrive.FuelStep) return $"Fill the tanks here first: the stars ahead sell no fuel for {legs.TakeWhile((l, i) => i == 0 || !l.Refuel).Sum(l => l.Ly):0} ly";
         if (s.Dock != DockState.Free) return "Not while docked"; if (s.Landed) return "Not on the ground"; if (!s.D("drive").Powered) return "The drive has no power";
         if (s.Fuel < legs[0].Fuel + 0.5) return $"Not enough fuel: {legs[0].Fuel:0} needed for {legs[0].Ly:0.0} ly";
@@ -41,12 +41,12 @@ public partial class World
     public void ToggleJump(Ship s)
     {
         if (Mirror || s.Jumping == 2) return; if (s.Jumping == 1) { s.Jumping = 0; s.JumpT = 0; Say(s, "Jump cancelled"); return; }
-        if (CantJump(s) is { } why) { Say(s, "Jump drive: " + why); return; } var leg = RouteOf(s)![0]; s.Jumping = 1; s.JumpT = 0; s.JumpHop = leg.To.Id; Say(s, $"Jump drive charging for {leg.To.Name}, {leg.Ly:0.0} ly, {leg.Fuel:0} fuel");
+        if (CantJump(s) is { } why) { Say(s, "Jump drive: " + why); return; } var leg = RouteOf(s)![0]; s.ChargeRate = s.ChargeRateNow(out _); s.Jumping = 1; s.JumpT = 0; s.JumpHop = leg.To.Id; Say(s, $"Jump drive charging for {leg.To.Name}, {leg.Ly:0.0} ly, {leg.Fuel:0} fuel{(s.ChargeRate != 1 ? $", {JumpDrive.Charge / s.ChargeRate:0.0} s" : "")}");
     }
     /// <summary>A tick of the drive. True while she is between the stars: nothing else moves her then.</summary>
     bool JumpStep(Ship s, double dt)
     {
-        s.JumpT += dt; if (Mirror) return s.Jumping == 2;
+        s.JumpT += s.Jumping == 1 ? dt * s.ChargeRate : dt; if (Mirror) return s.Jumping == 2;   /* the charge counts in nominal seconds, at the rate fixed when it began (sim/Engineer.cs) */
         if (s.Jumping == 1)
         {
             if (CantJump(s) is { } why) { s.Jumping = 0; s.JumpT = 0; Say(s, "Jump aborted: " + why); return false; } if (s.JumpT < JumpDrive.Charge) return false;
@@ -60,7 +60,7 @@ public partial class World
     void Leap(Ship s, int slot, JumpDrive.Leg? leg = null)
     {
         leg ??= RouteOf(s)![0]; s.Fuel = Math.Max(0, s.Fuel - leg.Fuel); s.Jumping = 2; s.JumpT = 0; s.JumpHop = leg.To.Id; s.Super = Sc.Off; s.ScCharge = s.ScSpeed = 0; s.Target = ""; s.Cleared = false; s.Queued = ""; Event("jump", s.Id, 1);
-        s.Note(Now, $"Jumped from {StarOf(s.SysId).Name} to {leg.To.Name}, {leg.Ly:0.0} ly, {leg.Fuel:0} fuel"); Out(s, StarOf(s.SysId), leg.To, slot);
+        s.Note(Now, $"Jumped from {StarOf(s.SysId).Name} to {leg.To.Name}, {leg.Ly:0.0} ly, {leg.Fuel:0} fuel"); s.Jumped(Now); Out(s, StarOf(s.SysId), leg.To, slot);
     }
     /// <summary>Takes a ship to another system: <see cref="JumpDrive.ArriveOut"/> of its star's radii out from it, on the side facing the star she left, clear of every planet's well, on a circular orbit round the star and facing it.</summary>
     void Out(Ship s, Star from, Star to, int slot = 0)
