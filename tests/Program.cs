@@ -1709,6 +1709,7 @@ Console.WriteLine("abroad"); AbroadTests.All(T, Is);
 Console.WriteLine("ground in every system"); GroundSysTests.All(T, Is);
 Console.WriteLine("generated systems"); SystemGenTests.All(T, Is);
 Console.WriteLine("work done ahead"); AheadTests.All(T, Is);
+Console.WriteLine("forgetting"); ForgetTests.All(T, Is);
 Console.WriteLine($"\n{ok} passed, {bad} failed"); return bad;
 
 class Check(string m) : Exception(m);

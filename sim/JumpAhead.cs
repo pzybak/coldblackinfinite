@@ -17,6 +17,8 @@ public partial class World
         /// <summary>For a system not built: the worker's result.</summary>
         public Task<Made_>? Make;
         /// <summary>For a sleeping one: its books before any step was taken, the steps' progress, and whether a step that reaches outside the system is next.</summary>
+        /// <summary>A forgotten system's worlds, made again on a worker.</summary>
+        public Task<StarSystem>? Remake;
         public string? Books; public bool Skipped, Stopped, Spoiled; public double Done = double.NegativeInfinity; public int Steps; public string Read = "";
         /// <summary>Traders sent to other stars by the steps, with where to.</summary>
         public readonly List<(string to, Transit v)> Sent = new();
@@ -49,11 +51,12 @@ public partial class World
             }
             a = _ahead[id] = new Forth { Id = id, Jump = n, Wake = n + Dt, Seen = _aheadTick }; var g = Stars; double t0 = PrimeFrom(n);
             if (x == null) a.Make = Task.Run(() => { var sys = StarSystem.Of(star); foreach (var b in sys.Bodies) if (b.Kind != BodyKind.Star) _ = b.Land; return new Made_(sys, Primer(sys, t0), t0, Reach(g, star)); });   /* the ground of every world worked out too, as a ship coming near would */
-            else { a.Books = JsonSerializer.Serialize(x.Econ, Json); a.Read = Reads(id); if (!_within.ContainsKey((id, Light(true), FarTrade.Jumps)) || !_within.ContainsKey((id, Light(false), FarTrade.Jumps))) a.Reach = Task.Run(() => Reach(g, star)); }
+            else { if (x.Forgotten && x._sys == null) a.Remake = Task.Run(() => StarSystem.Of(star)); a.Books = JsonSerializer.Serialize(x.Econ, Json); a.Read = Reads(id); if (!_within.ContainsKey((id, Light(true), FarTrade.Jumps)) || !_within.ContainsKey((id, Light(false), FarTrade.Jumps))) a.Reach = Task.Run(() => Reach(g, star)); }
         }
         foreach (var a in _ahead.Values.ToList())
         {
             if (a.Seen != _aheadTick) { Undo(a); _ahead.Remove(a.Id); continue; }   /* nobody charging for it any more */
+            if (a.Remake != null) { if (!a.Remake.IsCompleted) continue; if (Systems.TryGetValue(a.Id, out var f) && f._sys == null && a.Remake.IsCompletedSuccessfully) f._sys = a.Remake.Result; }   /* its worlds first */
             if (a.Books != null && !a.Stopped) { if (a.Spoiled || a.Read != Reads(a.Id)) { Undo(a); _ahead.Remove(a.Id); continue; } Step(a); }   /* what it read has changed: begun again next tick */
         }
     }

@@ -71,12 +71,12 @@ static partial class Career
         Console.WriteLine($"\n  {ms.Count} ticks ({game / 60:0.0} game min) in {wall:0.0} s");
         Console.WriteLine($"  server tick: mean {ms.Average():0.00} ms, p50 {P(0.5):0.00}, p99 {P(0.99):0.00}, p99.9 {P(0.999):0.00}, worst {ms[^1]:0.0}; {alloc / ms.Count / 1024.0:0.0} KB allocated a tick; GCs gen0 {GC.CollectionCount(0) - gc0}, gen2 {GC.CollectionCount(2) - gc2}");
         foreach (var x in worst.OrderByDescending(x => x.ms).Take(8)) Console.WriteLine($"    {x.ms,6:0.0} ms at {x.at / 60:0.00} min {x.what}");
-        Console.WriteLine($"  systems: {w.Systems.Count} built ({w.Systems.Count - built0} in the run), {awake} awake, {w.Systems.Count - awake} asleep; charts {w.ChartCount}");
+        Console.WriteLine($"  systems: {w.Systems.Count} built ({w.Systems.Count - built0} in the run), {awake} awake, {w.Systems.Count - awake} asleep, {w.Systems.Values.Count(x => x.Forgotten)} forgotten (forgot {w.Forgot}, remembered {w.Remembered}); charts {w.ChartCount}");
         foreach (var b in built) Console.WriteLine($"    built {b.id} in a {b.ms:0.0} ms tick"); foreach (var b in roused) Console.WriteLine($"    woke {b.id} in a {b.ms:0.0} ms tick");
         Console.WriteLine($"  network: {bytes / Math.Max(1, game) / players / 1024.0:0.00} KB a game second to each client ({players} clients)");
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); Console.WriteLine($"  memory: {GC.GetTotalMemory(true) >> 20} MB managed, {Environment.WorkingSet >> 20} MB working set");
-        sw.Restart(); var json = w.Save(); double save = sw.Elapsed.TotalMilliseconds; sw.Restart(); var back = World.Load(json); double load = sw.Elapsed.TotalMilliseconds;
-        Console.WriteLine($"  save: {json.Length / 1024} KB in {save:0} ms (loaded in {load:0} ms); {SaveParts(json)}");
+        sw.Restart(); var json = w.Save(); double save = sw.Elapsed.TotalMilliseconds; sw.Restart(); w.Save(); double save2 = sw.Elapsed.TotalMilliseconds; w.SaveAll = true; sw.Restart(); var every = w.Save(); double save3 = sw.Elapsed.TotalMilliseconds; w.SaveAll = false; sw.Restart(); var back = World.Load(json); double load = sw.Elapsed.TotalMilliseconds;
+        Console.WriteLine($"  save: {json.Length / 1024} KB in {save:0} ms, {save2:0} ms the next time; with every wreck {every.Length / 1024} KB in {save3:0} ms (loaded in {load:0} ms); {SaveParts(json)}");
         foreach (var b in bots) Console.WriteLine("    " + b.Line() + (b.Roams == 2 ? $"  roamed {b.Roamed}" : ""));
         Console.WriteLine($"  {issues.Count} issues"); foreach (var g in issues.GroupBy(i => i[(i.IndexOf(':') + 2)..].Split(':')[0]).OrderByDescending(g => g.Count()).Take(20)) Console.WriteLine($"    {g.Count(),4} x {g.First()}");
         return 0;

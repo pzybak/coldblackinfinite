@@ -5,6 +5,8 @@ using System.Security.Cryptography; using System.Text; using ColdBlack.Sim;
 static partial class Career
 {
     static string Hash(string s) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(s)))[..16];
+    /// <summary>A save with every wreck in it, as saves were made before untouched ones were left out.</summary>
+    static string All(World w) { w.SaveAll = true; try { return w.Save(); } finally { w.SaveAll = false; } }
     static string Books(Economy e) => System.Text.Json.JsonSerializer.Serialize(e, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
     public static int Fingerprint(ulong seed)
     {
@@ -12,7 +14,7 @@ static partial class Career
         foreach (var s in stars) w.Build(s.Id); Console.WriteLine($"  built:  {Hash(string.Concat(stars.Select(s => Books(w.Systems[s.Id].Econ))))}");
         Console.WriteLine($"  charts: {Hash(string.Concat(w.Stars.Near(w.Stars.Home, 30).Select(x => x.s).Skip(12).Take(20).Select(s => string.Join(";", w.Chart(s.Id)!.Sites.Where(x => x.Ground == "").Select(x => $"{x.Id} {x.Name} {x.Type} {x.Body} {x.Sma} {x.Faction}")))))}");
         w.SetClock(w.Now + 86400); foreach (var s in stars) { w.Rouse(w.Systems[s.Id]); w.Systems[s.Id].Awake = false; } Console.WriteLine($"  woken:  {Hash(string.Concat(stars.Select(s => Books(w.Systems[s.Id].Econ))))}");
-        Console.WriteLine($"  world:  {Hash(w.Save())}");
+        Console.WriteLine($"  world:  {Hash(All(w))}");
         // bots across four systems, two of them wandering from star to star, as the load test plays them but without the network
         var v = World.Create(seed, "Bot1", false, true); for (int i = 2; i <= 8; i++) v.Join("Bot" + i).Online = true; var sys = new List<string> { StarSystem.Home }; foreach (var (s, _) in v.Stars.Near(v.Stars.Home, 60)) { if (sys.Count >= 4) break; if (Tradeable(v, s.Id)) sys.Add(s.Id); }
         var bots = new List<Bot>(); for (int i = 0; i < v.Players.Count; i++)
@@ -22,7 +24,7 @@ static partial class Career
         }
         var runs = bots.Select(b => b.Play().GetEnumerator()).ToList(); var live = runs.Select(_ => true).ToList(); double end = v.Now + 12 * 60;
         while (v.Now < end) { for (int i = 0; i < runs.Count; i++) if (live[i]) { bots[i].Feed(); live[i] = runs[i].MoveNext(); } v.Events.Clear(); v.Tick(); }
-        Console.WriteLine($"  bots:   {Hash(v.Save())}  ({v.Systems.Count} systems, jumps {bots.Sum(b => b.Jumps)}, trips {bots.Sum(b => b.Trips)})");
+        Console.WriteLine($"  bots:   {Hash(All(v))}  ({v.Systems.Count} systems, jumps {bots.Sum(b => b.Jumps)}, trips {bots.Sum(b => b.Trips)})");
         return 0;
     }
 }

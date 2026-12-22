@@ -17,7 +17,11 @@ static partial class Career
         var minute = stars.Take(15).Select(s => { var x = w.Systems[s.Id]; w.Enter(s.Id); return Ms(() => { x.Econ.Tick(x.Sys, x.Econ.NextTick); x.Econ.NextTick += 60; }); }).ToList(); w.Look(); Console.WriteLine($"  a minute of a running system's economy: mean {minute.Average():0.00} ms, worst {minute.Max():0.0}");
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); long m0 = GC.GetTotalMemory(true); foreach (var s in stars.Skip(15).Take(20)) w.Build(s.Id); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); long m1 = GC.GetTotalMemory(true);
         Console.WriteLine($"  memory: {(m1 - m0) / 20 / 1024} KB a built system; {w.Systems.Count} built, {w.ChartCount} charts");
-        var json = w.Save(); Console.WriteLine($"  save {json.Length / 1024} KB with {w.Systems.Count} systems: {SaveParts(json)}; {json.Length / w.Systems.Count / 1024} KB a system");
+        w.SaveAll = true; var all = w.Save(); w.SaveAll = false; var save = Ms(() => w.Save()); var json = w.Save();
+        Console.WriteLine($"  save {json.Length / 1024} KB in {save:0} ms with {w.Systems.Count} systems (every wreck: {all.Length / 1024} KB): {SaveParts(json)}; {json.Length / w.Systems.Count / 1024} KB a system");
+        all = json = ""; GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); m1 = GC.GetTotalMemory(true); var forget = w.Systems.Values.Where(x => !x.Awake && x.Id != StarSystem.Home).ToList(); var fm = Ms(() => { foreach (var x in forget) w.Forget(x); }) / forget.Count;
+        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); long m2 = GC.GetTotalMemory(true); Console.WriteLine($"  forget a system: {fm:0.0} ms; {forget.Count} forgotten, {(m1 - m2) / 1024 / forget.Count} KB let go each; {w.Wrecks.Count} wrecks still held");
+        var back = forget.Take(15).Select(x => Ms(() => w.Enter(x.Id))).ToList(); w.Look(); Console.WriteLine($"  remember one, on the main thread: mean {back.Average():0.0} ms, worst {back.Max():0.0}");
         return 0;
     }
 }

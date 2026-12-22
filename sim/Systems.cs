@@ -4,7 +4,13 @@ namespace ColdBlack.Sim;
 /// A system nobody is in sleeps: nothing in it is ticked, and when somebody comes it catches up in one step (<see cref="World.Rouse"/>).</summary>
 public sealed class SysState
 {
-    public string Id = ""; public StarSystem Sys = null!; public Economy Econ = new();
+    public string Id = ""; public Economy Econ = new();
+    /// <summary>Its stars, worlds and sites. A forgotten system (<see cref="World.Forget"/>) has let them go: asked for anyway, they are made again from the seed, which comes out the same.</summary>
+    public StarSystem Sys { get => _sys ??= StarSystem.Of(Star!); set => _sys = value; }
+    internal StarSystem? _sys; internal Star? Star;
+    /// <summary>Let go of by <see cref="World.Forget"/>: its wrecks nobody touched and where its sites stood are put back when it is entered (<see cref="World.Remember"/>).</summary>
+    internal bool Forgotten; internal List<(string id, (D3, D3) now, (D3, D3) next)>? Stood;
+    internal void Drop() { _sys = null; Cells.Clear(); lock (_bag) _bag.Clear(); Targets = null; TargetsFor = -1; }
     public D3[] BodyNow = Array.Empty<D3>(), BodyNext = Array.Empty<D3>(); public double BodyAt;
     /// <summary>Whether it ran this tick, and when it last did if it is asleep.</summary>
     public bool Awake = true; public double Slept;
@@ -61,7 +67,7 @@ public partial class World
     void Begin(ulong seed) { Stars = Galaxy.Of(seed); _here = Systems[StarSystem.Home] = new SysState { Id = StarSystem.Home, Sys = StarSystem.Generate(seed) }; }
 
     /// <summary>Works on a system from now on: its bodies, sites and economy are the ones read. Builds it if it has not been yet.</summary>
-    public void Enter(string id) { if (_here.Id != id) _here = Build(id); }
+    public void Enter(string id) { if (_here.Id != id) { _here = Build(id); if (_here.Forgotten) Remember(_here); } }
     /// <summary>Back to the viewer's system.</summary>
     public void Look() => Enter(ViewSys());
     string ViewSys() { var p = Viewer == "" ? People.FirstOrDefault() : Who(Viewer); return p == null ? SysHere : SysOf(p); }
@@ -98,7 +104,7 @@ public partial class World
     {
         if (Systems.TryGetValue(id, out var x)) return x; var star = Stars.Get(id); if (star == null) return Systems[StarSystem.Home];
         var made = Mirror || books != null ? null : Made(id); _charts.Remove(id); SysVer++;
-        x = Systems[id] = new SysState { Id = id, Sys = made?.Sys ?? StarSystem.Of(star), Awake = false, Slept = double.IsNaN(slept) ? Now : slept }; var was = _here; _here = x;
+        x = Systems[id] = new SysState { Id = id, Sys = made?.Sys ?? StarSystem.Of(star), Star = star, Awake = false, Slept = double.IsNaN(slept) ? Now : slept }; var was = _here; _here = x;
         try
         {
             if (!Mirror) { Replace(); Reaching(id); } Clock(x);
@@ -106,7 +112,7 @@ public partial class World
             else
             {
                 Econ = books ?? (made != null && made.T0 == PrimeFrom(Now) && !TurnsHere().Any() ? Primed(made.Econ) : Prime(Sys)); foreach (var s in Sys.Sites.Where(s => s.Def == "station")) if (Econ.Stations.All(e => e.Id != s.Id)) Econ.Open(s, Sys.CityOf(s.Id)?.Trade ?? 1);
-                foreach (var s in Sys.Sites) if (s.Def == "wreck" && WreckAt(s.Id) == null) { Wrecks.Add(NewWreck(s)); Occupy(s); }
+                foreach (var s in Sys.Sites) if (s.Def == "wreck" && WreckAt(s.Id) == null) { Wrecks.Add(NewWreck(s)); if (books == null) Occupy(s); }   /* from a save: one left out was untouched (see Fresh), and whoever lived in it is in the save */
                 if (books == null) Traffic(true);
             }
         }
@@ -147,7 +153,7 @@ public partial class World
     /// <summary>A system that has slept catches up in one step, the way an extractor works out what it dug from when it was last looked at: its clock, the ships left in it, and its economy.</summary>
     internal void Rouse(SysState x)
     {
-        var was = _here; _here = x; double gone = Now - x.Slept; Rested(x); x.Awake = true;
+        if (x.Forgotten) Remember(x); var was = _here; _here = x; double gone = Now - x.Slept; Rested(x); x.Awake = true;
         try
         {
             // ships left drifting keep their place by whatever they were near: the site, or the body

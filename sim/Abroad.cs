@@ -62,7 +62,7 @@ public partial class World
     /// <summary>How many systems are kept as charts only.</summary>
     public int ChartCount => _charts.Count;
     /// <summary>A system's stations and bodies without running it: the running one if it is built, else made from its star for the chart (without camps and cities, which need its worlds' ground worked out) and kept.</summary>
-    public StarSystem? Chart(string id) { if (Systems.TryGetValue(id, out var x)) return x.Sys; if (_charts.TryGetValue(id, out var c)) return c; var star = Stars?.Get(id); return star == null ? null : _charts[id] = StarSystem.Of(star, true); }
+    public StarSystem? Chart(string id) { if (Systems.TryGetValue(id, out var x) && !x.Forgotten) return x.Sys; if (_charts.TryGetValue(id, out var c)) return c; var star = Stars?.Get(id); return star == null ? null : _charts[id] = StarSystem.Of(star, true); }
     /// <summary>A place in a system nobody may have built, by its address: from the chart, and if the chart leaves it out (a camp or a city), from the whole system made from its star, kept in the chart's stead.</summary>
     public SiteDef? ChartSite(string sys, string id)
     {
