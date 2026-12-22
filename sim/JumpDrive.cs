@@ -72,7 +72,8 @@ public partial class World
         void Stop(string why) { s.Autopilot = 0; s.Throttle = 0; s.ApNote = ""; Say(s, "Autopilot: " + why); }
         if (s.Jumping == 2) { s.ApNote = "Between the stars"; return; }
         if (s.JumpDest == "" || s.JumpDest == s.SysId) { Stop(s.JumpDest == "" && s.Jumping == 0 ? "course complete" : "already there"); return; }
-        var legs = RouteOf(s); if (legs == null || legs.Count == 0) { Stop($"{Stars.Get(s.JumpDest)?.Name ?? "that star"} is beyond reach"); return; }
+        var legs = RouteOf(s); if (legs == null || legs.Count == 0) { Stop(CantJump(s) ?? $"{Stars.Get(s.JumpDest)?.Name ?? "that star"} is beyond reach"); return; }
+        if (FillFirst(s, legs)) return;
         var aim = (legs[0].To.Ly - StarOf(s.SysId).Ly).Norm(); var up = s.Rot * D3.Up; var well = InWell(s);
         if (well == null)
         {

@@ -65,7 +65,7 @@ public partial class World
         Onward();
         foreach (var k in Wrecks) if (People.Any(p => p.Frame == k.Id)) RunCpu(k.Computer, true, new WreckBus(k, k.Computer));
         foreach (var p in People) { Enter(SysOf(p)); Interact(p, Dt); Arms(p, Dt); Move(p, Dt); ClearPlate(p); Live(p, Dt); if (!p.Pos.Finite) { p.Pos = new(0, 1, 2); p.Vel = D3.Zero; } }
-        Enter(StarSystem.Home); Squatters(Dt); Each(() => Locks(Dt)); HabLocks(Dt); Each(BaseCpus); Now += Dt; Slow(); Scan(); Warn(); Each(() => Traffic()); if (_scan % 60 == 0) { Harbour(); Boats(); } if (_scan % 6 == 0) Tidy(); Grounds(); Renew(); if (People.Any() && People.All(p => p.Asleep)) SkipNight(); Look();
+        Enter(StarSystem.Home); Squatters(Dt); Each(() => Locks(Dt)); HabLocks(Dt); Each(BaseCpus); Each(JumpFills); Now += Dt; Slow(); Scan(); Warn(); Each(() => Traffic()); if (_scan % 60 == 0) { Harbour(); Boats(); } if (_scan % 6 == 0) Tidy(); Grounds(); Renew(); if (People.Any() && People.All(p => p.Asleep)) SkipNight(); Look();
     }
     void RunCpu(Computer_ c, bool power, IBus bus) { if (!power) { c.Running = false; return; } if (!c.Running) { c.Running = true; c.Cpu.Reset(); } c.Cpu.Bus = bus; c.Cpu.Clock = Now; c.Cpu.Run(Dt); }
     void Slow()

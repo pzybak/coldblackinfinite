@@ -97,6 +97,15 @@ static class GalaxyTests
             Is(r.W.Ships.All(x => x.SysId == "s1"), "the client was told about ships in another system"); Is(q.W.Ships.All(x => x.SysId == StarSystem.Home) && q.W.Sys.Id == StarSystem.Home, "the client at home was told about the neighbour");
             var gap = rs!.Pos - (s.Pos + s.Vel * (r.W.Now - w.Now)); Is(gap.Length < 50, $"the client has its ship {gap.Length:0} m from where the server's will be when the client's clock is");   /* the client runs a step or two ahead, and she moves at tens of km/s round the star */
         });
+        T("jump autopilot: short of fuel at a star that sells it, it docks, fills the tanks with the owner's credits, launches and goes on through the jump", () =>
+        {
+            var w = New(); Quiet(w); var p = w.Players[0]; Sit(w, p); Is(p.Seated, "could not sit down"); var s = w.Mine(p)!; s.Fuel = 12; int c0 = p.Credits;
+            w.Submit(p.Id, new CShip("course", 0, "s1")); Run(w, 0.1); var legs = w.RouteOf(s); Is(legs is { Count: > 0 } && legs[0].Refuel, $"the course does not fill up first: {legs?.Count} legs");
+            w.Submit(p.Id, new CShip("auto", 5)); Run(w, 0.2); Is(s.JumpFill == 1 && s.Autopilot == 2, $"did not go in to fill up: fill {s.JumpFill}, autopilot {s.Autopilot}, '{string.Join(" | ", s.Log.TakeLast(2))}'");
+            double d = Until(w, () => s.JumpFill == 2 || s.Dock == DockState.Docked && s.Fuel > s.FuelMax - 1, 2400); Is(d >= 0 && s.Fuel > s.FuelMax - 1 && p.Credits < c0, $"not filled up: {s.Dock} fuel {s.Fuel:0} '{s.ApNote}' {string.Join(" | ", s.Log.TakeLast(3))}");
+            double t = Until(w, () => s.SysId == "s1" && s.Jumping == 0, 2400); Is(t >= 0, $"did not go on through the jump: {s.Dock} autopilot {s.Autopilot} fill {s.JumpFill} '{s.ApNote}' {string.Join(" | ", s.Log.TakeLast(3))}");
+            Console.WriteLine($"        filled up for {c0 - p.Credits} cr in {d:0} s, through the jump {t:0} s later");
+        });
         T("cross-system trade: autopilot out of the well and through the jump, dock at the neighbour, sell, buy, and back home", () =>
         {
             var w = New(); Quiet(w); var p = w.Players[0]; Sit(w, p); Is(p.Seated, "could not sit down"); var s = w.Mine(p)!; s.Fuel = s.FuelMax; s.Cargo["electronics"] = 20;
