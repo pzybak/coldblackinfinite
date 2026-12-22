@@ -2,8 +2,8 @@ namespace ColdBlack.Sim;
 
 public partial class World
 {
-    /// <summary>Whether an address names a place in a system other than home that the system, as it is built now, does not have. Home is built the same way for ever and never loses a place.</summary>
-    bool Vanished(string id) => id.IndexOf('/') > 0 && StarSystem.SystemOf(id) is var sy && sy != StarSystem.Home && Stars.Get(sy) != null && Chart(sy) != null && ChartSite(sy, id) == null;
+    /// <summary>Whether an address names a place or body in a system other than home that the system, as it is built now, does not have. Home is built the same way for ever and never loses a place.</summary>
+    bool Vanished(string id) => id.IndexOf('/') > 0 && StarSystem.SystemOf(id) is var sy && sy != StarSystem.Home && Stars.Get(sy) != null && Chart(sy) is { } c && c.BodyAt(id) == null && ChartSite(sy, id) == null;   /* a survey names a body, not a place */
 
     /// <summary>After a save is loaded: a system other than home is rebuilt from its seed by today's generator, which may build it differently from the one the save was made under. Whatever was left at a place it no longer has is moved to one it has.
     /// A ship docked or stored at a station that is gone is moored at the system's first station, or set adrift out by the star if it has none; a course to a place that is gone is dropped; anybody standing in one goes to a clinic there, or home's;

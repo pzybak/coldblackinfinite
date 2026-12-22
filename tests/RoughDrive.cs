@@ -16,7 +16,7 @@ static class RoughDriveTests
         var goal = inv * (World_() - c + dir * far);   /* on the body, in its axes */
         { var (fp0, _, fr0, _) = w.FramePose(p.Frame); var dl = (fr0.Inv() * dir).With(1, 0).Norm(); var at = p.Pos + dl * 60; p.Pos = at.With(1, w.Floor(p.Frame, at)); p.Rot = Quat.Look(dl, D3.Up); w.Tick(); }   /* clear of the ship, facing the way */
         D3 Goal() => w.BodyRot(b.Id, w.Now) * goal + w.BodyNow[b.Id];
-        var spells = new List<double>(); double t = 0, mark = 0, best = 1e18, back = 0, round = 0; int tries = 0; const double dt = World.Dt; var trail = new Queue<D3>(); bool trapped = false; string why = ""; D3? via = null; var vd = v.Def; List<D3>? route = null; bool replan = false; int plans = 0, noway = 0, lastPlan = 0; double backX = 0;
+        var spells = new List<double>(); double t = 0, mark = 0, best = 1e18, back = 0, round = 0; int tries = 0; const double dt = World.Dt; var trail = new Queue<D3>(); bool trapped = false; string why = ""; D3? via = null; var vd = v.Def; List<D3>? route = null; bool replan = false; int plans = 0, noway = 0, lastPlan = 0; double backX = 0, sunk = 0;
         D3 Local(D3 wp) { var (fp, _, fr, _) = w.FramePose(p.Frame); return fr.Inv() * (wp - fp); }
         D3 OnBody(D3 local) { var (fp, _, fr, _) = w.FramePose(p.Frame); return w.BodyRot(b.Id, w.Now).Inv() * (fp + fr * local - w.BodyNow[b.Id]); }
         D3 FromBody(D3 m) => Local(w.BodyRot(b.Id, w.Now) * m + w.BodyNow[b.Id]);
@@ -46,8 +46,9 @@ static class RoughDriveTests
             if (Talk && (int)(t * 60) % 1200 == 0) Console.WriteLine($"      .. {t:0} s {d:0} m left, speed {sp:0.0}, tilt {(p.Rot * D3.Forward).Y:0.00}, route {route?.Count}, via {via != null}, back {back:0.0}, input {i.Z} {i.X:0.0}");
             w.Submit(p.Id, new CInput(i)); w.Tick(); w.Events.Clear(); t += dt;
             if (p.Rides != v.Id) { trapped = true; why = "out of the seat"; break; }
+            if (p.Grounded > 0 && w.Floor(p.Frame, p.Pos) - Math.Max(p.Pos.Y, w.Floor(p.Frame, p.Pos, false)) is var under && under > sunk) { sunk = under; if (Talk && under > vd.Body.Min.Y + 0.15) Console.WriteLine($"      {t:0} s: a boulder {under:0.00} m into it (the ground itself {w.Floor(p.Frame, p.Pos, false) - p.Pos.Y:0.00})"); }   /* a boulder between the wheels no higher than the belly: the ground itself it rides over */
         }
-        return (spells, $"{kind} seed {seed} on {b.Name} heading {heading * 180 / Math.PI:0}: {start - Left():0} of {start:0} m in {t:0} s, {plans} plans{(noway > 0 ? $" ({noway} with no way)" : "")}, {spells.Count} spells{(spells.Count > 0 ? $" (longest {spells.Max():0} s)" : "")}{(why != "" ? $", STUCK ({why})" : "")}", trapped);
+        return (spells, $"{kind} seed {seed} on {b.Name} heading {heading * 180 / Math.PI:0}: {start - Left():0} of {start:0} m in {t:0} s, {plans} plans{(noway > 0 ? $" ({noway} with no way)" : "")}, {spells.Count} spells{(spells.Count > 0 ? $" (longest {spells.Max():0} s)" : "")}{(why != "" ? $", STUCK ({why})" : "")}, a boulder at most {sunk:0.00} m into it", trapped);
     }
 
     /// <summary>A way over the ground from where the vehicle is towards a point (in its frame), at most so far along the line: a search over four-metre squares in a band round the line, never up or down a slope steeper than so many degrees, rocks included.
@@ -88,15 +89,28 @@ static class RoughDriveTests
     }
     public static void All(Action<string, Action> T, Action<bool, string> Is)
     {
-        T("rough moons: a rover and a bike driven 2 km two ways across the first landing of three seeds, by a driver who plans a way and goes round what stops it, are never wedged where they can go neither on nor back, and mostly get there", () =>
+        T("rough moons: a rover driven across a slope steeper than its tyres hold will not steer round to face down it (or up it), where it could go neither way", () =>
         {
-            int wedged = 0, n = 0; double made = 0, all = 0, worst = 0;
+            var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; w.Submit(p.Id, new CCheat("test landed")); w.Tick(); var s = w.Ships.First(x => x.Owner == p.Id); s.Cargo["rover"] = 1; p.Seated = false; p.SuitOn = true; p.God = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; for (int k = 0; k < 18; k++) w.Tick();
+            w.Submit(p.Id, new CItem("take", "rover")); w.Tick(); var v = w.Rovers[0]; var vd = v.Def; double lim = Math.Max(Math.Tan(vd.Slope * Math.PI / 180), World.RoverGrip); string f = v.Frame;
+            double Fall(D3 at, D3 d) => Math.Abs(w.Floor(f, at + d * vd.HalfBase, false) - w.Floor(f, at - d * vd.HalfBase, false)) / (2 * vd.HalfBase);
+            (D3 at, D3 across, D3 down)? spot = null; var r = new Rng(3); for (int i = 0; i < 200000 && spot == null; i++) { var at = new D3(r.Int(-600, 600), 0, r.Int(-600, 600)); at = at.With(1, w.Floor(f, at, false)); if ((at - v.Pos).Length < 60) continue;
+                for (int a = 0; a < 12; a++) { var d = Quat.Axis(D3.Up, a * Math.PI / 12) * D3.Forward; var c = d.Cross(D3.Up); if (Fall(at, c) < 0.15 && w.Floor(f, at, true) - at.Y < 0.05 && new[] { -4.0, -2, 0, 2, 4 }.All(u => new[] { -3.0, 0, 3 }.All(q => Fall(at + c * u + d * q, d) > lim + 0.05))) { spot = (at, c, d); break; } } }
+            Is(spot != null, "no slope that steep near the landing"); var (p0, cr, _) = spot!.Value;
+            p.Frame = f; p.Walking = false; p.Pos = p0; p.Rot = Quat.Look(cr, D3.Up); p.Vel = D3.Zero; p.Up = D3.Up; p.Grounded = 3; p.Rides = v.Id; v.Rider = p.Id; double worst = 0;
+            double Face() { var fw = (p.Rot * D3.Forward).With(1, 0).Norm(); return Fall(p.Pos, fw); }
+            for (int i = 0; i < 60 * 4; i++) { w.Submit(p.Id, new CInput(new() { Z = (p.Vel.With(1, 0).Length < 1 ? -1 : 0), X = 1 })   /* round either way, it comes to face down the slope or up it */); w.Tick(); w.Events.Clear(); worst = Math.Max(worst, Face()); }
+            Is(worst < lim + 0.03, $"turned to face a slope of {Math.Atan(worst) * 180 / Math.PI:0}°, steeper than the {Math.Atan(lim) * 180 / Math.PI:0}° its tyres hold");
+        });
+        T("rough moons: a rover and a bike driven 2 km two ways across the first landing of three seeds, by a driver who plans a way and goes round what stops it, are never wedged where they can go neither on nor back, never ride over a boulder higher than their bellies, and mostly get there", () =>
+        {
+            int wedged = 0, n = 0; double made = 0, all = 0, worst = 0, deep = 0;
             foreach (ulong seed in new ulong[] { 1, 3, 7 }) foreach (var kind in new[] { "rover", "bike" }) foreach (double hd in new[] { 0.3, 3.5 })
             {
                 var (sp, line, wd) = Go(seed, kind, hd, 2000); n++; if (wd) wedged++; if (sp.Count > 0) worst = Math.Max(worst, sp.Max()); Console.WriteLine("        " + line);
-                var m = System.Text.RegularExpressions.Regex.Match(line, @": (-?\d+) of (\d+) m"); made += double.Parse(m.Groups[1].Value); all += double.Parse(m.Groups[2].Value);
+                var m = System.Text.RegularExpressions.Regex.Match(line, @": (-?\d+) of (\d+) m"); made += double.Parse(m.Groups[1].Value); all += double.Parse(m.Groups[2].Value); deep = Math.Max(deep, double.Parse(System.Text.RegularExpressions.Regex.Match(line, @"at most ([\d.]+) m into it").Groups[1].Value));
             }
-            Console.WriteLine($"        {n} drives, {made / all * 100:0}% of the way made, {wedged} wedged, longest spell getting nowhere {worst:0} s"); Is(wedged == 0, $"{wedged} of {n} drives wedged"); Is(made > all * 0.95 && worst < 300, $"only {made / all * 100:0}% of the way made, longest spell getting nowhere {worst:0} s");
+            Console.WriteLine($"        {n} drives, {made / all * 100:0}% of the way made, {wedged} wedged, longest spell getting nowhere {worst:0} s"); Is(wedged == 0, $"{wedged} of {n} drives wedged"); Is(deep <= VehicleDef.Rover.Body.Min.Y + 0.3, $"a boulder {deep:0.00} m into a vehicle: through the belly"); Is(made > all * 0.95 && worst < 300, $"only {made / all * 100:0}% of the way made, longest spell getting nowhere {worst:0} s");
         });
     }
 }

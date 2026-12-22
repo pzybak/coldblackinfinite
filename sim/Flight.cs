@@ -14,7 +14,7 @@ public partial class World
     public D3 PosOf(string id) => IsGround(id) ? FramePose(id).pos : Sys.BodyAt(id) is { } b ? BodyNow[b.Id] : SiteNow.TryGetValue(id, out var p) ? p.pos : D3.Zero;
     public D3 TargetPos(Ship s) => s.Target == "" ? s.Pos : PosOf(s.Target);
     /// <summary>Attitude of a site. Stations hold still; wrecks drift at whatever angle they were left at.</summary>
-    public Quat SiteRot(SiteDef s) { if (s.Ground != "" && Spot(s.Ground) is { } g) return GroundPose(g).rot; if (s.Def == "station") return Quat.Identity; var r = new Rng(s.Seed); return Quat.FromVec(new(r.Int(-90, 90) / 100.0, r.Int(-150, 150) / 100.0, r.Int(-60, 60) / 100.0)); }
+    public Quat SiteRot(SiteDef s, bool next = false) { if (s.Ground != "" && Spot(s.Ground) is { } g) return GroundPose(g, next).rot; if (s.Def == "station") return Quat.Identity; var r = new Rng(s.Seed); return Quat.FromVec(new(r.Int(-90, 90) / 100.0, r.Int(-150, 150) / 100.0, r.Int(-60, 60) / 100.0)); }
     public StructureDef DefOf(SiteDef s) => s.Def switch { "station" => StructureDef.StationOf(s.Type), "wreck" => StructureDef.WreckOf(s.Id), "outcrop" => PlaceDef(PlaceOf(s.Id)!), _ => Fields.TryGetValue(s.Id, out var f) ? f : Fields[s.Id] = StructureDef.Field(s.Seed, s.Type == StarSystem.RichField) };
 
     public SiteDef? Nearest(D3 p, double within) { SiteDef? best = null; foreach (var s in Sys.Sites) { var d = (SiteNow[s.Id].pos - p).Length; if (d < within) { within = d; best = s; } } return best; }
@@ -268,14 +268,14 @@ public partial class World
     void Docking(Ship s, double dt)
     {
         var st = Site(s.DockedAt)!; var (pos, vel) = SiteNext[st.Id]; s.DockT += dt; s.Vel = s.RefVel = vel; s.AngVel = s.Felt = D3.Zero; s.Ref = st.Name; s.D("flight").Work = 0; if (s.Dock == DockState.Stored) { s.Pos = pos; return; }
-        var b = BayOf(s); var sr = SiteRot(st); D3 up = sr * D3.Up; if (s.Dock != DockState.Settling) s.Rot = sr * b.Rot;
+        var b = BayOf(s); var sr = SiteRot(st, true); D3 up = sr * D3.Up; if (s.Dock != DockState.Settling) s.Rot = sr * b.Rot;   /* turned as the place will be at the end of the tick, where it will be: a camp turns with its world */
         switch (s.Dock)
         {
-            case DockState.Settling: { var f = Ease(s.DockT / 2.5); if (!Mirror && s.DockT >= 2.5 && s.DockT - dt < 2.5) Event("touch", s.Id, 1);   /* the skids meet the pad */ s.Pos = pos + sr * D3.Lerp(s.DockFrom, b.Pad, f); s.Rot = sr * Quat.Slerp(s.DockRot, b.Rot, f); if (f >= 1 && (s.BayP <= 0 || DefOf(st).Tubes || Pump(s, 0, dt))) { s.Dock = DockState.Lowering; s.DockT = 0; } break; }   // on the pad while the bay below is pumped down
-            case DockState.Recall: s.Pos = pos + sr * b.Pad; s.BayP = 0; if (s.DockT > 25) { s.Dock = DockState.Lowering; s.DockT = 0; } break;
-            case DockState.Lowering: { s.BayP = 0; s.Tube = 0; var f = Ease(s.DockT / LowerTime); s.Pos = pos + sr * b.Ship + up * (StructureDef.ShaftDrop * (1 - f)); if (f >= 1) { s.Dock = DockState.Docked; s.SeenAt = Now; if (!Mirror) Say(s, DefOf(st).Tubes ? $"{st.Name} control: shutters closed. Running a tube out to you." : $"{st.Name} control: shutters closed. Pressurising {b.Name.ToLower()}."); } break; }
+            case DockState.Settling: { var f = Ease(s.DockT / 2.5); if (!Mirror && s.DockT >= 2.5 && s.DockT - dt < 2.5) Event("touch", s.Id, 1);   /* the skids meet the pad */ s.Pos = Held(s, pos, sr, b); s.Rot = sr * Quat.Slerp(s.DockRot, b.Rot, f); if (f >= 1 && (s.BayP <= 0 || DefOf(st).Tubes || Pump(s, 0, dt))) { s.Dock = DockState.Lowering; s.DockT = 0; } break; }   // on the pad while the bay below is pumped down
+            case DockState.Recall: s.Pos = Held(s, pos, sr, b); s.BayP = 0; if (s.DockT > 25) { s.Dock = DockState.Lowering; s.DockT = 0; } break;
+            case DockState.Lowering: { s.BayP = 0; s.Tube = 0; var f = Ease(s.DockT / LowerTime); s.Pos = Held(s, pos, sr, b); if (f >= 1) { s.Dock = DockState.Docked; s.SeenAt = Now; if (!Mirror) Say(s, DefOf(st).Tubes ? $"{st.Name} control: shutters closed. Running a tube out to you." : $"{st.Name} control: shutters closed. Pressurising {b.Name.ToLower()}."); } break; }
             case DockState.Docked:
-                s.Pos = pos + sr * b.Ship;
+                s.Pos = Held(s, pos, sr, b);
                 if (DefOf(st).Tubes)   // the tube reaches out and seals before its air comes; going, it is emptied and drawn back
                 {
                     if (s.Venting) { if (s.BayP > 0) Pump(s, 0, dt); else if (s.Tube > 0) s.Tube = Math.Max(0, s.Tube - dt / TubeReach); else { s.Venting = false; s.DoorOpen[s.Def.LockOut] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Dock = DockState.Raising; s.DockT = 0; } }
@@ -289,11 +289,20 @@ public partial class World
                 break;
             case DockState.Raising:
                 {
-                    var f = Ease(s.DockT / RaiseTime); s.Pos = pos + sr * b.Ship + up * (StructureDef.ShaftDrop * f); if (f < 1) break; if (s.ToStore) { s.ToStore = false; s.Dock = DockState.Stored; s.Bay = -1; break; }
+                    var f = Ease(s.DockT / RaiseTime); s.Pos = Held(s, pos, sr, b); if (f < 1) break; if (s.ToStore) { s.ToStore = false; s.Dock = DockState.Stored; s.Bay = -1; break; }
                     s.BayP = 1; s.Tube = 0; s.Dock = DockState.Free; s.Vel = vel + up * 6; s.Pos += up * 0.5; s.Throttle = 0; s.Autopilot = 0; s.Cleared = false; s.Grace = Now + 6; _grav.Remove(s.Id); if (s.Target == st.Id) s.Target = ""; Say(s, $"{st.Name} control: clamps released. Safe flying."); break;
                 }
         }
     }
+
+    /// <summary>Where a station's bay holds a ship at this stage of docking, from the station's place and turn: settling onto the pad, going down or up the shaft, or below.</summary>
+    D3 Held(Ship s, D3 pos, Quat sr, BerthDef b) => s.Dock switch
+    {
+        DockState.Settling => pos + sr * D3.Lerp(s.DockFrom, b.Pad, Ease(s.DockT / 2.5)), DockState.Recall => pos + sr * b.Pad,
+        DockState.Lowering => pos + sr * b.Ship + sr * D3.Up * (StructureDef.ShaftDrop * (1 - Ease(s.DockT / LowerTime))), DockState.Raising => pos + sr * b.Ship + sr * D3.Up * (StructureDef.ShaftDrop * Ease(s.DockT / RaiseTime)), _ => pos + sr * b.Ship
+    };
+    /// <summary>The same for a ship in a save just loaded, by where her station is now.</summary>
+    internal D3 Held(Ship s) { var st = Site(s.DockedAt)!; return Held(s, SiteNow[st.Id].pos, SiteRot(st), BayOf(s)); }
 
     void Collide(Ship s, SiteDef? near, double dt)
     {

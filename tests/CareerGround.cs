@@ -31,11 +31,38 @@ static partial class Career
         if (w.Now >= end) bad.Add($"{what}: still going after four hours"); if (p.Dead) bad.Add($"{what}: died, {p.Cause}");
         Console.WriteLine($"  {what} at {site.Name}: {bot.Line()}"); return bad;
     }
+    /// <summary>A drive picked up from a world the career saved (`CAREER_DUMP`, on a vehicle stuck or sunk): the bot, in the seat, drives on to its ship ("ship"), to the place of its job on the ground ("job") or there and back to the ship ("round"), and says how it went.
+    /// `dotnet run -c Release --project tests -- --drive FILE [ship|job|round]`; with `CAREER_GROUND_LOG=1` it tells the drive.</summary>
+    public static List<string> DriveOn(string file, string to)
+    {
+        var w = World.Load(File.ReadAllText(file)); var p = w.Players[0]; var bad = new List<string>(); var bot = new Bot(() => w, p.Id, x => { bad.Add(x); Console.WriteLine("  ISSUE " + x); });
+        bool ok = false; var run = bot.On(to, r => ok = r).GetEnumerator(); double end = w.Now + 3600; while (w.Now < end && !p.Dead && run.MoveNext()) { bot.Feed(); w.Tick(); foreach (var e in w.Events) if (e.Kind == "msg") bot.Heard(e); w.Events.Clear(); }
+        Console.WriteLine($"  {(ok ? "got there" : "did not get there")}: {bot.GroundLine()}"); if (!ok && bad.Count == 0) bad.Add("did not get there"); return bad;
+    }
+    /// <summary>A rover set down by the far end of a camp's hangar, the way to its goal through the hangar: the bot's map shows the camp's buildings, so it plans round them rather than into them (day 0.74 of a career on seed 7, where it backed off and round 76 times). Returns the bumps on the way, or -1 if it never got there.</summary>
+    public static int PastCamp(ulong seed)
+    {
+        var w = World.Create(seed, "Bot1", false, true); var p = w.Players[0]; var camp = w.Sys.Sites.First(x => x.Type == "Outpost"); w.Submit(p.Id, new CCheat("dock " + camp.Name)); w.Tick();
+        var at = new D3(-5.4, 0, -36.5); at = at.With(1, w.Floor(camp.Ground, at)); var v = new Rover { Id = "rv9", Owner = p.Id, Frame = camp.Ground, Pos = at, Rot = Quat.Look(new D3(1, 0, 0.3), D3.Up), Battery = 90 }; w.Rovers.Add(v);
+        p.Seated = p.AtTerminal = false; p.SuitOn = true; p.Frame = v.Frame; p.Pos = v.Pos; p.Rot = v.Rot; p.Vel = D3.Zero; p.Walking = false; p.Up = D3.Up; p.Grounded = 3; p.Rides = v.Id; v.Rider = p.Id;
+        var goal = new D3(-40, 0, 110); var bot = new Bot(() => w, p.Id, x => Console.WriteLine("  ISSUE " + x)); bool ok = false;
+        var run = bot.DriveTo(v.Id, goal, r => ok = r).GetEnumerator(); double end = w.Now + 600; while (w.Now < end && run.MoveNext()) { w.Tick(); w.Events.Clear(); }
+        return ok ? bot.Bumps : -1;
+    }
     sealed partial class Bot
     {
+        /// <summary>For <see cref="PastCamp"/>: in the seat of a vehicle, to a point of its frame.</summary>
+        public IEnumerable<bool> DriveTo(string vid, D3 goal, Action<bool> done) { _vid = vid; var m = MarkAt(V!.Frame, goal); return Drive(() => WorldAt(m), 8, "past the camp", done); }
+        /// <summary>For <see cref="DriveOn"/>: on from where the career left it, in the seat of its vehicle.</summary>
+        public IEnumerable<bool> On(string to, Action<bool> done)
+        {
+            _vid = P.Rides; if (V == null) { Bad("not in a vehicle"); done(false); yield break; } var job = P.Jobs.FirstOrDefault(c => W.PlaceOf(c.Site) != null);
+            bool ok = true; if (to is "job" or "round" && job != null) { var pl = W.PlaceOf(job.Site)!; foreach (var x in Drive(() => WorldAt(MarkDir(pl.Body, pl.N)), 45, $"on to {pl.Name}", r => ok = r)) yield return x; if (to == "job" || !ok) { done(ok); yield break; } }
+            foreach (var x in Drive(() => S.Pos, 4, "on to the ship", done, () => S.Landed && V is { } hv && Gap(S, W.RoverPose(hv).pos) < World.RoverLoad - 2)) yield return x;
+        }
         /// <summary>For a trial of hiring: never buys a vehicle of its own.</summary>
         public bool NoBuy;
-        public int Drives, GroundJobs, Hires, Failed, NoWay; public double Driven; public long GroundEarned;
+        public int Bumps; public int Drives, GroundJobs, Hires, Failed, NoWay; public double Driven; public long GroundEarned;
         /// <summary>When the bot next looks for work on the ground: not in its first hours, and a while after each go.</summary>
         double _groundNext = 2 * 3600;
         static readonly bool Talk = Environment.GetEnvironmentVariable("CAREER_GROUND_LOG") == "1";
@@ -84,7 +111,7 @@ static partial class Career
         /// <param name="open">Open ground: a way planned over it, and round what it runs into. In a city's streets or a bay it keeps to the line it is given, and backs off and tries again.</param>
         IEnumerable<bool> Drive(Func<D3> to, double arrive, string what, Action<bool> done, Func<bool>? there = null, bool open = true)
         {
-            Drives++; double safe = 4, hurt = P.Torso, t = 0, best = 1e18, bestAt = 0, back = 0, round = 0, max = 0, lean = 0; int bumps = 0, stalls = 0, plans = 0; Mark? via = null; List<Mark>? route = null; bool sunk = false; const double dt = World.Dt; var trail = new Queue<D3>();
+            Drives++; Bumps = 0; double safe = 4, hurt = P.Torso, t = 0, best = 1e18, bestAt = 0, back = 0, round = 0, max = 0, lean = 0; int bumps = 0, stalls = 0, plans = 0; Mark? via = null; List<Mark>? route = null; bool sunk = false; const double dt = World.Dt; var trail = new Queue<D3>();
             { var p0 = P; max = (Into(p0.Frame, to()) - p0.Pos).With(1, 0).Length / (Math.Min(9, V!.Def.Top) * 0.3) + 300; }
             while (true)
             {
@@ -106,7 +133,7 @@ static partial class Career
                 if (back <= 0 && trail.Count == 10 && (trail.Peek() - trail.Last()).Length < 3)
                 {   // getting nowhere: back off, and go round by a point off to one side, further round each time
                     if (stalls >= 5) route = null;   /* the plan is no good from here: plan again */
-                    bumps++; int nb = ++stalls; trail.Clear(); back = open ? 1.5 : 3; double turn = (nb % 2 == 0 ? 1 : -1) * (50 + 20 * ((nb - 1) / 2 % 3)) * Math.PI / 180, far = Math.Min(800, 60 * (1 + (nb - 1) / 2));
+                    bumps++; Bumps++; int nb = ++stalls; trail.Clear(); back = open ? 1.5 : 3; double turn = (nb % 2 == 0 ? 1 : -1) * (50 + 20 * ((nb - 1) / 2 % 3)) * Math.PI / 180, far = Math.Min(800, 60 * (1 + (nb - 1) / 2));
                     if (open) { via = MarkAt(p.Frame, p.Pos + Quat.Axis(D3.Up, turn) * aim * far); round = 20 + far / 4; }
                 }
                 double torso0 = p.Torso, was = p.Vel.With(1, 0).Length; int g0 = p.Grounded; var vel0 = p.Vel;
@@ -116,7 +143,7 @@ static partial class Career
                 {
                     p = P; var h = W.Floor(p.Frame, p.Pos); if ((int)t % 30 == 0) Log($"  {what}: {d:0} m to go, {sp:0.0} m/s, lean {lean:0.0} safe {safe:0.0} via {via != null}, {bumps} bumps, battery {v.Battery:0}%"); if (double.IsNaN(p.Pos.X) || double.IsNaN(p.Vel.X)) { Bad($"{what}: vehicle position NaN"); done(false); yield break; }
                     if (!sunk && p.Grounded > 0 && double.IsFinite(h) && p.Pos.Y < h - 0.75) { sunk = true; var f2 = (p.Rot * D3.Forward).With(1, 0).Norm(); var r2 = f2.Cross(D3.Up); string ws = string.Join(" ", new[] { (-1, 1), (1, 1), (-1, -1), (1, -1), (0, 0), (0, 1), (0, -1) }.Select(q => (W.Floor(p.Frame, p.Pos + r2 * (q.Item1 * k.HalfTrack) + f2 * (q.Item2 * k.HalfBase)) - p.Pos.Y).ToString("0.00")));
-                        Bad($"{what}: {k.Noun()} {h - p.Pos.Y:0.00} m into the ground at {p.Frame} {p.Pos} speed {sp:0.0} grounded {p.Grounded}; the ground under its wheels and middle {ws}"); }
+                        Bad($"{what}: {k.Noun()} {h - p.Pos.Y:0.00} m into the ground at {p.Frame} {p.Pos} speed {sp:0.0} grounded {p.Grounded}; the ground under its wheels and middle {ws}, without boulders {W.Floor(p.Frame, p.Pos, false) - p.Pos.Y:0.00} in the middle"); }
                 }
             }
         }
@@ -132,6 +159,8 @@ static partial class Career
             var hs = new Dictionary<(int, int), double>(); D3 At(int i, int j) => o + u * (i * C) + vv * (j * C);
             double H(int i, int j) { if (!hs.TryGetValue((i, j), out var h)) { h = W.Floor(f, At(i, j), false); hs[(i, j)] = h; } return h; }
             double Mid(int i, int j, int i2, int j2) => W.Floor(f, (At(i, j) + At(i2, j2)) / 2, false);
+            var built = new Dictionary<(int, int), bool>(); bool Built(int i, int j) { if (!built.TryGetValue((i, j), out var b)) built[(i, j)] = b = (At(i, j) - gl).With(1, 0).Length > 15 && W.Walled(f, At(i, j).With(1, H(i, j)), 4); return b; }
+            var half = new Dictionary<(int, int), bool>(); bool Between(int i, int j, int i2, int j2) { var k = (i + i2, j + j2); if (!half.TryGetValue(k, out var b)) { var m = (At(i, j) + At(i2, j2)) / 2; half[k] = b = (m - gl).With(1, 0).Length > 15 && W.Walled(f, m.With(1, W.Floor(f, m, false)), 3); } return b; }   /* nor the corner of one between two squares */   /* the buildings on the map: a camp's hangar and banks, never in the way of where it is going */
             var best = new Dictionary<(int, int), double> { [(0, 0)] = 0 }; var from = new Dictionary<(int, int), (int, int)>(); var q = new PriorityQueue<(int, int), double>(); q.Enqueue((0, 0), L); var goal = (n, 0); int seen = 0;
             while (q.Count > 0 && seen < 300000)
             {
@@ -140,14 +169,15 @@ static partial class Career
                 for (int di = -1; di <= 1; di++) for (int dj = -1; dj <= 1; dj++)
                 {
                     if (di == 0 && dj == 0) continue; var e = (c.Item1 + di, c.Item2 + dj); if (e.Item1 < lo || e.Item1 > n - lo || Math.Abs(e.Item2) > wide) continue;
-                    double run = C * Math.Sqrt(di * di + dj * dj), h1 = H(e.Item1, e.Item2), hm = Mid(c.Item1, c.Item2, e.Item1, e.Item2); if (!double.IsFinite(h1 + hm)) continue;
+                    double run = C * Math.Sqrt(di * di + dj * dj), h1 = H(e.Item1, e.Item2), hm = Mid(c.Item1, c.Item2, e.Item1, e.Item2); if (!double.IsFinite(h1 + hm) || Built(e.Item1, e.Item2) || Between(c.Item1, c.Item2, e.Item1, e.Item2)) continue;
                     if (Math.Abs(hm - h0) > lim * run / 2 || Math.Abs(h1 - hm) > lim * run / 2) continue;
                     double g = best[c] + run + Math.Max(0, h1 - h0) * 2; if (best.TryGetValue(e, out var old) && old <= g) continue; best[e] = g; from[e] = c; q.Enqueue(e, g + 1.5 * (At(e.Item1, e.Item2) - gl).With(1, 0).Length);   /* weighted towards the goal: a good way soon, not the best one late */
                 }
             }
             if (!from.ContainsKey(goal) && goal != (0, 0)) { _cut |= seen >= 300000; Log($"  no way found over the ground under {deg:0} degrees: {seen} squares looked at"); return null; }
             var path = new List<(int, int)>(); for (var c = goal; c != (0, 0); c = from[c]) path.Add(c); path.Reverse();
-            var marks = new List<Mark>(); for (int i = 5; i < path.Count; i += 6) marks.Add(MarkAt(f, At(path[i].Item1, path[i].Item2).With(1, H(path[i].Item1, path[i].Item2)))); marks.Add(MarkAt(f, gl)); Log($"  a way over the ground: {path.Count * C / 1000:0.0} km for {L / 1000:0.0} km straight, {seen} squares looked at"); return marks;
+            bool Corner(int i) => i > 0 && i + 1 < path.Count && (path[i + 1].Item1 - path[i].Item1, path[i + 1].Item2 - path[i].Item2) != (path[i].Item1 - path[i - 1].Item1, path[i].Item2 - path[i - 1].Item2) && Enumerable.Range(-2, 5).Any(a => Enumerable.Range(-2, 5).Any(b => built.GetValueOrDefault((path[i].Item1 + a, path[i].Item2 + b))));   /* a turn beside a building: kept, so it does not cut the corner through it */
+            var marks = new List<Mark>(); for (int i = 0, last = -1; i < path.Count; i++) if (i - last >= 6 || Corner(i)) { last = i; marks.Add(MarkAt(f, At(path[i].Item1, path[i].Item2).With(1, H(path[i].Item1, path[i].Item2)))); } marks.Add(MarkAt(f, gl)); Log($"  a way over the ground: {path.Count * C / 1000:0.0} km for {L / 1000:0.0} km straight, {seen} squares looked at"); return marks;
         }
         /// <summary>For a report: how far the ground lets it go each way round from where it is, before a slope or a step too much for it, m (north first).</summary>
         string Open(Player p, VehicleDef k)
