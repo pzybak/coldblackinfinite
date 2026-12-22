@@ -46,3 +46,11 @@ public partial class World
     /// <summary>The current system's slots and how many times each has been replaced.</summary>
     IEnumerable<(string slot, int turn)> TurnsHere() { foreach (var (k, t) in Turns) { var sys = StarSystem.SystemOf(k); if (sys == "" ? SysHere == StarSystem.Home : sys == SysHere) yield return (StarSystem.Local(k), t); } }
 }
+
+public partial class World
+{
+    /// <summary>Where a base's freight hand would sell so much of a good, and what it would pay: the station of the base's own system (the current one) that pays best, at that station's price for the lot, less the hand's cut (it pays <see cref="FreightSells"/> of what a good is worth where a station pays its usual price). Null where no station there buys it.</summary>
+    public (string station, int pay)? FreightOffer(string good, int n) { var best = Econ.Stations.Where(s => s.Target.ContainsKey(good)).Select(s => (s.Id, v: s.SellValue(good, n))).MaxBy(x => x.v); return best.Id == null ? null : (best.Id, (int)(best.v * FreightSells / 0.94)); }
+    /// <summary>The freight hand sells so much of a good at the best station of the base's system, which takes it into its stock; at list price, less its cut, where none buys it. What it paid.</summary>
+    int SellFreight(string good, int n) { if (FreightOffer(good, n) is not var (st, pay)) return (int)(Items.Get(good).Price * FreightSells * n); var s = Econ.St(st); s.Stock[good] = s.Stock.GetValueOrDefault(good) + n; return pay; }
+}

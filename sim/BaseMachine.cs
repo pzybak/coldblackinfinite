@@ -22,17 +22,17 @@ public partial class World
         while (m.Part >= 1 && m.Bin.Values.Sum() < BinHolds && NextRecipe(b) is var (ore, n, good)) { m.Part -= 1; int need = n; foreach (var s in b.Where(x => x.Kind == "silo")) { int k = Math.Min(need, s.Ore.GetValueOrDefault(ore)); if (k <= 0) continue; s.Ore[ore] -= k; if (s.Ore[ore] == 0) s.Ore.Remove(ore); need -= k; } m.Bin[good] = m.Bin.GetValueOrDefault(good) + 1; }
         if (NextRecipe(b) == null || m.Bin.Values.Sum() >= BinHolds) m.Part = Math.Min(m.Part, 0.99);
     }
-    /// <summary>A landing pad's freight hand: hours between its calls; what it pays for what it takes, and charges for what it brings, as a share of the list price.</summary>
+    /// <summary>A landing pad's freight hand: hours between its calls; what it pays for what it takes, as a share of the list price where no station of its system buys it (else see <see cref="SellFreight"/>), and charges for what it brings.</summary>
     public const double FreightHours = 6, FreightSells = 0.7, FreightBuys = 1.3;
     /// <summary>A reactor's rod is reordered with less than this many seconds of full power left; air bottles when the tanks hold less than this share and nothing makes air.</summary>
     public const double ReorderRod = 5 * 86400, ReorderAir = 0.25;
     /// <summary>Each minute: a powered pad counts the hours to the freight hand's next call. When it comes it takes the refinery bins and the silos' ore and pays the owner for them, and brings a fuel rod for a reactor running low and air bottles for tanks running low, if the owner can pay.</summary>
     void Freight(List<Module> b, double dt, bool powered)
     {
-        var pad = b.FirstOrDefault(m => m.Kind == "pad" && m.On); if (pad == null || !powered) return; pad.Part += dt / 3600; if (pad.Part < FreightHours) return; pad.Part = 0;
+        var pad = b.FirstOrDefault(m => m.Kind == "pad" && m.On); if (pad == null || !powered) return; pad.Part += dt / 3600; if (pad.Part < FreightHours || !Ticking(SysHere)) return; pad.Part = 0;   /* in a sleeping system it waits: it sells at that system's stations, whose books stand still, and calls in the first minute after somebody comes */
         if (Who(pad.Owner) is not { } p) return; int got = 0, paid = 0; var sold = new List<string>();
         foreach (var m in b) foreach (var bin in m.Kind switch { "refinery" => new[] { m.Bin }, "silo" => new[] { m.Ore }, _ => Array.Empty<Dictionary<string, int>>() })
-            foreach (var (k, n) in bin.ToList()) { if (n <= 0) continue; got += (int)(Items.Get(k).Price * FreightSells * n); sold.Add($"{n} {Items.Get(k).Name.ToLower()}"); bin.Remove(k); }
+            foreach (var (k, n) in bin.ToList()) { if (n <= 0) continue; got += SellFreight(k, n); sold.Add($"{n} {Items.Get(k).Name.ToLower()}"); bin.Remove(k); }
         p.Credits += got;
         foreach (var r in b.Where(m => m.Kind == "reactor" && m.Fuel < ReorderRod)) { int c = (int)(Items.Get("fuelrod").Price * FreightBuys); if (p.Credits < c) break; p.Credits -= c; paid += c; r.Fuel += RodLife; }
         var (air, amax) = AirOf(b); if (amax > 0 && air < amax * ReorderAir && !b.Any(m => m.Kind is "electrolyser" or "greenhouse")) { int n = (int)((amax - air) / BottleAir), c = (int)(Items.Get("airtank").Price * FreightBuys); n = Math.Min(n, p.Credits / Math.Max(1, c)); if (n > 0) { p.Credits -= n * c; paid += n * c; Draw_(b, -n * BottleAir); } }

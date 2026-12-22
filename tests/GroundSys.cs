@@ -21,7 +21,7 @@ static class GroundSysTests
     static (Module core, Rig rig) Works(World w, Player p, Place pl, Fixture f)
     {
         var c = f.Box.Center + new D3(8, 0, 8); Module M(string k, double x, double z) => Put(w, p, pl.Id, k, c + new D3(x, 0, z));
-        var core = M("core", 0, 0); core.At = w.Now; M("battery", 4, 0).Charge = 30; M("solar", 8, 0); M("solar", 8, 5); M("charger", -4, 0); M("reactor", 0, 5).Fuel = World.RodLife * 0.2; M("silo", -4, 5); M("refinery", -8, 5); var pad = M("pad", 0, -10); pad.Part = World.FreightHours - 2;
+        var core = M("core", 0, 0); core.At = w.Now; M("battery", 4, 0).Charge = 30; M("solar", 8, 0); M("solar", 8, 5); M("charger", -4, 0); M("reactor", 0, 5).Fuel = World.RodLife * 0.5;   /* above the reorder level: no rod is bought, so credits compare */ M("silo", -4, 5); M("refinery", -8, 5); var pad = M("pad", 0, -10); pad.Part = World.FreightHours - 2;
         M("icedrill", 4, 5); M("melter", 4, 10); M("tanks", 0, 10); M("electrolyser", -4, 10); M("greenhouse", -9, 10).Crop = 0; M("drone", 8, 10);
         var rig = new Rig { Id = 900, Owner = p.Id, OwnerName = p.Name, Site = pl.Id, Seam = f.Id, Kind = f.Idx, At = w.Now, Power = World.CellLife }; w.Rigs.Add(rig); p.Credits = 20000; return (core, rig);
     }
@@ -31,8 +31,6 @@ static class GroundSysTests
         var b = w.BaseOf(core); var r = w.Rigs.First(x => x.Id == 900); w.Enter(World.GroundSys(r.Site)); var n = w.Read(r);
         return new[] { w.Stored(b).kwh, b.Where(m => m.Kind == "charger").Sum(m => m.Cells + m.Part), b.Sum(m => m.Bin.Values.Sum() + m.Ore.Values.Sum()), n.Ore + w.Mined.Values.Sum(), p.Credits, b.Sum(m => m.Crop + m.Air + m.Ice + m.Water), b.Sum(m => m.Fuel), -b.Sum(m => m.Wear) };
     }
-    /// <summary>How many of the tally's numbers are things made; the rest (rod left, wear) are what running costs.</summary>
-    const int Made = 6;
     static readonly string[] TallyNames = { "stored kWh", "cells charged", "goods and ore", "ore dug", "credits", "crops, air, ice, water", "rod left", "less wear" };
 
     public static void All(Action<string, Action> T, Action<bool, string> Is)
@@ -64,13 +62,14 @@ static class GroundSysTests
             void Pass(int h) { for (int m = 0; m < h * 60; m++) { foreach (var x in new[] { A, B }) { x.Now += 60 - World.Dt; x.Tick(); x.Events.Clear(); } lo = Math.Min(lo, Core(B).Gen); hi = Math.Max(hi, Core(B).Gen); } }
             string Line(double[] a, double[] z) => string.Join(", ", TallyNames.Select((n, i) => $"{n} {a[i]:0.##} / {z[i]:0.##}"));
             Pass(20); var a = Tally(A, Core(A), Me(A)); var z = Tally(B, Core(B), Me(B)); Console.WriteLine($"        20 h, awake / asleep: {Line(a, z)}; power in {lo:0.0} to {hi:0.0} kW");
-            for (int i = 0; i < a.Length; i++) Is(Math.Abs(z[i] - a[i]) <= 1e-6 * Math.Max(1, Math.Abs(a[i])), $"asleep for 20 h made {z[i]} {TallyNames[i]} against {a[i]} awake");
-            Is(Me(B).Credits != 20000 && a[3] > 0, "the base made and sold nothing: the test proves nothing");
+            foreach (int i in new[] { 0, 1, 3, 5, 7 }) Is(Math.Abs(z[i] - a[i]) <= 1e-6 * Math.Max(1, Math.Abs(a[i])), $"asleep for 20 h made {z[i]} {TallyNames[i]} against {a[i]} awake");
+            Is(z[4] <= a[4] && z[6] <= a[6] + 1e-6, $"asleep the freight hand paid or brought more: {z[4]} cr, rod {z[6]:0} against {a[4]} cr, rod {a[6]:0} awake");   /* it waits for somebody to come, holding what it would have sold */
+            Is(Me(A).Credits != 20000 && a[3] > 0, "the base made and sold nothing: the test proves nothing");
             Pass(5); var z25 = Tally(B, Core(B), Me(B)); Pass(11); a = Tally(A, Core(A), Me(A)); z = Tally(B, Core(B), Me(B)); Console.WriteLine($"        36 h, awake / asleep: {Line(a, z)}");
-            for (int i = 0; i < Made; i++) Is(z[i] <= a[i] + 1e-6 * Math.Max(1, Math.Abs(a[i])), $"asleep made more {TallyNames[i]}: {z[i]} against {a[i]} awake");   /* a rod not burnt and wear not taken while it stood still are a pause, not gain */
+            foreach (int i in new[] { 0, 1, 3, 4, 5 }) Is(z[i] <= a[i] + 1e-6 * Math.Max(1, Math.Abs(a[i])), $"asleep made more {TallyNames[i]}: {z[i]} against {a[i]} awake");   /* goods held for the freight hand, a rod not burnt and wear not taken while it stood still are a wait or a pause, not gain */
             Is(z[7] == z25[7] && z[7] > a[7], $"the ground kept working past {World.GroundAwake / 3600:0} h asleep: wear {-z25[7]:0.000} at 25 h, {-z[7]:0.000} at 36 h, {-a[7]:0.000} awake");
-            Me(B).Frame = s.Id; Me(B).Pos = new(0, 0, -7.35); Run(B, 1); Run(A, 1); Is(B.Systems["s1"].Awake, "the neighbour did not wake"); var z2 = Tally(B, Core(B), Me(B)); var a2 = Tally(A, Core(A), Me(A));
-            for (int i = 0; i < Made; i++) Is(z2[i] <= a2[i] + 1e-6 * Math.Max(1, Math.Abs(a2[i])), $"waking made more {TallyNames[i]}: {z2[i]} against {a2[i]}");
+            Me(B).Frame = s.Id; Me(B).Pos = new(0, 0, -7.35); Run(B, 61); Run(A, 61); Is(B.Systems["s1"].Awake, "the neighbour did not wake"); Is(Me(B).Credits > 20000 && Tally(B, Core(B), Me(B))[2] == 0, $"the freight hand did not call once the neighbour woke: {Me(B).Credits} cr"); var z2 = Tally(B, Core(B), Me(B)); var a2 = Tally(A, Core(A), Me(A));
+            foreach (int i in new[] { 0, 1, 3, 4, 5 }) Is(z2[i] <= a2[i] + 1e-6 * Math.Max(1, Math.Abs(a2[i])), $"waking made more {TallyNames[i]}: {z2[i]} against {a2[i]}");
             var again = World.Load(B.Save()); Is(again.Save() == World.Load(again.Save()).Save() && again.Modules.Count == B.Modules.Count && again.Rigs.Count == B.Rigs.Count, "the neighbour's ground does not load the same twice");
         });
         T("ground in every system: a rover hired at a camp on the neighbour's ground, handed in there, and fetched while its system sleeps", () =>

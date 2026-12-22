@@ -43,13 +43,14 @@ Rovers, bikes and haulers (out of the hold, driven, parked, loaded aboard, charg
 - **While its system sleeps, for the first `GroundAwake` = 24 h** (`Replay` + `Coarse`, the same span the economy is run again for):
   - a base still works itself out once a minute, by the same rules. A sleeping system's bodies stand where they were when it fell asleep, so for that minute its clock is set to now (`Daylit`) and the sun stands where it truly does, then put back (ships left drifting there keep their place by what they were near). The cost is one `Positions(now)` a minute for each sleeping system with a base;
   - an extractor's work is worked out from when it was last touched, as always;
-  - a parked rover charges; a hired one is fetched when its deposit runs out; hab locks finish cycling.
+  - a parked rover charges; a hired one is fetched when its deposit runs out; hab locks finish cycling;
+  - the freight hand waits (below).
   - So for that day a sleeping base makes exactly what an awake one would (test: two copies of one world, one with somebody in the neighbour's system and one without, agree to the last digit after 20 h).
 - **Past 24 h asleep** the ground stands still and the time is left out: bases drop it (`core.At` moves on), extractors are written down up to when it stopped (`GroundNow`, and `Rested` when the system wakes), rovers do not charge. So leaving a system asleep longer makes less than staying, never more; a stilled base also burns no rod and takes no wear, which is a pause, not a gain.
 - **Only where somebody is:** a base computer's program, and the squatters in a wreck.
 - **Renewal.** Spent rock fields and stripped wrecks give way to new ones in every system somebody is in. Home's slot turns are saved as before (`wk0`); another system's under its id (`s1/wk0`), and replayed when that system is built.
 - **Respawn.** Without a medbay you wake in a hab of yours in the system you died in, else at the nearest clinic there; never in another star's system.
-- **Freight hand.** It pays list prices (× 0.7), which are the same in every system, so it sells the same wherever the base is.
+- **Freight hand.** It sells each good at the station of the base's own system that pays best: that station's price for the lot, less the hand's cut (`FreightSells` = 0.7 of what a good fetches where it sells at its usual price), and the goods go into that station's stock. Where no station there buys a good, it pays 0.7 of list. In a sleeping system it does not call, since those books stand still and would pay stale prices; the pad keeps counting, and the hand calls in the first minute after somebody comes, at the caught-up prices.
 - **Network.** The server already sent only the current system's rovers, modules and extractors; a test now covers it.
 
 ## The jump drive (`JumpDrive` in `sim/Galaxy.cs`, play in `sim/JumpDrive.cs`)
@@ -153,13 +154,13 @@ They cover:
 - the network;
 - an autopilot trade run to the neighbour and back.
 
-`tests/GroundSys.cs` covers ground work in the neighbour: a rover out of the hold and charging, kits set down into a running base, an extractor anchored and fed; a base left asleep against one kept awake (equal for 20 h, standing still past 24 h); rover hire, hand-in, and fetching while asleep; a mined-out field renewed and saved, and squatters there; the network sending each client only its own system's ground. Shots: `gr-s1-base`, `gr-s1-rover`.
+`tests/GroundSys.cs` covers ground work in the neighbour: a rover out of the hold and charging, kits set down into a running base, an extractor anchored and fed; a base left asleep against one kept awake (equal for 20 h, the freight hand waiting and calling on waking, standing still past 24 h); rover hire, hand-in, and fetching while asleep; a mined-out field renewed and saved, and squatters there; the network sending each client only its own system's ground. Shots: `gr-s1-base`, `gr-s1-rover`.
 
 Shots: `starchart`, `jumpcharge`, `jumping`, `arrive`, `arrivesun`.
 
 ## Open
 - **Ground work in a sleeping system** stops after 24 h. A player with a base in each system has to visit to keep both going: by design for now, worth a playtest.
-- **Freight hand prices** are list prices, not the base's own system's books.
+- **Freight hand** supplies (rods, air bottles) are still bought at list price × 1.3, not from the system's books.
 - **Base computers** do not run while their system sleeps.
 - **Threads.** With systems split across clients, the client's worker threads (ground, cities) read `World.Sys`, which follows the context. That is safe while one system is shown, but it is worth a look if a host shows one system and serves another.
 - **Pose anchor.** The client's pose anchor may jump for a frame at the moment of a jump. The tunnel hides it.
