@@ -43,7 +43,7 @@ public partial class World
         {
             double burn = Math.Max(0, s.Skin - SkinMax) / 100 * SkinBurn, crush = Math.Max(0, a.p / CrushP - 1) * 4; bool tell = (_scan + IdNum(s.Id)) % 300 == 0;
             if (tell && s.Skin > SkinMax * 0.85) Say(s, s.Skin > SkinMax ? "Hull burning through. Slow down!" : "Hull overheating. Slow down or climb"); else if (tell && a.p > CrushP * 0.8) Say(s, crush > 0 ? "Hull buckling under the pressure. Climb!" : "Outside pressure near the hull's limit");
-            if (burn + crush > 0) { s.Hull = Math.Max(0, s.Hull - (burn + crush) * dt); if (s.Hull <= 0) Destroy(s, burn > crush ? $"burned up in the air of {a.body.Name}" : $"was crushed by the air of {a.body.Name}"); }
+            if (burn + crush > 0) { s.Hull = Math.Max(0, s.Hull - (burn + crush) * dt); if (s.Hull <= 0) Destroy(s, burn > crush ? $"burned up in the air of {a.body.Name}" : $"was crushed by the air of {a.body.Name}", true); }
         }
         return s.Rot * pull;
     }

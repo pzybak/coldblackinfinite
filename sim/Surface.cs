@@ -73,6 +73,6 @@ public partial class World
         if (worst <= 0) return; var vt = s.Vel - gv + wn * worst; s.Vel += wn * (worst * (wet ? 1 : 1.25)) - vt.Norm() * Math.Min(vt.Length, wet ? vt.Length * 0.03 + worst * 0.4 : worst * 0.4);   /* a bounce, and the ground drags along the hull */
         if (wet) s.AngVel = s.AngVel * 0.95 + s.Rot.Inv() * (s.Rot * D3.Up).Cross(up) * 0.05;   /* she floats, and comes level */
         else s.AngVel += new D3(_r.Range(-1, 1), _r.Range(-1, 1), _r.Range(-1, 1)) * Math.Min(1.2, worst * 0.03);
-        if (worst > 2.5) { var e = worst * worst / 900; var from = s.Rot.Inv() * -wn; s.Impact(wp + from * 2, e, $"struck the {what} of {b.Name} at {worst:0.0} m/s", Now, ref _r); Event("crash", s.Id, Math.Min(1, worst / 25)); foreach (var p in Aboard(s)) if (worst > 9) { Hurt(p, "torso", (worst - 9) * 2.2, "a crash"); Hurt(p, "head", (worst - 9) * 1.2, "a crash"); } if (s.Hull <= 0) Destroy(s, $"flew into the {what} of {b.Name} at {worst:0} m/s"); }
+        if (worst > 2.5) { var e = worst * worst / 900; var from = s.Rot.Inv() * -wn; s.Impact(wp + from * 2, e, $"struck the {what} of {b.Name} at {worst:0.0} m/s", Now, ref _r); Event("crash", s.Id, Math.Min(1, worst / 25)); foreach (var p in Aboard(s)) if (worst > 9) { Hurt(p, "torso", (worst - 9) * 2.2, "a crash"); Hurt(p, "head", (worst - 9) * 1.2, "a crash"); } if (s.Hull <= 0) Destroy(s, $"flew into the {what} of {b.Name} at {worst:0} m/s", true); }
     }
 }

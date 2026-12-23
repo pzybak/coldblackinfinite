@@ -9,7 +9,7 @@ public partial class World
     {
         var was = _here; _here = Systems[StarSystem.Home];   /* everybody starts at home, whoever is looking where */
         int nth = Players.Count; string id; do id = "p" + ++nth; while (Who(id) != null); var home = Site(Sys.Ref("st0"))!;
-        var ship = Ship.New($"ship{_nextShip++}", "Kestrel"); ship.Owner = id; var (pos, vel) = SiteNow[home.Id]; var at = new D3(900, 1700, 3600);
+        var ship = Ship.New($"ship{_nextShip++}", "Kestrel"); ship.Paid = KestrelWorth; ship.Owner = id; var (pos, vel) = SiteNow[home.Id]; var at = new D3(900, 1700, 3600);
         for (int i = 0; i < 400; i++) { at = Quat.Axis(D3.Up, i * 2.399963) * new D3(900, 1700, 3600 + i * 6); if (!Ships.Any(s => !s.Destroyed && s.Dock == DockState.Free && (s.Pos - pos - at).Length < 200)) break; }
         ship.Pos = pos + at; ship.Vel = ship.RefVel = vel; ship.Rot = Quat.Look(pos - ship.Pos, D3.Up) * Quat.Axis(D3.Up, 0.5); ship.Target = home.Id;
         // the state the tow left it in: put to sleep at the yard, let go short of the station, and cold
