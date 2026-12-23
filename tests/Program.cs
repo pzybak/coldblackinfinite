@@ -1520,7 +1520,7 @@ T("version 1 saves load with every address filled in", () =>
     var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Ships[0]; p.Name = "st0"; w.Players[0].Jobs.Add(w.Econ.St("home/st0").Board[0]); w.Mined["home/fd0ore1"] = 3; w.Charted.Add("home/fd0"); w.Drops.Add(new() { Id = 9, Frame = "home/wk1", Items = new() { ["steel"] = 1 }, Expires = 1e9 }); w.Raiders.Clear(); /* nobody lived in wrecks then */ p.AtTerminal = false; p.TermAt = "home/wk0"; s.Target = "home/b2";
     Empty(w); var now = w.Save(); var bn = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(Before(now))!; bn["Version"] = 1; /* only the save's own version: a terminal keeps a "Version" too */ var old = System.Text.RegularExpressions.Regex.Replace(bn.ToJsonString(World.Json), "\"home/c(\\d+)\"", "$1").Replace("\"home/", "\""); Is(!old.Contains("home/") && old != now, "not an old save");
     var v = World.Load(old); Is(v.Save() == now, "differs from a save made today"); Is(v.Players[0].Name == "st0" && v.Players[0].Frame == s.Id, "touched something that is not a place"); Run(v, 5); Run(w, 5); Is(v.Save() == w.Save(), "diverged");
-    try { World.Load(now.Replace("\"Version\":5", "\"Version\":6")); } catch (InvalidDataException) { return; } Is(false, "loaded a save from the future");
+    try { World.Load(now.Replace($"\"Version\":{SaveData.Current}", $"\"Version\":{SaveData.Current + 1}")); } catch (InvalidDataException) { return; } Is(false, "loaded a save from the future");
 });
 Console.WriteLine("more than one player");
 T("everybody has their own debt, contracts and ship", () =>
@@ -1726,6 +1726,8 @@ Console.WriteLine("syndicate roles, treasury and bases"); SynTreasuryTests.All(T
 Console.WriteLine("finds"); FindsTests.All(T, Is);
 Console.WriteLine("sensors and trade planning"); SensorsTests.All(T, Is); Console.WriteLine("ship combat"); CombatTests.All(T, Is); Console.WriteLine("computer ships that fight"); HostileTests.All(T, Is); Console.WriteLine("insurance, ship loss and rescue"); CoverTests.All(T, Is); Console.WriteLine("players lying in wait and bounties"); BountyTests.All(T, Is);
 Console.WriteLine("ship financing"); FinancingTests.All(T, Is);
+Console.WriteLine("the fleet away: stored parts, ships sent for, insurance anywhere"); FleetTests.All(T, Is);
+Console.WriteLine("emblems and chat"); CommsTests.All(T, Is);
 Console.WriteLine("engine room"); EngineerTests.All(T, Is);
 Console.WriteLine("ground in every system"); GroundSysTests.All(T, Is);
 Console.WriteLine("rough moons"); RoughDriveTests.All(T, Is);

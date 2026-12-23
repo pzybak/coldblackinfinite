@@ -14,6 +14,8 @@ public partial class Hud : Control
     public override void _Process(double d) => _now += d;
     public void Msg(string t, bool ship = false) { if (_msg.Count > 0 && _msg[^1].t == t && _now - _msg[^1].at < 3) return; _msg.Add((t, _now, ship)); if (_msg.Count > 6) _msg.RemoveAt(0); }
     readonly List<(string who, string t, double at, bool mine, bool syn)> _chat = new(); /// <summary>Somebody said something: name, new line, words. On the syndicate's channel the name is in its colour.</summary>
+    /// <summary>What has been said since joining, oldest first.</summary>
+    public IReadOnlyList<(string who, string t, double at, bool mine, bool syn)> ChatLog => _chat;
     public void Heard(string t, bool mine, bool syn = false) { int i = t.IndexOf('\n'); _chat.Add((i < 0 ? "" : t[..i], t[(i + 1)..], _now, mine, syn)); if (_chat.Count > 60) _chat.RemoveAt(0); } public void Forget() { _chat.Clear(); _msg.Clear(); _taskAt = -99; _rText = ""; }
     void Chat(float H)
     {

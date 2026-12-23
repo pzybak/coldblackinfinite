@@ -1,7 +1,7 @@
 namespace ColdBlack.Sim;
 
 /// <summary>A lasting group of players: a name, its owner and members with their roles, the players asked to join, the places its members have marked on everybody's chart, and its treasury with the ledger every member can read (sim/Treasury.cs).</summary>
-public class Syndicate
+public partial class Syndicate
 {
     public string Id = "", Name = ""; public double Founded;
     /// <summary>The owner (who founded it, or took the place over), holding every permission (<see cref="Perm.All"/>), and the member they named to take over after them, or empty.</summary>
@@ -122,7 +122,7 @@ public partial class World
                     if (y != null) { Tell(p, "You are in a syndicate already. Leave it first"); return; } var name = SynName(c.S); if (name.Length < 2) { Tell(p, "A syndicate needs a name"); return; }
                     if (Syndicates.Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase))) { Tell(p, $"There is a syndicate called {name} already"); return; } if (Syndicates.Count >= MaxSyndicates) return;
                     int n = 1; while (Syndicates.Any(x => x.Id == "y" + n) || Modules.Any(m => m.Owner == "y" + n) || Rigs.Any(r => r.Owner == "y" + n)) n++;   /* never an id a dissolved syndicate's things could still carry */
-                    var s = new Syndicate { Id = "y" + n, Name = name, Founded = Now, Owner = p.Id }; s.Members.Add(new() { Id = p.Id, Since = Now }); Syndicates.Add(s); foreach (var x in Syndicates) x.Asked.Remove(p.Id); Resyn();
+                    var s = new Syndicate { Id = "y" + n, Name = name, Founded = Now, Owner = p.Id, Emblem = Emblems.Default(name) }; s.Members.Add(new() { Id = p.Id, Since = Now }); Syndicates.Add(s); foreach (var x in Syndicates) x.Asked.Remove(p.Id); Resyn();
                     Tell(p, $"{name} founded. You are its owner"); break;
                 }
             case "invite":
@@ -150,6 +150,7 @@ public partial class World
             case "dissolve": if (y != null && y.Owner == p.Id && c.S == "yes") Dissolve(y, $"{p.Name} dissolved the syndicate"); break;
             case "share": p.SynCrew = c.N != 0; Tell(p, p.SynCrew ? "Your syndicate may come aboard and use your ships, rovers and machines, and build at your bases" : "Only your crew may use your ships and machines now"); break;
             case "say": SynChat(p, c.S); break;
+            case "emblem": SetEmblem(p, y, c.S); break;   /* sim/Emblems.cs */
             case "ping": Mark(p, y, c.Id, false); break;
             case "waypoint": if (y != null && Can(y, p.Id, Perm.Marks)) Mark(p, y, c.Id, true, c.S); break;
             case "unmark": Unmark(p, y, c.N); break;

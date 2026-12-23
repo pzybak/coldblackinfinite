@@ -27,7 +27,7 @@ static class CoverTests
 
     public static void All(Action<string, Action> T, Action<bool, string> Is)
     {
-        T("insurance: a week of cover bought at the credit office for a ship docked there, renewed on from its end, worth what she and her parts cost, and kept across a save and load", () =>
+        T("insurance: a week of cover bought at a credit office for a ship docked there or anywhere, renewed on from its end, worth what she and her parts cost, and kept across a save and load", () =>
         {
             var (w, p, s) = Docked(); Is(s.Paid == World.KestrelWorth && World.Insurable(s) == World.KestrelWorth, $"a starter Kestrel insurable for {World.Insurable(s)}, paid {s.Paid}");
             Trade(w, p, "weapon", "autocannon", 0); Is(s.Guns[0] == "autocannon" && s.Paid == World.KestrelWorth + 4800, $"fitting a gun: paid {s.Paid}");
@@ -36,7 +36,7 @@ static class CoverTests
             Is(Math.Abs(x!.Until - (w.Now + World.CoverTerm)) < 1 && x.Station == "home/st0" && x.Guns[0] == "autocannon" && x.Excess == (int)Math.Ceiling(value * World.CoverExcess), $"term to {x.Until - w.Now:0}, at {x.Station}");
             double until = x.Until; Run(w, 2); Trade(w, p, "insure", s.Id); Is(p.Policies.Count == 1 && Math.Abs(World.PolicyOn(p, s.Id)!.Until - (until + World.CoverTerm)) < 1e-6, "a renewal did not run on from the end of the term");
             var v = World.Load(w.Save()); var y = World.PolicyOn(v.Players[0], s.Id); Is(y != null && y.Value == x.Value && y.Until == World.PolicyOn(p, s.Id)!.Until && y.Guns[0] == "autocannon" && y.Station == x.Station && v.Ships[0].Paid == s.Paid, "lost in a save");
-            Out(w, p, s); int c1 = p.Credits; Trade(w, p, "insure", s.Id); Is(p.Credits == c1, "insured from out in space"); p.Policies.Clear(); w.ToClinic(p, "home/st1"); Trade(w, p, "insure", s.Id); Is(p.Policies.Count == 0 && p.Credits == c1, "insured at another station than hers");
+            Out(w, p, s); int c1 = p.Credits; Trade(w, p, "insure", s.Id); Is(p.Credits == c1, "insured from out in space"); p.Policies.Clear(); w.ToClinic(p, "home/st1"); Trade(w, p, "insure", s.Id); Is(World.PolicyOn(p, s.Id) is { Station: "home/st1" } && p.Credits < c1, "not insured from another station than hers, she out in space (since 23 December a ship is insured wherever she is: tests/Fleet.cs)");
         });
         T("insurance: lost with a policy, the same ship is rebuilt at the policy's station for the excess, fitted as insured: not the cargo, not what was fitted later, not what was taken off", () =>
         {

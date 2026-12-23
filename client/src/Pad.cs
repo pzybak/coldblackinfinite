@@ -41,8 +41,10 @@ public partial class Pad : Node
     Vector2 _gridDir; float _gridWait; readonly HashSet<JoyButton> _dpad = new();   /* kept from the events: the engine only knows what a connected pad holds */
     Vector2 DpadDir() => new((_dpad.Contains(JoyButton.DpadRight) ? 1 : 0) - (_dpad.Contains(JoyButton.DpadLeft) ? 1 : 0), (_dpad.Contains(JoyButton.DpadDown) ? 1 : 0) - (_dpad.Contains(JoyButton.DpadUp) ? 1 : 0));
     static Vector2 Dir(JoyButton b) => b switch { JoyButton.DpadUp => Vector2.Up, JoyButton.DpadDown => Vector2.Down, JoyButton.DpadLeft => Vector2.Left, _ => Vector2.Right };
+    bool _lt, _rt;   /* the triggers step through the hub's tabs, as Q and E do */
     public override void _Process(double delta)
     {
+        if (M.Ui != null) { bool l = Input.GetJoyAxis(Dev, JoyAxis.TriggerLeft) > 0.6f, r = Input.GetJoyAxis(Dev, JoyAxis.TriggerRight) > 0.6f; if (M.Ui.InHub && On) { if (l && !_lt) M.Ui.HubStep(-1); if (r && !_rt) M.Ui.HubStep(1); } _lt = l; _rt = r; }
         if (M.Ui == null || !M.Ui.InGrid || !On) { _gridDir = Vector2.Zero; return; }
         var d = DpadDir();
         if (d == Vector2.Zero) { var s = Stick(false); if (s.Length() > 0.55f) d = Mathf.Abs(s.X) > Mathf.Abs(s.Y) ? new(Mathf.Sign(s.X), 0) : new(0, Mathf.Sign(s.Y)); }

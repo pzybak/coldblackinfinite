@@ -18,7 +18,9 @@ public static class Perm
     public const int Roles = 128;
     /// <summary>Giving a syndicate base back out to a member.</summary>
     public const int BaseOut = 256;
-    public const int All = 511;
+    /// <summary>Changing the syndicate's emblem.</summary>
+    public const int Emblem = 512;
+    public const int All = 1023;
 }
 
 /// <summary>Who a syndicate setting gives a permission to.</summary>
@@ -40,11 +42,12 @@ public partial class World
 {
     /// <summary>How long an owner may be away before the place passes to the heir or the next in line, seconds.</summary>
     public const double OwnerAway = 14 * 86400;
-    /// <summary>The settings the owner controls, the permission each gives and who has it in a new syndicate: invites by every member; removing members, managing bases, giving bases out and taking others' marks off the chart by the owner only; taking base stock by every member.</summary>
+    /// <summary>The settings the owner controls, the permission each gives and who has it in a new syndicate: invites by every member; removing members, managing bases, giving bases out and taking others' marks off the chart and changing the emblem by the owner only; taking base stock by every member.</summary>
     public static readonly (string key, int flag, int start, string what)[] Settings =
     {
         ("invite", Perm.Invite, Level.Members, "invite players"), ("remove", Perm.Remove, Level.Owner, "remove members"), ("bases", Perm.Bases, Level.Owner, "rearrange or remove modules at syndicate bases, keep who may come onto them, take in bases offered"),
         ("baseout", Perm.BaseOut, Level.Owner, "give a syndicate base back out to a member"), ("marks", Perm.Marks, Level.Owner, "set lasting waypoints and delete others' marks"), ("stock", Perm.Stock, Level.Members, "take the stock out of syndicate bases"),
+        ("emblem", Perm.Emblem, Level.Owner, "change the emblem"),
     };
     public static Dictionary<string, int> StartLevels() => Settings.ToDictionary(s => s.key, s => s.start);
     /// <summary>What a member of a syndicate may do: every flag for the owner; else the flags of the roles they hold and of every setting that reaches them; nothing for somebody not in it.</summary>
