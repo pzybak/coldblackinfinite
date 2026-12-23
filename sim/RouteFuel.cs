@@ -5,6 +5,7 @@ public partial class StarSystem
     /// <summary>A system's worlds and what kind of place it is (<see cref="Settled"/>), worked out the way <see cref="Generated"/> starts, without its stations, camps, cities or wrecks.</summary>
     public static StarSystem Sketch(Star star)
     {
+        if (star.Id == ColdBlack.Sim.Hole.Id) return ColdBlack.Sim.Hole.System(star.Seed, star, true);
         var r = new Rng(Rng.Hash(star.Seed, "system")); Word(ref r); var s = new StarSystem { Id = star.Id, Seed = star.Seed, Name = star.Name, Sun = star.Kind, Owners = OwnersOf(star) };
         Worlds(s, star.Kind, ref r); Air.Fill(s); var q = new Rng(Rng.Hash(star.Seed, "settled")); s.Character = CharacterOf(s, star, ref q); return s;
     }
@@ -15,7 +16,7 @@ public partial class StarSystem
     /// <summary>Whether a ship can fill her tanks at this star: whether its system has a station in orbit (any station sells fuel). Worked out from the first rolls of its making, without building it; home and the first neighbour by building them.</summary>
     public static bool Fuelled(Star star)
     {
-        if (star.Id is Home or Galaxy.Neighbour) return Generate(star.Seed, star.Id).Sites.Any(x => x.Def == "station" && x.Ground == "");
+        if (star.Id == ColdBlack.Sim.Hole.Id) return false; if (star.Id is Home or Galaxy.Neighbour) return Generate(star.Seed, star.Id).Sites.Any(x => x.Def == "station" && x.Ground == "");
         var s = Sketch(star); if (s.Character == Settled.Empty || s.Bodies.All(b => b.Kind == BodyKind.Star)) return false; var r = new Rng(Rng.Hash(star.Seed, "stations")); return Plan(s, ref r).plan.Count > 0;
     }
 }

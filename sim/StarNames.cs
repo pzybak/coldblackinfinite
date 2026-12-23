@@ -32,7 +32,7 @@ public sealed partial class Galaxy
             long s = p * inv % Names, sx = s / Sectors - Sectors / 2, sz = s % Sectors - Sectors / 2; if (s >= (long)Sectors * Sectors) continue;
             int n = (m.Groups[2].Value.ToUpperInvariant()[0] - 'A') * 676 + (m.Groups[3].Value.ToUpperInvariant()[0] - 'A') * 26 + (m.Groups[4].Value.ToUpperInvariant()[0] - 'A'); if (n >= Sector * Sector) continue;
             if (!int.TryParse(m.Groups[5].Value, out int y) || !int.TryParse(m.Groups[6].Value, out int k)) continue; int x = (int)(sx * Sector + n / Sector), z = (int)(sz * Sector + n % Sector); y -= YCells;
-            if (k >= 4094) { foreach (var f in _fixed) if (f.Catalog.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)) return f; continue; }
+            if (k >= ColdBlack.Sim.Hole.CatalogNo) { foreach (var f in _fixed) if (f.Catalog.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)) return f; continue; }
             if (Inside(x, y, z) && Get(IdOf(x, y, z, k)) is { } star) return star;
         }
         return null;
@@ -78,6 +78,7 @@ public sealed partial class Galaxy
     {
         var l = new List<Star>(); var t = text.Trim(); if (t.Length == 0) return l;
         if (Get(t) is { } byId) l.Add(byId); if (FromCatalog(t) is { } byCat && !l.Contains(byCat)) l.Add(byCat); if (l.Count > 0) return l;
+        if (t.Length >= 3 && (Hole.Name.StartsWith(t, StringComparison.OrdinalIgnoreCase) || ("the " + Hole.Name).Equals(t, StringComparison.OrdinalIgnoreCase) || t.Equals("black hole", StringComparison.OrdinalIgnoreCase) || t.Equals("galactic core", StringComparison.OrdinalIgnoreCase))) l.Add(Hole);   /* everybody knows the black hole's name */
         var lo = t.ToLowerInvariant(); var idx = NameIndex(); var ids = idx.TryGetValue(lo, out var exact) ? exact.ToList() : new List<string>();
         if (ids.Count < most) foreach (var (k, v) in idx) if (k != lo && k.StartsWith(lo, StringComparison.Ordinal)) ids.AddRange(v);
         foreach (var id in ids) if (Get(id) is { } s) l.Add(s);

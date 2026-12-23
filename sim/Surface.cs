@@ -23,7 +23,7 @@ public partial class World
     /// <summary>The landable body whose ground frame a point is in, or -1.</summary>
     public int Over(D3 pos) { for (int i = 1; i < Sys.Bodies.Count; i++) { var b = Sys.Bodies[i]; if (b.Landable && (BodyNow[i] - pos).Length - b.R < FrameTop(b)) return i; } return -1; }
     /// <summary>How close to a body supercruise may go, above its mean radius.</summary>
-    public double ScFloorOf(int i) { var b = Sys.Bodies[i]; return b.Kind == BodyKind.Star ? b.R * 0.12 : Floor0(b); }
+    public double ScFloorOf(int i) { var b = Sys.Bodies[i]; return b.Kind == BodyKind.Star ? b.R * (i == 0 && Sys.Hole ? Hole.Floor : 0.12) : Floor0(b); }
     /// <summary>Fastest supercruise allowed at a height above a body's floor.</summary>
     static double ScLimit(Body b, double above) => b.Kind == BodyKind.Star ? Math.Max(30000, above / 5) : Math.Max(ScLow, above * ScRate);
     /// <summary>Radius of what a ship would hit under a point: the ground there for a landable body, the sphere for anything else.</summary>

@@ -56,7 +56,7 @@ public partial class World
         s.Pos += s.Vel * dt; _grav.Remove(s.Id);
     }
     /// <summary>Gives a ship the speed that keeps it up: a circular orbit, as near as possible to the way it is facing.</summary>
-    void Orbit(Ship s, int body, D3 centre, D3 facing) { var r = s.Pos - centre; var n = r.Norm(); var t = facing - n * facing.Dot(n); t = t.Length < 0.05 ? n.Perp() : t.Norm(); s.Vel = s.RefVel = Sys.BodyVel(body, Now) + t * Math.Sqrt(Sys.Bodies[body].Mu / r.Length); }
+    void Orbit(Ship s, int body, D3 centre, D3 facing) { var r = s.Pos - centre; var n = r.Norm(); var t = facing - n * facing.Dot(n); t = t.Length < 0.05 ? n.Perp() : t.Norm(); s.Vel = s.RefVel = Sys.BodyVel(body, Now) + t * (body == 0 && Sys.Hole ? Hole.Orbit(r.Length) : Math.Sqrt(Sys.Bodies[body].Mu / r.Length)); }
 
     /// <summary>What anybody may do aboard somebody else's ship: move about, leave, and help put out a fire or close a leak.</summary>
     static bool Open(string key, Fixture? x) => key.StartsWith("fire") || key.StartsWith("fault") || x?.Kind is Fx.Log or Fx.Reactor or Fx.Battery;

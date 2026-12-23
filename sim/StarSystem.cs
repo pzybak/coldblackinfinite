@@ -123,11 +123,13 @@ public partial class StarSystem
     D3 SiteRel(SiteDef s, double t) => Orbit(Bodies[s.Body].Mu, s.Sma, 0, s.Incl, s.Lan, 0, s.M0, t);
     public D3 SiteVel(SiteDef s, double t) => BodyVel(s.Body, t) + (SiteRel(s, t + 0.05) - SiteRel(s, t - 0.05)) / 0.1;
 
+    /// <summary>The pull of a black hole at body 0 toward it along d (from the point to the hole): GM/(r − rs)², Paczyński and Wiita's stand-in for Einstein's, so close in there is a last stable orbit (3 rs) and inside it a ship falls in. Far out it is Newton's.</summary>
+    D3 HolePull(D3 d) { double l = d.Length, q = Math.Max(l - Bodies[0].R, Bodies[0].R * 0.02); return d * (Bodies[0].Mu / (q * q * Math.Max(l, 1))); }
     /// <summary>Gravity from every body, given their positions at this instant.</summary>
     public D3 Gravity(D3 p, D3[] pos)
     {
         var a = D3.Zero;
-        for (int i = 0; i < Bodies.Count; i++) { var d = pos[i] - p; var r2 = Math.Max(d.LengthSq, Bodies[i].R * Bodies[i].R * 0.25); a += d * (Bodies[i].Mu / (r2 * Math.Sqrt(r2))); }
+        for (int i = 0; i < Bodies.Count; i++) { var d = pos[i] - p; if (i == 0 && Hole) { a += HolePull(d); continue; } var r2 = Math.Max(d.LengthSq, Bodies[i].R * Bodies[i].R * 0.25); a += d * (Bodies[i].Mu / (r2 * Math.Sqrt(r2))); }
         return a;
     }
     public D3[] Positions(double t) { var p = new D3[Bodies.Count]; for (int i = 0; i < p.Length; i++) { var b = Bodies[i]; p[i] = b.Parent < 0 ? D3.Zero : p[b.Parent] + Orbit(Bodies[b.Parent].Mu, b.Sma, b.Ecc, b.Incl, b.Lan, b.Argp, b.M0, t); } return p; }

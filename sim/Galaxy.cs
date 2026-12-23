@@ -16,7 +16,7 @@ public sealed record Star(string Id, string Name, D3 Ly, ulong Seed)
 
 /// <summary>Layer 0 of the galaxy model: the stars, where they are, what they are and whose space they lie in, all from the world's seed. Nothing here is saved.
 /// The galaxy is a disc of tens of billions of stars (<see cref="Density"/>), made only where somebody looks: space is cut into cubes of <see cref="Cell"/> light years, and the stars of a cube are rolled from its own hash when something first asks what is there (<see cref="InCell"/>, <see cref="Near(D3, double)"/>). A star's id names its cube, so <see cref="Get"/> finds any star without making the rest.
-/// Two stars are fixed: home, which keeps the world's own seed, and the first neighbour "s1", which keeps the place, seed and name it had when the galaxy had only two stars, so old saves still find it.</summary>
+/// Three stars are fixed: home, which keeps the world's own seed, the first neighbour "s1", which keeps the place, seed and name it had when the galaxy had only two stars, so old saves still find it, and the black hole at the middle (<see cref="Hole"/>).</summary>
 public sealed partial class Galaxy
 {
     /// <summary>How far, in light years, the first neighbour lies from home: inside the reach of every hull, empty or full (see <see cref="JumpDrive.Range"/>).</summary>
@@ -40,7 +40,7 @@ public sealed partial class Galaxy
         double a = r.Range(0, Math.Tau), d = r.Range(NearLo, NearHi), z = r.Range(-0.15, 0.15); var at = new D3(DMath.Cos(a), z, DMath.Sin(a)).Norm() * d;   /* the first neighbour's place, rolled as it always was */
         var ns = SystemSeed(world, Neighbour);
         Shape(); Lay();
-        Home = Fixed(StarSystem.Home, world, D3.Zero); Next = Fixed(Neighbour, ns, at); _fixed = new[] { Home, Next };
+        Home = Fixed(StarSystem.Home, world, D3.Zero); Next = Fixed(Neighbour, ns, at); Hole = MakeHole(world); _fixed = new[] { Home, Next, Hole };
     }
     Star Fixed(string id, ulong seed, D3 at) { var (ix, iy, iz) = CellOf(at); var r = new Rng(Rng.Hash(seed, "system")); StarSystem.Word(ref r); double m = r.Int(350, 1400) / 1000.0; return new(id, NameOf(seed), at, seed) { Kind = StarKind.Rolled(m), Claim = id == StarSystem.Home ? HomeClaim : ClaimAt(at), Catalog = CatalogName(ix, iy, iz, 4095 - (id == StarSystem.Home ? 0 : 1)) }; }
 
@@ -72,7 +72,7 @@ public sealed partial class Galaxy
     /// <summary>A star by id, made if it has not been: home, the first neighbour, or any made star. Null for an id that names no star.</summary>
     public Star? Get(string id)
     {
-        if (id == StarSystem.Home) return Home; if (id == Neighbour) return Next; if (_byId.TryGetValue(id, out var got)) return got; if (Parse(id) is not { } c || !Inside(c.x, c.y, c.z)) return null;
+        if (id == StarSystem.Home) return Home; if (id == Neighbour) return Next; if (id == ColdBlack.Sim.Hole.Id) return Hole; if (_byId.TryGetValue(id, out var got)) return got; if (Parse(id) is not { } c || !Inside(c.x, c.y, c.z)) return null;
         foreach (var s in InCell(c.x, c.y, c.z)) if (s.Id == id) { if (_byId.Count > 100000) _byId.Clear(); _byId[id] = s; return s; } return null;
     }
     /// <summary>Stars asked for by id, kept without a lock: the drive asks for its route's ends every tick.</summary>
@@ -92,7 +92,7 @@ public sealed partial class Galaxy
     public Star? Make(int x, int y, int z, int k)
     {
         var r = new Rng(Rng.Hash(Seed, (ulong)Key(x, y, z), (ulong)k + 1)); var at = new D3((x + r.Unit()) * Cell, (y + r.Unit()) * Cell, (z + r.Unit()) * Cell);
-        if ((at - D3.Zero).Length < MinSep || Next != null && (at - Next.Ly).Length < MinSep) return null;
+        if ((at - D3.Zero).Length < MinSep || Next != null && (at - Next.Ly).Length < MinSep || (at - Centre).LengthSq < ColdBlack.Sim.Hole.Clear * ColdBlack.Sim.Hole.Clear) return null;   /* nothing made on top of the black hole at the middle */
         var id = IdOf(x, y, z, k); var seed = SystemSeed(World, id); Shape(at, out double arm, out double core); var kind = StarKind.Roll(ref r, arm, core); var claim = ClaimAt(at); var cat = CatalogName(x, y, z, k);
         return new(id, claim.IsWild ? cat : ProperName(seed), at, seed) { Kind = kind, Claim = claim, Catalog = cat };
     }

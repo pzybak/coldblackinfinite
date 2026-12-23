@@ -34,7 +34,7 @@ public partial class World
     /// <summary>What the air does to a ship in one tick: the pull of drag, as an acceleration in world axes, with the skin's heat and the hull's strain brought up to date. Nose first she slips through it; belly or side first it stops her.</summary>
     D3 AirDrag(Ship s, double dt)
     {
-        if (AirAt(s) is not { rho: > 0 } a) { s.Push = 0; s.Skin += (250 - s.Skin) * Math.Min(1, dt / 12); return D3.Zero; }
+        if (AirAt(s) is not { rho: > 0 } a) { s.Push = 0; if (!Sys.Hole) s.Skin += (250 - s.Skin) * Math.Min(1, dt / 12); return D3.Zero; }   /* by the black hole its disc keeps the hull hot (sim/Hole.cs) */
         double v = a.through.Length, rho = a.rho; s.Push = 0.5 * rho * v * v; var l = s.Rot.Inv() * a.through; var area = s.H.DragArea; double m = s.H.Mass * 1250; /* cargo and fuel aboard */ D3 pull = D3.Zero;
         for (int k = 0; k < 3; k++) { double c = 0.5 * rho * v * area[k] / m * dt; pull = pull.With(k, -l[k] * (c / (1 + c)) / dt); }   /* worked out as at the end of the tick, so thick air stops her instead of throwing her back */
         // the skin goes to whichever is cooler: the air squeezed to a stop against it, or the balance between the heat coming in and what glows away again

@@ -35,14 +35,14 @@ public partial class World
     {
         var s = Stars.Get(v.Star); if (s == null) return 0; Discovered.TryGetValue(v.Star, out var d);
         int worlds = v.Seen.Count(i => d == null || !d.Seen.Contains(i)), ground = v.Landed.Count(i => d == null || !d.Landed.Contains(i));
-        int detail = v.Detail.Count(i => d == null || !d.Detail.Contains(i)); double pay = (d == null ? ChartPay : ChartPay * ChartedShare) + worlds * WorldPay + ground * LandPay + v.Caches * CachePay + detail * DetailPay; return (int)Math.Round(pay * (1 + (s.Ly - Stars.Home.Ly).Length * PayPerLy) / 10) * 10;
+        int detail = v.Detail.Count(i => d == null || !d.Detail.Contains(i)); double pay = (d == null ? ChartPay : ChartPay * ChartedShare) + (v.Star == Hole.Id ? (d == null ? Hole.Pay : Hole.Pay * ChartedShare) : 0) + worlds * WorldPay + ground * LandPay + v.Caches * CachePay + detail * DetailPay; return (int)Math.Round(pay * (1 + (s.Ly - Stars.Home.Ly).Length * PayPerLy) / 10) * 10;
     }
     Survey SurveyOf(Player p, string star) { var v = p.Surveys.FirstOrDefault(x => x.Star == star); if (v == null) { v = new Survey { Star = star, At = Now }; p.Surveys.Add(v); } return v; }
 
     /// <summary>On arriving in a system: an uncharted one starts a survey, and the first time this pilot has seen it says so.</summary>
     void Arrived(Ship s)
     {
-        if (Mirror || Who(s.Owner) is not { } p) return; bool charted = ChartedStar(s.SysId); if (charted && !Surveying(p, s.SysId)) return; bool fresh = p.Surveys.All(x => x.Star != s.SysId); SurveyOf(p, s.SysId);   /* a guild survey job surveys a system charted since it was taken */
+        if (Mirror || Who(s.Owner) is not { } p) return; if (Sys.Hole) HoleHello(s); bool charted = ChartedStar(s.SysId); if (charted && !Surveying(p, s.SysId)) return; bool fresh = p.Surveys.All(x => x.Star != s.SysId); SurveyOf(p, s.SysId);   /* a guild survey job surveys a system charted since it was taken */
         if (fresh && !charted) Event("discover", p.Id, 0, StarOf(s.SysId).Name);
     }
     /// <summary>Every second in each running system: owned ships in an uncharted system scan the worlds they pass and survey those they set down on.</summary>

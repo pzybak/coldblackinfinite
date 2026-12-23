@@ -98,7 +98,7 @@ public partial class World
     void Drop(Ship s, bool hard)
     {
         if (Mirror) return;
-        s.Super = Sc.Off; s.ScCharge = 0; s.Skin = 250; var f = s.Rot * D3.Forward; var near = Nearest(s.Pos, 60000);
+        s.Super = Sc.Off; s.ScCharge = 0; if (!Sys.Hole) s.Skin = 250; var f = s.Rot * D3.Forward; var near = Nearest(s.Pos, 60000);
         if (near != null) s.RefVel = SiteNow[near.Id].vel;
         else if (Over(s.Pos) is var gb and >= 0) s.RefVel = SurfaceVel(gb, s.Pos, Now);   /* low over the ground: come out moving with it */
         else
@@ -115,6 +115,7 @@ public partial class World
         if (s.Destroyed) return; s.Safe = Mirror || Who(s.Owner) is { God: true }; if (s.Jumping > 0 && JumpStep(s, dt)) { s.Felt = D3.Zero; s.Warn = null; return; } if (s.Dock != DockState.Free || s.Super == Sc.On) s.Warn = null;
         if (s.Landed) { OnGround(s, dt); return; }
         if (s.Dock != DockState.Free) { Docking(s, dt); return; }
+        if (Sys.Hole) { HoleStep(s, dt); if (s.Destroyed) return; }   /* the black hole's heat, light and horizon (sim/Hole.cs) */
         Legs(s, dt); bool power = s.D("flight").Powered; if (!power) { s.Autopilot = 0; s.CpuControl = false; }
         var near = Nearest(s.Pos, 40000); s.Ref = near?.Name ?? "free-fall frame";
         if (s.Autopilot > 0 && power) { Pilot(s, near, dt); if (near?.Def == "station" && s.Super == Sc.Off && s.ApNote != "Descending to pad" && (s.Pos - SiteNow[near.Id].pos).Length < 1200) _apVel = Traffic(s, _apVel, near, !s.ApNote.StartsWith("Clearing") && !s.ApNote.StartsWith("Going round")); }   /* near any station, coming, going or passing: give way */
@@ -306,7 +307,7 @@ public partial class World
 
     void Collide(Ship s, SiteDef? near, double dt)
     {
-        for (int i = 0; i < Sys.Bodies.Count; i++) if (Sys.Bodies[i].Landable) { Ground(s, i); if (s.Destroyed) return; } else if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R * (Air.Giant(Sys.Bodies[i]) ? 0.97 : 1)) { if (s.Safe) { var up = (s.Pos - BodyNext[i]).Norm(); s.Pos = BodyNext[i] + up * (Sys.Bodies[i].R * 1.001); s.Vel = Sys.BodyVel(i, Now) + up * 50; _grav.Remove(s.Id); return; } Destroy(s, $"flew into {Sys.Bodies[i].Name}", true); return; }
+        for (int i = 0; i < Sys.Bodies.Count; i++) if (Sys.Bodies[i].Landable) { Ground(s, i); if (s.Destroyed) return; } else if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R * (Air.Giant(Sys.Bodies[i]) ? 0.97 : 1)) { if (s.Safe) { var up = (s.Pos - BodyNext[i]).Norm(); s.Pos = BodyNext[i] + up * (Sys.Bodies[i].R * 1.001); s.Vel = Sys.BodyVel(i, Now) + up * 50; _grav.Remove(s.Id); return; } Destroy(s, i == 0 && Sys.Hole ? $"fell through the event horizon of the {Sys.Bodies[i].Name}" : $"flew into {Sys.Bodies[i].Name}", true); return; }
         if (near == null) return; var def = DefOf(near); var (pos, vel) = SiteNext[near.Id]; var rot = SiteRot(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400) return;
         var lp = rot.Inv() * rp; var lq = rot.Inv() * s.Rot; var lv = rot.Inv() * (s.Vel - vel);
         // landing on the pad

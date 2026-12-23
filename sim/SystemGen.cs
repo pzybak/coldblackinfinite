@@ -30,7 +30,7 @@ public partial class StarSystem
     /// <summary>How many wrecks and rock clusters it started with: renewal keeps that many going (and more with more players), so an empty system does not fill with wrecks and a dead one does not run out.</summary>
     public int WrecksAtStart = 3, FieldsAtStart = 3;
     /// <summary>How many sites of a kind ("wk" or "fd") renewal keeps something left in, for the number the world as a whole wants (<see cref="World.SlotsWanted"/>, three and more with more players).</summary>
-    public int Wanted(string kind, int world) => Id == Home ? world : Math.Max(0, world - 3 + (kind == "wk" ? WrecksAtStart : FieldsAtStart));
+    public int Wanted(string kind, int world) => Id == Home ? world : Hole ? 0 : Math.Max(0, world - 3 + (kind == "wk" ? WrecksAtStart : FieldsAtStart));
 
     /// <summary>A rolled star as a <see cref="StarKind"/>, read off its body by the generator's own rules (<see cref="StarKind.Rolled"/>).</summary>
     static StarKind KindFrom(Body sun) => StarKind.Rolled(sun.Mu / (G * 1.989e30));
@@ -42,6 +42,7 @@ public partial class StarSystem
     /// <param name="chart">for the chart only: no camps or cities, whose places are found on the ground of their worlds, which is dear to work out. Orbital stations, wrecks and rocks come out the same either way, each from its own stream.</param>
     public static StarSystem Generated(ulong seed, string id, Star star, bool chart = false)
     {
+        if (id == ColdBlack.Sim.Hole.Id) return ColdBlack.Sim.Hole.System(seed, star, chart);   /* the black hole at the galaxy's middle */
         var r = new Rng(Rng.Hash(seed, "system")); Word(ref r); var s = new StarSystem { Id = id, Seed = seed, Name = star.Name, Sun = star.Kind, Owners = OwnersOf(star) };
         var belts = Worlds(s, star.Kind, ref r); Air.Fill(s);
         var q = new Rng(Rng.Hash(seed, "settled")); s.Character = CharacterOf(s, star, ref q);

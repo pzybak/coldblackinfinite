@@ -10,6 +10,10 @@ public sealed record StarKind(string Class, double Mass, double Radius, double T
     public bool Giant => Class.EndsWith("III");
     /// <summary>A white dwarf: the small hot ember of a dead star.</summary>
     public bool Dwarf => Letter == 'D';
+    /// <summary>The black hole at the galaxy's middle (<see cref="Hole"/>), not a star at all.</summary>
+    public bool BlackHole => Class == "SMBH";
+    /// <summary>What the chart calls it: "G2 V star", or "supermassive black hole".</summary>
+    public string Called => BlackHole ? "supermassive black hole" : Class + " star";
     /// <summary>Its colour as the eye sees it, 0xRRGGBB, from its temperature.</summary>
     public uint Colour => Blackbody(TempK);
 

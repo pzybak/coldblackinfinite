@@ -66,9 +66,9 @@ public partial class World
     void Out(Ship s, Star from, Star to, int slot = 0)
     {
         s.SysId = to.Id; if (!s.Been.Contains(to.Id)) s.Been.Add(to.Id); _grav.Remove(s.Id); Enter(to.Id); var pos = Sys.Positions(Now); var sun = Sys.Bodies[0];
-        var dir = (from.Ly - to.Ly).Norm(); if (dir.LengthSq < 0.5) dir = D3.Right; dir = (dir + new D3(0, 0.08, 0)).Norm(); s.Pos = dir * sun.R * JumpDrive.ArriveOut;
+        var dir = (from.Ly - to.Ly).Norm(); if (dir.LengthSq < 0.5) dir = D3.Right; dir = (dir + new D3(0, 0.08, 0)).Norm(); s.Pos = dir * sun.R * (Sys.Hole ? Hole.Arrive : JumpDrive.ArriveOut);   /* the black hole: further out, by its horizon's radius (sim/Hole.cs) */
         for (int k = 0; k < 40 && InWell(s, pos) != null; k++) s.Pos *= 1.15;   /* a world close in to its star: out past its well */
-        var t = dir.Cross(D3.Up).Norm(); s.Pos += Formation(slot, t, t.Cross(dir).Norm(), dir); s.Vel = s.RefVel = t * Math.Sqrt(sun.Mu / s.Pos.Length); s.Rot = Quat.Look(-s.Pos, D3.Up); s.AngVel = D3.Zero; s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; Arrived(s);
+        var t = dir.Cross(D3.Up).Norm(); s.Pos += Formation(slot, t, t.Cross(dir).Norm(), dir); s.Vel = s.RefVel = t * (Sys.Hole ? Hole.Orbit(s.Pos.Length) : Math.Sqrt(sun.Mu / s.Pos.Length)); s.Rot = Quat.Look(-s.Pos, D3.Up); s.AngVel = D3.Zero; s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; Arrived(s);
     }
 
     /// <summary>The autopilot's jump: out of the gravity well in supercruise, the drive charged, the jump made; again at each star until the course's end.</summary>
