@@ -101,7 +101,7 @@ public partial class StructureDef
 
         // cockpit
         d.Prop("seat", Fx.PilotSeat, Box.Of(-0.35, 0.35, 0, 1.1, -7.7, -7.0), PZ, "Pilot seat", 0);
-        d.Prop("sensors", Fx.Sensors, Box.Of(1.08, 1.45, 0, 0.98, -7.4, -6.62), NX, "Sensor station", 0);   /* starboard, behind the pilot: scans, contacts, the radio for trade; the guns will come here too */
+        d.Prop("sensors", Fx.Sensors, Box.Of(1.08, 1.45, 0, 0.98, -7.34, -6.68), NX, "Sensor station", 0);   /* starboard, behind the pilot: scans, contacts, the radio for trade; the guns will come here too */
         d.Solids.Add(new(Box.Of(-1.6, 1.6, 0, 1.0, -9, -8.0), "prop")); foreach (var s in new[] { -1, 1 }) d.Solids.Add(new(Box.Of(Math.Min(s * 0.62, s * 1.6), Math.Max(s * 0.62, s * 1.6), 0, 0.6, -8.0, -7.6), "prop"));
         // cabin
         d.Prop("bunk", Fx.Bunk, Box.Of(-2.4, -1.5, 0, 0.6, -5.9, -3.9), PX, "Bunk", 1);

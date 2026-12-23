@@ -1,36 +1,18 @@
 using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>The sensor station on the flight deck, starboard behind the pilot: a pedestal console with its stool, and a screen showing only what the sensors know (how they are worked, what is near, a detail scan under way). The guns will be worked from here too.</summary>
+/// <summary>The sensor station on the flight deck, starboard behind the pilot: a low console with its screen raked into the desk, and the operator's seat (art/sensors.py), and a screen showing only what the sensors know (how they are worked, what is near, a detail scan under way). The guns will be worked from here too.</summary>
 public partial class ShipView
 {
     Live? _scope; Fixture? _sensFx;
     void SensorConsole()
     {
-        _sensFx = StructureDef.Kestrel.Fixtures.FirstOrDefault(f => f.Kind == Fx.Sensors); if (_sensFx == null) return; var b = _sensFx.Box; float x0 = (float)b.Min.X, x1 = (float)b.Max.X, z0 = (float)b.Min.Z, z1 = (float)b.Max.Z, top = (float)b.Max.Y;
-        var k = new Kit(); Material M(string n) => Models.Mat(n);
-        k.B(x0 + 0.06f, x1 - 0.02f, 0, 0.07f, z0 + 0.04f, z1 - 0.04f, M("rubber"));   // kick plinth
-        k.B(x0 + 0.08f, x1, 0.07f, top - 0.2f, z0 + 0.02f, z1 - 0.02f, M("paint_dark"));   // the pedestal
-        k.B(x0 + 0.075f, x0 + 0.085f, 0.18f, top - 0.32f, z0 + 0.12f, z1 - 0.12f, M("steel_dark"));   // its service hatch
-        foreach (var z in new[] { z0 + 0.18f, z1 - 0.18f }) k.Cyl(new(x0 + 0.072f, 0.5f, z), new(x0 + 0.072f, 0.56f, z), 0.008f, M("steel"), 8);
-        k.B(x0, x1, top - 0.2f, top - 0.16f, z0, z1, M("steel_dark"));   // the desk, its lip proud of the pedestal
-        k.B(x0 + 0.02f, x0 + 0.17f, top - 0.16f, top - 0.145f, z0 + 0.16f, z1 - 0.16f, M("plastic"));   // keys and trackball well
-        k.Cyl(new(x0 + 0.1f, top - 0.145f, (z0 + z1) / 2), new(x0 + 0.1f, top - 0.13f, (z0 + z1) / 2), 0.028f, M("rubber"), 12);
-        k.B(x1 - 0.12f, x1, top - 0.16f, top + 0.02f, z0 + 0.02f, z1 - 0.02f, M("paint_dark"));   // the screen's housing, raked back
-        k.B(x0 + 0.17f, x1 - 0.1f, top - 0.16f, top - 0.12f, z0 + 0.03f, z1 - 0.03f, M("paint_dark"));
-        // the stool: a post on a foot, a padded seat
-        if (World.SensorSeat(StructureDef.Kestrel) is { } seat)
-        {
-            var s = seat.at.V(); k.Cyl(new(s.X, 0, s.Z), new(s.X, 0.025f, s.Z), 0.2f, M("steel_dark"), 16); k.Cyl(new(s.X, 0.025f, s.Z), new(s.X, 0.47f, s.Z), 0.028f, M("steel"), 10);
-            k.Cyl(new(s.X, 0.47f, s.Z), new(s.X, 0.5f, s.Z), 0.17f, M("seat_trim"), 18); k.Cyl(new(s.X, 0.5f, s.Z), new(s.X, 0.56f, s.Z), 0.17f, M("seat"), 18, 0.15f);
-        }
-        k.Build(K(0));
-        // the screen, raked back towards the operator's eyes
-        var c = new Vector3(x1 - 0.13f, top + 0.06f, (z0 + z1) / 2); var face = new Vector3(-1, 0.55f, 0).Normalized(); var bs = Basis.LookingAt(-face, Vector3.Up);
-        _scope = Live.Make(K(0), new Transform3D(bs, c + face * 0.003f), 0.5f, 0.293f, 600, 352, DrawScope);
-        var frame = new Kit(); frame.At = new Transform3D(bs, c - face * 0.025f); frame.B(-0.27f, 0.27f, -0.165f, 0.165f, -0.02f, 0.02f, M("paint_dark")); frame.Build(K(0), false);
+        _sensFx = StructureDef.Kestrel.Fixtures.FirstOrDefault(f => f.Kind == Fx.Sensors); if (_sensFx == null) return; var b = _sensFx.Box; float x1 = (float)b.Max.X, zc = (float)b.Center.Z;
+        Models.Make(S.Model == "kestrel" ? "sensconsole" : S.Model + "_sensconsole", K(0));   /* the console and its seat (art/sensors.py), built round the Kestrel's fixture */
+        // the screen, on the glass laid into the desk's raked face (SLOPE in art/sensors.py)
+        var face = new Vector3(-0.275f, 0.175f, 0).Normalized(); var c = new Vector3(x1 - 0.1225f, 0.8825f, zc) + face * 0.0135f; var bs = Basis.LookingAt(-face, Vector3.Up);
+        _scope = Live.Make(K(0), new Transform3D(bs, c + face * 0.0015f), 0.5f, 0.293f, 600, 352, DrawScope);
         K(0).AddChild(new OmniLight3D { Position = c + face * 0.35f, LightColor = new("6fdcf0"), LightEnergy = 0.08f, OmniRange = 1.2f });
-        Led(K(0), new(x0 + 0.004f, top - 0.18f, z1 - 0.1f), 0.014f).MaterialOverride = Mats.Glow("58e08a", 2);
     }
     void SyncSensors(int q)
     {
