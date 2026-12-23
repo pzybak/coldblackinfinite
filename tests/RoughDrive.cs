@@ -102,6 +102,32 @@ static class RoughDriveTests
             for (int i = 0; i < 60 * 4; i++) { w.Submit(p.Id, new CInput(new() { Z = (p.Vel.With(1, 0).Length < 1 ? -1 : 0), X = 1 })   /* round either way, it comes to face down the slope or up it */); w.Tick(); w.Events.Clear(); worst = Math.Max(worst, Face()); }
             Is(worst < lim + 0.03, $"turned to face a slope of {Math.Atan(worst) * 180 / Math.PI:0}°, steeper than the {Math.Atan(lim) * 180 / Math.PI:0}° its tyres hold");
         });
+        T("rough moons: a bike crawled at a creep onto a boulder never sinks onto it a hair at a time past its belly, and one left sat high on a boulder by that creep in an older game drives off it", () =>
+        {
+            var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; w.Submit(p.Id, new CCheat("test landed")); w.Tick(); var s = w.Ships.First(x => x.Owner == p.Id); s.Cargo["bike"] = 1; p.Seated = false; p.SuitOn = true; p.God = true; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Frame = s.Id; p.Walking = true; p.Up = D3.Up; p.Pos = new(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); p.Slot = -1; for (int k = 0; k < 18; k++) w.Tick();
+            w.Submit(p.Id, new CItem("take", "bike")); w.Tick(); var v = w.Rovers[0]; var vd = v.Def; string f = v.Frame; double belly = vd.Body.Min.Y + 0.1;
+            double Rock(D3 at) => w.Floor(f, at) - w.Floor(f, at, false);
+            double In() { var fw = (p.Rot * D3.Forward).With(1, 0).Norm(); var rt = fw.Cross(D3.Up); double m = 0; foreach (var q in new[] { (-1, 1), (1, 1), (-1, -1), (1, -1) }) m += w.Floor(f, p.Pos + rt * (q.Item1 * vd.HalfTrack) + fw * (q.Item2 * vd.HalfBase)); return w.Floor(f, p.Pos) - Math.Max(w.Floor(f, p.Pos, false), m / 4); }
+            D3? rock = null; var r = new Rng(5); for (int i = 0; i < 400000 && rock == null; i++) { var at = new D3(r.Int(-800, 800) * 0.5, 0, r.Int(-800, 800) * 0.5); if ((at - v.Pos).With(1, 0).Length < 40 || Rock(at) < 0.6) continue; at = at.With(1, w.Floor(f, at, false));
+                if (new[] { -4.0, -2, 2, 4 }.All(u => Math.Abs(w.Floor(f, at + new D3(u, 0, 0), false) - at.Y) < 0.6 && Math.Abs(w.Floor(f, at + new D3(0, 0, u), false) - at.Y) < 0.6)) rock = at; }
+            Is(rock != null, "no boulder on gentle ground near the landing"); var c = rock!.Value;
+            void Seat(D3 at, D3 face) { p.Frame = f; p.Walking = false; p.Pos = at.With(1, w.Floor(f, at)); p.Rot = Quat.Look(face, D3.Up); p.Vel = D3.Zero; p.Up = D3.Up; p.Grounded = 3; p.Rides = v.Id; v.Rider = p.Id; w.Tick(); w.Events.Clear(); }
+            double worst = 0; foreach (var a in new[] { 0.0, 1.6, 3.1, 4.7 })
+            {   // at a creep from two metres off, the throttle feathered to a few centimetres a second, straight at it and steering a little about
+                var d = Quat.Axis(D3.Up, a) * D3.Forward; Seat(c - d * 2, d);
+                for (int i = 0; i < 60 * 70; i++) { double sp = p.Vel.With(1, 0).Length; w.Submit(p.Id, new CInput(new() { Z = sp < 0.03 ? -1 : 0, X = Math.Sin(i / 90.0) * 0.6 })); w.Tick(); w.Events.Clear(); worst = Math.Max(worst, In()); }
+            }
+            Console.WriteLine($"        a boulder {Rock(c):0.00} m high: at a creep, at most {worst:0.00} m into the bike (its belly {belly:0.00} m)");
+            Is(worst <= belly + 0.15 + 0.02, $"crept {worst:0.00} m onto a boulder, past its belly's {belly:0.00} m");
+            void Perched()
+            {   // where that creep left seed 7's career bike, 0.7 m up into it on a boulder on a steep bank: an older game's save may hold one so
+                f = "@3_1767188_4358649_5383"; var at = new D3(278.983, 0, 384.514); var fw = new D3(0.205, 0, 0.979).Norm(); var rt = fw.Cross(D3.Up); double m = 0; foreach (var q in new[] { (-1, 1), (1, 1), (-1, -1), (1, -1) }) m += w.Floor(f, at + rt * (q.Item1 * vd.HalfTrack) + fw * (q.Item2 * vd.HalfBase));
+                p.Frame = v.Frame = f; p.Walking = false; p.Pos = v.Pos = at.With(1, m / 4); p.Rot = v.Rot = Quat.Look(fw, D3.Up); p.Vel = D3.Zero; p.Up = D3.Up; p.Grounded = 3; p.Rides = v.Id; v.Rider = p.Id; w.Tick(); w.Events.Clear();
+            }
+            double deep = 0, off = 0; foreach (var z in new[] { -1.0, 1 }) { Perched(); deep = In(); var p0 = p.Pos; for (int i = 0; i < 60 * 4; i++) { w.Submit(p.Id, new CInput(new() { Z = z })); w.Tick(); w.Events.Clear(); } off = Math.Max(off, (p.Pos - p0).With(1, 0).Length); }
+            Console.WriteLine($"        left {deep:0.00} m up into it by an older game: drove {off:0.0} m off it");
+            Is(deep > belly + 0.2 && off > 1.5, $"left {deep:0.00} m onto the boulder, it got only {off:0.0} m off it");
+        });
         T("rough moons: a rover and a bike driven 2 km two ways across the first landing of three seeds, by a driver who plans a way and goes round what stops it, are never wedged where they can go neither on nor back, never ride over a boulder higher than their bellies, and mostly get there", () =>
         {
             int wedged = 0, n = 0; double made = 0, all = 0, worst = 0, deep = 0;

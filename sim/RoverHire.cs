@@ -61,7 +61,7 @@ public partial class World
         foreach (var (l, h) in tries)
         {
             var at = ginv * (sp + sr * l - gp); var hd = (ginv * (sr * h)).With(1, 0).Norm(); var right = hd.Cross(D3.Up); var fl = Floor(s.Ground, at); if (!double.IsFinite(fl)) continue; at = at.With(1, fl);
-            var (a, b2, c, e) = Wheels(s.Ground, at, hd, right, VehicleDef.Rover); if (Math.Max(Math.Max(a, b2), Math.Max(c, e)) - Math.Min(Math.Min(a, b2), Math.Min(c, e)) > 0.8) continue; at = at.With(1, (a + b2 + c + e) / 4);
+            var (a, b2, c, e) = Wheels(s.Ground, at, hd, right, VehicleDef.Rover); if (Math.Max(Math.Max(a, b2), Math.Max(c, e)) - Math.Min(Math.Min(a, b2), Math.Min(c, e)) > 0.8 || Belly(s.Ground, at, hd, right, VehicleDef.Rover) > VehicleDef.Rover.Body.Min.Y + 0.1) continue; at = at.With(1, (a + b2 + c + e) / 4);   /* nor sat on a boulder */
             var v = new Rover { Frame = s.Ground, Pos = at, Rot = Quat.Look(hd, D3.Up) }; if (RoverBlocked(new Player { Frame = s.Ground, Pos = at }, v, at + hd * 0.01, hd, right) is null && !Rovers.Any(o => o.Frame == s.Ground && (o.Pos - at).Length < 4)) return (at, hd);
         }
         return null;

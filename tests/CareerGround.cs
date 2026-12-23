@@ -111,7 +111,7 @@ static partial class Career
         /// <param name="open">Open ground: a way planned over it, and round what it runs into. In a city's streets or a bay it keeps to the line it is given, and backs off and tries again.</param>
         IEnumerable<bool> Drive(Func<D3> to, double arrive, string what, Action<bool> done, Func<bool>? there = null, bool open = true)
         {
-            Drives++; Bumps = 0; double safe = 4, hurt = P.Torso, t = 0, best = 1e18, bestAt = 0, back = 0, round = 0, max = 0, lean = 0; int bumps = 0, stalls = 0, plans = 0; Mark? via = null; List<Mark>? route = null; bool sunk = false; const double dt = World.Dt; var trail = new Queue<D3>();
+            Drives++; Bumps = 0; double safe = 4, hurt = P.Torso, t = 0, best = 1e18, planned = 1e18, bestAt = 0, back = 0, round = 0, max = 0, lean = 0; int bumps = 0, stalls = 0, plans = 0; Mark? via = null; List<Mark>? route = null; bool sunk = false; const double dt = World.Dt; var trail = new Queue<D3>();
             { var p0 = P; max = (Into(p0.Frame, to()) - p0.Pos).With(1, 0).Length / (Math.Min(9, V!.Def.Top) * 0.3) + 300; }
             while (true)
             {
@@ -119,15 +119,15 @@ static partial class Career
                 var k = v.Def; var fw = (p.Rot * D3.Forward).With(1, 0); fw = fw.Length > 1e-6 ? fw.Norm() : D3.Forward; var rt = fw.Cross(D3.Up); double sp = p.Vel.Dot(fw);
                 var aim = (Into(p.Frame, to()) - p.Pos).With(1, 0); double d = aim.Length;
                 if (d < arrive || there != null && there()) { foreach (var x in Stop()) yield return x; if (hurt - P.Torso > 25) Bad($"{what}: hurt driving with care: torso {hurt:0} to {P.Torso:0}"); Log($"{what}: there in {t:0} s, {bumps} bumps, battery {V?.Battery:0}%, torso {hurt:0} to {P.Torso:0}"); done(true); yield break; }
-                if (d < best - 8) { if (d < best - 100) stalls = 0; best = d; bestAt = t; }
+                if (d < best - 8) { if (d < best - 100) stalls = 0; best = d; bestAt = t; if (best < planned - 300) plans = 0; }   /* well on from where it last planned: free to plan afresh, as near a camp, whose buildings a map from kilometres off does not show */
                 if (t > max || t - bestAt > 900) { Failed++; Bad($"{what}: {k.Noun()} stuck ({W.RoverAhead(p) ?? "nothing"} ahead, {Open(p, k)}) {d:0} m short after {t:0} s ({bumps} bumps, nearest {best:0} m) on {W.Sys.Bodies[W.GroundBody(p.Frame)].Name} frame {p.Frame} battery {v.Battery:0}%"); foreach (var x in Stop()) yield return x; done(false); yield break; }
                 if (v.Battery <= 0) { Failed++; Bad($"{what}: {k.Noun()} battery flat {d:0} m short, after {t:0} s"); done(false); yield break; }
                 if (route != null && route.Count > 1 && via == null) { var lr = (Into(p.Frame, WorldAt(route[0])) - p.Pos).With(1, 0); if (lr.Length < 15) route.RemoveAt(0); else aim = lr; }   /* along the way it planned */
-                if (open && route == null && plans < 4 && (t == 0 || stalls >= 6)) { plans++; route = Plan(p, k, to(), arrive); stalls = 0; if (route == null && t == 0 && !_cut) { NoWay++; Log($"{what}: no way there for a {k.Noun()} that it can see from the map: not tried"); done(false); yield break; } }   /* as a driver who looks at the map first */
+                if (open && route == null && plans < 4 && (t == 0 || stalls >= 6)) { plans++; planned = d; route = Plan(p, k, to(), arrive); stalls = 0; if (route == null && t == 0 && !_cut) { NoWay++; Log($"{what}: no way there for a {k.Noun()} that it can see from the map: not tried"); done(false); yield break; } }   /* as a driver who looks at the map first */
                 if (via is { } vm) { var lv = (Into(p.Frame, WorldAt(vm)) - p.Pos).With(1, 0); if ((round -= dt) <= 0 || lv.Length < 8) via = null; else aim = lv; }   /* round something: to a point off to one side first */
                 double dl = aim.Length; aim = dl > 1e-6 ? aim / dl : fw; if ((int)(t * 60) % 6 == 0) { safe = Safe(p, k); lean = open ? Lean(p, k, aim) : 0; }
                 var go = Quat.Axis(D3.Up, lean) * aim; double ang = Math.Atan2(go.Dot(rt), go.Dot(fw)); MoveInput i;
-                if (back > 0) { back -= dt; i = new() { Z = 1, X = open ? 0 : -Math.Sign(ang) }; }   /* in a street, backed round so its nose comes to the way on */
+                if (back > 0) { back -= dt; i = new() { Z = 1, X = -Math.Sign(ang) }; }   /* backed round so its nose comes to the way on: in a street, and on open ground stopped nose up or down a bank as steep as its tyres hold, where straight back and on again only meets the bank again */
                 else { double want = Math.Min(Math.Min(Math.Min(k.Top, 9), safe), 2 + dl * 0.25); if (Math.Abs(ang) > 0.5) want = Math.Min(want, 3.5); i = new() { X = Math.Clamp(ang * 2.5, -1, 1), Z = sp < want ? -1 : 0, Jump = sp > want + 2 }; }
                 if ((int)(t * 60) % 60 == 0 && back <= 0) { trail.Enqueue(MarkAt(p.Frame, p.Pos).L); while (trail.Count > 10) trail.Dequeue(); }   /* where it was each second, going forward */
                 if (back <= 0 && trail.Count == 10 && (trail.Peek() - trail.Last()).Length < 3)
@@ -159,8 +159,10 @@ static partial class Career
             var hs = new Dictionary<(int, int), double>(); D3 At(int i, int j) => o + u * (i * C) + vv * (j * C);
             double H(int i, int j) { if (!hs.TryGetValue((i, j), out var h)) { h = W.Floor(f, At(i, j), false); hs[(i, j)] = h; } return h; }
             double Mid(int i, int j, int i2, int j2) => W.Floor(f, (At(i, j) + At(i2, j2)) / 2, false);
-            var built = new Dictionary<(int, int), bool>(); bool Built(int i, int j) { if (!built.TryGetValue((i, j), out var b)) built[(i, j)] = b = (At(i, j) - gl).With(1, 0).Length > 15 && W.Walled(f, At(i, j).With(1, H(i, j)), 4); return b; }
-            var half = new Dictionary<(int, int), bool>(); bool Between(int i, int j, int i2, int j2) { var k = (i + i2, j + j2); if (!half.TryGetValue(k, out var b)) { var m = (At(i, j) + At(i2, j2)) / 2; half[k] = b = (m - gl).With(1, 0).Length > 15 && W.Walled(f, m.With(1, W.Floor(f, m, false)), 3); } return b; }   /* nor the corner of one between two squares */   /* the buildings on the map: a camp's hangar and banks, never in the way of where it is going */
+            var camps = W.Sys.Sites.Where(x => x.Type == "Outpost" && x.Ground != "" && x.Ground != f && W.Spot(x.Ground) != null && (WorldOf(x.Ground, D3.Zero) - WorldOf(f, o)).Length < L + 400).Select(x => x.Ground).ToList();
+            bool Wall(D3 at, double r) { if (W.Walled(f, at, r)) return true; foreach (var g in camps) { var l = Into(g, WorldOf(f, at)); if (l.With(1, 0).Length < 150 && W.Walled(g, l, r)) return true; } return false; }   /* a camp's buildings, on the map from kilometres off too: driving, they stand in its own ground's frame */
+            var built = new Dictionary<(int, int), bool>(); bool Built(int i, int j) { if (!built.TryGetValue((i, j), out var b)) built[(i, j)] = b = (At(i, j) - gl).With(1, 0).Length > 15 && Wall(At(i, j).With(1, H(i, j)), 4); return b; }
+            var half = new Dictionary<(int, int), bool>(); bool Between(int i, int j, int i2, int j2) { var k = (i + i2, j + j2); if (!half.TryGetValue(k, out var b)) { var m = (At(i, j) + At(i2, j2)) / 2; half[k] = b = (m - gl).With(1, 0).Length > 15 && Wall(m.With(1, W.Floor(f, m, false)), 3); } return b; }   /* nor the corner of one between two squares */   /* the buildings on the map: a camp's hangar and banks, never in the way of where it is going */
             var best = new Dictionary<(int, int), double> { [(0, 0)] = 0 }; var from = new Dictionary<(int, int), (int, int)>(); var q = new PriorityQueue<(int, int), double>(); q.Enqueue((0, 0), L); var goal = (n, 0); int seen = 0;
             while (q.Count > 0 && seen < 300000)
             {
@@ -170,14 +172,16 @@ static partial class Career
                 {
                     if (di == 0 && dj == 0) continue; var e = (c.Item1 + di, c.Item2 + dj); if (e.Item1 < lo || e.Item1 > n - lo || Math.Abs(e.Item2) > wide) continue;
                     double run = C * Math.Sqrt(di * di + dj * dj), h1 = H(e.Item1, e.Item2), hm = Mid(c.Item1, c.Item2, e.Item1, e.Item2); if (!double.IsFinite(h1 + hm) || Built(e.Item1, e.Item2) || Between(c.Item1, c.Item2, e.Item1, e.Item2)) continue;
-                    if (Math.Abs(hm - h0) > lim * run / 2 || Math.Abs(h1 - hm) > lim * run / 2) continue;
+                    double lc = Math.Max(Math.Abs(c.Item1), Math.Abs(c.Item2)) <= 2 ? Math.Max(lim, 0.8) : lim; if (Math.Abs(hm - h0) > lc * run / 2 || Math.Abs(h1 - hm) > lc * run / 2) continue;   /* off the steep patch it may have come to a stop on at a crawl, as steep as its tyres hold: else no way out of it at all */
                     double g = best[c] + run + Math.Max(0, h1 - h0) * 2; if (best.TryGetValue(e, out var old) && old <= g) continue; best[e] = g; from[e] = c; q.Enqueue(e, g + 1.5 * (At(e.Item1, e.Item2) - gl).With(1, 0).Length);   /* weighted towards the goal: a good way soon, not the best one late */
                 }
             }
             if (!from.ContainsKey(goal) && goal != (0, 0)) { _cut |= seen >= 300000; Log($"  no way found over the ground under {deg:0} degrees: {seen} squares looked at"); return null; }
             var path = new List<(int, int)>(); for (var c = goal; c != (0, 0); c = from[c]) path.Add(c); path.Reverse();
             bool Corner(int i) => i > 0 && i + 1 < path.Count && (path[i + 1].Item1 - path[i].Item1, path[i + 1].Item2 - path[i].Item2) != (path[i].Item1 - path[i - 1].Item1, path[i].Item2 - path[i - 1].Item2) && Enumerable.Range(-2, 5).Any(a => Enumerable.Range(-2, 5).Any(b => built.GetValueOrDefault((path[i].Item1 + a, path[i].Item2 + b))));   /* a turn beside a building: kept, so it does not cut the corner through it */
-            var marks = new List<Mark>(); for (int i = 0, last = -1; i < path.Count; i++) if (i - last >= 6 || Corner(i)) { last = i; marks.Add(MarkAt(f, At(path[i].Item1, path[i].Item2).With(1, H(path[i].Item1, path[i].Item2)))); } marks.Add(MarkAt(f, gl)); Log($"  a way over the ground: {path.Count * C / 1000:0.0} km for {L / 1000:0.0} km straight, {seen} squares looked at"); return marks;
+            bool walls = built.Values.Any(x => x); D3 Pt(int i) => i < 0 ? o : At(path[i].Item1, path[i].Item2);
+            bool Clear(int a, int b) { var pa = Pt(a); var pb = Pt(b); int m = (int)Math.Ceiling((pb - pa).With(1, 0).Length / 2); for (int j = 1; j < m; j++) { var q = pa + (pb - pa) * ((double)j / m); if ((q - gl).With(1, 0).Length > 15 && Wall(q.With(1, W.Floor(f, q, false)), 2.5)) return false; } return true; }   /* the straight line it will drive from one point to the next, clear of the buildings */
+            var marks = new List<Mark>(); for (int i = 0, last = -1; i < path.Count; i++) if (i - last >= 6 || Corner(i) || walls && i + 1 < path.Count && !Clear(last, i + 1)) { last = i; marks.Add(MarkAt(f, At(path[i].Item1, path[i].Item2).With(1, H(path[i].Item1, path[i].Item2)))); } marks.Add(MarkAt(f, gl)); Log($"  a way over the ground: {path.Count * C / 1000:0.0} km for {L / 1000:0.0} km straight, {seen} squares looked at"); return marks;
         }
         /// <summary>For a report: how far the ground lets it go each way round from where it is, before a slope or a step too much for it, m (north first).</summary>
         string Open(Player p, VehicleDef k)
