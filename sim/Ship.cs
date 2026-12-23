@@ -9,8 +9,8 @@ public partial class Dev { public int Circuit; public bool On = true, Cable = tr
 public class Fault
 {
     public int Id; public string Kind = "", Target = "", Cause = ""; public int Room; public D3 Pos; public double Sev;
-    [JsonIgnore] public string Need => Kind switch { "breach" => "patch", "cable" => "cable", "duct" => "sealant", _ => "parts" };
-    [JsonIgnore] public string Label => Kind switch { "breach" => "Hull breach", "cable" => $"Cut cable: {Target}", "duct" => "Cut air duct", _ => $"Damaged: {Target}" };
+    [JsonIgnore] public string Need => Kind switch { "breach" => "patch", "cable" or "data" => "cable", "duct" => "sealant", _ => "parts" };
+    [JsonIgnore] public string Label => Kind switch { "breach" => "Hull breach", "cable" => $"Cut cable: {Target}", "duct" => "Cut air duct", "data" => $"Cut data line: {Target}", _ => $"Damaged: {Target}" };
 }
 public class Terminal
 {
@@ -112,7 +112,7 @@ public partial class Ship
         var s = new Ship { Id = id, Name = name, Model = model }; var d = s.Def; if (model != "kestrel") { s.Fuel = s.FuelMax; s.Air = s.AirMax; s.Water = s.WaterMax; s.Battery = s.BatteryMax; }
         s.Rooms = d.Rooms.Select(r => new RoomState { Gas = r.Box.Volume }).ToArray(); s.DoorOpen = new bool[d.Doors.Count]; s.Breakers = Ratings.Select(r => new Breaker { Rating = r }).ToArray(); s.Devs = d.Devices.Select(x => new Dev { Circuit = x.Circuit }).ToArray();
         s.Computers = new[] { new Computer_ { Name = "Ship computer", Device = "computer", Cpu = new(Tier.Basic), Wiring = new[] { "terminal", "power", "life", "doors", "nav", "flight", "alarms", "mfd" } }, new Computer_ { Name = "Door interlock", Device = "plc", Cpu = new(Tier.Plc), Wiring = new[] { "doors", "life", "", "" } } };
-        FlashStock(s.Computers[0], "latticeos.asm"); FlashStock(s.Computers[1], "interlock.lc"); return s;
+        FlashStock(s.Computers[0], "latticeos.asm"); FlashStock(s.Computers[1], "interlock.lc"); s.Rearm(); return s;
     }
     public static string Asset(string n) { using var st = typeof(Ship).Assembly.GetManifestResourceStream(n)!; return new StreamReader(st).ReadToEnd(); }
     static readonly Dictionary<string, Image> StockCache = new();
@@ -129,12 +129,13 @@ public partial class Ship
         // --- what each device is trying to do
         double avg = Enumerable.Range(0, Rooms.Length).Where(i => P(i) > 0.3).Select(i => Rooms[i].Temp).DefaultIfEmpty(21).Min();
         D("o2gen").Work = Air < AirMax * 0.985 && Water > 0.2 ? 1 : 0; D("recycler").Work = Water < WaterMax * 0.97 ? 1 : 0; D("heater").Work = avg < 20.5 ? 1 : avg < 21.5 ? D("heater").Work : 0; D("charger").Work = charging ? 1 : 0; D("drive").Work = Super != Sc.Off || Jumping > 0 ? 1 : 0;
+        ArmsStep(dt);   /* the guns' draw and the shield's charge (sim/Guns.cs) */
         for (int i = 0; i < 2; i++) D("slot" + i).Work = Slots[i].Recipe != "" && !Slots[i].Jam || Slots[i].Purge > 0 || Slots[i].Module == "medbay" && Slots[i].Progress > 0 ? 1 : 0;
         // --- circuits
         foreach (var b in Breakers) b.Load = 0;
         for (int i = 0; i < Devs.Length; i++)
         {
-            var v = Devs[i]; var b = Breakers[v.Circuit]; bool hot = (b.Closed || b.Bypass) && BusUp; bool empty = defs[i].Id.StartsWith("slot") && Slots[defs[i].Id[4] - '0'].Module == "";
+            var v = Devs[i]; var b = Breakers[v.Circuit]; bool hot = (b.Closed || b.Bypass) && BusUp; bool empty = defs[i].Id.StartsWith("slot") && Slots[defs[i].Id[4] - '0'].Module == "" || Unfitted(defs[i].Id);
             v.Powered = hot && v.Cable && v.Health > 20 && v.On && !empty && !v.Shed && !ForCharge(i); v.Load = v.Powered ? defs[i].Idle + (defs[i].Work - defs[i].Idle) * v.Work : 0; b.Load += v.Load;
         }
         for (int i = 0; i < Breakers.Length; i++)

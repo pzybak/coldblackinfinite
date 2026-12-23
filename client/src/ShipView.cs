@@ -152,7 +152,7 @@ public partial class ShipView : Node3D
         if (_named != "" && _named != S.Name) Art.Forget("shipname" + _named); var name = _named = S.Name; foreach (var n in _names) n.QueueFree(); _names.Clear();
         foreach (var s in new[] { 1f, -1f }) _names.Add(Art.Put(this, Art.Bake("shipname" + name, 1600, 420, p => { p.T(Type.Wide, name.ToUpper(), 20, 230, Pen.Fit(Type.Wide, name.ToUpper(), 1560, 230), new Color("23282a")); p.R(20, 268, 1560, 14, new("c8391b")); p.T(Type.Bold, "TSW-4471   TESSARACT SHIPWORKS   YARD 3", 22, 380, 84, new Color("23282a", 0.85f), -1, 4); }), new(s * L.NameX, L.NameY, s > 0 ? L.NameZs : L.NameZp), s * Mathf.Pi / 2, L.NameW, L.NameW * 0.2624f, name == "Kestrel" ? 0.7f : 0.12f));  // a name of one's own is fresh paint
     }
-    static Vector3 PlugPos(int i) => new(-2.35f, 0.95f - (i / 7) * 0.3f, 3.5f + (6 - i % 7) * 0.4f);
+    static Vector3 PlugPos(int i) => new(-2.35f, 1.03f - (i / 7) * 0.235f, 3.5f + (6 - i % 7) * 0.4f);
 
     /// <summary>The cockpit seen from outside on a ship nobody here can enter: dark glass in its frame.</summary>
     public static void Canopy(Node3D n)

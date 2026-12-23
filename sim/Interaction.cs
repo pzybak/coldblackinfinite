@@ -123,7 +123,7 @@ public partial class World
 
     void Interact(Player p, double dt)
     {
-        Choose(p); bool use = p.In.Use, fire = p.In.Fire, alt = p.In.Alt && !p.AltWas; p.AltWas = p.In.Alt; if (alt && p.Load != null && !p.Dead && !p.Seated) { PutDown(p); return; } if (!use && !fire && !alt) { p.Hold = 0; p.HoldId = ""; p.HoldDone = false; return; }
+        Choose(p); bool use = p.In.Use, fire = p.In.Fire, alt = p.In.Alt && !p.AltWas; p.AltWas = p.In.Alt; if (alt && p.Load != null && !p.Dead && !p.Seated) { PutDown(p); return; } if (p.Seated && !use) return;   /* in the pilot seat the trigger and the second button work the ship's guns (sim/Guns.cs) */ if (!use && !fire && !alt) { p.Hold = 0; p.HoldId = ""; p.HoldDone = false; return; }
         if (p.Rides != "") { if (use && !p.HoldDone) { p.HoldDone = true; GetOff(p); } return; }   // E gets out of a rover
         if (fire && !alt && p.InHand == "pistol") { if (!p.HoldDone) Wield(p, dt); return; }   // a gun is fired at whatever is in front of it
         var hit = Cast(p); if (hit is not { } h) { if (alt || p.HoldDone || !fire || !Wield(p, dt)) p.Hold = 0; return; } if (alt) { if (Barred(p, h.key, h.frame) is { } no) Tell(p, char.ToUpper(no[0]) + no[1..]); else AltUse(p, h.key, h.frame); return; } if (p.HoldDone) return;

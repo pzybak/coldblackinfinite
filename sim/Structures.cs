@@ -130,7 +130,7 @@ public partial class StructureDef
             d.Prop($"brk{i}", Fx.Breaker, Box.At(new(-2.34, 1.86, 3.65 + (5 - i) * 0.44), 0.12, 0.24, 0.16), PX, $"Breaker {i + 1}: {Circuits[i]}", 6, i, false);
             d.Prop($"sock{i}", Fx.Socket, Box.At(new(-2.35, 1.52, 3.65 + (5 - i) * 0.44), 0.1, 0.16, 0.2), PX, $"{Circuits[i]} circuit socket", 6, i, false);
         }
-        for (int i = 0; i < ShipDevices.Length; i++) d.Prop($"plug{i}", Fx.Plug, Box.At(new(-2.35, 0.95 - (i / 7) * 0.3, 3.5 + (6 - i % 7) * 0.4), 0.1, 0.16, 0.2), PX, ShipDevices[i].Name, 6, i, false);
+        for (int i = 0; i < ShipDevices.Length; i++) d.Prop($"plug{i}", Fx.Plug, Box.At(new(-2.35, 1.03 - (i / 7) * 0.235, 3.5 + (6 - i % 7) * 0.4), 0.1, 0.16, 0.2), PX, ShipDevices[i].Name, 6, i, false);
         // hold
         d.Stow = Box.Of(-1.1, 1.1, 0, 1.8, 10.6, 12); d.Prop("hold", Fx.Hold, Box.Of(-2.4, -2.2, 1.0, 1.6, 7.6, 8.4), PX, "Cargo manifest", 7, 0, false);
         d.Prop("slot1", Fx.Slot, Box.Of(1.5, 2.4, 0, 1.7, 7.4, 9.2), NX, "Module slot B", 7, 1);
@@ -159,6 +159,7 @@ public partial class StructureDef
         new("grav", "Gravity generator", 6, 6, 2, 6, "grav"), new("lights", "Lighting", 1, 1, 2, 2, ""), new("doors", "Doors", 0.4, 0.4, 2, 2, ""), new("plc", "Door interlock PLC", 0.1, 0.1, 2, 1, "plc1"),
         new("drive", "Supercruise drive", 0.5, 15, 3, 6, "drive"), new("charger", "Suit charger", 0.1, 4, 4, 4, "charger"),
         new("slot0", "Module slot A", 0.1, 8, 4, 5, "slot0"), new("slot1", "Module slot B", 0.1, 8, 5, 7, "slot1"),
+        new("weapons", "Weapons", 0.3, 8, 0, 0, "seat"), new("shield", "Shield generator", 1, 10, 3, 6, "reactor"),   /* fire control and the guns' own draw; the shield: nothing at all until one is fitted */
     };
 
     // =================================================================== stations
