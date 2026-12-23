@@ -1518,9 +1518,9 @@ string Before(string json) { var d = (System.Text.Json.Nodes.JsonObject)System.T
 T("version 1 saves load with every address filled in", () =>
 {
     var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Ships[0]; p.Name = "st0"; w.Players[0].Jobs.Add(w.Econ.St("home/st0").Board[0]); w.Mined["home/fd0ore1"] = 3; w.Charted.Add("home/fd0"); w.Drops.Add(new() { Id = 9, Frame = "home/wk1", Items = new() { ["steel"] = 1 }, Expires = 1e9 }); w.Raiders.Clear(); /* nobody lived in wrecks then */ p.AtTerminal = false; p.TermAt = "home/wk0"; s.Target = "home/b2";
-    Empty(w); var now = w.Save(); var old = System.Text.RegularExpressions.Regex.Replace(Before(now).Replace("\"Version\":3", "\"Version\":1"), "\"home/c(\\d+)\"", "$1").Replace("\"home/", "\""); Is(!old.Contains("home/") && old != now, "not an old save");
+    Empty(w); var now = w.Save(); var old = System.Text.RegularExpressions.Regex.Replace(Before(now).Replace("\"Version\":4", "\"Version\":1"), "\"home/c(\\d+)\"", "$1").Replace("\"home/", "\""); Is(!old.Contains("home/") && old != now, "not an old save");
     var v = World.Load(old); Is(v.Save() == now, "differs from a save made today"); Is(v.Players[0].Name == "st0" && v.Players[0].Frame == s.Id, "touched something that is not a place"); Run(v, 5); Run(w, 5); Is(v.Save() == w.Save(), "diverged");
-    try { World.Load(now.Replace("\"Version\":3", "\"Version\":4")); } catch (InvalidDataException) { return; } Is(false, "loaded a save from the future");
+    try { World.Load(now.Replace("\"Version\":4", "\"Version\":5")); } catch (InvalidDataException) { return; } Is(false, "loaded a save from the future");
 });
 Console.WriteLine("more than one player");
 T("everybody has their own debt, contracts and ship", () =>
