@@ -1,0 +1,72 @@
+# Travel between stars.
+
+= Jump drive
+area: travel
+also: jump, jumping, jumps
+pic: drive
+info: Charge | {charge} s
+info: Jump | about {transit} s
+info: Charges only | outside gravity wells
+info: Fuel | mass × distance
+info: Fitted to | every hull
+
+The **jump drive** is the only way to travel between stars. It charges, then carries the ship to the next star on her course. It will not charge inside a world's [[gravity well]], so ships leave in [[supercruise]] first.
+
+== Charging
+The drive takes {charge} seconds to charge once the ship is clear of every planet's and moon's pull. The jump itself lasts about {transit} seconds. The ship must stay clear of the wells until it jumps.
+
+== Fuel and mass
+Fuel burned grows with the ship's [[mass]] and the distance jumped. A heavier ship also reaches less far in one jump: selling cargo or carrying less fuel extends her range.
+
+A ship of {refmass} t, an empty [[Kestrel]], reaches {reach} ly and burns {fuelperly} fuel a light year. Twice as heavy, she burns twice as much over the same distance and reaches about four fifths as far.
+
+== Planning a course
+A course is set on the [[star chart]]. The planner finds a way through stars within reach and fills up at stars that sell fuel on the way ([[Fuel stops]]). The jump autopilot flies every leg: out of the well, the charge, the jump, and on.
+
+== Arrival
+A ship comes out {arriveout} of the star's own radii from it, on the side facing the star she came from, on a circular orbit, facing the star. Every arrival is near the star, which is where those lying in wait gather: see [[Ambushes]].
+
+= Mass
+area: travel
+also: ship mass, tonnes
+pic: icon:cargo
+info: Cargo | {cargotonnes} t a unit of bulk
+info: Fuel | {fueltonnes} t a unit
+
+A ship's **mass** is her hull's, plus {cargotonnes} t for every unit of bulk in her hold, plus {fueltonnes} t for every unit of fuel in her tanks. It sets how far one jump reaches and how much fuel it burns: see [[Jump drive]].
+
+= Star chart
+area: travel
+also: chart, galaxy chart, map, route planner
+pic: icon:search
+
+The **star chart** shows the galaxy from the whole disc down to a few light years. A course to any star is set from it; long routes are planned in the background, either the most efficient or the one with fewest jumps.
+
+== What it shows
+Every star's kind and light. Whether a star sells fuel is known everywhere. Anything more about a wild system shows only once somebody has sold its survey to the [[Cartographers' guild|guild]]: its stations, what their markets sell, its worlds, and who [[Charting systems|charted]] it first, shown with a violet diamond round the star.
+
+Stars where pirates have been met carry a red ring for three days. Syndicate waypoints and members' stars are marked for every member.
+
+= Fuel stops
+area: travel
+also: fuel, refuelling, fill up
+pic: icon:charge
+info: Sold at | any star with a station
+info: Price | about {fuelprice} cr a unit
+
+Any star with a station in orbit sells fuel. A course is planned on the fuel the ship can actually get: the planner counts her tanks full at each star that sells it and never plans a jump that burns more than is left.
+
+Legs where she must fill up are marked on the chart. The drive will not jump from a fill-up star until the tanks are full. The jump autopilot docks at the nearest station that will have her, buys a full tank with the owner's credits, and takes up the course again.
+
+Fuel costs more or less with your [[standing]] at the station's faction.
+
+= Convoys
+area: travel
+also: convoy, formation
+pic: icon:ship
+info: Ships | up to 8
+info: Countdown | 5 s
+
+A **convoy** jumps together. The leader sets the course, planned for the worst ship in it: the shortest reach, the smallest tank, the least fuel aboard. Every drive charges and holds; when all are charged and clear of the wells a five-second countdown runs and they jump as one, coming out side by side 600 m apart.
+
+A convoy needs no [[Syndicates|syndicate]]: any pilot with a ship can be asked. In a system, members' autopilots can follow the leader in loose formation, into supercruise and out.

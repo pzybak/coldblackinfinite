@@ -86,14 +86,5 @@ public partial class Ui
     }
 
     // ---- tabs still showing their old pages, inside the new frame
-    /// <summary>Comms: what has been said, and lines to say something to everybody or to the syndicate.</summary>
-    public void Comms() => Show("comms", "Comms", 0, 0, () =>
-    {
-        foreach (var c in M.Hud.ChatLog.TakeLast(14)) L(_body, (c.syn ? "[syndicate] " : "") + (c.who == "" ? c.t : $"{c.who}: {c.t}"), c.mine ? Ux.Light : Ux.Body, 13);
-        if (!(M.Shared || M.Hosting)) return; Space(8); string say = "", syn = "";
-        Ux.Field(_body, "Say something to everybody here", "", t => say = t, "Send", t => { if (t.Trim() != "") M.Send(new CSay(t.Trim())); Comms(); });
-        if (Syn.Syn != null) { Space(4); Ux.Field(_body, $"Say something on the {Syn.Syn.Name} channel", "", t => syn = t, "Send", t => { if (t.Trim() != "") M.Send(new CSyn("say", "", t.Trim())); Comms(); }); }
-    }, () => $"{M.Hud.ChatLog.Count}{M.Hud.ChatLog.LastOrDefault().at}");
-    /// <summary>Codex: for now, the reference pages of the controls window.</summary>
-    public void Codex() => Show("codex", "Codex", 0, 0, HelpBody);
+    // Syndicate and Fleet: HubSyn*.cs, HubFleet.cs; Comms, Factions and Codex: HubComms.cs, HubFactions.cs, HubCodex.cs
 }

@@ -1,0 +1,38 @@
+# Bases on the ground. These add to the pages made from the base kits.
+
+= Bases
+area: bases
+also: base, outposts of your own
+pic: icon:base
+
+A **base** is founded where a [[Base core]] is set down on open ground. Every module set down within 30 m of the core, or of another module, joins it and runs on its power. See [[Base modules]].
+
+== Power
+[[Solar array|Solar arrays]] charge [[Battery bank|battery banks]] by day; a [[Reactor]] runs day and night on a [[Fuel rod|fuel rod]]. Modules draw power while they work.
+
+== Running by itself
+A base keeps working while its owner is away in another system, for up to a week. A [[Landing pad]] brings a freight hand every six hours who sells what the base made at seven tenths of list price and brings fuel rods or air bottles when they run low, charged to the owner.
+
+== Who may use it
+Others need leave to come onto a base; staying without it is trespass where a lawful faction keeps law. A base can be handed to a [[Syndicates|syndicate]].
+
+= Base core
+area: bases
+
+The core is the base's mast, console and first small battery: the base is everything joined to it.
+
+= Extractor
+area: bases
+also: extractors, mining
+
+== How it digs
+Anchored on a seam, it digs the ore below the surface that a [[Hand drill|hand drill]] cannot reach, and fills four canisters that empty into the pack. An [[Industrial cell]] runs it for four hours; a base's [[Cell charger]] runs every extractor of its owner's within 30 m with no cell at all.
+
+It digs while its owner is elsewhere and pauses while they are offline. Its owner is told when it stops. An [[Ore silo]] takes the ore of every extractor its base feeds.
+
+= Refinery
+area: bases
+also: refineries
+
+== Where it fits
+The base refinery works the ore in the base's silos and puts the plates, wire and electronics in its bin, where a [[Landing pad|freight hand]] collects them for sale and a [[Maintenance drone]] takes plate for its repairs. A ship carries its own smaller one: the [[Compact refinery]].

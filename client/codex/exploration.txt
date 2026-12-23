@@ -1,0 +1,100 @@
+# Exploration: charting the wild, the guild, the Anchor, worlds and systems.
+
+= Charting systems
+area: exploration
+also: survey, surveys, surveying, discovery, uncharted, charting
+pic: icon:search
+
+A system claimed by any faction is charted already. A wild one stays **uncharted** until somebody sells the [[Cartographers' guild|guild]] a survey of it; until then the [[star chart]] shows only its light and whether it sells fuel.
+
+== Surveying
+Arriving in an uncharted system starts a survey. Passing within 40 radii of a world, and at least 20,000 km, scans it. Setting down on one surveys its ground. The survey is kept until sold.
+
+== First to chart
+Selling a system nobody has sold before puts your name on its star, on every pilot's chart. A survey kept back stays secret, and stays yours to sell first later, unless somebody else sells it first.
+
+= Cartographers' guild
+area: exploration
+also: guild, guild desk, cartographers
+pic: mark:Cartographers' Guild
+info: Per system | 450 cr
+info: Charted before | a quarter of that
+info: Per new world | 120 cr
+info: Per world landed on | 380 cr
+
+The **guild** buys surveys of wild systems at its desks: at every orbital station in frontier systems, and at two stations in five elsewhere. You choose which surveys to sell.
+
+== Pay
+The amounts in the table are multiplied by one, plus a light year in every 150 from home. A lost probe's data cache read in passing adds 150 cr more.
+
+== Survey contracts
+Each guild desk keeps one job to an uncharted wild system within two jumps: scan two to four of its worlds, sometimes land on one too. It pays twice what the guild would pay for that survey unasked, plus the jumps and the fuel.
+
+= The Anchor
+area: exploration
+also: anchor, black hole, galactic core, core
+pic: icon:target
+info: Mass | 4.0 million suns
+info: From home | 26,000 ly
+info: Horizon | 0.079 AU
+info: Fuel | none
+info: First survey | 2,500 cr a body
+
+The **Anchor** is the black hole at the centre of the galaxy. Nothing orbits it but six bright stars on steep, long orbits: no worlds, no stations and no fuel. Bring enough to leave.
+
+== Arrival
+A jump comes out 15.8 AU from it, on a circular orbit at a twentieth of the speed of light, under a pull of 96 m/s². The drive can charge and jump out again from there.
+
+== Closer in
+The disc of hot gas round it warms the hull as starlight does. Closer than about 0.9 AU the hull passes 1,500 K and starts to burn; closer still, radiation hurts the crew. [[Supercruise]] carries a ship through the heat and light but warns as it nears, and is overwhelmed at three times the horizon's radius. Inside that there is no way out.
+
+== Pay
+The first survey of it pays 2,500 cr for every body scanned.
+
+= Finds
+area: exploration
+also: things found at stops, signals, distress, cargo pod, data cache, signal
+pic: icon:target
+info: Lasts | 30 to 60 min
+info: Distance | 200,000 to 1,200,000 km
+
+Coming out of a jump, a ship's sensors sometimes pick up something near the arrival point: more often in frontier and derelict systems, and where no lawful faction keeps a station. A star is quiet for an hour after it is looked at.
+
+- **A ship in distress**, short of fuel, air or a part. She pays for what she needs, or her crew come aboard as passengers.
+- **A drifting wreck**, partly stripped already.
+- **A cargo pod**: crates adrift. Many carry an owner's mark, and keeping them is theft.
+- **A rich seam**: one large rock with many seams.
+- **A data cache**: a lost survey probe in an uncharted system, worth more to the [[Cartographers' guild|guild]].
+
+= Worlds
+area: exploration
+also: planets, moons, world, planet, gas giants, ice giants
+pic: icon:planet
+
+Every world is worked out from the galaxy's seed: its size, its pull, its air and its ground. Its air sets whether a hull can [[Landing|land]] on it.
+
+== Kinds
+- **Rock**: airless or thin-aired stone and dust, cratered; most moons.
+- **Desert**: dry ground, often with dunes and dusty skies.
+- **Ocean**: seas and continents under thick air.
+- **Ice**: frozen, cold even at noon.
+- **Lava**: young, hot ground.
+- **Gas giants** and **ice giants**: no ground at all. A ship sinks into thickening air and is crushed. Helium-3 is skimmed from their air in mining and industrial systems.
+
+== Day and night
+Airless ground is as hot as the sun's height makes it: well over 100 °C at noon on a near moon, far below freezing at night.
+
+= Systems
+area: exploration
+also: system, settlement, core systems, frontier, wild, derelict systems
+pic: icon:station
+
+Each system is one of a few kinds, by how it was settled. The kind sets its stations, their markets and the danger.
+
+- **Core**: a busy old world, a city where there is air, a station of every kind.
+- **Industrial**: refineries and foundries. Buys ore and food; sells metal, parts and machines.
+- **Mining**: camps on the moons, a smelter and a warren. Sells ore; needs food, water and parts.
+- **Farming**: farm rings and a garden world. Sells food, textiles and wine; needs machines and chemicals.
+- **Frontier**: one camp or one station, and unclaimed ground round it.
+- **Derelict**: given up. Wrecks to strip, perhaps a scavengers' den, nobody's law.
+- **Wild**: nobody ever came. Rocks, ore and nothing else.

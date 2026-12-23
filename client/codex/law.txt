@@ -1,0 +1,138 @@
+# Combat and law.
+
+= Standing
+area: law
+also: reputation, rep, transponder
+pic: icon:standing
+info: Hostile | {hostileat} or less
+info: Distrusted | -{distrustedat} or less
+info: Trusted | {trustedat} or more
+info: Honoured | {honouredat} or more
+
+Every lawful [[Factions|faction]] reads a pilot's **standing** off their transponder, from -100 to 100. Everyone starts at 0, neutral with all of them.
+
+== Earned and lost
+- +{jobrep} for one of the faction's own jobs, and -{rivalcut} with its rival.
+- -{quitrep} for one of its jobs given up or let run out.
+- -{missedrep} with the faction of a lender's station for a missed loan payment.
+- Crimes in its space: see [[Fines and warrants]].
+
+== What it opens
+Hostile pilots are refused docking at the faction's stations. Its trusted-only jobs need Trusted. Its [[customs]] always scan the distrusted. Fuel and repairs cost {rate0}% of the list price when hostile, down to {rate4}% when honoured.
+
+= Fines and warrants
+area: law
+also: fines, fine, warrant, warrants, crimes, wanted
+pic: icon:lock
+info: Becomes a warrant | after {grace} h unpaid
+info: Paid at | any credit office
+
+A faction **fines** crimes in its space, and each fine costs standing too. A fine left unpaid for {grace} hours becomes a **warrant**: the faction's stations may refuse docking, its boards give no work, and its patrols stop the ship in space.
+
+== Crimes
+- [[Contraband]] found by customs: three times the goods' local worth, at least {contraband} cr; -{contrabandrep}.
+- Firing a gun aboard a station: {shotfine} cr; -{shotrep}.
+- Shooting a person there: {assaultfine} cr; -{assaultrep}.
+- Striking a station faster than {ramspeed} m/s: {ramfine} cr and {rampers} cr per m/s; -{ramrep}.
+- Firing on a player's ship in its space: {shipfire} cr; -{shipfirerep}. Destroying her: {shipkill} cr; -{shipkillrep}.
+- Failing to stop for a [[Police|patrol]]: 1,000 cr.
+- Demanding cargo or credits from a player's ship: 2,000 cr.
+
+Amounts are the base fines; each faction multiplies them by its own scale. Destroying a player's ship in the wild costs -{wildkillrep} with every lawful faction.
+
+== Paying
+Fines are paid at any credit office, which clears the warrant. A faction posts a [[Bounties|bounty]] on anybody it holds a warrant on for 3,000 cr or more.
+
+= Contraband
+area: law
+also: banned goods, smuggling
+pic: icon:lock
+
+Goods a faction bans in its stations. Its [[customs]] seize them on docking and fine the carrier three times their local worth, at least {contraband} cr. The pack of everyone aboard is checked as well as the hold.
+
+- [[Concord Authority]]: [[Stims]].
+- [[Vanguard Protectorate]]: [[Spirits]] and [[Orbital vintage]], under the dry law.
+
+= Customs
+area: law
+also: customs scan, spot check, scan
+pic: icon:search
+
+A faction's **customs** scan a ship's hold when she docks. How often is the faction's own rule, and depends on your [[standing]]: the distrusted and the wanted are always scanned, the trusted often less. A clean hold is passed; [[contraband]] is seized and fined. [[Cargo under seal]] passes.
+
+= Police
+area: law
+also: patrols, patrol, navy
+pic: icon:target
+
+Within 25 km of a lawful station, a ship with a warrant is stopped by a patrol of two. Ordered to cut her drive, she must hold still; after five seconds the patrol takes the fines owed from the account, or from the cargo if the account falls short, and seizes banned goods. The warrant is lifted and she is left alone for half an hour.
+
+Running is fined and fired on. A ship lost to police or navy fire is lost to the law, and [[insurance]] does not pay. A pilot who has destroyed a ship in the faction's space may meet a navy flight.
+
+= Ambushes
+area: law
+also: danger, pirates, scavengers, hails, piracy
+pic: icon:target
+info: Core systems | 2%
+info: Frontier | 5%
+info: Wild | 10%
+info: Drift space | 14%
+info: Most | 40%
+
+Every jump comes out near the star, so that is where crews lie in wait. The chance of meeting one on arrival is in the table, 2.2 times as much at a choke point: a fuel star with few others in reach. A star is quiet for ten minutes after a crew is met there. A convoy is met less often, and an armed, shielded ship less often still.
+
+== Who
+- **Scavengers**, in old ships, want a fifth of the cargo and fire while they wait. They run early.
+- **Pirate crews** of two or three ask for 30% of the hold's worth, or 15% of the credits when it is empty, and hold fire for 30 seconds.
+- **Police** order a ship to stop: see [[Police]].
+
+== Answers
+Pay in credits or cargo out of the hatch, refuse, fight, or run in [[supercruise]], which nobody can break. Crews met are reported on the [[star chart]].
+
+= Bounties
+area: law
+also: bounty, bounty board, bounty hunting
+pic: icon:credit
+
+A lawful faction posts its own **bounty** on anybody it holds a [[Fines and warrants|warrant]] on for 3,000 cr or more: half of what is owed, 1,000 to 25,000 cr. A pirate destroyed in its space pays 1,500 cr, a scavenger 400.
+
+Players post bounties at any lawful station's bounty board: 2,000 cr to 1,000,000 cr held by the station's faction for seven days, with a fee of a tenth. Bounties are collected at the board of any station of the faction that pays, within 30 days.
+
+One kill never pays more than four fifths of what losing the ship cost its owner.
+
+= Shields
+area: law
+also: shield, shield generator
+pic: icon:shield
+
+A **shield** takes damage before the hull does. Energy weapons do a quarter more against it, rounds a fifth less. It comes back only after a few quiet seconds and only with power; without power it fades. It draws a little while up and much more while it recharges. See [[Light shield]] and [[Heavy shield]].
+
+== Through the plating
+With the shield down, hits wear the hull's armour. Some pierce and run on inside: a breach in a room's wall, a machine broken, cables cut, a fire, people hurt. Rockets always pierce.
+
+= Insurance
+area: law
+also: policy, cover, claim, excess
+pic: icon:lock
+info: Premium | 6% for 7 days
+info: Excess | 15%
+info: Covers | the hull and fitted parts
+info: Never | cargo
+
+Ship **insurance** is bought at any credit office for any ship, wherever she is, but not within five minutes of her being hit. It covers the hull and what is fitted when the policy is bought or renewed, never the cargo.
+
+== A claim
+After a loss, the same ship is rebuilt at the station where the policy was bought or last renewed, for an excess of 15% of the insured value. A claim closes the policy. Parts taken off after insuring are not returned; parts fitted later are not covered.
+
+== Not covered
+A ship lost to police or navy fire is lost to the law. Without a policy a lost ship is gone; the shipyard issues a replacement [[Kestrel]] for {newship} cr onto the debt to anybody left with no ship.
+
+= Ship loss and rescue
+area: law
+also: rescue, wreck, losing a ship, distress beacon
+pic: icon:suit
+
+A ship broken past repair leaves a wreck holding 40 to 80% of her cargo in crates, free for anybody, for six hours. It is marked for her owner on the [[star chart]].
+
+== Rescue
+Everybody aboard in a working suit is thrown clear and drifts on the suit's own air, about half an hour from full. The distress beacon brings search and rescue in 90 seconds where a lawful station is in the system, five minutes where only lawless ones are, fifteen in the wild. They take the survivor to a clinic for 400 cr. Without a suit, nobody comes out.

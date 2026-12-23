@@ -8,5 +8,6 @@
     <RootNamespace>ColdBlack.Client</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
+  <ItemGroup><EmbeddedResource Include="codex/*.txt" LogicalName="codex/%(Filename)%(Extension)" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../sim/ColdBlack.Sim.csproj" /><ProjectReference Include="../net/ColdBlack.Net.csproj" /></ItemGroup>
 </Project>

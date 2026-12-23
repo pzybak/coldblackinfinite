@@ -1,7 +1,7 @@
 using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>The factions page: what each power thinks of you and why, what that opens or closes, and the fines you owe. Reached from the contracts page.</summary>
+/// <summary>Standing in words and colours, and the fines block of the credit office. The hub's Factions tab is HubFactions.cs.</summary>
 public partial class Ui
 {
     static Color StepCol(Standing s) => s switch { Standing.Hostile => Red, Standing.Distrusted => Amber, Standing.Trusted or Standing.Honoured => Green, _ => Ink };
@@ -17,21 +17,7 @@ public partial class Ui
         l.Add(law.Scan <= 0 ? "no customs" : $"customs scan your hold {(wanted || s <= Standing.Distrusted ? 1 : s >= Standing.Trusted ? law.TrustedScan : law.Scan) * 100:0}% of the time");
         return char.ToUpper(l[0][0]) + string.Join("; ", l)[1..] + ".";
     }
-    public void Factions() => Show("factions", "Standing", 1060, 700, () =>
-    {
-        Para(_body, "What each power's stations read off your transponder. Work for a faction raises it; crimes in its space lower it.", Dim, 14);
-        foreach (var f in Known())
-        {
-            Sep(); var s = W.StandingOf(P, f.Name); double rep = W.Rep(P, f.Name); bool wanted = W.Wanted(P, f.Name); var r = Row(); r.CustomMinimumSize = new(0, 54);
-            r.AddChild(new TextureRect { Texture = Art.Logo(f.Name), CustomMinimumSize = new(190, 45), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, TextureFilter = TextureFilterEnum.LinearWithMipmaps, SizeFlagsVertical = SizeFlags.ShrinkCenter });
-            var v = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter }; v.AddThemeConstantOverride("separation", -2); r.AddChild(v); L(v, f.Values, Ink, 15); L(v, Means(f, s, wanted), wanted || s == Standing.Hostile ? Red : Dim, 13);
-            if (P.Civic.Last.TryGetValue(f.Name, out var why)) L(v, "Last: " + why, Dim, 12);
-            var c = new VBoxContainer { CustomMinimumSize = new(190, 0), SizeFlagsVertical = SizeFlags.ShrinkCenter }; r.AddChild(c); L(c, wanted ? "WANTED" : Civ.Word(s).ToUpper(), wanted ? Red : StepCol(s), 18);
-            Draw_(c, 180, 14, x => { x.R(0, 5, 180, 4, new("1c2022")); x.R(89, 1, 2, 12, Dim); float at = (float)((rep - Civ.Least) / (Civ.Most - Civ.Least)) * 180; x.R(Math.Min(90, at), 5, Math.Abs(at - 90), 4, StepCol(s)); }, false);
-            if (W.Owed(P, f.Name) > 0) Para(_body, $"Fines owed: {Cr(W.Owed(P, f.Name))}. Pay at a credit office.", Red, 14);
-        }
-        Done();
-    }, () => string.Join(",", P.Civic.Rep.Select(x => $"{x.Key}{x.Value:0}")) + P.Civic.Fines.Count + (int)(W.Now / 600));
+    // the Factions tab of the hub: HubFactions.cs
     /// <summary>The fines block at a credit office: each faction's fines, why and where, and a button to pay them.</summary>
     void Fines(Container into)
     {

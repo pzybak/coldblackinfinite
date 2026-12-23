@@ -1,0 +1,74 @@
+# Money: loans, financing, crews and syndicates.
+
+= Loans
+area: trade
+also: loan, debt, starter loan, arrears, clamps, default
+pic: icon:credit
+info: Owed | {loan} cr
+info: Payment | {loanpay} cr every {period} h
+info: Missed | 10% fee and -{missedrep} standing
+
+Every pilot's first ship is bought on a loan of {loan} cr, paid {loanpay} cr every {period} hours at any credit office. Any amount may be paid at any time.
+
+== Missed payments
+A missed payment goes to the arrears, adds a fee of a tenth of the payment to the debt and costs {missedrep} [[standing]] with the faction of the lender's station.
+- Two missed: the account is flagged and most services are refused. Selling is still allowed; the lender takes the proceeds to the arrears first.
+- Three missed: default. The docking clamps lock when the ship next docks.
+Paying the arrears puts the account back in good standing.
+
+== The clamps
+While the clamps hold, the loan's clock stops: payments falling due add nothing. A pilot who cannot pay may take one supervised haul for the lender, whose pay clears the arrears. Running from it is a fine of 2,000 cr, -15 standing and a mark on the [[Credit record|credit record]].
+
+= Financing
+area: trade
+also: finance, ship financing, financed
+pic: icon:ship
+info: Down payment | 30% with no record
+info: Charge | 15% of the rest
+info: Term | 30 payments, one a day
+info: At once | one loan
+
+With nothing owed, a [[Merlin]] or a [[Pelican]] may be financed at a station's [[shipyard]]. The down payment is paid at once; the rest, with a finance charge added once, is paid every 24 hours like the first loan.
+
+A better [[Credit record|credit record]] asks less down (5 points less a point, from 10% to 60%) and a smaller charge (2.5 points less a point, from 5% to 30%). Paying early saves nothing.
+
+The financed ship is the loan's security: in default it is the ship the clamps lock. She cannot be renamed while she is owed on.
+
+= Credit record
+area: trade
+also: record, credit
+pic: icon:credit
+
+Lenders keep a **credit record** of every pilot, from -6 to +4: a point for every loan paid off with no payment missed, a point off for every payment ever missed, two off for every supervised run run from. It sets the terms of [[Financing|financing]].
+
+= Syndicates
+area: trade
+also: syndicate, treasury, owner, treasurer, waypoints
+pic: icon:standing
+info: Members | up to 64
+info: Name | 2 to 32 characters
+info: Bases | 2 a member, 24 at most
+
+A **syndicate** is a lasting group of pilots, with an owner, Treasurers and members. Members share a radio channel, see where each other are, and may let each other aboard their ships and onto their bases. A pilot is in one syndicate at a time; the last one out ends it.
+
+== Treasury
+Members deposit into the treasury; a syndicate base's sales go into it. The owner pays out at once; a Treasurer within the owner's limits, and over them only with a second signature. Every movement is in the ledger, open to every member.
+
+== Settings
+The owner decides who may invite, remove members, rearrange bases, set waypoints and take stock: the owner only, the owner and Treasurers, or every member.
+
+== Waypoints
+Named marks on every member's chart, kept until deleted, twenty at most. A member may also mark a place for ten minutes.
+
+= Crew shares
+area: trade
+also: crew, shares, crew pay
+pic: icon:credit
+
+Contract pay and hold sales are split among the crew of a ship's trip, by shares her owner sets from 0 to 10 each, even by default. A change waits until she next leaves a station or lifts off, so a split cannot be changed just before a payout. A contract pays by the split in force when it was taken.
+
+= Blueprints
+also: blueprint
+pic: icon:station
+
+A **blueprint** is read into a ship's [[General fabricator]] once and teaches it new work for good. See [[Blueprint: ship consumables]], [[Blueprint: electronics]] and [[Blueprint: field medicine]].
