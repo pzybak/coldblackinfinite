@@ -4,6 +4,8 @@ using ColdBlack.Sim; using ColdBlack.Net;
 /// supercruise is always a way out and never broken, a careful pilot seldom loses her ship, ambushes wait where ships must arrive, and all of it survives a save and the wire and stays cheap.</summary>
 static class HostileTests
 {
+    /// <summary>The sim's source folder, looked for upward from the test build; null when the build is outside the repository.</summary>
+    static string? Sims() { for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent) if (File.Exists(Path.Combine(d.FullName, "sim", "Wings.cs"))) return Path.Combine(d.FullName, "sim"); return null; }
     static void Run(World w, double sec) { for (int i = 0; i < sec * 60; i++) w.Tick(); }
     static void Fix(Ship s) { foreach (var f in s.Faults.ToList()) s.Repair(f); s.D("heater").Circuit = 1; foreach (var b in s.Breakers) b.Closed = true; foreach (var r in s.Rooms) { r.Valve = 1; r.Temp = 16; } s.Fuel = s.FuelMax; }
     /// <summary>Out in clear space round the star, the ship mended, the player in the pilot seat, nothing in the hold.</summary>
@@ -101,7 +103,7 @@ static class HostileTests
             Is(s.Super == Sc.On && !s.Destroyed && n < 320, $"under fire the charge went {charge:0.00} and the drive is {s.Super} after {n} ticks: {string.Join("; ", w.Events.Where(e => e.Kind == "msg").Select(e => e.Text).TakeLast(3))}; {string.Join("; ", s.Log.TakeLast(3))}, dead {p.Dead} seated {p.Seated}"); Run(w, 12); Is(g.Stage == Wing.Chase && w.Ships.All(x => x.Wing != g.Id), $"stage {g.Stage}, she is {s.Super}, {string.Join("; ", s.Log.TakeLast(4))}, {Radio(w)}");
             w.Submit(p.Id, new CShip("super")); Run(w, 20); Is(g.Stage == Wing.Fight && Radio(w).Contains("lost us"), $"they did not follow her: stage {g.Stage}"); Run(w, 3);
             w.Submit(p.Id, new CShip("super")); Run(w, 12); Is(g.Stage == Wing.Leave || !w.Wings.Contains(g), $"followed twice: stage {g.Stage}, follows {g.Follows}"); w.Submit(p.Id, new CShip("super")); w.Events.Clear(); Run(w, 25); Is(Hits(w, s.Id) == 0 && !w.Ships.Any(x => x.Ai != null), "they came again");
-            var src = string.Join("\n", new[] { "Wings.cs", "Dogfight.cs", "Ambush.cs" }.Select(f => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../sim/" + f))));
+            var simDir = Sims(); var src = simDir == null ? "" : string.Join("\n", new[] { "Wings.cs", "Dogfight.cs", "Ambush.cs" }.Select(f => File.ReadAllText(Path.Combine(simDir, f)))); if (simDir == null) Console.WriteLine("        (sim sources not found from this build folder: the source check skipped)");
             Is(!System.Text.RegularExpressions.Regex.IsMatch(src, @"Drop\(\s*(mark|m|t)\b|(mark|m)\.Super\s*=|(mark|m)\.ScCharge\s*="), "a wing touches its mark's drive");
         });
         T("hostiles: the computer pilot flies with a player's controls, hits what it aims at, and the police called to a pirate attack drive the pirates off", () =>
