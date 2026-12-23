@@ -12,10 +12,10 @@ public partial class SpaceView
     {
         _lens = new ShaderMaterial { Shader = Mats.Sh("hole"), RenderPriority = -121 }; _lens.SetShaderParameter(Sn.Of("disc_in"), (float)Hole.DiscIn); _lens.SetShaderParameter(Sn.Of("disc_out"), (float)Hole.DiscOut); _lens.SetShaderParameter(Sn.Of("glow"), HoleGlow); _lens.SetShaderParameter(Sn.Of("beam"), HoleBeam); _lens.SetShaderParameter(Sn.Of("tint"), HoleTint);
         AddChild(_lensSheet = new MeshInstance3D { Mesh = new QuadMesh { Size = new(2, 2) }, MaterialOverride = _lens, ExtraCullMargin = 16384, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        var c = StarLight.Of(Hole.TempK); AddChild(_holeGlare = new MeshInstance3D { Mesh = new QuadMesh { Size = new(2, 2) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true, BlendMode = BaseMaterial3D.BlendModeEnum.Add, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoTexture = Corona(), AlbedoColor = new(c * 3, 0.8f), DisableFog = true } });
+        var c = StarLight.Of(Hole.TempK); AddChild(_holeGlare = new MeshInstance3D { Mesh = new QuadMesh { Size = new(2, 2) }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, BillboardKeepScale = true, BlendMode = BaseMaterial3D.BlendModeEnum.Add, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoTexture = Corona(), AlbedoColor = new(c * 3, 0.8f), DisableFog = true } }); FallLayer();
     }
-    /// <summary>A sky parameter, set on the sky and on the lens, which draws the same sky where light is bent in from off the screen.</summary>
-    void SkyParam(string n, Variant v) { _sky.SetShaderParameter(Sn.Of(n), v); _lens?.SetShaderParameter(Sn.Of(n), v); }
+    /// <summary>A sky parameter, set on the sky, on the lens and on the fall into the hole (FallView.cs), which draw the same sky where light is bent in from off the screen.</summary>
+    void SkyParam(string n, Variant v) { _sky.SetShaderParameter(Sn.Of(n), v); _lens?.SetShaderParameter(Sn.Of(n), v); _fallM?.SetShaderParameter(Sn.Of(n), v); }
     /// <param name="inv">rotation from system space into the frame everything is drawn in</param>
     void HoleSync(World w, D3 eye, Quat inv, Vector3 cam)
     {
