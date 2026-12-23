@@ -10,33 +10,35 @@ public partial class Tester
     {
         static Star Toward(World w, double ly, double a) => w.Stars.Near(new D3(Math.Cos(a) * ly, 0, Math.Sin(a) * ly), 12)[0].s;
         static Star Core(World w, double k) { var g = w.Stars; var at = g.Home.Ly + (g.Centre - g.Home.Ly) * k; return g.Near(at with { Y = g.Centre.Y }, 12)[0].s; }
-        await ChartBench("bench-chart-none", (w, s) => null, 0);
-        await ChartBench("bench-chart-100", (w, s) => Toward(w, 640, 4.0), 0);
-        await ChartBench("bench-chart-core", (w, s) => Core(w, 0.95), 0);
-        await ChartBench("bench-chart-core-pelican", (w, s) => Core(w, 0.98), 0, "pelican");
-        await MapBench("bench-map");
+        if (("bench-chart-none").StartsWith(Only)) await ChartBench("bench-chart-none", (w, s) => null, 0);
+        if (("bench-chart-100").StartsWith(Only)) await ChartBench("bench-chart-100", (w, s) => Toward(w, 640, 4.0), 0);
+        if (("bench-chart-core").StartsWith(Only)) await ChartBench("bench-chart-core", (w, s) => Core(w, 0.95), 0);
+        if (("bench-chart-core-pelican").StartsWith(Only)) await ChartBench("bench-chart-core-pelican", (w, s) => Core(w, 0.98), 0, "pelican");
+        if (("bench-map").StartsWith(Only)) await MapBench("bench-map");
     }
 
     static void Seat(Player p) { p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; }
     /// <summary>Per frame: the time since the last, the maps' own time, the GPU's and the render thread's.</summary>
-    sealed class Phase { public readonly List<double> Dt = new(), Own = new(), Gpu = new(), Rcpu = new(), Lat = new(); public readonly Dictionary<string, double> Parts = new(); }
+    sealed class Phase { public readonly List<double> Dt = new(), Own = new(), Gpu = new(), Rcpu = new(), Lat = new(); public readonly Dictionary<string, double> Parts = new(); public Dictionary<string, double> Worst = new(); public double WorstOwn = -1; public int WorstGc; }
     static string Sum(string name, Phase p)
     {
         static double P(List<double> l, double q) { if (l.Count == 0) return 0; var o = l.OrderBy(x => x).ToList(); return o[Math.Min(o.Count - 1, (int)(o.Count * q))]; }
-        return $"    {name,-7} frame mean {p.Dt.Average():0.0} ms p99 {P(p.Dt, 0.99):0.0} | maps' own code mean {p.Own.Average():0.00} ms p99 {P(p.Own, 0.99):0.00} worst {p.Own.Max():0.0} | gpu mean {p.Gpu.Average():0.00} ms | render cpu mean {p.Rcpu.Average():0.00} ms" + (p.Lat.Count > 0 ? $" | input to drawn: mean {p.Lat.Average():0.0} frames, worst {p.Lat.Max():0}" : "") + (p.Parts.Count > 0 ? "\n            parts a frame: " + string.Join(", ", p.Parts.OrderByDescending(x => x.Value).Select(x => $"{x.Key} {x.Value / p.Dt.Count:0.00} ms")) : "");
+        return $"    {name,-7} frame mean {p.Dt.Average():0.0} ms p99 {P(p.Dt, 0.99):0.0} | maps' own code mean {p.Own.Average():0.00} ms p99 {P(p.Own, 0.99):0.00} worst {p.Own.Max():0.0} | gpu mean {p.Gpu.Average():0.00} ms | render cpu mean {p.Rcpu.Average():0.00} ms" + (p.Lat.Count > 0 ? $" | input to drawn: mean {p.Lat.Average():0.0} frames, worst {p.Lat.Max():0}" : "") + (p.Parts.Count > 0 ? "\n            parts a frame: " + string.Join(", ", p.Parts.OrderByDescending(x => x.Value).Select(x => $"{x.Key} {x.Value / p.Dt.Count:0.00} ms")) : "") + $"\n            worst frame {p.WorstOwn:0.0} ms (collections {p.WorstGc}): " + string.Join(", ", p.Worst.OrderByDescending(x => x.Value).Take(6).Select(x => $"{x.Key} {x.Value:0.00}")) + $", outside the parts {p.WorstOwn - p.Worst.Values.Sum():0.00}";
     }
     async Task<Phase> Measure(int n, Func<int, Task<long?>> step)
     {
         var p = new Phase(); var vr = GetViewport().GetViewportRid(); RenderingServer.ViewportSetMeasureRenderTime(vr, true); ulong last = Time.GetTicksUsec(); var wait = new List<(long key, ulong at)>();
         for (int i = 0; i < n; i++)
         {
-            MapCost.Ms = 0; MapCost.Parts.Clear(); var key = await step(i); if (key is { } k) wait.Add((k, _pushed)); await Frames(1);
-            ulong now = Time.GetTicksUsec(); p.Dt.Add((now - last) / 1000.0); last = now; p.Own.Add(MapCost.Ms); foreach (var (pk, pv) in MapCost.Parts) p.Parts[pk] = p.Parts.GetValueOrDefault(pk) + pv; p.Gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(vr)); p.Rcpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeCpu(vr));
+            MapCost.Ms = 0; MapCost.Parts.Clear(); int gc0 = GC.CollectionCount(0); var key = await step(i); if (key is { } k) wait.Add((k, _pushed)); await Frames(1);
+            ulong now = Time.GetTicksUsec(); p.Dt.Add((now - last) / 1000.0); last = now; p.Own.Add(MapCost.Ms); if (MapCost.Ms > p.WorstOwn) { p.WorstOwn = MapCost.Ms; p.Worst = new(MapCost.Parts); p.WorstGc = GC.CollectionCount(0) - gc0; } foreach (var (pk, pv) in MapCost.Parts) p.Parts[pk] = p.Parts.GetValueOrDefault(pk) + pv; p.Gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(vr)); p.Rcpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeCpu(vr));
             for (int j = wait.Count - 1; j >= 0; j--) if (MapCost.Key == wait[j].key) { p.Lat.Add(Math.Max(0, (long)MapCost.Frame - (long)wait[j].at)); wait.RemoveAt(j); } else if (Engine.GetProcessFrames() - wait[j].at > 30) { p.Lat.Add(30); wait.RemoveAt(j); }
         }
         return p;
     }
     ulong _pushed;
+    /// <summary>Opens and closes a map ten times: the frame each opening lands in, and the maps' own time in it (building the screen included).</summary>
+    async Task<Phase> Opening(Action open) => await Measure(20, async i => { if (i % 2 == 0) { M.Ui.Close(); await Frames(1); open(); } return null; });
     /// <summary>Feeds an event in as the window would: Godot takes it at the start of the next frame, so drawn on that frame is one frame after the push, the soonest there is.</summary>
     void Push(InputEvent e) { Godot.Input.ParseInputEvent(e); _pushed = Engine.GetProcessFrames(); }
     static InputEventMouseMotion Motion(Vector2 at, Vector2 rel, bool held) => new() { Position = at, GlobalPosition = at, Relative = rel, ButtonMask = held ? MouseButtonMask.Left : 0 };
@@ -55,6 +57,7 @@ public partial class Tester
         M.Ui.Stars(); await Frames(30); var view = All(GetTree().Root).OfType<StarMapView>().First(); var rect = view.GetGlobalRect(); var mid = rect.GetCenter();
         GD.Print($"{name}: {s.H.Name} at {JumpDrive.Mass(s):0} t, reach {JumpDrive.Range(s):0.00} ly; {plan}");
         long K() => MapCost.Of(M.Ui.MapAt.X, M.Ui.MapAt.Z, M.Ui.MapLy, M.Ui.StarSel);
+        GD.Print(Sum("open", await Opening(() => M.Ui.Stars()))); M.Ui.Stars(); await Frames(10);
         var idle = await Measure(90, i => Task.FromResult<long?>(null)); GD.Print(Sum("idle", idle));
         Push(Motion(mid, Vector2.Zero, false)); Push(Button(mid, MouseButton.Left, true)); await Frames(2); var at = mid;
         var pan = await Measure(150, i => { var d = new Vector2(i % 60 < 30 ? 7 : -7, i % 40 < 20 ? 3 : -3); at += d; Push(Motion(at, d, true)); return Task.FromResult<long?>(null); });
@@ -76,6 +79,7 @@ public partial class Tester
         if (Only != "" && !name.Contains(Only)) return; var w = World.Create(7, "Tester", false); var s = w.Ships[0]; foreach (var f in s.Faults.ToList()) s.Repair(f); s.D("heater").Circuit = 1; foreach (var b in s.Breakers) b.Closed = true; foreach (var r in s.Rooms) { r.Valve = 1; r.Temp = 16; }
         for (int i = 0; i < 400; i++) w.Tick(); In = default; Seat(w.Players[0]); for (int i = 0; i < 20; i++) w.Tick(); M.Start(w, ""); await Frames(30); M.Ui.Nav(); await Frames(30);
         var view = All(GetTree().Root).OfType<MapView>().First(); var rect = view.GetGlobalRect(); var mid = rect.GetCenter(); GD.Print($"{name}: the {w.Sys.Name} system, {w.Sys.Sites.Count} places");
+        GD.Print(Sum("open", await Opening(() => M.Ui.Nav()))); M.Ui.Nav(); await Frames(10); view = All(GetTree().Root).OfType<MapView>().First(); rect = view.GetGlobalRect(); mid = rect.GetCenter();
         var idle = await Measure(90, i => Task.FromResult<long?>(null)); GD.Print(Sum("idle", idle));
         Push(Motion(mid, Vector2.Zero, false)); Push(Button(mid, MouseButton.Left, true)); await Frames(2); var at = mid;
         var pan = await Measure(150, i => { var d = new Vector2(i % 60 < 30 ? 7 : -7, i % 40 < 20 ? 3 : -3); at += d; Push(Motion(at, d, true)); return Task.FromResult<long?>(null); });

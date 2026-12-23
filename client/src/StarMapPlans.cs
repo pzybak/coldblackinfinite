@@ -27,7 +27,7 @@ public partial class Ui
     void PlanTick()
     {
         if (M.W == null) return;
-        if (Plans.Poll() && Plans.Done is { } d) { if (_setOnPlan == d.Ask.To && d.Ask.From == W.SysHere && d.Legs != null) SendCourse(d); else if (_setOnPlan == d.Ask.To) _setOnPlan = ""; if (Current == "stars") Refill(); }
+        if (Plans.Poll() && Plans.Done is { } d) { if (_setOnPlan == d.Ask.To && d.Ask.From == W.SysHere && d.Legs != null) SendCourse(d); else if (_setOnPlan == d.Ask.To) _setOnPlan = ""; if (_ms != null) MapS.Panel.Dirty(); }
         if (_planLine != null && GodotObject.IsInstanceValid(_planLine) && Plans.Busy) { var t = PlanText(); if (_planLine.Text != t) _planLine.Text = t; }
         if (Current != "stars" || Plans.Busy || W.Mine(P) is not { JumpDest.Length: > 0 } s || s.JumpDest == W.SysHere || StarSel != "" && StarSel != s.JumpDest) return;
         if (ShownCourse(s.JumpDest) != null) return; var a = AskFor(s.JumpDest, course: true); if (_shownFor == a.Key) return; _shownFor = a.Key; Plans.Ask(W.Stars, a);   /* the course she has, through its own waypoints: once for each place and plan */

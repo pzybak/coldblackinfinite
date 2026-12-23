@@ -44,14 +44,4 @@ public partial class Ui
 {
     /// <summary>Whether the player is on foot inside a station, where the map key opens the deck plan first.</summary>
     public bool InStation => W.Site(P.Frame) is { Def: "station" } && W.DefOf(W.Site(P.Frame)!).Rooms.Count > 0;
-    /// <summary>The deck plan of the station the player is in, with a way across to the system map.</summary>
-    public void Plan()
-    {
-        if (!InStation) { Nav(); return; } var vs = GetViewportRect().Size; var site = W.Site(P.Frame)!;
-        Show("plan", $"{site.Name}, deck plan", vs.X - 60, vs.Y - 50, () =>
-        {
-            _body.AddChild(new PlanView { U = this, SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new(400, vs.Y - 200) });
-            Done(); B((Container)_foot, "System map", Nav); Keys_("You are the cyan arrow. Counters are marked in amber, and the bay your ship is in is outlined");
-        });
-    }
 }
