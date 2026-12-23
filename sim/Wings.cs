@@ -18,7 +18,7 @@ public static class Stances { public const int None = 0, Hailing = 1, Hostile = 
 /// <summary>A crew of computer-flown ships met together: a pair of scavengers, a pirate crew, a police patrol, a navy flight. It has one mark (the ship it came for) and goes through stages:
 /// closing (<see cref="Stalk"/>), a hail with a demand or an order (<see cref="Hailing"/>), a fight, a chase to where the mark drops out of supercruise, picking up what was paid, and leaving.
 /// Its ships are ordinary ships in <see cref="World.Ships"/> flown by <see cref="World.Dogfight"/>; those away in supercruise on a chase wait in <see cref="Away"/>.</summary>
-public class Wing
+public partial class Wing
 {
     public const int Stalk = 0, Hailing = 1, Fight = 2, Chase = 3, Leave = 4, Scoop = 5;
     /// <summary>Its id ("wN"), what it is (scav, pirate, police, navy), whose it is (police and navies), the system, the ship it came for, its name on the radio, why the police stopped her, the pod of what was paid, and for police called to a fight, the wing they came for.</summary>
@@ -35,10 +35,11 @@ public class Wing
     [JsonIgnore] public bool Law => Kind is "police" or "navy";
 }
 /// <summary>Where computer pirates have been seen, by star: the last time, and how many wings, for the chart.</summary>
-public class Sighting { public double At; public int Seen; public string Kind = ""; }
+public partial class Sighting { public double At; public int Seen; public string Kind = ""; }
 public partial class SaveData { public List<Wing>? Wings; public int NextWing = 1; public Dictionary<string, Sighting>? Piracy; public Dictionary<string, double>? TrapRolled, Let; }
-/// <summary>Answering a hail from the pilot seat or the sensor station: pay (credits), dump (cargo out of the hatch to the value), submit (stop for the police, or surrender to a navy), refuse. Id the wing, "" for the first open one.</summary>
-public record CHail(string What, string Id = "") : Cmd;
+/// <summary>Answering a hail from the pilot seat or the sensor station: pay (credits), dump (cargo out of the hatch to the value), submit (stop for the police, or surrender to a navy), refuse. Id the wing, "" for the first open one.
+/// A player's own hail (sim/Holdups.cs): demand (Id the ship hailed, N the credits asked), let (call it off).</summary>
+public record CHail(string What, string Id = "", int N = 0) : Cmd;
 
 /// <summary>Computer ships that fight, in tiers by who they are: scavengers (old, weak, after cargo, quick to run), pirate crews (two or three ships that hail first with a demand and fight if refused),
 /// police (stop, search, fine, seize; fight those who run or shoot) and navies (only for the gravest crimes; very dangerous). Supercruise is never broken by anybody: it is the way out, and only a chase to where the ship drops out follows it.</summary>
@@ -81,7 +82,7 @@ public partial class World
     /// <summary>The wing's ships still here and not destroyed, lead first.</summary>
     List<Ship> Flying(Wing g) { var l = new List<Ship>(); foreach (var id in g.Ships) if (Ship_(id) is { Destroyed: false } x) l.Add(x); return l; }
     /// <summary>What the radio names the speaker: the lead ship, and the power her transponder reads.</summary>
-    string Voice(Wing g) { var lead = Flying(g).FirstOrDefault()?.Name ?? g.Name; return g.Kind switch { "police" => $"{lead}, {g.Faction} patrol", "navy" => $"{lead}, {g.Faction} navy", _ => $"{lead}, no transponder" }; }
+    string Voice(Wing g) { var lead = Flying(g).FirstOrDefault()?.Name ?? g.Name; return g.Kind switch { "player" => $"{lead}, transponder reads {g.Name}", "police" => $"{lead}, {g.Faction} patrol", "navy" => $"{lead}, {g.Faction} navy", _ => $"{lead}, no transponder" }; }
     /// <summary>A line on the radio from a wing to everybody aboard its mark, and the mark's owner, and into her log.</summary>
     void Call(Wing g, string text)
     {
@@ -136,7 +137,7 @@ public partial class World
         return g;
     }
     /// <summary>Notes a pirate or scavenger wing met at a star, for the chart.</summary>
-    void Seen(string star, string kind) { var x = Piracy.TryGetValue(star, out var o) ? o : Piracy[star] = new Sighting(); x.At = Now; x.Seen++; if (x.Kind != "pirate") x.Kind = kind; }
+    void Seen(string star, string kind, bool player = false) { var x = Piracy.TryGetValue(star, out var o) ? o : Piracy[star] = new Sighting(); x.At = Now; x.Seen++; if (player) x.Players++; if (x.Kind != "pirate") x.Kind = kind; }
 
     // ================================================================== a wing's turn, ten times a second
     /// <summary>Every wing in the current system, ten times a second: what stage it is at, what its ships do, what it says.</summary>
@@ -148,8 +149,8 @@ public partial class World
     }
     /// <summary>A patrol on its way to a fight, not here yet.</summary>
     static bool Coming(Wing g) => g.Against != "" && g.Stage == Wing.Chase && g.Due > 0;
-    /// <summary>Takes a wing away with every ship of it.</summary>
-    void Disband(Wing g) { foreach (var id in g.Ships) Ships.RemoveAll(s => s.Id == id && !s.Destroyed); g.Ships.Clear(); g.Away.Clear(); Wings.Remove(g); }
+    /// <summary>Takes a wing away with every ship of it; a player's demand only ends, her ship is hers.</summary>
+    void Disband(Wing g) { if (g.Kind == "player") { EndHold(g); return; } foreach (var id in g.Ships) Ships.RemoveAll(s => s.Id == id && !s.Destroyed); g.Ships.Clear(); g.Away.Clear(); Wings.Remove(g); }
     /// <summary>Wings in a system nobody is in any more are gone with it, and a fighting ship whose wing is gone goes too.</summary>
     void Strays()
     {
@@ -159,6 +160,7 @@ public partial class World
     void Stage(Wing g, int st) { g.Stage = st; g.T = 0; }
     void Step(Wing g)
     {
+        if (g.Kind == "player") { Holdup(g); return; }   /* a player's demand: sim/Holdups.cs */
         var mine = Flying(g); var mark = Ship_(g.Mark); bool here = mark != null && !mark.Destroyed && mark.SysId == g.Sys && mark.Jumping < 2;
         // ships that have gone into supercruise: away on a chase, or gone
         foreach (var s in mine) if (s.Super == Sc.On && s.Ai is { Cruise: > 2 }) { Ships.Remove(s); if (g.Stage == Wing.Chase) { s.Ai.Cruise = 0; g.Away.Add(s); } else g.Ships.Remove(s.Id); }
@@ -217,17 +219,17 @@ public partial class World
             case Wing.Leave: Off(g, mine); break;
         }
     }
-    /// <summary>A ship's orders: how she flies, at whom, how she stands to her mark.</summary>
+    /// <summary>A ship's orders: how she flies, at whom, how she stands to her mark. A player's ship only carries how she stands.</summary>
     static void Order(Ship s, int mode, string foe, int stance)
     {
-        var a = s.Ai!; if (a.Mode is Moves.Flee && mode != Moves.Leave) return; if (a.Mode != mode && !(mode == Moves.Close && a.Mode is Moves.Run or Moves.Extend or Moves.Evade)) { a.Mode = mode; a.T = 0; a.Off = D3.Zero; }
+        if (s.Ai is not { } a) { if (foe != "") s.Foe = foe; s.Stance = stance; return; } if (a.Mode is Moves.Flee && mode != Moves.Leave) return; if (a.Mode != mode && !(mode == Moves.Close && a.Mode is Moves.Run or Moves.Extend or Moves.Evade)) { a.Mode = mode; a.T = 0; a.Off = D3.Zero; }
         if (foe != "") s.Foe = foe; s.Stance = stance;
     }
     /// <summary>The whole wing goes: into supercruise and away.</summary>
-    void Off(Wing g, List<Ship> mine, bool run = false) { if (g.Stage != Wing.Leave) Stage(g, Wing.Leave); Unhail(mine); foreach (var s in mine) if (s.Ai!.Mode != Moves.Flee) Order(s, run ? Moves.Flee : Moves.Leave, "", run ? Stances.Running : Stances.Leaving); g.Away.Clear(); }
+    void Off(Wing g, List<Ship> mine, bool run = false) { if (g.Kind == "player") { EndHold(g); return; } if (g.Stage != Wing.Leave) Stage(g, Wing.Leave); Unhail(mine); foreach (var s in mine) if (s.Ai!.Mode != Moves.Flee) Order(s, run ? Moves.Flee : Moves.Leave, "", run ? Stances.Running : Stances.Leaving); g.Away.Clear(); }
     static void Unhail(List<Ship> mine) { foreach (var s in mine) { s.Demand = 0; s.Due = 0; s.TakesCredits = false; } }
     /// <summary>The guns come out.</summary>
-    void Open(Wing g, List<Ship> mine, string line) { Call(g, line); Unhail(mine); Stage(g, Wing.Fight); foreach (var s in mine) Order(s, Moves.Close, g.Mark, Stances.Hostile); }
+    void Open(Wing g, List<Ship> mine, string line) { if (g.Kind == "player") { if (mine.FirstOrDefault() is { } me) Turned(g, me, $"{Ship_(g.Mark)?.Name ?? "She"} refused your demand"); return; } Call(g, line); Unhail(mine); Stage(g, Wing.Fight); foreach (var s in mine) Order(s, Moves.Close, g.Mark, Stances.Hostile); }
 
     /// <summary>The hail: a demand (pirates: a share of the hold, or credits if it is empty; scavengers: cargo), an order to stop (police), an order to surrender (a navy). A crew that finds its mark too well guarded, or not worth the powder, goes instead.</summary>
     void Hail(Wing g, List<Ship> mine, Ship mark)
@@ -269,6 +271,7 @@ public partial class World
     /// <summary>The hail answered from the pilot seat or the sensor station.</summary>
     void HailCmd(Player p, CHail c)
     {
+        if (c.What is "demand" or "let") { HoldCmd(p, c); return; }   /* sim/Holdups.cs */
         var s = RoomOf(p).ship; if (s == null || s.Destroyed || !May(p, s.Owner) || !(p.Seated || OperatorOf(s) == p)) return;
         var g = WingsOn(s).FirstOrDefault(x => (c.Id == "" || x.Id == c.Id) && (x.Open || x.Stage == Wing.Fight && x.Against == "")); if (g == null) { Tell(p, "Nobody is hailing this ship"); return; } Reply(p, s, g, c.What);
     }
@@ -279,7 +282,7 @@ public partial class World
         Reply(p, s, g, g.Law ? "submit" : HoldWorth(s) >= Ask(g) || g.Kind == "scav" ? "dump" : "pay"); return true;
     }
     /// <summary>What the wing asks now: more once it has started shooting.</summary>
-    static int Ask(Wing g) => g.Stage == Wing.Fight ? Round(Math.Max(DemandLeast, g.Demand) * Surrender) : g.Demand;
+    static int Ask(Wing g) => g.Stage == Wing.Fight && g.Kind != "player" ? Round(Math.Max(DemandLeast, g.Demand) * Surrender) : g.Demand;
     void Reply(Player p, Ship s, Wing g, string what)
     {
         var mine = Flying(g);
@@ -289,12 +292,12 @@ public partial class World
                 {
                     if (g.Law || g.Kind == "scav" || !g.Credits && g.Stage != Wing.Fight) { Tell(p, g.Law ? "They want you stopped, not paid" : "They want cargo, not credits"); return; }
                     int ask = Ask(g); if (ask <= 0) return; if (p.Credits < ask) { Tell(p, $"Not enough credits: {Cr(ask)} asked"); return; }
-                    p.Credits -= ask; Event("cash", p.Id, 1); s.Note(Now, $"Paid {Cr(ask)} cr to {Voice(g)}"); Call(g, "Pleasure doing business. Fly safe, now."); Off(g, mine); return;
+                    p.Credits -= ask; Event("cash", p.Id, 1); s.Note(Now, $"Paid {Cr(ask)} cr to {Voice(g)}"); if (g.Kind == "player") { PaidOver(g, s, p, ask); return; } Call(g, "Pleasure doing business. Fly safe, now."); Off(g, mine); return;
                 }
             case "dump":
                 {
                     if (g.Law) { Tell(p, "They want you stopped"); return; } int ask = Ask(g); if (HoldWorth(s) < ask) { Tell(p, $"The hold is worth less than the {Cr(ask)} asked"); return; }
-                    var pod = Jettison(s, ask); if (pod == null) return; g.Pod = pod.Id; Call(g, g.Kind == "scav" ? "That'll do. Nobody needs to get hurt." : "Pleasure doing business. Fly safe, now."); Unhail(mine); Stage(g, Wing.Scoop); return;
+                    var pod = Jettison(s, ask); if (pod == null) return; g.Pod = pod.Id; if (g.Kind == "player") { Stage(g, Wing.Scoop); return; } Call(g, g.Kind == "scav" ? "That'll do. Nobody needs to get hurt." : "Pleasure doing business. Fly safe, now."); Unhail(mine); Stage(g, Wing.Scoop); return;
                 }
             case "submit":
                 {
@@ -338,7 +341,7 @@ public partial class World
             s.Grid.Fix(s.Cargo, HoldSlots);
         }
         string line = found.Count > 0 ? $"Seized: {string.Join(", ", found)}." : "Hold is clean."; if (owed > 0) line += Owed(p, g.Faction) == 0 ? $" {Cr(owed)} credits of fines settled{(seized > 0 ? ", part of it in cargo" : "")}. The warrant is lifted." : $" {Cr(took + seized)} of the {Cr(owed)} credits you owe taken. The rest stands: pay it at a credit office.";
-        Call(g, line + " You may go. Safe flying."); Let[p.Id + "|" + g.Faction] = Now + LetFor; if (found.Count > 0 || seized > 0) Tidy();
+        Call(g, line + " You may go. Safe flying."); Let[p.Id + "|" + g.Faction] = Now + LetFor; if (found.Count > 0 || seized > 0) Tidy(); if (g.Hunter != "") Captured(g, p, s, Math.Min(owed, took + seized));   /* a bounty hunter's catch: sim/Bounties.cs */
     }
     /// <summary>Somebody fired on a computer-flown ship. Her wing turns on whoever did it; the police book it; a hail is answered with guns.</summary>
     void Provoked(Ship t, Ship? from, string by)
@@ -348,12 +351,12 @@ public partial class World
         if (g.Stage is Wing.Stalk or Wing.Hailing or Wing.Scoop or Wing.Leave && g.Against == "" && Who(by) != null) Open(g, mine, g.Law ? "Officer under fire! Weapons free." : "So that's how it is.");
         if (g.Law && Who(by) is { } p && !Recent(p.Id + "polfire" + g.Id, 120)) Book(p, g.Faction, StarOf(g.Sys).Name, t.Name, $"firing on {Civ.Of(g.Faction).Short}'s {(g.Kind == "navy" ? "navy" : "patrol")} ship {t.Name}", PoliceFireFine, PoliceFireRep);
     }
-    /// <summary>A computer-flown ship destroyed: her wing counts the loss; a lawful power pays a bounty on pirates and scavengers destroyed in its space; destroying police or a navy ship is murder.</summary>
+    /// <summary>A computer-flown ship destroyed: her wing counts the loss; a lawful power owes a bounty on pirates and scavengers destroyed in its space, collected at its stations; destroying police or a navy ship is murder.</summary>
     void Downed(Ship t, string by)
     {
         if (Mirror) return; if (WingOf(t) is { } g) g.Lost++;
         if (Who(by) is not { } p) return; var law = SpaceLaw(t).faction;
-        if (t.Role is "pirate" or "scav" && law != "") { int b = t.Role == "pirate" ? PirateBounty : ScavBounty; p.Credits += b; Event("cash", p.Id, 1); Repute(p, law, BountyRep, $"destroying the pirate {t.Name}"); Event("radio", p.Id, 0, $"{Civ.Of(law).Name}\nBounty of {Cr(b)} credits paid for {t.Name}. Thank you, pilot."); }
+        if (t.Role is "pirate" or "scav" && law != "") { int b = t.Role == "pirate" ? PirateBounty : ScavBounty; p.Rewards.Add(new Reward { Faction = law, Amount = b, Why = $"the {(t.Role == "pirate" ? "pirate" : "scavenger")} {t.Name}", At = Now }); Repute(p, law, BountyRep, $"destroying the pirate {t.Name}"); Event("radio", p.Id, 0, $"{Civ.Of(law).Name}\nBounty of {Cr(b)} credits on {t.Name} is yours. Collect it at the bounty board of any {Civ.Of(law).Short} station. Thank you, pilot."); }   /* the standing bounty on pirates, collected like any other: sim/Bounties.cs */
         else if (t.Role is "police" or "navy" && Civ.Of(t.Flag).Lawful) Book(p, t.Flag, StarOf(t.SysId).Name, $"{Civ.Of(t.Flag).Name}", $"destroying {Civ.Of(t.Flag).Short}'s ship {t.Name}", PoliceKillFine, PoliceKillRep);
     }
     /// <summary>A player's ship has been lost: every wing after her goes home.</summary>

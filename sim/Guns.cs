@@ -105,7 +105,7 @@ public partial class World
     void Guns()
     {
         if (Mirror) return; Fly();   /* what was in flight moves on first: a round fired now leaves the muzzle where the ship is at the end of this tick */
-        if (_scan % 6 == 2) Musters(); if (_scan % 120 == 5) Strays(); if (_scan % 60 == 29) Patrols();   /* computer-flown wings: sim/Wings.cs, sim/Ambush.cs */
+        if (_scan % 6 == 2) Musters(); if (_scan % 120 == 5) Strays(); if (_scan % 60 == 29) { Patrols(); Sightings(); }   /* computer-flown wings: sim/Wings.cs, sim/Ambush.cs */
         foreach (var s in Ships)
         {
             if (s.SysId != SysHere || s.Destroyed || !s.Armed) continue; if (s.Cool.Length != s.Guns.Length) s.Rearm();
@@ -228,17 +228,13 @@ public partial class World
         double u = (-B - Math.Sqrt(disc)) / A; return u >= 0 ? u : C <= 0 ? 0 : 2;
     }
 
-    /// <summary>Players' ships are spared one another's fire on a protected server, and an offline player's on one that keeps the absent safe.</summary>
-    bool Spared(string by, Ship t)
-    {
-        if (Rules.Protect == Protection.PvP || Who(by) is not { } p || Who(t.Owner) is not { } v || v == p) return false;
-        return Rules.Protect == Protection.PvE || !v.Online;
-    }
+    /// <summary>Players' ships are spared one another's fire on a protected server, an offline player's on one that keeps the absent safe, everybody's in lawful space on a server that keeps the peace there, and a new pilot's for a while (<see cref="NoFight"/>).</summary>
+    bool Spared(string by, Ship t) => Who(by) is { } p && Who(t.Owner) is { } v && v != p && NoFight(p, v, t) != null;
     /// <summary>Something struck a ship at a point (her axes), going one way. The shield takes what it can; the rest comes off the hull, and some of it gets through to what is behind. A hull worn to nothing is the ship lost.</summary>
     void Hit(Ship t, D3 lp, D3 ld, double dmg, string kind, Ship? from, string by, string what, bool onShield, int shot)
     {
         if (Spared(by, t)) { Event("hit", t.Id, 0, $"{lp.X:0.##} {lp.Y:0.##} {lp.Z:0.##} {(onShield ? "shield" : "hull")} {kind} {shot}"); return; }
-        t.ShieldQuiet = 0; if (by != "" && by != t.Owner) { t.HitBy = by; t.HitAt = Now; } if (t.Ai != null) Provoked(t, from, by);
+        t.ShieldQuiet = 0; if (by != "" && by != t.Owner) { t.HitBy = by; t.HitAt = Now; } if (t.Ai != null) Provoked(t, from, by); else if (from != null) Clash(by, from, t);   /* sim/Holdups.cs */
         string where = "hull";
         if (onShield)
         {
@@ -247,7 +243,7 @@ public partial class World
         }
         Event("hit", t.Id, dmg, $"{lp.X:0.##} {lp.Y:0.##} {lp.Z:0.##} {where} {kind} {shot}");
         if (dmg <= 0 || t.Safe) return; var cause = $"{what} fire from {from?.Name ?? "another ship"}";
-        double was = t.Hull; t.Hull = Math.Max(0, t.Hull - dmg * Weaponry.HullTakes(kind) / Weaponry.ArmourOf(t.Model) * 100); Crime(by, from, t, false); if (was >= 25 && t.Hull < 25 && t.Hull > 0 && t.Ai == null) Say(t, "HULL CRITICAL. Suits on");
+        double was = t.Hull; t.Hull = Math.Max(0, t.Hull - dmg * Weaponry.HullTakes(kind) / Weaponry.ArmourOf(t.Model) * 100); Crime(by, from, t, false); Capture(by, t); if (was >= 25 && t.Hull < 25 && t.Hull > 0 && t.Ai == null) Say(t, "HULL CRITICAL. Suits on");
         if (t.Hull <= 0) { Sink(t, cause, by, from); return; }
         if (_r.Unit() >= Weaponry.Pierce(kind) * (1 + (100 - t.Hull) / 100)) return;   /* worn plating lets more through */
         var (room, a, b) = t.Pierced(lp, ld, dmg, kind, cause, Now, ref _r); if (room < 0) return;
@@ -261,7 +257,7 @@ public partial class World
     {
         if (t.Destroyed || t.Safe) return; Crime(by, from, t, true); Destroy(t, "was destroyed by " + char.ToLowerInvariant(cause[0]) + cause[1..], false, from?.Role is "police" or "navy"); t.Sunk = Now; t.Lock = ""; t.Shield = 0;
         if (Who(by) is { } k && k.Id != t.Owner) Tell(k, $"{t.Name} destroyed");
-        if (t.Ai != null) Downed(t, by); else Unmarked(t);   /* sim/Wings.cs */
+        if (t.Ai != null) Downed(t, by); else { Unmarked(t); Hunt(by, t); }   /* sim/Wings.cs; bounties: sim/Bounties.cs */
     }
     /// <summary>The hold of a ship lost in flight, spread in crates round where she was, as a find on an orbit through that point round whatever she was nearest. Some of it burns with her.
     /// A player's lasts longer (<see cref="WreckKeep"/>), so its owner can go back for what is left; with nothing left of the hold there is a wreck only if somebody is coming out of her alive (always).</summary>
@@ -292,17 +288,17 @@ public partial class World
         if (Stars.Get(s.SysId) is not { } star || star.Claim.IsWild || star.Claim.Lawless) return ("", "", "");
         foreach (var f in star.Claim.Owners) if (Civ.Of(f).Lawful) return (f, star.Name, $"{Civ.Of(f).Short} patrol"); return ("", "", "");
     }
-    /// <summary>Firing on another player's ship where a faction keeps law is assault; destroying her is murder. Out where nobody does, only the word that gets round: standing with every lawful power falls for a kill, and the bounty hunters to come take it from here (<see cref="Outlaw"/>).</summary>
+    /// <summary>Firing on another player's ship where a faction keeps law is assault; destroying her is murder, unless that power has a bounty out on her owner: a wanted transponder is fair game in the space of the power that wants it.
+    /// Out where nobody keeps law, only the word that gets round: standing with every lawful power falls for a kill (not of somebody with a power's bounty on them), and the bounties answer (sim/Bounties.cs).</summary>
     void Crime(string by, Ship? from, Ship t, bool kill)
     {
         if (Mirror || Who(by) is not { } p || Who(t.Owner) is not { } v || v == p || p.Crew.Contains(v.Id) || v.Crew.Contains(p.Id)) return;
         var (faction, where, speaker) = SpaceLaw(t);
-        if (faction == "") { if (kill) { foreach (var f in Civ.All) if (f.Lawful) Repute(p, f.Name, Civ.WildKillRep, $"destroying {v.Name}'s ship"); Outlaw(p, v, t); } return; }
+        if (faction == "") { if (kill && !Bounties.Any(b => b.Target == v.Id && b.Warrant)) foreach (var f in Civ.All) if (f.Lawful) Repute(p, f.Name, Civ.WildKillRep, $"destroying {v.Name}'s ship"); return; }
+        if (WarrantOn(v, faction) != null) return;
         if (kill) Book(p, faction, where, speaker, $"destroying {v.Name}'s ship {t.Name}", Civ.ShipKillFine, Civ.ShipKillRep);
         else if (!Recent(p.Id + "fire" + t.Id, 120)) Book(p, faction, where, speaker, $"firing on {v.Name}'s ship {t.Name}", Civ.ShipFireFine, Civ.ShipFireRep);
     }
-    /// <summary>The hook for bounties: a ship destroyed outside the law. Nothing is posted yet.</summary>
-    void Outlaw(Player killer, Player victim, Ship lost) { }
 
     /// <summary>The gunnery commands: from the pilot seat or the sensor station of a ship one has leave to use.</summary>
     void GunCmd(Player p, CGun c)
@@ -310,11 +306,11 @@ public partial class World
         var s = RoomOf(p).ship; if (s == null || s.Destroyed || !May(p, s.Owner) || !(p.Seated || OperatorOf(s) == p)) return;
         switch (c.What)
         {
-            case "lock": if (c.Id == "") { s.Lock = ""; break; } if (c.Id != s.Id && s.D("sensors").Powered && Contacts(s).Any(x => x.Id == c.Id && x.Kind is "ship" or "distress" or "hostile" or "police") && Ship_(c.Id) is { } t) { s.Lock = t.Id; Say(s, $"Weapons: locked on {t.Name}"); } break;
+            case "lock": if (c.Id == "") { s.Lock = ""; break; } if (c.Id != s.Id && s.D("sensors").Powered && Contacts(s).Any(x => x.Id == c.Id && x.Kind is "ship" or "distress" or "hostile" or "police" or "wanted") && Ship_(c.Id) is { } t) { s.Lock = t.Id; Say(s, $"Weapons: locked on {t.Name}"); } break;
             case "ahead":
                 {
                     if (!s.D("sensors").Powered) break; var nose = s.Rot * D3.Forward; Ship? best = null; double ba = 0.35;
-                    foreach (var x in Contacts(s)) if (x.Kind is "ship" or "distress" or "hostile" or "police" && x.Id != s.Lock && Ship_(x.Id) is { } o && Hittable(o) && Math.Acos(Math.Clamp((o.Pos - s.Pos).Norm().Dot(nose), -1, 1)) is var a && a < ba) { ba = a; best = o; }
+                    foreach (var x in Contacts(s)) if (x.Kind is "ship" or "distress" or "hostile" or "police" or "wanted" && x.Id != s.Lock && Ship_(x.Id) is { } o && Hittable(o) && Math.Acos(Math.Clamp((o.Pos - s.Pos).Norm().Dot(nose), -1, 1)) is var a && a < ba) { ba = a; best = o; }
                     if (best != null) { s.Lock = best.Id; Say(s, $"Weapons: locked on {best.Name}"); } else if (s.Lock != "") { s.Lock = ""; Say(s, "Weapons: lock released"); }
                     break;
                 }

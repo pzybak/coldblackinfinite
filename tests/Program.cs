@@ -1720,7 +1720,7 @@ Console.WriteLine("abroad"); AbroadTests.All(T, Is);
 Console.WriteLine("syndicates"); SyndicateTests.All(T, Is);
 Console.WriteLine("convoys"); ConvoyTests.All(T, Is);
 Console.WriteLine("finds"); FindsTests.All(T, Is);
-Console.WriteLine("sensors and trade planning"); SensorsTests.All(T, Is); Console.WriteLine("ship combat"); CombatTests.All(T, Is); Console.WriteLine("computer ships that fight"); HostileTests.All(T, Is); Console.WriteLine("insurance, ship loss and rescue"); CoverTests.All(T, Is);
+Console.WriteLine("sensors and trade planning"); SensorsTests.All(T, Is); Console.WriteLine("ship combat"); CombatTests.All(T, Is); Console.WriteLine("computer ships that fight"); HostileTests.All(T, Is); Console.WriteLine("insurance, ship loss and rescue"); CoverTests.All(T, Is); Console.WriteLine("players lying in wait and bounties"); BountyTests.All(T, Is);
 Console.WriteLine("engine room"); EngineerTests.All(T, Is);
 Console.WriteLine("ground in every system"); GroundSysTests.All(T, Is);
 Console.WriteLine("rough moons"); RoughDriveTests.All(T, Is);

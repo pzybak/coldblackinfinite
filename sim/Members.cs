@@ -18,7 +18,7 @@ public partial class World
         ship.AddFault("breach", "", ship.Def.HoldRoom, new(2.4, 1.2, 10.4), 0.07, "struck by debris under tow", Now);
         foreach (var (good, n) in new[] { ("patch", 2), ("cable", 1), ("parts", 1), ("ration", 4), ("water", 6), ("scrap", 2) }) ship.Cargo[good] = n; Ships.Add(ship);
         var p = new Player { Id = id, Name = Clean(name), Key = key, Joined = Now, Online = false, Frame = ship.Id, Pos = new(-1.7, 0.95, -4.9), Rot = Quat.Axis(D3.Up, -Math.PI / 2), Pitch = 0.9 };   /* just off the bunk they slept in, face to the ceiling */ p.Give("patch"); p.Give("bandage", 2); p.Give("ration", 2); p.Give("water", 2);
-        p.Loan.Lender = home.Companies[0]; p.Loan.Station = home.Id; p.Loan.NextDue = Now + Loan.Period; if (Debug) p.Loan.Debt = 0; Players.Add(p); Charted.Add(home.Id); Tidy(); News(); _here = was; return p;
+        p.Loan.Lender = home.Companies[0]; p.Loan.Station = home.Id; p.Loan.NextDue = Now + Loan.Period; if (Debug) p.Loan.Debt = 0; p.Fresh = Debug ? 0 : Math.Max(0, Rules.Fresh) * 3600;   /* a new pilot is spared other players for a while: sim/Bounties.cs */ Players.Add(p); Charted.Add(home.Id); Tidy(); News(); _here = was; return p;
     }
     /// <summary>A name that fits on a label and cannot pretend to be something else.</summary>
     public static string Clean(string name) { var s = new string((name ?? "").Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '\'' or '.').Take(24).ToArray()).Trim(); return s == "" ? "Hauler" : s; }
