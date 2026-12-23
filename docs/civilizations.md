@@ -33,9 +33,14 @@ Crimes the simulation already sees, each booked as a `Fine` with what it was for
 | Firing a gun on a station (not aboard your own berthed ship) | stations | 400, once a minute at most | -8 |
 | Shooting a person on a station or aboard a ship berthed there | stations | 1,500 | -20 |
 | Striking a station faster than 6 m/s | stations | 200 + 50 per m/s | -5 |
+| Failing to stop for a patrol in space (running from the order, or charging supercruise after it) | the faction's space near its stations | 1,000, once a stop | -10 |
+| Firing on a patrol or navy ship | anywhere the faction's ships are | 2,500, once every two minutes | -25 |
+| Destroying a patrol or navy ship | anywhere | 15,000 | -60 |
 | Trespass: staying on another player's base (within 10 m of a module) or claim (within 20 m of an extractor's seam) without leave, a minute after the warning, again every 10 minutes while there | ground under a lawful faction's law | 300 | -4 |
 
 Base fines are multiplied by the faction's `Law.Fines`. A fine unpaid for 24 hours (`Grace`) becomes a **warrant**: announced on the radio, and the faction's stations (where `BarsWanted`) refuse clearance with a message naming the amount and the first fine's cause. The wanted get no faction work. Fines are paid at any credit office (the Account page), which clears the warrant. The tow and the replacement ship still work, so nobody is stranded.
+
+**Police in space** (22 December, `sim/Wings.cs`, `sim/Ambush.cs`, `docs/danger.md`): within 25 km of a lawful station, a ship with a warrant is stopped by a patrol of two; one carrying the faction's banned goods is spot-checked now and then at the faction's scan rate. Held still for 5 s, the patrol takes the fines owed from the account (from the cargo if the account falls short), which lifts the warrant, and seizes banned goods, booked as contraband found by customs; then it lets her be for half an hour. Running is fined and fired on. A murderer brings a navy flight. A pirate destroyed in faction space pays a bounty (1,500 cr, scavengers 400) and +2 standing. Traffic control sends a patrol to a pirate attack near its station.
 
 ### Faction jobs (`sim/FactionJobs.cs`)
 Each station keeps two of its faction's own jobs (`FactionSlots`) beside the six ordinary ones. They are made from their own rolls, so the ordinary board is exactly what it was without them (tested). They reuse the work the game has: hauls (`seized`, `consign`, `relief` as a bulk lift to a camp), supply (`requisition`, `camp` supply to an outpost), recorders (`insure`) and ground work (`ground`), and add two kinds:
