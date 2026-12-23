@@ -7,7 +7,7 @@ server() {
   for A in linux-x64 linux-arm64 win-x64; do
     N=coldblackinfinite-server-$A; O=$R/dist/$N; rm -rf "$O"; mkdir -p "$O/licences"
     dotnet publish server -c Release -r $A --self-contained -p:PublishSingleFile=true -p:DebugType=none -o "$O" -v q --nologo
-    cp LICENSE NOTICE docs/network.md "$O/"; cp licences/dotnet*.txt licences/LiteNetLib.txt "$O/licences/"; echo "$VER" > "$O/VERSION.txt"
+    cp LICENSE NOTICE docs/network.md "$O/"; cp licences/dotnet*.txt licences/LiteNetLib.txt licences/musl-fdlibm.txt "$O/licences/"; echo "$VER" > "$O/VERSION.txt"
     case $A in win*) (cd dist && rm -f "$N.zip" && zip -qr "$N.zip" "$N");; *) cp server/coldblack-server.service "$O/"; tar -C dist -czf "dist/$N.tar.gz" "$N";; esac
   done
 }

@@ -4,4 +4,5 @@ Copyright 2026 the coldblackinfinite authors
 Materials in client/textures are scans from ambientCG, released under CC0 1.0 (see client/textures/CREDITS.txt).
 Typefaces in client/fonts are under the SIL Open Font License 1.1; their licence texts are beside them.
 Network transport: LiteNetLib, MIT licence.
+Portable maths (sim/DMath*.cs): ported from musl libc (MIT) and fdlibm (Sun Microsystems, permissive); see licences/musl-fdlibm.txt.
 Engine: Godot, MIT licence. Runtime: .NET, MIT licence. Their texts, and those of what they contain, are in licences/.
