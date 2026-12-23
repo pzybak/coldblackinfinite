@@ -4,7 +4,7 @@ namespace ColdBlack.Sim;
 
 public partial class SaveData
 {
-    public const int Current = 3; public int Version = Current;
+    public const int Current = 4; public int Version = Current;
     /// <summary>Which floor plans the save was made with. Older ones have their people and ships moved to the same place in the new plan.</summary>
     public const int Plan = 1; public int Layout;
     public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); [System.Text.Json.Serialization.JsonConverter(typeof(ShipsAtOnce))] public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new();
@@ -162,7 +162,7 @@ public partial class World
                     else if (c.Kind == "dispatch") { if (!p.Has("parcel")) { Tell(p, "You do not have the papers"); return; } p.Give("parcel", -1); }
                     else if (c.Kind == "salvage") { if (p.Has("recorder")) p.Give("recorder", -1); else if (ship?.Cargo.GetValueOrDefault("recorder") > 0) AddCargo(ship, "recorder", -1); else { Tell(p, "You do not have the recorder"); return; } }
                     else { int hold = ship?.Cargo.GetValueOrDefault(c.Good) ?? 0, bag = p.Bag.GetValueOrDefault(c.Good); if (hold + bag < c.Qty) { Tell(p, $"{c.Qty - hold - bag} more {Items.Get(c.Good).Name} needed"); return; } int a = Math.Min(hold, c.Qty); if (a > 0) AddCargo(ship!, c.Good, -a); if (c.Qty > a) p.Give(c.Good, a - c.Qty); st.Stock[c.Good] = st.Stock.GetValueOrDefault(c.Good) + c.Qty; st.Target.TryAdd(c.Good, 20); }
-                    p.Jobs.Remove(c); Untrack(p, c); Tell(p, $"Contract paid: {c.Pay} cr"); Earn(p, c.Pay, c.Title); Showed(p, "job"); Earned(p, c); break;
+                    p.Jobs.Remove(c); Untrack(p, c); Tell(p, $"Contract paid: {c.Pay} cr"); Earn(p, c.Pay, c.Title, null, c); Showed(p, "job"); Earned(p, c); break;
                 }
             case "pay":
                 {

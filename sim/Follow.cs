@@ -1,6 +1,6 @@
 namespace ColdBlack.Sim;
 
-/// <summary>The follow autopilot (mode 6): keeps loose formation on another ship, <see cref="Ship.Follow"/> (a convoy's leader, or a syndicate mate's ship).
+/// <summary>The follow autopilot (mode 6): keeps loose formation on another ship, <see cref="Ship.Follow"/> (a convoy's leader, whoever's she is, or a syndicate mate's ship).
 /// Out of supercruise it flies to its place beside her and matches her; when she goes into supercruise it follows her in and rides in formation in her bubble, dropping out when she does. When her jump autopilot starts it hands over to the jump autopilot.</summary>
 public partial class World
 {

@@ -13,18 +13,23 @@ static class SyndicateTests
 
     public static void All(Action<string, Action> T, Action<bool, string> Is)
     {
-        T("syndicates: found, invite, accept, ranks, remove and leave; the founder's place passes on, and the last one out closes it", () =>
+        T("syndicates: found, invite, accept, the owner's settings, the Treasurer role, remove and leave; the owner's place passes on, and the last one out closes it", () =>
         {
-            var w = New(); var a = w.Players[0]; var b = Add(w, "Bob"); var c = Add(w, "Cy");
-            Do(w, a, new("found", "", "Iron Wake")); var y = w.SynOf(a.Id); Is(y is { Name: "Iron Wake" } && y.Members.Single().Rank == Rank.Founder, "not founded");
+            var w = New(); var a = w.Players[0]; var b = Add(w, "Bob"); var c = Add(w, "Cy"); var d = Add(w, "Di");
+            Do(w, a, new("found", "", "Iron Wake")); var y = w.SynOf(a.Id); Is(y is { Name: "Iron Wake" } && y.Owner == a.Id && y.Members.Single().Roles.Count == 0, "not founded");
             Do(w, b, new("found", "", "iron wake")); Is(w.SynOf(b.Id) == null && w.Syndicates.Count == 1, "a second syndicate of the same name");
             Do(w, c, new("accept", y!.Id)); Is(w.SynOf(c.Id) == null, "joined without being asked");
             Do(w, a, new("invite", b.Id)); Is(y.Asked.Contains(b.Id) && w.ViewFor(b).Asks.Any(x => x.Id == y.Id), "not asked"); Do(w, b, new("accept", y.Id)); Is(w.SynOf(b.Id) == y && !y.Asked.Contains(b.Id), "did not join");
-            Do(w, b, new("invite", c.Id)); Is(!y.Asked.Contains(c.Id), "a member invited somebody"); Do(w, b, new("rank", a.Id, "", Rank.Officer)); Is(y.Members.First(m => m.Id == a.Id).Rank == Rank.Founder, "a member set ranks");
-            Do(w, a, new("rank", b.Id, "", Rank.Officer)); Is(y.Members.First(m => m.Id == b.Id).Rank == Rank.Officer, "not an officer"); Do(w, b, new("invite", c.Id)); Do(w, c, new("accept", y.Id)); Is(w.SynOf(c.Id) == y && y.Members.Count == 3, "the officer's invitation did not work");
-            Do(w, b, new("remove", a.Id)); Is(w.SynOf(a.Id) == y, "an officer removed the founder"); Do(w, c, new("remove", b.Id)); Is(w.SynOf(b.Id) == y, "a member removed an officer"); Do(w, b, new("remove", c.Id)); Is(w.SynOf(c.Id) == null, "the officer could not remove a member");
+            Do(w, b, new("invite", c.Id)); Is(y.Asked.Contains(c.Id), "every member may invite by default"); Do(w, c, new("accept", y.Id)); Is(w.SynOf(c.Id) == y, "the member's invitation did not work");
+            Do(w, b, new("level", "", "invite", Level.Owner)); Is(y.Levels["invite"] == Level.Members, "a member changed a setting"); Do(w, a, new("level", "", "invite", Level.Owner)); Do(w, b, new("invite", d.Id)); Is(!y.Asked.Contains(d.Id), "a member invited once only the owner may");
+            Do(w, b, new("role", a.Id, "treasurer", 1)); Do(w, b, new("role", b.Id, "treasurer", 1)); Is(y.Members.All(m => m.Roles.Count == 0), "a member gave a role");
+            Do(w, a, new("role", b.Id, "treasurer", 1)); Do(w, a, new("role", c.Id, "treasurer", 1)); Is(World.TierOf(y, b.Id) == Rank.Officer && World.Can(y, b.Id, Perm.Pay) && World.Can(y, c.Id, Perm.Pay) && !World.Can(y, b.Id, Perm.Invite), "two Treasurers, and a Treasurer is not made a recruiter");
+            Do(w, a, new("level", "", "invite", Level.Treasurers)); Is(World.Can(y, b.Id, Perm.Invite), "the Treasurers' level did not reach a Treasurer"); Do(w, a, new("role", c.Id, "treasurer", 0)); Is(!World.Can(y, c.Id, Perm.Invite | Perm.Pay), "the role not taken back");
+            Do(w, b, new("remove", c.Id)); Is(w.SynOf(c.Id) == y, "removed by somebody the owner did not let"); Do(w, a, new("level", "", "remove", Level.Members)); Do(w, c, new("remove", b.Id)); Is(w.SynOf(b.Id) == y, "a member removed a Treasurer");
+            Do(w, b, new("remove", a.Id)); Is(w.SynOf(a.Id) == y, "the owner removed"); Do(w, b, new("remove", c.Id)); Is(w.SynOf(c.Id) == null, "could not remove a member once every member may");
             Do(w, c, new("found", "", "Cy's Lot")); Is(w.SynOf(c.Id)?.Name == "Cy's Lot", "could not found another"); Do(w, a, new("invite", c.Id)); Do(w, c, new("accept", y.Id)); Is(w.SynOf(c.Id)?.Name == "Cy's Lot", "in two syndicates at once");
-            Do(w, a, new("leave")); Is(w.SynOf(a.Id) == null && y.Members.Single().Id == b.Id && y.Members[0].Rank == Rank.Founder, "the founder's place did not pass on"); Do(w, b, new("leave")); Is(!w.Syndicates.Contains(y), "an empty syndicate is left");
+            Do(w, a, new("leave")); Is(w.SynOf(a.Id) == null && y.Members.Single().Id == b.Id && y.Owner == b.Id, "the owner's place did not pass on"); Do(w, b, new("leave")); Is(!w.Syndicates.Contains(y), "an empty syndicate is left");
+            Do(w, a, new("rank", c.Id, "", Rank.Officer)); Is(w.SynOf(c.Id)!.Members.First(m => m.Id == c.Id).Roles.Count == 0, "the old rank verb worked from outside");
         });
         T("syndicates: a mate may come aboard and use a ship, and build at a base, only while its owner lets the syndicate in; and nobody else", () =>
         {
@@ -36,9 +41,9 @@ static class SyndicateTests
         });
         T("syndicates: kept in the save with ranks, pings and who lets the syndicate in, and so is a convoy", () =>
         {
-            var w = New(); var a = w.Players[0]; var b = Add(w, "Bob"); Do(w, a, new("found", "", "Iron Wake")); var y = w.SynOf(a.Id)!; Do(w, a, new("invite", b.Id)); Do(w, b, new("accept", y.Id)); Do(w, a, new("rank", b.Id, "", Rank.Officer)); Do(w, a, new("share", "", "", 1));
+            var w = New(); var a = w.Players[0]; var b = Add(w, "Bob"); Do(w, a, new("found", "", "Iron Wake")); var y = w.SynOf(a.Id)!; Do(w, a, new("invite", b.Id)); Do(w, b, new("accept", y.Id)); Do(w, a, new("rank", b.Id, "", Rank.Officer)); Do(w, a, new("share", "", "", 1)); Do(w, a, new("deposit", "", "", 300)); Do(w, a, new("level", "", "stock", Level.Owner));
             Do(w, a, new("ping", "home/st2")); Do(w, b, new("ping", "s1")); Is(y.Pings.Count == 2, "pings: " + y.Pings.Count); a.Crew.Add(b.Id); Do(w, a, new("convoy")); Do(w, a, new("cinvite", b.Id)); Do(w, b, new("cjoin", w.Convoys[0].Id));
-            var v = World.Load(w.Save()); var z = v.SynOf(b.Id); Is(z != null && z.Name == "Iron Wake" && v.SynOf(a.Id) == z && z.Members.First(m => m.Id == b.Id).Rank == Rank.Officer && z.Pings.Count == 2, "syndicate not kept"); Is(v.Who(a.Id)!.SynCrew && v.May(v.Who(b.Id)!, a.Id), "sharing not kept");
+            var v = World.Load(w.Save()); var z = v.SynOf(b.Id); Is(z != null && z.Name == "Iron Wake" && v.SynOf(a.Id) == z && z.Members.First(m => m.Id == b.Id).Roles.SequenceEqual(new[] { "treasurer" }) && z.Owner == a.Id && z.Pings.Count == 2 && z.Treasury == 300 && z.Ledger.Count == 2 && z.Levels["stock"] == Level.Owner, "syndicate not kept"); Is(v.Who(a.Id)!.SynCrew && v.May(v.Who(b.Id)!, a.Id), "sharing not kept");
             Is(v.Convoys.Count == 1 && v.Convoys[0].Ships.Count == 2 && v.ConvoyOf(v.Mine(v.Who(b.Id)!)!) == v.Convoys[0], "convoy not kept");
             w.SetClock(w.Now + World.PingLife + 1); Run(w, 1.1); Is(y.Pings.Count == 0, "pings did not run out");
         });
@@ -66,6 +71,9 @@ static class SyndicateTests
             Is(k.Hands.SequenceEqual(new[] { b.Id }), "the crew of her trip: " + string.Join(",", k.Hands)); int a0 = a.Credits, b0 = b.Credits, c0 = c.Credits; var st = w.Econ.St("home/st0"); k.Cargo["steel"] = 20; int value = (int)st.SellValue("steel", 10);
             w.Submit(a.Id, new CTrade("sell", "steel", 10)); Run(w, 0.05); Is(a.Credits - a0 + b.Credits - b0 == value && c.Credits == c0, $"not the whole, or a stranger paid: {a.Credits - a0} + {b.Credits - b0} of {value}, stranger {c.Credits - c0}"); Is(Math.Abs((a.Credits - a0) - (b.Credits - b0)) <= 1, "not even");
             Do(w, a, new("pay", b.Id, "", 3)); Do(w, b, new("pay", b.Id, "", 10)); Is(k.Shares.GetValueOrDefault(b.Id) == 3, "the crew set their own share"); a0 = a.Credits; b0 = b.Credits; value = (int)st.SellValue("steel", 10); w.Submit(a.Id, new CTrade("sell", "steel", 10)); Run(w, 0.05);
+            Is(Math.Abs((a.Credits - a0) - (b.Credits - b0)) <= 1 && World.Pending(k) != null, $"a split set in port paid before she left: {a.Credits - a0} and {b.Credits - b0}");
+            k.Dock = DockState.Free; Run(w, 0.05); Is(k.Split.GetValueOrDefault(b.Id) == 3 && World.Pending(k) == null, "the split did not come into force as she left"); Dock(w, k, "home/st0"); Aboard(w, a, k, -6); Aboard(w, b, k, 9); Run(w, 1); k.Cargo["steel"] = 20;
+            a0 = a.Credits; b0 = b.Credits; value = (int)st.SellValue("steel", 10); w.Submit(a.Id, new CTrade("sell", "steel", 10)); Run(w, 0.05);
             Is(b.Credits - b0 == value * 3 / 4 && a.Credits - a0 + b.Credits - b0 == value, $"shares 1:3 paid {a.Credits - a0} and {b.Credits - b0} of {value}");
             var job = new Contract { Id = "t1", Kind = "dispatch", To = "home/st0", Pay = 1000, Expires = w.Now + 3600, Title = "Papers to the yard" }; a.Jobs.Add(job); a.Give("parcel"); a0 = a.Credits; b0 = b.Credits; w.Submit(a.Id, new CTrade("deliver", "t1")); Run(w, 0.05);
             Is(a.Credits - a0 == 250 && b.Credits - b0 == 750, $"contract split {a.Credits - a0} and {b.Credits - b0}"); w.Submit(a.Id, new CTrade("deliver", "t1")); Run(w, 0.05); Is(a.Credits - a0 == 250, "paid twice");
@@ -80,7 +88,7 @@ static class SyndicateTests
             string[] whats = { "found", "invite", "accept", "decline", "leave", "remove", "rank", "share", "say", "ping", "course", "start", "pay", "convoy", "cinvite", "cjoin", "cdecline", "cdrop", "cleave", "nonsense", "" };
             string[] ids = { "", a.Id, b.Id, c.Id, y.Id, "y2", w.Convoys[0].Id, k.Id, "home/st0", "s1", "home/st9", "zz", new string('x', 3000), "../../x", "p0", "-1" }; int[] ns = { int.MinValue, -1, 0, 1, 2, 3, 10, 11, int.MaxValue };
             for (int i = 0; i < 4000; i++) { w.Submit(b.Id, new CSyn(whats[g.Int(0, whats.Length - 1)], ids[g.Int(0, ids.Length - 1)], ids[g.Int(0, ids.Length - 1)], ns[g.Int(0, ns.Length - 1)])); if (i % 4 == 0) { w.Tick(); w.Events.Clear(); } }
-            Run(w, 1); Is(faults.Count == 0, string.Join("\n        ", faults.Take(5))); Is(w.SynOf(b.Id) != y && y.Members.Count == 2 && y.Members.First(m => m.Id == a.Id).Rank == Rank.Founder && y.Members.First(m => m.Id == c.Id).Rank == Rank.Member, "Mallory changed a syndicate she is not in");
+            Run(w, 1); Is(faults.Count == 0, string.Join("\n        ", faults.Take(5))); Is(w.SynOf(b.Id) != y && y.Members.Count == 2 && y.Owner == a.Id && y.Members.First(m => m.Id == c.Id).Roles.Count == 0, "Mallory changed a syndicate she is not in");
             Is(a.Credits == a0 && c.Credits == c0 && k.Shares.Count == 0 && !a.SynCrew && k.JumpDest == "", "Mallory touched somebody else's things"); Is(w.Convoys.First().Ships.SequenceEqual(new[] { k.Id }), "Mallory changed the convoy"); Is(w.Syndicates.All(x => x.Name.Length <= 32), "a long name");
             _ = World.Load(w.Save());
         });

@@ -42,7 +42,7 @@ public partial class World
         var st = Sys.Sites.Where(x => x.Def == "station" && x.Ground == "").MinBy(x => (SiteNow[x.Id].pos - s.Pos).Length) ?? Sys.Sites.FirstOrDefault(x => x.Def == "station");
         if (st == null) { if (!Recent(s.Id + "sit", 30)) foreach (var q in People) if (q.Frame == s.Id || q == p) Event("radio", q.Id, 0, say($"You've no {NeedName(f)} to spare, and there's nowhere near to take us. We'll sit tight. Somebody will come.")); return; }
         int crew = f.Need == "evac" ? f.Qty : 2, pay = f.Need == "evac" ? f.Pay : 300 + crew * 120;
-        p.Jobs.Add(new Contract { Id = $"{f.Sys}/fj{_nextFind++}", Kind = "passage", To = st.Id, Client = st.Companies.FirstOrDefault() ?? "", Faction = f.Faction, Qty = crew, Pay = pay, Expires = Now + PassageTime, Title = $"Passage: the crew of the {b.Name}, {crew} of them, to the next station you dock at" });
+        p.Jobs.Add(new Contract { Id = $"{f.Sys}/fj{_nextFind++}", Kind = "passage", To = st.Id, Client = st.Companies.FirstOrDefault() ?? "", Faction = f.Faction, Qty = crew, Pay = pay, Expires = Now + PassageTime, Title = $"Passage: the crew of the {b.Name}, {crew} of them, to the next station you dock at" }); Sign(p, p.Jobs[^1], s);
         f.Done = true; b.Note(Now, $"Abandoned. Her crew went across to the {s.Name}"); s.Note(Now, $"Took the crew of the {b.Name} aboard");
         foreach (var q in People) if (q.Frame == s.Id || q == p) Event("radio", q.Id, 0, say(f.Need == "evac" ? $"Coming across now, all {crew} of us. Set us down anywhere with a bar and we'll pay {pay:#,0} for the ride." : $"No {NeedName(f)} aboard? Then take us off her. {crew} of us, coming across. {pay:#,0} for the ride to wherever you dock next."));
     }
@@ -50,7 +50,7 @@ public partial class World
     void Disembark(Ship s, SiteDef st)
     {
         if (Mirror || Who(s.Owner) is not { } p) return;
-        foreach (var c in p.Jobs.Where(c => c.Kind == "passage").ToList()) { p.Jobs.Remove(c); Say(s, $"The {c.Qty} you took off a ship in distress go ashore at {st.Name}. {c.Pay:#,0} cr for the passage"); Earn(p, c.Pay, "passage for a crew in distress", s); Repute(p, c.Faction, PassageRep, "bringing in a crew in distress"); }
+        foreach (var c in p.Jobs.Where(c => c.Kind == "passage").ToList()) { p.Jobs.Remove(c); Say(s, $"The {c.Qty} you took off a ship in distress go ashore at {st.Name}. {c.Pay:#,0} cr for the passage"); Earn(p, c.Pay, "passage for a crew in distress", s, c); Repute(p, c.Faction, PassageRep, "bringing in a crew in distress"); }
     }
     /// <summary>A job from a find given up or run out: passengers find another way, at no cost; marked cargo not returned has been kept, which is theft where its owner's law holds. False for any other job.</summary>
     bool FindQuit(Player p, Contract c, string why)
@@ -65,7 +65,7 @@ public partial class World
     {
         var mark = d.Mark; d.Mark = ""; if (Site(mark) is not { } st || d.Items.Count == 0) return; var (good, n) = d.Items.First(); if (!Items.Has(good)) return; int reward = 100 + (int)(Items.Get(good).Price * n * ReturnShare); var name = Items.Get(good).Name.ToLower();
         var c = p.Jobs.FirstOrDefault(x => x.Kind == "return" && x.To == mark && x.Good == good);
-        if (c != null) { c.Qty += n; c.Pay += reward; } else { c = new Contract { Id = $"{StarSystem.SystemOf(mark)}/fj{_nextFind++}", Kind = "return", To = mark, Good = good, Qty = n, Pay = reward, Client = st.Companies.FirstOrDefault() ?? "", Faction = st.Faction, Expires = Now + ReturnTime }; p.Jobs.Add(c); }
+        if (c != null) { c.Qty += n; c.Pay += reward; } else { c = new Contract { Id = $"{StarSystem.SystemOf(mark)}/fj{_nextFind++}", Kind = "return", To = mark, Good = good, Qty = n, Pay = reward, Client = st.Companies.FirstOrDefault() ?? "", Faction = st.Faction, Expires = Now + ReturnTime }; p.Jobs.Add(c); Sign(p, c); }
         c.Title = $"Return marked cargo: {c.Qty} {name} to {st.Name}"; Tell(p, $"The crate carries the owner's mark of {st.Name}. They pay {c.Pay:#,0} cr to have it back within {Left(c.Expires - Now)}; kept, it is theft under {Civ.Of(st.Faction).Short} law");
     }
 

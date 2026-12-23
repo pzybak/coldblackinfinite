@@ -67,11 +67,11 @@ public partial class World
             {   // a crate carried to the door in both hands is signed for; the job is paid when the last is
                 if (p.Load is not { Big: "crate" }) continue; p.Load = null; c.Got++; Event("clunk", p.Id, 1);
                 if (c.Got < c.Qty) { Tell(p, $"Crate signed for at {city.Address(x, z)}: {c.Qty - c.Got} more to come"); continue; }
-                p.Jobs.Remove(c); Earn(p, c.Pay, c.Title); Tell(p, $"Freight delivered to {city.Address(x, z)}: {c.Pay} cr paid"); Showed(p, "job"); Earned(p, c); Tidy(); continue;
+                p.Jobs.Remove(c); Earn(p, c.Pay, c.Title, null, c); Tell(p, $"Freight delivered to {city.Address(x, z)}: {c.Pay} cr paid"); Showed(p, "job"); Earned(p, c); Tidy(); continue;
             }
             if (c.Kind == "pickup") { if (c.Got == 0) { c.Got = 1; p.Give("parcel"); Tell(p, $"Parcel collected from {city.Address(x, z)}. Take it to {NameOf(c.To)}"); Event("clunk", p.Id, 1); } continue; }
             if (!p.Has("parcel")) continue;
-            p.Give("parcel", -1); p.Jobs.Remove(c); Earn(p, c.Pay, c.Title); Tell(p, $"Parcel delivered to {city.Address(x, z)}: {c.Pay} cr paid"); Showed(p, "job"); Earned(p, c); Tidy();
+            p.Give("parcel", -1); p.Jobs.Remove(c); Earn(p, c.Pay, c.Title, null, c); Tell(p, $"Parcel delivered to {city.Address(x, z)}: {c.Pay} cr paid"); Showed(p, "job"); Earned(p, c); Tidy();
         }
     }
 }

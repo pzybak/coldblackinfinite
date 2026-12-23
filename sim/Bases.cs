@@ -38,10 +38,13 @@ public sealed record ModuleDef(string Kind, string Name, D3 Size, double Sun, do
     public static bool IsKit(string id) => id.StartsWith("kit_") && All.Any(d => d.Kit == id);
 }
 
-/// <summary>A module set down on the ground. Modules of one owner within <see cref="World.LinkReach"/> of one another, in a chain from a core, make one base; the core keeps the base's name and clock.</summary>
+/// <summary>A module set down on the ground. Its owner is a player or a syndicate (sim/SynBases.cs). Modules of one owner within <see cref="World.LinkReach"/> of one another, in a chain from a core, make one base; the core keeps the base's name and clock.</summary>
 public class Module
 {
-    public int Id; public string Kind = "", Owner = "", OwnerName = "", Frame = "", Name = ""; public D3 Pos; /* the middle of its foot, in its ground frame */ public int Turn; /* quarter turns about up; its front faces +z turned so far */ public bool On = true;
+    public int Id; public string Kind = "", Owner = "", OwnerName = "", Frame = "", Name = "";
+    /// <summary>A syndicate base's core: the member who founded it for the syndicate or handed it over. It goes back to them if the syndicate is dissolved.</summary>
+    public string From = "";
+    public D3 Pos; /* the middle of its foot, in its ground frame */ public int Turn; /* quarter turns about up; its front faces +z turned so far */ public bool On = true;
     /// <summary>Power stored, kWh (a core and a battery bank).</summary>
     public double Charge;
     /// <summary>A charger: how far the next cell is charged, 0 to 1, and how many charged cells stand in its rack.</summary>
@@ -133,7 +136,7 @@ public partial class World
         foreach (var o in ModulesAt(frame)) if (BoxOf(o).Grow(0.3).Hits(box)) return ($"the {o.Def.Name.ToLower()} is in the way", at, turn, frame);
         foreach (var v in Rovers) if (v.Frame == frame && RoverBoxes(v).Any(rb => rb.Hits(box))) return ($"the {v.Def.Noun()} is in the way", at, turn, frame);
         foreach (var k in FrameDef(frame).Rocks) if (k.Touch(box.Center).gap < Math.Max(box.Size.X, box.Size.Z) / 2) return ("a rock is in the way", at, turn, frame);
-        if (d.Kind == "core") { if (near != null) return ("this base has a core already", at, turn, frame); if (mine.Count(c => c.Owner == p.Id) >= BasesEach) return ($"you have {BasesEach} bases already", at, turn, frame); }
+        if (d.Kind == "core") { if (near != null) return ("this base has a core already", at, turn, frame); var co = CoreOwner(p); if (co != p.Id) { if (Modules.Count(c => c.Kind == "core" && c.Owner == co) >= SynBaseCap(SynById(co)!)) return ($"{OwnerNameOf(co)} holds {SynBaseCap(SynById(co)!)} bases already", at, turn, frame); } else if (mine.Count(c => c.Owner == p.Id) >= BasesEach) return ($"you have {BasesEach} bases already", at, turn, frame); }
         else if (near == null) return (mine.Count == 0 ? "set down a base core first" : $"too far from your base: within {LinkReach:0} m of one of its modules", at, turn, frame);
         return ("", at, turn, frame);
     }
@@ -142,8 +145,9 @@ public partial class World
     bool SetDown(Player p)
     {
         if (p.Load is not { } l || !ModuleDef.IsKit(l.Big)) return false; var (why, at, turn, frame) = Siting(p, l.Big); if (why != "") { Tell(p, char.ToUpper(why[0]) + why[1..]); return true; }
-        var d = ModuleDef.All.First(x => x.Kit == l.Big); var o = d.Kind == "core" ? p : BuildsFor(p, frame, at) ?? p; var m = new Module { Id = NextModule++, Kind = d.Kind, Owner = o.Id, OwnerName = o.Name, Frame = frame, Pos = at, Turn = turn, At = Now };
-        if (d.Kind == "core") m.Name = $"{p.Name}'s base"; foreach (var c in Modules.Where(c => c.Kind == "core" && c.Owner == o.Id && c.Frame == frame).ToList()) RunBase(c);   /* the base it joins is worked out up to now first */
+        var d = ModuleDef.All.First(x => x.Kit == l.Big); var o = d.Kind == "core" ? CoreOwner(p) : BuildsFor(p, frame, at) ?? p.Id; var m = new Module { Id = NextModule++, Kind = d.Kind, Owner = o, OwnerName = OwnerNameOf(o), Frame = frame, Pos = at, Turn = turn, At = Now };
+        if (d.Kind == "core") { m.Name = o == p.Id ? $"{p.Name}'s base" : $"{OwnerNameOf(o)} base {Modules.Count(c => c.Kind == "core" && c.Owner == o) + 1}"; if (SynById(o) is { } ys) { m.From = p.Id; p.SynFound = false; Entry(ys, "base", p.Id, p.Id, 0, $"{m.Name} founded for the syndicate by {p.Name}"); } }
+        foreach (var c in Modules.Where(c => c.Kind == "core" && c.Owner == o && c.Frame == frame).ToList()) RunBase(c);   /* the base it joins is worked out up to now first */
         Modules.Add(m); p.Load = null; Event("clunk", p.Id, 1); Tell(p, d.Kind switch { "core" => "Base core set down. Modules within 30 m of it join its base", "battery" => "Battery bank set down. Fit industrial cells to charge it", "solar" => "Solar array set down. It charges the base's batteries by day", _ => $"{d.Name} set down" }); return true;
     }
 
@@ -165,13 +169,13 @@ public partial class World
     {
         if (ModuleKey(key) is not var (m, part)) return new(key, "", ""); bool may = May(p, m.Owner), free = p.Load == null; string whose = may ? "" : $"belongs to {m.OwnerName}"; var core = CoreOf(m); var b = core != null ? BaseOf(core) : new() { m }; var (kwh, max) = Stored(b); double net = core != null ? core.Gen - core.Draw : 0;
         string power = core == null ? "not joined to a base" : $"{kwh:0.0} of {max:0} kWh, {Lasts(kwh, max, net)}";
-        if (part == "base") { bool alone = m.Kind != "core" || b.Count == 1; return new(key, $"{m.Def.Name}  pack up", may && free && alone ? "pack up" : "", 3, whose != "" ? whose : !free ? "your hands are full" : !alone ? "pack up the base's other modules first" : m.Kind == "charger" && m.Cells > 0 ? "take the cells first" : m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0 ? "empty it first" : ""); }
+        if (part == "base") { bool alone = m.Kind != "core" || b.Count == 1, pack = MayPack(p, m.Owner); return new(key, $"{m.Def.Name}  pack up", pack && free && alone ? "pack up" : "", 3, whose != "" ? whose : !pack ? $"{m.OwnerName}'s: only its owner's chosen may pack it up" : !free ? "your hands are full" : !alone ? "pack up the base's other modules first" : m.Kind == "charger" && m.Cells > 0 ? "take the cells first" : m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0 ? "empty it first" : ""); }
         if (MendAim(p, m, part, key) is { } mend) return mend;
         if (MachineAim(p, m, part, key, core, b, may, free) is { } ma) return ma;
         if (m.Kind == "computer") return new(key, $"Base computer{(core == null ? "" : $"  {core.Name}")}", part == "screen" && may && free && core != null ? "use the terminal" : "", 0, part != "screen" ? "" : !may ? $"belongs to {m.OwnerName}" : core == null ? "not joined to a base" : !(Stored(b).kwh > 0) ? "no power" : "");
         switch (m.Kind)
         {
-            case "core": return new(key, $"{core?.Name ?? m.Name}  {power}", part == "console" && p.Id == m.Owner && free ? "who may come onto the base" : "", 0, $"{Kw(m.Gen)} in, {Kw(m.Draw)} out, {b.Count} modules");
+            case "core": return new(key, $"{core?.Name ?? m.Name}  {power}", part == "console" && Keeps(p, m.Owner) && free ? "who may come onto the base" : "", 0, $"{Kw(m.Gen)} in, {Kw(m.Draw)} out, {b.Count} modules");
             case "battery": { bool has = p.InHand == "icell", room = kwh < max - CellKwh * 0.5; return new(key, $"Battery bank  {power}", part == "port" && has && room && core != null ? "fit industrial cell" : "", 0.8, part != "port" ? "" : core == null ? "not joined to a base" : !room ? "full" : has ? "" : Want(p, "icell"), Tool: true); }
             case "solar": { double sun = core != null && Spot(m.Frame) is { } g ? Math.Max(0, SunOver(g.Body, (g.Origin + g.Rot * m.Pos).Norm()).sin) : 0; return new(key, $"Solar array  {Kw(m.Def.Sun * sun)} of {Kw(m.Def.Sun)}", "", 0, sun <= 0 ? "the sun is down" : core == null ? "not joined to a base" : ""); }
             case "hab": { var lg = HabGoal(m, part); string st = $"Airlock  {(m.In ? RoomP(m) : m.LockP) * 100:0}% atm{(m.Goal < 0 ? ", pumping out" : m.Goal > 0 ? ", filling" : m.Out ? ", outer door open" : m.In ? ", inner door open" : "")}";
@@ -190,10 +194,10 @@ public partial class World
     {
         if (ModuleKey(key) is not var (m, part)) return; var core = CoreOf(m); if (core != null) RunBase(core);
         if (part == "base" && m.Kind == "hab" && People.Any(q => InHab(q.Frame, q.Pos + q.Up * 0.6)?.hab == m)) { Tell(p, "Somebody is inside it"); return; }
-        if (part == "base") { if (!May(p, m.Owner) || p.Load != null || m.Kind == "core" && core != null && BaseOf(core).Count > 1) return; if (m.Kind == "charger" && m.Cells > 0 || m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0) return; Modules.Remove(m); if (core != null && m != core) { var b = BaseOf(core); Share(b, Math.Min(Stored(b).kwh, Stored(b).max)); } p.Load = new() { Big = m.Def.Kit, Items = new() { [m.Def.Kit] = 1 } }; Event("clunk", p.Id, 1); return; }
+        if (part == "base") { if (!MayPack(p, m.Owner) || p.Load != null || m.Kind == "core" && core != null && BaseOf(core).Count > 1) return; if (m.Kind == "charger" && m.Cells > 0 || m.Kind == "silo" && m.Ore.Values.Sum() > 0 || m.Kind == "refinery" && m.Bin.Values.Sum() > 0) return; Modules.Remove(m); if (core != null && m != core) { var b = BaseOf(core); Share(b, Math.Min(Stored(b).kwh, Stored(b).max)); } p.Load = new() { Big = m.Def.Kit, Items = new() { [m.Def.Kit] = 1 } }; Event("clunk", p.Id, 1); return; }
         if (m.Kind == "battery" && part == "port") { if (core == null || !p.Has("icell")) return; var b = BaseOf(core); var (kwh, max) = Stored(b); if (kwh > max - CellKwh * 0.5) return; p.Give("icell", -1); Share(b, Math.Min(max, kwh + CellKwh)); Event("clunk", p.Id, 0.8); return; }
         if (DoMend(p, m, part) || DoMachine(p, m, part)) return;
-        if (m.Kind == "core" && part == "console" && p.Id == m.Owner && p.Load == null) { Event("ui", p.Id, m.Id, "base"); return; }
+        if (m.Kind == "core" && part == "console" && Keeps(p, m.Owner) && p.Load == null) { Event("ui", p.Id, m.Id, "base"); return; }
         if (m.Kind == "computer" && part == "screen" && May(p, m.Owner) && p.Load == null) { CompOf(m); p.AtTerminal = true; p.TermAt = ModuleTerm + m.Id; p.TermIdx = 0; return; }
         if (m.Kind == "hab") { if (part == "bunk") { if (HabAir(p) is { ok: true }) p.Asleep = true; return; } if (part.StartsWith("panel") && HabGoal(m, part) is { } g && core != null && Stored(BaseOf(core)).kwh > 0) Ask(m, g); return; }
         if (m.Kind == "tanks" && part == "valve") { if (!p.Has("airtank")) return; var b = core != null ? BaseOf(core) : new() { m }; var (air, amax) = AirOf(b); if (air > amax - BottleAir * 0.5) return; p.Give("airtank", -1); Draw_(b, -BottleAir); Event("pump", p.Id, 0.6); return; }

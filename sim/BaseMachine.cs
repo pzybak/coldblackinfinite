@@ -30,13 +30,14 @@ public partial class World
     void Freight(List<Module> b, double dt, bool powered)
     {
         var pad = b.FirstOrDefault(m => m.Kind == "pad" && m.On); if (pad == null || !powered) return; pad.Part += dt / 3600; if (pad.Part < FreightHours || !Ticking(SysHere)) return; pad.Part = 0;   /* in a sleeping system it waits: it sells at that system's stations, whose books stand still, and calls in the first minute after somebody comes */
-        if (Who(pad.Owner) is not { } p) return; int got = 0, paid = 0; var sold = new List<string>();
+        var p = Who(pad.Owner); var ys = p == null ? SynById(pad.Owner) : null; if (p == null && ys == null) return; int got = 0, paid = 0; var sold = new List<string>(); string where = CoreOf(pad)?.Name ?? "the base";
+        long Purse() => p != null ? p.Credits : ys!.Supplies ? ys.Treasury : 0; void Spend(int c) { if (p != null) p.Credits -= c; else SynSpend(ys!, c, $"the freight hand's supplies for {where}"); }   /* a syndicate base is paid from the treasury, by its rules */
         foreach (var m in b) foreach (var bin in m.Kind switch { "refinery" => new[] { m.Bin }, "silo" => new[] { m.Ore }, _ => Array.Empty<Dictionary<string, int>>() })
             foreach (var (k, n) in bin.ToList()) { if (n <= 0) continue; got += SellFreight(k, n); sold.Add($"{n} {Items.Get(k).Name.ToLower()}"); bin.Remove(k); }
-        p.Credits += got;
-        foreach (var r in b.Where(m => m.Kind == "reactor" && m.Fuel < ReorderRod)) { var (k, c) = BuyFreight("fuelrod", 1, p.Credits); if (k < 1) break; p.Credits -= c; paid += c; r.Fuel += RodLife; }   /* at the system's own prices (sim/GroundAll.cs) */
-        var (air, amax) = AirOf(b); if (amax > 0 && air < amax * ReorderAir && !b.Any(m => m.Kind is "electrolyser" or "greenhouse")) { var (n, c) = BuyFreight("airtank", (int)((amax - air) / BottleAir), p.Credits); if (n > 0) { p.Credits -= c; paid += c; Draw_(b, -n * BottleAir); } }
-        pad.Gen = got; pad.Draw = paid; if (got > 0 || paid > 0) { Tell(p, $"The freight hand called at {CoreOf(pad)?.Name ?? "your base"}: {(got > 0 ? $"sold {string.Join(", ", sold)} for {got} cr" : "nothing to sell")}{(paid > 0 ? $", brought supplies for {paid} cr" : "")}"); Event("cash", p.Id, 1); }
+        if (p != null) p.Credits = (int)Math.Min(int.MaxValue, (long)p.Credits + got); else if (got > 0) got = (int)SynEarn(ys!, got, $"the freight hand bought {string.Join(", ", sold)} at {where}");
+        foreach (var r in b.Where(m => m.Kind == "reactor" && m.Fuel < ReorderRod)) { var (k, c) = BuyFreight("fuelrod", 1, (int)Math.Min(int.MaxValue, Purse())); if (k < 1) break; Spend(c); paid += c; r.Fuel += RodLife; }   /* at the system's own prices (sim/GroundAll.cs) */
+        var (air, amax) = AirOf(b); if (amax > 0 && air < amax * ReorderAir && !b.Any(m => m.Kind is "electrolyser" or "greenhouse")) { var (n, c) = BuyFreight("airtank", (int)((amax - air) / BottleAir), (int)Math.Min(int.MaxValue, Purse())); if (n > 0) { Spend(c); paid += c; Draw_(b, -n * BottleAir); } }
+        pad.Gen = got; pad.Draw = paid; if (got > 0 || paid > 0) { var line = $"The freight hand called at {where}: {(got > 0 ? $"sold {string.Join(", ", sold)} for {got} cr" : "nothing to sell")}{(paid > 0 ? $", brought supplies for {paid} cr" : "")}{(ys != null ? $". The treasury holds {ys.Treasury:#,0} cr" : "")}"; if (p != null) { Tell(p, line); Event("cash", p.Id, 1); } else SynTell(ys!, Perm.Pay | Perm.Bases, line); }
     }
     /// <summary>Whether a refinery has work: ore for a piece in the silos and room in its bin.</summary>
     static bool Refining(List<Module> b, Module m) => m.Bin.Values.Sum() < BinHolds && NextRecipe(b) != null;
@@ -59,7 +60,7 @@ public partial class World
     /// <summary>What can be done with a reactor, a silo or a greenhouse, for <see cref="ModuleAim"/>.</summary>
     Aim? MachineAim(Player p, Module m, string part, string key, Module? core, List<Module> b, bool may, bool free)
     {
-        string whose = may ? "" : $"belongs to {m.OwnerName}";
+        string whose = may ? "" : $"belongs to {m.OwnerName}"; if (may && m.Kind is "silo" or "refinery" && !MayTake(p, m.Owner)) { whose = $"{m.OwnerName}'s stock: the owner keeps it"; may = false; }
         switch (m.Kind)
         {
             case "reactor": { bool has = p.InHand == "fuelrod", room = m.Fuel < RodLife * 0.05; string left = m.Fuel > 0 ? $"{m.Fuel / 86400:0.0} days of fuel at full power" : "no fuel"; return new(key, $"Reactor  {left}", part == "rod" && has && room ? "fit fuel rod" : "", 1.5, part != "rod" ? (core == null ? "not joined to a base" : "") : !room ? "the rod in it is not spent" : Want(p, "fuelrod"), Tool: true); }
@@ -78,8 +79,8 @@ public partial class World
         switch (m.Kind)
         {
             case "reactor": if (part == "rod" && p.Has("fuelrod") && m.Fuel < RodLife * 0.05) { p.Give("fuelrod", -1); m.Fuel += RodLife; m.On = true; Event("clunk", p.Id, 1); } return true;
-            case "silo": if (part == "chute" && May(p, m.Owner) && p.Load == null) { foreach (var k in m.Ore.Keys.ToList()) { int got = Pocket(p, k, m.Ore[k]); m.Ore[k] -= got; if (m.Ore[k] == 0) m.Ore.Remove(k); if (got > 0) Event("pick", p.Id, 1); } if (m.Ore.Values.Sum() > 0) Tell(p, "Your pack is full. Stow the ore in your hold"); } return true;
-            case "refinery": if (part == "bin" && May(p, m.Owner) && p.Load == null) { foreach (var k in m.Bin.Keys.ToList()) { int got = Pocket(p, k, m.Bin[k]); m.Bin[k] -= got; if (m.Bin[k] == 0) m.Bin.Remove(k); if (got > 0) Event("pick", p.Id, 1); } if (m.Bin.Values.Sum() > 0) Tell(p, "Your pack is full. Stow the goods in your hold"); } return true;
+            case "silo": if (part == "chute" && MayTake(p, m.Owner) && p.Load == null) { foreach (var k in m.Ore.Keys.ToList()) { int got = Pocket(p, k, m.Ore[k]); m.Ore[k] -= got; if (m.Ore[k] == 0) m.Ore.Remove(k); if (got > 0) Event("pick", p.Id, 1); } if (m.Ore.Values.Sum() > 0) Tell(p, "Your pack is full. Stow the ore in your hold"); } return true;
+            case "refinery": if (part == "bin" && MayTake(p, m.Owner) && p.Load == null) { foreach (var k in m.Bin.Keys.ToList()) { int got = Pocket(p, k, m.Bin[k]); m.Bin[k] -= got; if (m.Bin[k] == 0) m.Bin.Remove(k); if (got > 0) Event("pick", p.Id, 1); } if (m.Bin.Values.Sum() > 0) Tell(p, "Your pack is full. Stow the goods in your hold"); } return true;
             case "greenhouse": if (part == "crop" && May(p, m.Owner)) { int n = Pocket(p, "greens", (int)m.Crop); m.Crop -= n; if (n > 0) Event("pick", p.Id, 1); } return true;
         }
         return false;

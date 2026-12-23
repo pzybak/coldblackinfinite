@@ -27,8 +27,7 @@ public partial class World
     public Fixture SeamOf(Rig r) => FrameDef(r.Site).Fix(r.Seam);
 
     /// <summary>Whether a player may work, empty or take something that belongs to somebody. The one place this is decided.</summary>
-    public bool May(Player p, string owner) => p.Id == owner || owner == "" || (owner.StartsWith(Squat) ? !Held(owner) : owner.StartsWith(Sos) ? false : Who(owner) is { } o && (o.Crew.Contains(p.Id) || o.SynCrew && Mates(o.Id, p.Id)) || Rules.Protect switch { Protection.PvP => true, Protection.OfflineSafe => Awake(owner), _ => false });
-    bool Awake(string owner) { foreach (var p in Players) if (p.Id == owner) return p.Online; return false; }
+    public bool May(Player p, string owner) => p.Id == owner || owner == "" || (owner.StartsWith(Squat) ? !Held(owner) : owner.StartsWith(Sos) ? false : Who(owner) is { } o && (o.Crew.Contains(p.Id) || o.SynCrew && Mates(o.Id, p.Id)) || MemberOf(p, owner) || Rules.Protect switch { Protection.PvP => true, Protection.OfflineSafe => Awake(owner), _ => false });
 
     /// <summary>What an extractor has done by now, without changing anything.</summary>
     public RigNow Read(Rig r)
@@ -58,12 +57,12 @@ public partial class World
     static string Hours(double s) => s >= 3600 ? $"{s / 3600:0.0} h" : $"{s / 60:0} min";
     Aim DescribeRig(Player p, string key)
     {
-        var (r, part) = RigKey(key); var n = Read(r); var ore = Items.Get(OreIds[r.Kind]).Name; bool may = May(p, r.Owner), free = p.Load == null; string whose = may ? "" : $"belongs to {r.OwnerName}";
-        if (part.StartsWith("can")) { int i = part[3] - '0', c = InCan(r, i, n); return new(key, $"{ore}  {c} of {CanHolds}", may && free && c > 0 && p.Fits(OreIds[r.Kind]) ? "empty into your pack" : "", 0.5, whose != "" ? whose : !free ? "your hands are full" : c == 0 ? "empty" : !p.Fits(OreIds[r.Kind]) ? "your pack is full" : ""); }
+        var (r, part) = RigKey(key); var n = Read(r); var ore = Items.Get(OreIds[r.Kind]).Name; bool may = May(p, r.Owner), take = MayTake(p, r.Owner), pack = MayPack(p, r.Owner), free = p.Load == null; string whose = may ? "" : $"belongs to {r.OwnerName}";
+        if (part.StartsWith("can")) { int i = part[3] - '0', c = InCan(r, i, n); if (may && !take) whose = $"{r.OwnerName}'s stock: the owner keeps it"; return new(key, $"{ore}  {c} of {CanHolds}", take && free && c > 0 && p.Fits(OreIds[r.Kind]) ? "empty into your pack" : "", 0.5, whose != "" ? whose : !free ? "your hands are full" : c == 0 ? "empty" : !p.Fits(OreIds[r.Kind]) ? "your pack is full" : ""); }
         switch (part)
         {
             case "cell": { bool has = p.InHand == "icell", room = n.Power < CellLife; return new(key, $"Power cell  {(n.Power > 0 ? Hours(n.Power) + " left" : "flat")}", has && room ? "fit industrial cell" : "", 0.8, room ? has ? "" : Want(p, "icell") : "charged", Tool: true); }
-            case "base": return new(key, "Anchor", may && free && n.Ore == 0 ? "release and lift off" : "", 3, whose != "" ? whose : n.Ore > 0 ? "empty the canisters first" : !free ? "your hands are full" : "");
+            case "base": return new(key, "Anchor", pack && free && n.Ore == 0 ? "release and lift off" : "", 3, whose != "" ? whose : !pack ? $"{r.OwnerName}'s: only its owner's chosen may pack it up" : n.Ore > 0 ? "empty the canisters first" : !free ? "your hands are full" : "");
             default: return new(key, $"Extractor  {n.State switch { RigState.Running => $"{3600 / DigTime[r.Kind]:0} per hour", RigState.Off => "switched off", RigState.NoPower => "no power", RigState.Full => "rack full", RigState.WorkedOut => "seam worked out", _ => "waiting for its owner" }}  {n.Left} left below", may && n.State != RigState.WorkedOut ? r.On ? "switch off" : "switch on" : "", 0, whose);
         }
     }
@@ -71,16 +70,16 @@ public partial class World
     void DoRig(Player p, string key)
     {
         var (r, part) = RigKey(key); if (part != "cell" && !May(p, r.Owner)) return; Settle(r); r.Warned = false;
-        if (part.StartsWith("can")) { int i = part[3] - '0'; if (p.Load != null || r.Cans[i] < 1) return; int k = Pocket(p, OreIds[r.Kind], r.Cans[i]); r.Cans[i] -= k; if (r.Cans[i] > 0) Tell(p, "Your pack is full. Stow the ore in your hold"); if (k > 0) Event("pick", p.Id, 1); }
+        if (part.StartsWith("can")) { int i = part[3] - '0'; if (!MayTake(p, r.Owner) || p.Load != null || r.Cans[i] < 1) return; int k = Pocket(p, OreIds[r.Kind], r.Cans[i]); r.Cans[i] -= k; if (r.Cans[i] > 0) Tell(p, "Your pack is full. Stow the ore in your hold"); if (k > 0) Event("pick", p.Id, 1); }
         else if (part == "cell") { if (!p.Has("icell") || r.Power >= CellLife) return; p.Give("icell", -1); r.Power += CellLife; r.On = true; Event("clunk", p.Id, 0.8); }
-        else if (part == "base") { if (p.Load != null || r.Cans.Sum() > 0) return; int cells = (int)(r.Power / CellLife + 0.05); for (; cells > 0 && p.Fits("icell"); cells--) p.Give("icell"); Rigs.Remove(r); _nRigs = -1; p.Load = new() { Big = "extractor", Items = new() { ["extractor"] = 1 } }; Event("clunk", p.Id, 1); }
+        else if (part == "base") { if (!MayPack(p, r.Owner) || p.Load != null || r.Cans.Sum() > 0) return; int cells = (int)(r.Power / CellLife + 0.05); for (; cells > 0 && p.Fits("icell"); cells--) p.Give("icell"); Rigs.Remove(r); _nRigs = -1; p.Load = new() { Big = "extractor", Items = new() { ["extractor"] = 1 } }; Event("clunk", p.Id, 1); }
         else { r.On = !r.On; Event("switch", p.Id, 1); }
     }
     /// <summary>Sets the extractor a player carries on a seam.</summary>
     void Anchor(Player p, string site, Fixture f)
     {
         if (p.Load?.Big != "extractor" || RigOn(site, f.Id) != null || DeepLeft(site, f) < 1) return; if (Rigs.Count(r => r.Owner == p.Id) >= Rules.RigsEach) { Tell(p, $"You already have {Rules.RigsEach} extractors out. Lift one first"); p.HoldDone = true; return; }
-        p.Load = null; Rigs.Add(new() { Id = _nextRig++, Owner = p.Id, OwnerName = p.Name, Site = site, Seam = f.Id, Kind = f.Idx, At = Now }); _nRigs = -1; Tell(p, p.Has("icell") ? "Extractor anchored. Fit an industrial cell to start it" : "Extractor anchored. It needs an industrial cell to run"); Event("clunk", p.Id, 1);
+        p.Load = null; var owner = RigOwner(p, site, f); Rigs.Add(new() { Id = _nextRig++, Owner = owner, OwnerName = OwnerNameOf(owner), Site = site, Seam = f.Id, Kind = f.Idx, At = Now }); _nRigs = -1; Tell(p, p.Has("icell") ? "Extractor anchored. Fit an industrial cell to start it" : "Extractor anchored. It needs an industrial cell to run"); Event("clunk", p.Id, 1);
     }
     /// <summary>Once a minute: tells owners which of their machines have stopped, once each.</summary>
     void Rounds()
@@ -89,7 +88,7 @@ public partial class World
         foreach (var r in Rigs)
         {
             if (r.Warned || !Awake(r.Owner)) continue; Enter(SysOf(r.Site)); var n = Read(r); if (n.State is not (RigState.Full or RigState.NoPower or RigState.WorkedOut) || n.State == RigState.NoPower && r.Power <= 0 && n.Ore == 0) continue;
-            Settle(r); r.Warned = true; if (Who(r.Owner) is { } o) Tell(o, $"Extractor at {NameOf(r.Site)} has stopped: {n.State switch { RigState.Full => "its rack is full", RigState.NoPower => "its power cell is flat", _ => "the seam is worked out" }}");
+            Settle(r); r.Warned = true; var why = $"Extractor at {NameOf(r.Site)} has stopped: {n.State switch { RigState.Full => "its rack is full", RigState.NoPower => "its power cell is flat", _ => "the seam is worked out" }}"; if (Who(r.Owner) is { } o) Tell(o, why); else if (SynById(r.Owner) is { } y) SynTell(y, Perm.Bases | Perm.Stock, why);
         }
     }
 }

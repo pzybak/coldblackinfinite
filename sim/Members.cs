@@ -26,7 +26,7 @@ public partial class World
     /// <summary>A player comes or goes. While they are away time stands still for them: no hunger, no payments falling due, no deadlines, and their machines wait. Their ship stays where it is.</summary>
     public void Connect(Player p, bool on)
     {
-        if (p.Online == on) return; foreach (var c in Modules.Where(m => m.Owner == p.Id && m.Kind == "core").ToList()) RunBase(c); var mine = Rigs.Where(r => r.Owner == p.Id).ToList(); foreach (var r in mine) SettleIn(r);   /* the bases first: they may have topped the extractors up */
+        if (p.Online == on) return; var sy = SynOf(p.Id); bool synWas = sy != null && SynAwake(sy); foreach (var c in Modules.Where(m => (m.Owner == p.Id || sy != null && m.Owner == sy.Id) && m.Kind == "core").ToList()) RunBase(c); var mine = Rigs.Where(r => r.Owner == p.Id).ToList(); var ours = sy == null ? new List<Rig>() : Rigs.Where(r => r.Owner == sy.Id).ToList(); foreach (var r in mine.Concat(ours)) SettleIn(r);   /* a syndicate's bases run while any member is on */   /* the bases first: they may have topped the extractors up */
         Enter(SysOf(p)); if (on) { p.Online = true; if (p.Left >= 0) { double gone = Math.Max(0, Now - p.Left); p.Loan.NextDue += gone; foreach (var c in p.Jobs) c.Expires += gone; p.Left = -1; } Arrive(p); }
         else
         {
@@ -34,7 +34,7 @@ public partial class World
             if (RoomOf(p) is var (s, room) && s is { Dock: DockState.Docked } && room >= 0 && p.Frame != s.Id) ToShipFrame(p, s);   // they stay aboard, wherever the ship is put
             p.In = new(); p.Hold = 0; p.HoldId = ""; p.Online = false;
         }
-        foreach (var r in mine) r.At = Now; Look();
+        foreach (var r in mine) r.At = Now; if (sy != null && SynAwake(sy) != synWas) foreach (var r in ours) r.At = Now; Look();
     }
     /// <summary>Puts somebody who has been away back where they were, if that is still a place to be.</summary>
     void Arrive(Player p)

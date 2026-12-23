@@ -48,7 +48,7 @@ public partial class World
     /// <summary>A job taken, at the desk or by radio: onto the player's list, with its parcel, its goods tracked, and the course laid for it where the ship has none or is bound for that station.</summary>
     void Took(Player p, StationState st, Contract c, Ship? ship, string sid, string said)
     {
-        st.Board.Remove(c); p.Jobs.Add(c); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind is "courier" or "dispatch") p.Give("parcel"); if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); if (IsGround(c.Site)) Charted.Add(c.Site); /* the client says where she came down */
+        st.Board.Remove(c); p.Jobs.Add(c); Sign(p, c, ship); if (c.Limit > 0) c.Expires = Now + c.Limit; if (c.Kind is "courier" or "dispatch") p.Give("parcel"); if (c.Kind == "supply" && !p.Tracked.Contains(c.Good)) ItemCmd(p, new CItem("track", c.Good), ship); if (IsGround(c.Site)) Charted.Add(c.Site); /* the client says where she came down */
         var go = c.Kind == "explore" ? c.Site + "/" : c.Abroad || c.Kind == "haul" ? c.To : c.Kind is "salvage" or "survey" or "stake" or "assay" or "patrol" or "clear" ? c.Site : ""; bool set = CourseFor(ship, go, sid); Tell(p, $"{said}: {c.Title}{(set ? c.Abroad ? $". Jump course set for {StarOf(c.FarSys).Name}" : ". Course set" : "")}"); Tidy();
     }
 

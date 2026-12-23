@@ -31,7 +31,7 @@ public partial class World
     /// <summary>Where somebody who has died wakes, if not aboard: in a hab of their own on the world they died on (or any of theirs, when no ship of theirs has a medbay), with air in its room and power in its base. The bunk's spare suit and the base's stores see them right.</summary>
     Module? WakeHab(Player p, bool bay)
     {
-        int died = GroundBody(p.Frame); bool Fit(Module h) => h.Owner == p.Id && h.Kind == "hab" && RoomP(h) >= 0.6 && CoreOf(h) is { } c && Stored(BaseOf(c)).kwh > 0;
+        int died = GroundBody(p.Frame); bool Fit(Module h) => (h.Owner == p.Id || MemberOf(p, h.Owner)) && h.Kind == "hab" && RoomP(h) >= 0.6 && CoreOf(h) is { } c && Stored(BaseOf(c)).kwh > 0;
         return Modules.Where(Fit).FirstOrDefault(h => died >= 0 && GroundBody(h.Frame) == died) ?? (bay ? null : Modules.FirstOrDefault(h => Fit(h) && GroundSys(h.Frame) == SysHere));   /* not in another star's system: the clinic here is nearer */
     }
     /// <summary>Wakes somebody in a hab, standing between the bunk and the table, facing the inner door; the inner door shut behind nobody.</summary>

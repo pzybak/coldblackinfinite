@@ -13,7 +13,7 @@ public partial class Ui
 
     public void Syndicate() => Show("syndicate", Syn.Syn?.Name ?? "Syndicate", 980, 600, () =>
     {
-        var v = Syn; var y = v.Syn; var me = y?.Members.FirstOrDefault(m => m.Id == P.Id); int rank = me?.Rank ?? -1;
+        var v = Syn; var y = v.Syn; int rank = y == null ? -1 : World.TierOf(y, P.Id);
         foreach (var a in v.Asks) { var r = Row(); L(r, $"{a.By} invites you to join {a.Name}", Amber, 16, true); B(r, "Join", () => M.Send(new CSyn("accept", a.Id)), y == null, 90); B(r, "Decline", () => M.Send(new CSyn("decline", a.Id)), true, 90); }
         if (v.Starts.Count > 0) { Head("Where to start"); Para(_body, "Your tow has not let you go yet. It can be re-routed to a station where somebody from the syndicate is, and your loan is held there instead.", Dim); foreach (var s in v.Starts) { var r = Row(); L(r, $"{s.Name}, where {s.By} is", Ink, 15, true); B(r, "Start there", () => Confirm("Start there?", $"The tow lets you go short of {s.Name}. You can choose this only once.", () => M.Send(new CSyn("start", s.Id)), Syndicate), true, 130); } }
         if (y == null)

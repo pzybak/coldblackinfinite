@@ -69,7 +69,7 @@ public partial class World
                 }
             case "cinvite":
                 {
-                    if (cv == null || cv.Lead != p.Id || Who(c.Id) is not { } q || q == p) return; if (!(Mates(p.Id, q.Id) || p.Crew.Contains(q.Id) || q.Crew.Contains(p.Id))) { Tell(p, $"Only your syndicate or crew can join your convoy"); return; }
+                    if (cv == null || cv.Lead != p.Id || Who(c.Id) is not { } q || q == p) return; if (Mine(q) == null) { Tell(p, $"{q.Name} has no ship"); return; }   /* any player: a convoy needs no syndicate, and ships of different syndicates or none jump together */
                     if (Mine(q) is { } qs && ConvoyOf(qs) != null) { Tell(p, $"{q.Name}'s ship is in a convoy already"); return; } if (cv.Asked.Contains(q.Id)) return; if (cv.Asked.Count >= 16) cv.Asked.RemoveAt(0); cv.Asked.Add(q.Id);
                     Tell(q, $"{p.Name} asks you to bring your ship into their convoy"); Tell(p, $"{q.Name} is asked to join the convoy"); break;
                 }
