@@ -39,7 +39,7 @@ In the game, admins type commands in chat with a slash: `/help`, `/players`, `/k
 Back up the whole folder: `world.json` is the world, `server.pem` is the key by which players recognise the server.
 
 ## Rules on a server
-- `server.json`: `Protect` is `PvE` (only owners and crew use a ship or machine), `OfflineSafe` (anybody can while its owner is playing) or `PvP` (always). `ExtractorsEach`, `MaxPlayers`, `Permadeath`, `Debug` (console for admins only), `Invited` (if not empty, only these keys may join).
+- `server.json`: `Protect` is `PvE` (only owners and crew use a ship or machine, and players' ships cannot hurt or hail one another), `OfflineSafe` (anybody can while its owner is playing) or `PvP` (always). `LawfulPvP` (default true): false keeps the peace between players' ships in lawful space. `NewPilotHours` (default 2): how long a new character is spared other players' guns and demands, counted while online (`docs/danger.md` phase 5). `ExtractorsEach`, `MaxPlayers`, `Permadeath`, `Debug` (console for admins only), `Invited` (if not empty, only these keys may join).
 - The night only passes when everybody is asleep.
 - While somebody is away their ship, loan, contracts and extractors wait.
 - Each command is checked by the simulation. A client that sends rubbish is disconnected, and one that sends too much is ignored.

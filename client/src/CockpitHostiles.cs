@@ -37,7 +37,7 @@ public partial class ShipView
     void Transponder(Pen p)
     {
         if (_w.Who(S.Owner) is not { } o) return; var l = new List<(string t, Color c)>();
-        if (o.Fresh > 0) l.Add(($"NEW PILOT: SPARED {Math.Ceiling(o.Fresh / 60):0} MIN", CCyan));
+        if (o.Fresh > 0 && _w.PvpOn) l.Add(($"NEW PILOT: SPARED {Math.Ceiling(o.Fresh / 60):0} MIN", CCyan));
         foreach (var f in o.Civic.Fines.Select(x => x.Faction).Distinct()) l.Add(_w.Wanted(o, f) ? ($"WARRANT: {Civ.Of(f).Short.ToUpper()}", CRed) : ($"FINES OWED: {Civ.Of(f).Short.ToUpper()}", CAmber));
         int bounty = _w.BountiesOn(o.Id).Sum(b => b.Amount); if (bounty > 0) l.Add(($"BOUNTY {bounty:#,0} CR", CRed));
         if (l.Count == 0) return; float y = 44; p.T(Type.Bold, "TRANSPONDER", p.W - 26, y, 20, CDim, 1); foreach (var (t, c) in l) { y += 28; p.T(Type.Bold, t, p.W - 26, y, 24, c, 1); }

@@ -151,7 +151,7 @@ public partial class World
         if (Mirror) return;
         foreach (var p in Players)
         {
-            if (p.Online && p.Fresh > 0) { p.Fresh = Math.Max(0, p.Fresh - 1); if (p.Fresh <= 0) Tell(p, "Your new pilot's protection has ended. Other players may now go for your ship"); }
+            if (p.Online && p.Fresh > 0) { p.Fresh = Math.Max(0, p.Fresh - 1); if (p.Fresh <= 0 && PvpOn) Tell(p, "Your new pilot's protection has ended. Other players may now go for your ship"); }
             if (p.Rewards.Count > 0) p.Rewards.RemoveAll(c => Now - c.At > ClaimKeep);
             foreach (var f in p.Civic.Fines.Select(x => x.Faction).Distinct().ToList())
             {
