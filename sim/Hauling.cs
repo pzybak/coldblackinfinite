@@ -37,7 +37,7 @@ public partial class World
     void Untrack(Player p, Contract c) { if (c.Kind == "supply" && Needed(p, c.Good) == 0 && Have(p, c.Good) == 0) p.Tracked.Remove(c.Good); }
     void Quit(Player p, Contract c, string why)
     {
-        if (FindQuit(p, c, why)) return;
+        if (FindQuit(p, c, why) || RunQuit(p, c, why)) return;
         var (cost, back) = why == "" ? QuitCost(p, c) : (c.Kind == "haul" ? (int)(Items.Get(c.Good).Price * c.Qty * 1.5) : 200, false); p.Jobs.Remove(c); Untrack(p, c); Dropped(p, c); if (c.Kind == "freight") { int left = c.Qty - c.Got; if (left > 0 && p.Load is { Big: "crate" }) { p.Load = null; left--; } foreach (var sh in Ships.Where(x => x.Owner == p.Id)) { int a = Math.Min(left, sh.Cargo.GetValueOrDefault("crate")); if (a > 0) { AddCargo(sh, "crate", -a); left -= a; } } }   /* its crates go back to the port */
         if ((c.Kind is "courier" or "dispatch" || c.Kind == "pickup" && c.Got > 0) && p.Has("parcel")) p.Give("parcel", -1);   /* the parcel goes back to its sender */
         if (back) { var s = ShipAt(p); int a = Math.Min(c.Qty, s?.Cargo.GetValueOrDefault(c.Good) ?? 0); if (a > 0) AddCargo(s!, c.Good, -a); if (c.Qty > a) p.Give(c.Good, a - c.Qty); var st = Econ.St(c.From); st.Stock[c.Good] = st.Stock.GetValueOrDefault(c.Good) + c.Qty; }

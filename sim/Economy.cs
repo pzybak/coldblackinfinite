@@ -98,7 +98,7 @@ public partial class Contract
     public string Id = "", Kind = "", Title = "", Client = "", From = "", To = "", Good = "", Site = ""; public int Qty, Pay; public double Expires, Limit; /* rush jobs: seconds allowed from pickup */ public bool Loaded, Warned; /* a haul out to a camp short of it */ public bool Camp; /* assay samples dug so far at the place */ public int Got;
 }
 /// <summary>The starting debt. Miss payments and enforcement steps up: fees, then refused service, then docking clamps.</summary>
-public class Loan
+public partial class Loan
 {
     public const double Period = 86400; public string Lender = "", Station = ""; public double Debt = 48000, NextDue = Period; public int Payment = 1600, Missed; public double Arrears;
     public HashSet<string> Shown = new(); /* terms met */ public string Officer = ""; /* who at the lender looks after this loan */ public HashSet<string> Said = new(); /* what they have said on the radio */ public Dictionary<string, string> Bought = new(); /* goods, and the station they came from */ public double Released = -1; /* when it was paid off: the title is theirs */

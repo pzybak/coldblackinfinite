@@ -8,8 +8,18 @@ public static class SaveUpgrade
     {
         if (JsonNode.Parse(json) is not JsonObject d) throw new InvalidDataException("empty save"); int v = (int?)d["Version"] ?? 0;
         if (v < 1 || v > SaveData.Current) throw new InvalidDataException($"save version {v} is not supported");
-        if (v < 2) Addresses(d); if (v < 3) Ledgers(d); if (v < 4) Owners(d); d["Version"] = SaveData.Current;
+        if (v < 2) Addresses(d); if (v < 3) Ledgers(d); if (v < 4) Owners(d); if (v < 5) Records(d); d["Version"] = SaveData.Current;
         return d.Deserialize<SaveData>(World.Json) ?? throw new InvalidDataException("empty save");
+    }
+
+    /// <summary>4 to 5: players have a credit record and loans count their own missed payments. A starter loan already paid off counts as one loan paid off cleanly (how it was paid is not kept); payments behind now count as missed on the loan and on the record.</summary>
+    static void Records(JsonObject d)
+    {
+        foreach (var p in (d["Players"] as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+        {
+            var l = p["Loan"] as JsonObject; bool paid = l?["Released"] is JsonValue r && r.TryGetValue<double>(out var at) && at >= 0; int missed = l?["Missed"] is JsonValue m && m.TryGetValue<int>(out var n) ? n : 0;
+            p["Record"] = new JsonObject { ["Paid"] = paid ? 1 : 0, ["Clean"] = paid ? 1 : 0, ["Missed"] = missed, ["Fled"] = 0 }; if (l != null) { l["Late"] = missed; l["Ship"] = ""; }
+        }
     }
 
     /// <summary>3 to 4: syndicates had ranks (member 0, officer 1, founder 2). Now an owner and roles: the founder is the owner, an officer a plain member (inviting, all an officer did beyond a member that is not the owner's, is every member's by default).

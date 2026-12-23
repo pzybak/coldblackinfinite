@@ -20,7 +20,7 @@ Each also has a line on how its stations look and sound, traffic-control hails, 
 ### Standing (`sim/Law.cs`, `Player.Civic`)
 - Per faction, -100 to 100, 0 to start. Steps: **Hostile** at -50 or less, **Distrusted** at -15 or less, **Neutral**, **Trusted** from 15, **Honoured** from 50.
 - Earned: +4 for one of its own faction jobs (`FactionJobRep`), and -1 with its rival for each (`RivalCut`). Ordinary contracts are the companies' work and earn none.
-- Lost: -3 for a faction job given up or left to expire (`QuitRep`), -4 for a missed loan payment with the faction of the lender's station (`MissedRep`), and by crimes (below).
+- Lost: -3 for a faction job given up or left to expire (`QuitRep`), -4 for a missed loan payment with the faction of the lender's station (`MissedRep`; none while the clamps hold, see `docs/financing.md`), -15 and a 2,000 cr fine with that faction for running from a supervised run (`RunRep`, `RunFine` in `sim/Financing.cs`), and by crimes (below).
 - The last cause of every change is kept (`Civic.Last`) and shown on the Standing page; a step change is told in a message naming the cause.
 - What it opens and closes: Hostile is refused docking at that faction's stations; faction jobs marked trusted-only need Trusted; customs always scan the Distrusted; fuel and repairs cost 130 / 115 / 100 / 90 / 80% from Hostile to Honoured (`YardRate`).
 

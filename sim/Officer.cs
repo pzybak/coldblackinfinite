@@ -28,7 +28,8 @@ public partial class World
             if (!d.Said.Contains("cover") && p.RadioQ.Count == 0) CoverTalk(p);   /* insurance, once: sim/Cover.cs */
             if (d.Debt <= 0 && d.Said.Contains("free") || p.Dead || p.Asleep) continue;
             var s = Mine(p); if (s == null) continue; var st = Site(d.Station)?.Name ?? "the station"; var (rs, room) = RoomOf(p);
-            if (d.Debt <= 0) { Beat(p, "free", "Paid in full. I've signed the title over. She's yours, and so is everything that goes wrong with her.", "Give her a better name than Kestrel. Then go wherever you like. Don't call me. I'll be busy with the next one."); continue; }
+            if (d.Debt <= 0) { if (d.Starter) Beat(p, "free", "Paid in full. I've signed the title over. She's yours, and so is everything that goes wrong with her.", "Give her a better name than Kestrel. Then go wherever you like. Don't call me. I'll be busy with the next one."); continue; }
+            if (!d.Starter) { if (d.Missed > 0) Beat(p, $"missed{d.Missed}/{d.Ship}", d.Missed switch { 1 => $"You missed a payment on {(Ship_(d.Ship) ?? s).Name}. There's a fee on it now.", 2 => "Two missed. Stations won't serve you until you're square, though they'll still buy what you sell, and the money comes to me.", _ => $"You're in default. Wherever {(Ship_(d.Ship) ?? s).Name} docks they'll clamp her for us. If you can't pay, come to the credit office and I'll find you a supervised run." }); continue; }   /* a financed ship: no terms, no walk-through */
             bool fresh = !d.Shown.Contains("dock");
             if (fresh && Now - p.Joined < 3600 * 6)
             {

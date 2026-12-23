@@ -5,7 +5,7 @@ public partial class World
 {
     public static readonly (string use, string what)[] CheatHelp =
     {
-        ("money N", "add N credits"), ("debt N", "set the debt; 0 clears it"), ("give ITEM [N]", "put items in your pack, or in the hold if the pack is full"), ("items", "list every item"),
+        ("money N", "add N credits"), ("debt N", "set the debt; 0 clears it"), ("fin [offer|buy HULL]", "ship financing: the loan and record, an offer, a financed hull"), ("fin miss N", "N loan payments missed at once"), ("fin run", "ask for a supervised run"), ("fin record C M F", "set the credit record: clean loans, missed, fled"), ("give ITEM [N]", "put items in your pack, or in the hold if the pack is full"), ("items", "list every item"),
         ("star ID", "your ship to another star, where a jump would bring her"), ("goto [PLACE]", "move the ship and you to a place; no name means the current target"), ("dock [PLACE]", "put the ship in a station's bay; no name means the nearest"), ("places", "list every place"), ("board", "put you in your ship's cockpit"), ("newship [HULL]", "replace your ships with one new one, free: kestrel, or another hull the yards sell"),
         ("god", "switch damage to you and your ship on or off"), ("heal", "restore your body, needs and suit"), ("fix", "repair the ship, refill its rooms and close its breakers"), ("fill", "fill fuel, air, water and battery"),
         ("leak [ROOM]", "open a breach"), ("fire [ROOM]", "start a fire"), ("test NAME", "go straight to something worth trying; no name lists them"), ("time HOURS", "move the clock forward, up to 240 hours"), ("find KIND", "something picked up near the ship: beacon, wreck, pod, seam or cache"),
@@ -22,6 +22,7 @@ public partial class World
             case "help": Out(string.Join("\n", CheatHelp.Select(h => $"{h.use,-15}{h.what}"))); break;
             case "money": if (!Num(1, out var m)) { Out("money N"); break; } p.Credits = (int)Math.Clamp((long)p.Credits + m, 0, 1_000_000_000); Out($"{p.Credits:#,0} cr"); break;
             case "debt": if (!Num(1, out var db) || db < 0) { Out("debt N"); break; } p.Loan.Debt = db; p.Loan.Missed = 0; p.Loan.Arrears = 0; p.Loan.NextDue = Now + Loan.Period; Out(db == 0 ? "Debt cleared" : $"Debt is {db:#,0} cr"); break;
+            case "fin": Out(FinCheat(p, a)); break;
             case "items": Out(string.Join("\n", Items.List.Select(i => $"{i.Id,-15}{i.Name}"))); break;
             case "places": Out(string.Join("\n", Targets().Select(t => $"{StarSystem.Local(t.id),-15}{t.name} ({t.type})"))); break;
             case "give":

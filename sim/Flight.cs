@@ -71,7 +71,7 @@ public partial class World
     public const double DropOut = 12000, DockRange = 15000, Clear = 7000; /* how wide a berth the autopilot gives a place it is leaving */
     public void Launch(Ship s)
     {
-        if (s.Landed && s.D("flight").Powered && s.Fuel > 0) { TakeOff(s); return; } if (s.Dock != DockState.Docked) return; if (Who(s.Owner)?.Loan is { Missed: >= 3 } debt) { Say(s, $"Docking clamps locked. {debt.Lender} has impounded this ship until the arrears are paid"); return; }
+        if (s.Landed && s.D("flight").Powered && s.Fuel > 0) { TakeOff(s); return; } if (s.Dock != DockState.Docked) return; if (Clamped(s) && Who(s.Owner)!.Loan is var debt) { Say(s, $"Docking clamps locked. {debt.Lender} has impounded this ship until the arrears are paid"); return; }
         if (!s.D("flight").Powered) { Say(s, "Flight controls have no power"); return; }
         if (s.Venting) return; s.ToStore = false; s.DoorOpen[s.Def.LockOut] = false; foreach (var p in People.Where(p => p.Frame == s.DockedAt && InShipEnvelope(p))) ToShipFrame(p, s); s.Venting = true; s.Held = false; Say(s, Tubed(s) ? $"{Site(s.DockedAt)!.Name} control: emptying the tube to {BayOf(s).Name.ToLower()}. Clear it." : $"{Site(s.DockedAt)!.Name} control: pumping down {BayOf(s).Name.ToLower()}. Clear the floor.");
     }
