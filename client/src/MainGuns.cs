@@ -20,7 +20,7 @@ public partial class Main
         {
             case "gun": case "rocket": Fired(e); return true; case "hit": StruckFx(e); return true; case "pd": Defended(e); return true;
             case "dry": if (AboardOf(e.Who)) Snd.Play("dry", 0.7f, 0.55f); return true;
-            case "boom": if (AboardOf(e.Who)) return false; if (_ships.TryGetValue(e.Who, out var v) && IsInstanceValid(v)) Explode(v); return true;
+            case "boom": if (AboardOf(e.Who)) return false; if (FellOutside(e.Who)) return true; if (_ships.TryGetValue(e.Who, out var v) && IsInstanceValid(v)) Explode(v); return true;
         }
         return false;
     }

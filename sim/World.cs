@@ -189,7 +189,7 @@ public partial class World
         p.Dead = p.DiedSuited = false; p.Adrift = -1; p.Oxygen = p.Warmth = p.Stamina = p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; p.Food = p.Water = 80; p.SuitO2 = p.SuitBattery = p.SuitHull = 100; p.Vel = D3.Zero; p.Up = D3.Up; p.Walking = true; p.Pitch = 0; p.Crouched = false;
         if (WakeHab(p, bay != null) is { } hab) { WakeIn(p, hab); return; }
         if (bay != null) { bool a = bay.Slots[0].Module == "medbay"; PutAboard(p, bay, bay.Def.Beds[a ? 0 : 1]); return; }
-        var near = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - (Ships.FirstOrDefault(x => x.Owner == p.Id)?.Pos ?? D3.Zero)).Length)!; p.Frame = near.Id; var at = DefOf(near); p.Pos = at.Clinic; p.Rot = Quat.Axis(D3.Up, at.ClinicYaw); Tell(p, $"Saint Clair clinic, {near.Name}. Clothes: complimentary.");
+        var near = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - (Ships.FirstOrDefault(x => x.Owner == p.Id)?.Pos ?? D3.Zero)).Length) ?? Site(RescueTo(p, D3.Zero))!; /* no station in this system (the Anchor): the last one used, else home */ p.Frame = near.Id; var at = DefOf(near); p.Pos = at.Clinic; p.Rot = Quat.Axis(D3.Up, at.ClinicYaw); Tell(p, $"Saint Clair clinic, {near.Name}. Clothes: complimentary.");
     }
 
     // ================================================================== commands

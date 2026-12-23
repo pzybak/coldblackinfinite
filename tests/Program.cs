@@ -1718,6 +1718,7 @@ Console.WriteLine("fuel stops"); RouteFuelTests.All(T, Is);
 Console.WriteLine("routes across the galaxy"); RoutePlanTests.All(T, Is);
 Console.WriteLine("exploration"); ChartsTests.All(T, Is);
 Console.WriteLine("the black hole at the middle"); HoleTests.All(T, Is);
+Console.WriteLine("falling into the black hole"); FallTests.All(T, Is);
 Console.WriteLine("abroad"); AbroadTests.All(T, Is);
 Console.WriteLine("syndicates"); SyndicateTests.All(T, Is);
 Console.WriteLine("convoys"); ConvoyTests.All(T, Is);
