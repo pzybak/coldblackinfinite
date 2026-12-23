@@ -21,7 +21,7 @@ public record CSensor(string What, string Id = "") : Cmd;
 /// <summary>How the ship's sensors are worked now: dark (no power), bare (no ship computer to run them), a passive scan by the ship computer, an active scan by hand from the station with the ship stopped, or an active scan by an operator while somebody else is aboard to fly.</summary>
 public enum ScanMode { Dark, Bare, Passive, Hand, Crew }
 
-/// <summary>A thing the sensors see near: its id, name, what it is (ship, distress, find, station, wreck, field), how far, and how fast it closes (negative: opening).</summary>
+/// <summary>A thing the sensors see near: its id, name, what it is (ship, wanted, hostile, police, distress, find, station, wreck, field), how far, and how fast it closes (negative: opening).</summary>
 public record Contact(string Id, string Name, string Kind, double Dist, double Closing);
 
 /// <summary>The sensor station, a seat and console on the flight deck of every hull (the guns will be worked from it too, with combat). An operator scanning makes the ship find more at each stop, from further off; in a system nobody has charted she scans worlds from further away, takes detail scans the guild pays for, and reads lost probes' caches from afar.
@@ -77,7 +77,8 @@ public partial class World
         foreach (var q in Ships)
         {
             if (q == s || q.Destroyed || q.SysId != s.SysId || q.Dock is DockState.Docked or DockState.Stored or DockState.Raising or DockState.Lowering) continue; var d = q.Pos - s.Pos; double n = d.Length; if (n > r) continue;
-            l.Add(new(q.Id, q.Name, Distressed(q) ? "distress" : KindOf(q, s), n, n < 1e-6 ? 0 : d.Norm().Dot(s.Vel - q.Vel)));
+            var k = Distressed(q) ? "distress" : KindOf(q, s); if (k == "ship" && q.Ai == null && q.Role == "" && Priced(q.Owner)) k = "wanted";   /* a price on her owner: sim/Bounties.cs */
+            l.Add(new(q.Id, q.Name, k, n, n < 1e-6 ? 0 : d.Norm().Dot(s.Vel - q.Vel)));
         }
         if (s.SysId == SysHere) foreach (var x in Sys.Sites)
         {

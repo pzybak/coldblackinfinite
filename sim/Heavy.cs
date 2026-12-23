@@ -2,8 +2,9 @@ namespace ColdBlack.Sim;
 
 /// <summary>Who may touch whose machines. The same three modes cover everything a player leaves standing in the world.</summary>
 public enum Protection { PvE, OfflineSafe, PvP }
-/// <summary>What the owner of a server sets.</summary>
-public class Rules { public Protection Protect = Protection.PvE; public int RigsEach = 4; }
+/// <summary>What the owner of a server sets. Players' ships fight one another only where <see cref="Protect"/> lets them (never under PvE); <see cref="LawfulPvP"/> off keeps the peace between players in lawful space too;
+/// <see cref="Fresh"/> is the hours of play a new pilot is spared other players' guns and demands (0: none).</summary>
+public class Rules { public Protection Protect = Protection.PvE; public int RigsEach = 4; public bool LawfulPvP = true; public double Fresh = 2; }
 
 /// <summary>Things too big for a pack: extractors and the machinery cut out of wrecks. One person carries one, in both hands, and everyone can see it. Ore goes in the pack; a loose canister only comes from a save made when they were carried too.</summary>
 public partial class World
