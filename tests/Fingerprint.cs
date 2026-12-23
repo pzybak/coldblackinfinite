@@ -15,14 +15,17 @@ static partial class Career
         var l = inf.OrderByDescending(x => x.Value).ThenBy(x => x.Key, StringComparer.Ordinal).ToList(); double top = l[0].Value;
         var own = l.Where(x => x.Value >= Galaxy.ClaimLeast && x.Value >= top * Galaxy.ContestShare).Take(3).Select(x => x.Key).ToArray(); return new(own, own.Length > 1);
     }
-    public static int Fingerprint(ulong seed)
+    public static int Fingerprint(ulong seed) { foreach (var (k, v) in Prints(seed, true)) Console.WriteLine($"  {k + ":",-7} {v}"); return 0; }
+    /// <summary>The fingerprint lines as (name, hash): built, charts, woken, world and bots, and with <paramref name="claims"/> the check of claims against the old way.</summary>
+    public static List<(string, string)> Prints(ulong seed, bool claims = false)
     {
+        var o = new List<(string, string)>();
         var w = World.Create(seed, "Bot1", false, true); var stars = w.Stars.Near(w.Stars.Home, 30).Select(x => x.s).Take(12).ToList();
-        foreach (var s in stars) w.Build(s.Id); Console.WriteLine($"  built:  {Hash(string.Concat(stars.Select(s => Books(w.Systems[s.Id].Econ))))}");
-        Console.WriteLine($"  charts: {Hash(string.Concat(w.Stars.Near(w.Stars.Home, 30).Select(x => x.s).Skip(12).Take(20).Select(s => string.Join(";", w.Chart(s.Id)!.Sites.Where(x => x.Ground == "").Select(x => $"{x.Id} {x.Name} {x.Type} {x.Body} {x.Sma} {x.Faction}")))))}");
-        w.SetClock(w.Now + 86400); foreach (var s in stars) { w.Rouse(w.Systems[s.Id]); w.Systems[s.Id].Awake = false; } Console.WriteLine($"  woken:  {Hash(string.Concat(stars.Select(s => Books(w.Systems[s.Id].Econ))))}");
-        Console.WriteLine($"  world:  {Hash(All(w))}");
-        { var g = w.Stars; int bad = 0, n = 0; foreach (var (r, step) in new[] { (60000.0, 1500.0), (Galaxy.Frontier + 80, (Galaxy.Frontier + 80) / 60) }) for (double x = -r; x <= r; x += step) for (double z = -r; z <= r; z += step) { var at = g.Home.Ly + new D3(x, (x + z) % 40, z); n++; if (!g.ClaimAt(at).Equals(OldClaim(g, at))) bad++; } Console.WriteLine($"  claims: {(bad == 0 ? "same as before" : bad + " differ")} at {n} places"); }
+        foreach (var s in stars) w.Build(s.Id); o.Add(("built", Hash(string.Concat(stars.Select(s => Books(w.Systems[s.Id].Econ))))));
+        o.Add(("charts", Hash(string.Concat(w.Stars.Near(w.Stars.Home, 30).Select(x => x.s).Skip(12).Take(20).Select(s => string.Join(";", w.Chart(s.Id)!.Sites.Where(x => x.Ground == "").Select(x => $"{x.Id} {x.Name} {x.Type} {x.Body} {x.Sma} {x.Faction}")))))));
+        w.SetClock(w.Now + 86400); foreach (var s in stars) { w.Rouse(w.Systems[s.Id]); w.Systems[s.Id].Awake = false; } o.Add(("woken", Hash(string.Concat(stars.Select(s => Books(w.Systems[s.Id].Econ))))));
+        o.Add(("world", Hash(All(w))));
+        if (claims) { var g = w.Stars; int bad = 0, n = 0; foreach (var (r, step) in new[] { (60000.0, 1500.0), (Galaxy.Frontier + 80, (Galaxy.Frontier + 80) / 60) }) for (double x = -r; x <= r; x += step) for (double z = -r; z <= r; z += step) { var at = g.Home.Ly + new D3(x, (x + z) % 40, z); n++; if (!g.ClaimAt(at).Equals(OldClaim(g, at))) bad++; } o.Add(("claims", $"{(bad == 0 ? "same as before" : bad + " differ")} at {n} places")); }
         // bots across four systems, two of them wandering from star to star, as the load test plays them but without the network
         var v = World.Create(seed, "Bot1", false, true); for (int i = 2; i <= 8; i++) v.Join("Bot" + i).Online = true; var sys = new List<string> { StarSystem.Home }; foreach (var (s, _) in v.Stars.Near(v.Stars.Home, 60)) { if (sys.Count >= 4) break; if (Tradeable(v, s.Id)) sys.Add(s.Id); }
         var bots = new List<Bot>(); for (int i = 0; i < v.Players.Count; i++)
@@ -32,7 +35,7 @@ static partial class Career
         }
         var runs = bots.Select(b => b.Play().GetEnumerator()).ToList(); var live = runs.Select(_ => true).ToList(); double end = v.Now + 12 * 60;
         while (v.Now < end) { for (int i = 0; i < runs.Count; i++) if (live[i]) { bots[i].Feed(); live[i] = runs[i].MoveNext(); } v.Events.Clear(); v.Tick(); }
-        Console.WriteLine($"  bots:   {Hash(All(v))}  ({v.Systems.Count} systems, jumps {bots.Sum(b => b.Jumps)}, trips {bots.Sum(b => b.Trips)})");
-        return 0;
+        o.Add(("bots", $"{Hash(All(v))}  ({v.Systems.Count} systems, jumps {bots.Sum(b => b.Jumps)}, trips {bots.Sum(b => b.Trips)})"));
+        return o;
     }
 }

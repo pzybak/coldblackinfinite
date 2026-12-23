@@ -58,7 +58,7 @@ static class SystemGenTests
             foreach (var g in StarSystem.Rare) Is(made.Contains(g) && used.Contains(g), $"{g}: not both made and used somewhere");
             sw.Restart(); for (int i = 0; i < 40; i++) StarSystem.Generate(7, StarSystem.Home); double home = sw.Elapsed.TotalMilliseconds / 40;
             Console.WriteLine($"        build: {build:0.0} ms a system (home {home:0.0} ms), its books {books:0.00} ms");
-            Is(build < 60, $"a system takes {build:0} ms to build");
+            Is(build < 60 * Slow.K, $"a system takes {build:0} ms to build");
         });
         T("systems: every kind of generated system runs a day of trade, its boards full and its prices sane", () =>
         {

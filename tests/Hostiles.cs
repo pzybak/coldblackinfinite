@@ -5,7 +5,7 @@ using ColdBlack.Sim; using ColdBlack.Net;
 static class HostileTests
 {
     /// <summary>The sim's source folder, looked for upward from the test build; null when the build is outside the repository.</summary>
-    static string? Sims() { for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent) if (File.Exists(Path.Combine(d.FullName, "sim", "Wings.cs"))) return Path.Combine(d.FullName, "sim"); return null; }
+    static string? Sims() => Repo.Dir() is { } r ? Path.Combine(r, "sim") : null;
     static void Run(World w, double sec) { for (int i = 0; i < sec * 60; i++) w.Tick(); }
     static void Fix(Ship s) { foreach (var f in s.Faults.ToList()) s.Repair(f); s.D("heater").Circuit = 1; foreach (var b in s.Breakers) b.Closed = true; foreach (var r in s.Rooms) { r.Valve = 1; r.Temp = 16; } s.Fuel = s.FuelMax; }
     /// <summary>Out in clear space round the star, the ship mended, the player in the pilot seat, nothing in the hold.</summary>

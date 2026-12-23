@@ -102,7 +102,7 @@ static class GalaxyScaleTests
             }
             Is(found > 10 && inside > 5, $"found {found} ({inside} inside), none {none}"); Is(JumpDrive.Route(g, "nowhere", g.Home.Id, 40) == null, "a route from a star that is not there");
             var lonely = Enumerable.Range(0, 400).Select(i => g.Near(new D3(i * 37 % 900 - 450, 900, i * 53 % 900 - 450), 400).Select(x => x.s).FirstOrDefault(s => !g.Near(s, 9).Any())).FirstOrDefault(s => s != null);
-            if (lonely != null) { var sw = Stopwatch.StartNew(); Is(JumpDrive.Route(g, StarSystem.Home, lonely.Id, 38) == null && sw.ElapsedMilliseconds < 3000, $"a route to a star with nobody in reach, or it took {sw.ElapsedMilliseconds} ms"); }
+            if (lonely != null) { var sw = Stopwatch.StartNew(); Is(JumpDrive.Route(g, StarSystem.Home, lonely.Id, 38) == null && sw.ElapsedMilliseconds < 3000 * Slow.K, $"a route to a star with nobody in reach, or it took {sw.ElapsedMilliseconds} ms"); }
         });
         T("route planner at scale: long routes across hundreds and thousands of light years are found fast, leg by leg within reach", () =>
         {
@@ -112,7 +112,7 @@ static class GalaxyScaleTests
                 var to = g.Near(new D3(ly * 0.6, 0, ly * 0.8), 15)[0].s; var sw = Stopwatch.StartNew(); var route = JumpDrive.Route(g, StarSystem.Home, to.Id, mass, fewest); long ms = sw.ElapsedMilliseconds;
                 Is(route != null && route[^1].To.Id == to.Id && route.All(l => l.Ly <= reach), $"no route {ly} ly"); double way = route!.Sum(l => l.Ly);
                 Console.WriteLine($"        {ly,5:0} ly by {(fewest ? "jumps" : "fuel ")}: {route.Count,4} jumps, {way:0} ly ({way / to.Ly.Length:0.00} of the straight line), {g.Searched} stars weighed, {ms} ms");
-                Is(ms < (ly > 1000 ? 4000 : 1500), $"{ly} ly took {ms} ms"); sw.Restart(); JumpDrive.Route(g, StarSystem.Home, to.Id, mass * 1.0001, fewest); Is(sw.ElapsedMilliseconds < 5, "asked again it is planned again");
+                Is(ms < (ly > 1000 ? 4000 : 1500) * Slow.K, $"{ly} ly took {ms} ms"); sw.Restart(); JumpDrive.Route(g, StarSystem.Home, to.Id, mass * 1.0001, fewest); Is(sw.ElapsedMilliseconds < 5 * Slow.K, "asked again it is planned again");
             }
             var s = Ship.New("x", "Test"); s.JumpDest = g.Near(new D3(120, 0, 0), 10)[0].s.Id; var w = World.Create(7, "Tester", false); w.Ships.Add(s); var byFuel = w.RouteOf(s)!; s.JumpFewest = true; var byJumps = w.RouteOf(s)!;
             Is(byJumps.Count <= byFuel.Count && byFuel.Sum(l => l.Fuel) <= byJumps.Sum(l => l.Fuel) + 1e-9, $"by jumps {byJumps.Count}, by fuel {byFuel.Count}: the choice does nothing");

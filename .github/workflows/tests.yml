@@ -1,4 +1,6 @@
 # The simulation and network tests on real Windows and Linux. The models are not needed, so Git LFS is left out.
+# The suite runs as four parts per system side by side (`--part k/4`); a fifth job per system checks determinism (the maths bits and the world fingerprints,
+# which must be the same on both systems) and plays a server with ten players over real sockets.
 name: tests
 on:
   push:
@@ -10,8 +12,36 @@ permissions:
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
+env:
+  # timing checks get three times the room on shared runners (tests/Determinism.cs, Slow)
+  CBI_SLOW: "3"
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
 jobs:
   tests:
+    name: tests ${{ matrix.os }} part ${{ matrix.part }}/4
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        part: [0, 1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build -c Release tests
+      - name: Tests, part ${{ matrix.part }} of 4
+        run: dotnet run --no-build -c Release --project tests -- --part ${{ matrix.part }}/4
+
+  cross-platform:
+    name: determinism and sockets ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -28,8 +58,14 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build
         run: dotnet build -c Release tests && dotnet build -c Release server
-      - name: Tests
-        run: dotnet run --no-build -c Release --project tests
+      - name: Maths bits (compare the DMath column between the two systems; the Math column may differ)
+        run: dotnet run --no-build -c Release --project tests -- --mathbits
+      - name: Fingerprints (must match the recorded ones in tests/Determinism.cs on both systems)
+        run: |
+          dotnet run --no-build -c Release --project tests -- --fingerprint 7
+          dotnet run --no-build -c Release --project tests -- "portable maths"
+          dotnet run --no-build -c Release --project tests -- "fingerprints:"
+          dotnet run --no-build -c Release --project tests -- "the air rolls"
       - name: A server and ten players over real sockets
         run: |
           mkdir data && echo '{"Port":27998,"Announce":false}' > data/server.json

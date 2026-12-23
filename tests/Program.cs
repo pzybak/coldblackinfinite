@@ -53,7 +53,7 @@ T("assembler reports the line", () => { try { Assembler.Build("nop\nnop\nfrob r1
 T("disassembler round trip", () => { var img = Assembler.Build(Ship.Asset("latticeos.asm")); int bads = 0; for (int a = 16; a < 600;) { var (t, n) = Assembler.Disasm(x => x < img.Words.Length ? img.Words[x] : (ushort)0, (ushort)a); if (!t.StartsWith(".word")) { var b = Assembler.Build(t); for (int k = 0; k < n; k++) if (b.Words[k] != img.Words[a + k]) bads++; } a += n; } Is(bads == 0, bads + " mismatches"); });
 T("every instruction is bounded: random memory never escapes", () => { var r = new Rng(99); for (int k = 0; k < 400; k++) { var t = Tier.All[k % 5]; var c = new Cpu(t); for (int i = 0; i < Math.Min(c.Mem.Length, 70000); i++) c.Mem[i] = (ushort)r.Next(); c.Bus = new TermBus(new Terminal()); c.Reset(); c.IE = true; for (int i = 0; i < 20; i++) { c.Raise((int)r.Int(0, 15)); c.Run(0.02); } } });
 T("assembler and compiler survive garbage", () => { var r = new Rng(5); const string ch = "int main(){}[];=+-*/&|<>!~^%,.:'\"\\ \n0x9arfwhilefor"; for (int k = 0; k < 3000; k++) { var s = new string(Enumerable.Range(0, (int)r.Int(1, 120)).Select(_ => ch[(int)r.Int(0, ch.Length - 1)]).ToArray()); if (k % 3 == 0) s = "void main(){" + s; try { Assembler.Build(s); } catch (BuildError) { } try { Assembler.Build(Compiler.ToAsm(s, true)); } catch (BuildError) { } } });
-T("compiler is safe against nesting bombs", () => { foreach (var s in new[] { "void main(){x=" + new string('(', 5000) + "}", "int a[2]; void main(){ a" + string.Concat(Enumerable.Repeat("[a", 40)) + string.Concat(Enumerable.Repeat("]", 40)) + "=1;}" }) { var sw = Stopwatch.StartNew(); try { Compiler.ToAsm(s, true); } catch (BuildError) { } Is(sw.ElapsedMilliseconds < 3000, "too slow: " + sw.ElapsedMilliseconds); } });
+T("compiler is safe against nesting bombs", () => { foreach (var s in new[] { "void main(){x=" + new string('(', 5000) + "}", "int a[2]; void main(){ a" + string.Concat(Enumerable.Repeat("[a", 40)) + string.Concat(Enumerable.Repeat("]", 40)) + "=1;}" }) { var sw = Stopwatch.StartNew(); try { Compiler.ToAsm(s, true); } catch (BuildError) { } Is(sw.ElapsedMilliseconds < 3000 * Slow.K, "too slow: " + sw.ElapsedMilliseconds); } });
 T("lc: expressions", () => Lc("void main(){ printn(2+3*4-10/3); putc(32); printn(-17%5); putc(32); printn((1<<6)|3); putc(32); printn(7>3 && 2!=2 || 5<=5); putc(32); printn(!0 + ~0); }", "11 -2 67 1 0"));
 T("lc: recursion and loops", () => Lc("int fib(int n){ if(n<2) return n; return fib(n-1)+fib(n-2);} void main(){ for(int i=0;i<12;i++){ if(i==3) continue; if(i==10) break; printn(fib(i)); putc(32);} int k=3; while(k) { k--; printn(k);} }", "0 1 1 3 5 8 13 21 34 210"));
 T("lc: arrays, pointers, strings", () => Lc("int g[4]={1,2,3}; int s[]=\"hey\"; int sum(int *a,int n){int t=0; for(int i=0;i<n;i++) t+=a[i]; return t;} void main(){ int b[3]; b[0]=5; b[1]=b[0]*2; b[2]=1; g[3]=sum(b,3); printn(sum(g,4)); print(s); int x=4; int *p; }", "22hey") );
@@ -410,12 +410,12 @@ T("terrain heights are the same every time, smooth, bounded and cheap", () =>
     double sum = 0; foreach (var n in dirs) sum += t1.Height(n); /* warm */ var sw = Stopwatch.StartNew(); foreach (var n in dirs) sum += t1.Height(n); double us = sw.Elapsed.TotalMicroseconds / dirs.Length;
     sw.Restart(); foreach (var n in dirs) sum += t1.Height(n, 500); double coarse = sw.Elapsed.TotalMicroseconds / dirs.Length;
     Console.WriteLine($"        {b!.Name}: radius {b.R / 1000:0} km, {b.SurfaceG:0.00} m/s², heights {lo:0} to {hi:0} m, relief bound {t1.Relief:0} m; {us:0.00} µs a height, {coarse:0.00} µs at 500 m detail");
-    Is(us < 6, $"a height takes {us:0.0} µs");
+    Is(us < 6 * Slow.K, $"a height takes {us:0.0} µs");
 });
 T("the air rolls on its own: every older number of 40 systems is unchanged", () =>
 {
     ulong h = 1469598103934665603; void Add(double v) => h = (h ^ (ulong)BitConverter.DoubleToInt64Bits(v)) * 1099511628211; for (ulong sd = 0; sd < 40; sd++) { var sy = StarSystem.Generate(sd); foreach (var b in sy.Bodies) { Add(b.R); Add(b.Mu); Add(b.Sma); Add(b.M0); Add(b.Spin); Add(b.Seed); Add((int)b.Kind); Add(b.Atmosphere ? 1 : 0); Add(b.TempK); } foreach (var x in sy.Sites.Where(x => x.Ground == "")) { Add(x.Sma); Add(x.Seed); Add(x.Name.Length); } }   /* outposts came later, on a roll of their own */
-    Is(h == 0x3c1056556999594aUL, $"systems changed: {h:x16}");   /* taken from the generator before the air was added */
+    Is(h == 0xa20fc41e17ade56bUL, $"systems changed: {h:x16}");   /* taken from the generator before the air was added; recorded again when the portable maths (DMath) went in, the same on every machine since */
 });
 T("air: airless bodies have none; what can be landed on is neither crushing nor scorching; air thins with height", () =>
 {
@@ -497,7 +497,7 @@ T("rocks: the same from everywhere, across the cube's edges, and few near the fi
         foreach (var r in a) { var c = new List<Boulder>(); t.Rocks(r.N, 1, 2, c); if (!c.Contains(r)) missed++; Is(r.Top - r.Ground > 0 && r.Top - r.Ground < Terrain.RockHigh, $"stands {r.Top - r.Ground:0.0} m"); }
     }
     Is(missed == 0 && found > 100, $"{found} found, {missed} missed from close by"); var sw = System.Diagnostics.Stopwatch.StartNew(); double s = 0; for (int i = 0; i < 20000; i++) s += t.Solid(new D3(q.Range(-1, 1), q.Range(-1, 1), q.Range(-1, 1)).Norm());
-    Console.WriteLine($"        {found / 60.0:0} boulders within 150 m; {sw.Elapsed.TotalMicroseconds / 20000:0.0} µs to ask what is solid"); Is(sw.Elapsed.TotalMicroseconds / 20000 < 15, "too slow");
+    Console.WriteLine($"        {found / 60.0:0} boulders within 150 m; {sw.Elapsed.TotalMicroseconds / 20000:0.0} µs to ask what is solid"); Is(sw.Elapsed.TotalMicroseconds / 20000 < 15 * Slow.K, "too slow");
 });
 // the biggest rock of a kind near the landed ship, and the player on the ground so far west of it, in the ground's frame
 (Boulder rock, D3 at) RockNear(World w, Ship s, Body b, Player p, double lo, double hi)
@@ -1023,7 +1023,7 @@ T("air: the ground of every kind of world stays within its bounds, and seas have
         Body? b = null; for (ulong sd = 0; b == null; sd++) b = StarSystem.Generate(sd).Bodies.FirstOrDefault(x => x.Landable && x.SurfaceP > 0 && x.Kind == k); var t = b.Land; var q = new Rng(4); var dirs = Enumerable.Range(0, 20000).Select(_ => new D3(q.Range(-1, 1), q.Range(-1, 1), q.Range(-1, 1)).Norm()).ToArray();
         var sw = Stopwatch.StartNew(); var h = dirs.Select(n => t.Height(n)).ToArray(); double us = sw.Elapsed.TotalMicroseconds / h.Length, gap = dirs.Take(4000).Max(n => Math.Abs(t.Height(n) - t.Height(n, 64))); int wet = h.Count(x => x < t.Sea); var sl = dirs.Take(3000).Where(n => !t.Wet(n)).Select(n => Math.Acos(Math.Clamp(t.Normal(n, 10, 1).Dot(n), -1, 1)) * 180 / Math.PI).Order().ToArray();
         Console.WriteLine($"        {b.Name} ({k}): {b.SurfaceP / 1e5:0.00} bar, heights {h.Min():0} to {h.Max():0} m, bound {t.Relief:0}, {wet * 100.0 / h.Length:0}% sea, slope over 10 m median {sl[sl.Length / 2]:0.0}°, one in ten over {sl[sl.Length * 9 / 10]:0}°; {us:0.0} µs a height");
-        Is(h.All(x => Math.Abs(x) < t.Relief) && gap < t.Finer(64) && us < 8, $"bounds: gap {gap:0} of {t.Finer(64):0}, {us:0.0} µs"); Is(k == BodyKind.Ocean ? wet > h.Length / 5 && wet < h.Length * 0.9 : wet == 0, $"{wet} wet of {h.Length}"); Is(sl[sl.Length / 2] < 12, "too steep to land on");
+        Is(h.All(x => Math.Abs(x) < t.Relief) && gap < t.Finer(64) && us < 8 * Slow.K, $"bounds: gap {gap:0} of {t.Finer(64):0}, {us:0.0} µs"); Is(k == BodyKind.Ocean ? wet > h.Length / 5 && wet < h.Length * 0.9 : wet == 0, $"{wet} wet of {h.Length}"); Is(sl[sl.Length / 2] < 12, "too steep to land on");
     }
 });
 T("air: falling from the edge of it, drag brings her down to a speed she can land from", () =>
@@ -1226,7 +1226,7 @@ T("extractors: they stop while their owner is away, strangers cannot empty them,
 });
 T("ten thousand extractors cost the tick nothing", () =>
 {
-    var w = New(); Quiet(w); var f = w.DefOf(w.Site("home/fd0")!).Fixtures; for (int i = 0; i < 10000; i++) w.Rigs.Add(new() { Id = i, Owner = "p1", Site = "home/fd0", Seam = f[i % f.Count].Id, Kind = f[i % f.Count].Idx, Power = 1e9 }); Run(w, 1); var sw = Stopwatch.StartNew(); Run(w, 20); var us = sw.Elapsed.TotalMicroseconds / 1200; Is(us < 2500, $"{us:0} us a tick"); Console.Write($"{us:0} us a tick  ");
+    var w = New(); Quiet(w); var f = w.DefOf(w.Site("home/fd0")!).Fixtures; for (int i = 0; i < 10000; i++) w.Rigs.Add(new() { Id = i, Owner = "p1", Site = "home/fd0", Seam = f[i % f.Count].Id, Kind = f[i % f.Count].Idx, Power = 1e9 }); Run(w, 1); var sw = Stopwatch.StartNew(); Run(w, 20); var us = sw.Elapsed.TotalMicroseconds / 1200; Is(us < 2500 * Slow.K, $"{us:0} us a tick"); Console.Write($"{us:0} us a tick  ");
 });
 T("stripped wrecks and worked-out clusters are replaced once everybody has gone, the same way after a save", () =>
 {
@@ -1654,7 +1654,7 @@ T("over real sockets on this machine: find it, join it, play, and be told why wh
 });
 T("hostile commands: no crash, nothing for free, nobody else's things", () =>
 {
-    var g = new Rng(12); var ints = new[] { -2000000000, int.MinValue, int.MaxValue, -1000, -5, -1, 0, 1, 2, 7, 99, 100000 }; int kinds = 0; var faults = new Dictionary<string, string>(); var src = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../sim/World.cs")) + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../sim/Commands.cs")); var words = System.Text.RegularExpressions.Regex.Matches(src, "\"([a-z0-9_]{2,14})\"").Select(m => m.Groups[1].Value).Concat(Items.List.Select(i => i.Id)).Concat(Items.Recipes.Select(r => r.Id)).Distinct().ToArray();
+    var g = new Rng(12); var ints = new[] { -2000000000, int.MinValue, int.MaxValue, -1000, -5, -1, 0, 1, 2, 7, 99, 100000 }; int kinds = 0; var faults = new Dictionary<string, string>(); var src = Repo.Read("sim/World.cs") + Repo.Read("sim/Commands.cs"); var words = System.Text.RegularExpressions.Regex.Matches(src, "\"([a-z0-9_]{2,14})\"").Select(m => m.Groups[1].Value).Concat(Items.List.Select(i => i.Id)).Concat(Items.Recipes.Select(r => r.Id)).Distinct().ToArray();
     for (int world = 0; world < 6; world++)
     {
         var w = New((ulong)world + 3); Quiet(w); var a = w.Players[0]; var b = w.Join("Mallory"); w.Connect(b, true); b.God = true; a.God = true; w.Shared = true; string V(string l) { var x = l.Split(' '); return g.Int(0, 9) == 0 ? words[g.Int(0, words.Length - 1)] : x[g.Int(0, x.Length - 1)]; } string Good() => g.Int(0, 4) == 0 ? "nonsense" : Items.List[g.Int(0, Items.List.Length - 1)].Id; Cmd? last = null; int done = 0, given = 5000; w.Fault = (p, c, e) => faults.TryAdd($"{c}".Split('\n')[0][..Math.Min(90, $"{c}".Split('\n')[0].Length)], e.GetType().Name + " " + e.StackTrace!.Split('\n')[0].Trim()); var mine = w.Ships[0]; w.Muster(world % 2 == 0 ? "pirate" : "police", mine, 4000, w.SpaceLaw(mine).faction ?? "");   /* a hail open on somebody else's ship */ var hold = string.Join(",", mine.Cargo.OrderBy(x => x.Key)); int cash = a.Credits; b.Credits = 5000; double debt = b.Loan.Debt;
@@ -1708,9 +1708,9 @@ T("a dedicated server takes commands typed in chat, from admins only, and does n
 T("a crowd in one station", () =>
 {
     var w = New(); var n = new Lan(w, new() { MaxPlayers = 101 }); var st = "home/st0"; for (int i = 0; i < 100; i++) { int k = i * 37; n.Add("P" + i, 3, 1, 0.02, play: r => Wander(r, ref k)); n.Run(1 / 60.0); } n.Run(2); Is(n.C.All(c => c.r.Stage == Replica.Step.Playing), "not everybody got in: " + string.Join("; ", n.C.Where(c => c.r.Stage != Replica.Step.Playing).Select(c => $"{c.r.Stage} {c.r.Error} {c.r.Me}")) + " / " + string.Join("; ", n.Log.Where(l => !l.Contains("joined")))); foreach (var c in n.C) { var p = Server(n, c.r); w.ToClinic(p, st); } n.Run(2); long before = n.C.Sum(c => c.c.BytesOut); Array.Clear(n.S.Sent); var srv = new Stopwatch();
-    for (int t = 0; t < 600; t++) { foreach (var (r, l, c, _) in n.C) { l.Now++; foreach (var (d, rel) in l.Take(true)) n.S.Receive(c, d, rel); foreach (var _2 in l.Take(false)) { } } foreach (var (r, l, c, play) in n.C) { var (m, f) = play(r); r.Tick(m, f); } srv.Start(); n.S.Before(); w.Events.Clear(); w.Tick(); n.S.After(); srv.Stop(); } double kb = (n.C.Sum(c => c.c.BytesOut) - before) / 10.0 / 1024 / 100, ms = srv.Elapsed.TotalMilliseconds / 600; Console.WriteLine($"        {ms:0.0} ms a tick on the server, {kb:0} KB/s to each: " + string.Join(", ", Enumerable.Range(0, 16).Where(i => n.S.Sent[i] > 0).Select(i => $"{(Msg)i} {n.S.Sent[i] / 10.0 / 1024 / 100:0.0}"))); Is(ms < 14, "too slow"); Is(kb < 150, "too much traffic");
+    for (int t = 0; t < 600; t++) { foreach (var (r, l, c, _) in n.C) { l.Now++; foreach (var (d, rel) in l.Take(true)) n.S.Receive(c, d, rel); foreach (var _2 in l.Take(false)) { } } foreach (var (r, l, c, play) in n.C) { var (m, f) = play(r); r.Tick(m, f); } srv.Start(); n.S.Before(); w.Events.Clear(); w.Tick(); n.S.After(); srv.Stop(); } double kb = (n.C.Sum(c => c.c.BytesOut) - before) / 10.0 / 1024 / 100, ms = srv.Elapsed.TotalMilliseconds / 600; Console.WriteLine($"        {ms:0.0} ms a tick on the server, {kb:0} KB/s to each: " + string.Join(", ", Enumerable.Range(0, 16).Where(i => n.S.Sent[i] > 0).Select(i => $"{(Msg)i} {n.S.Sent[i] / 10.0 / 1024 / 100:0.0}"))); Is(ms < 14 * Slow.K, "too slow"); Is(kb < 150, "too much traffic");
 });
-T("a tick fits easily in a frame", () => { var w = New(); Quiet(w); Run(w, 2); var sw = Stopwatch.StartNew(); Run(w, 20); var us = sw.Elapsed.TotalMicroseconds / 1200; Console.WriteLine($"        {us:0} us per tick"); Is(us < 4000, "slow"); });
+T("a tick fits easily in a frame", () => { var w = New(); Quiet(w); Run(w, 2); var sw = Stopwatch.StartNew(); Run(w, 20); var us = sw.Elapsed.TotalMicroseconds / 1200; Console.WriteLine($"        {us:0} us per tick"); Is(us < 4000 * Slow.K, "slow"); });
 CivTests.Run(T, Is);
 Console.WriteLine("galaxy"); GalaxyTests.All(T, Is);
 Console.WriteLine("galaxy at scale"); GalaxyScaleTests.All(T, Is);
@@ -1729,6 +1729,7 @@ Console.WriteLine("generated systems"); SystemGenTests.All(T, Is);
 Console.WriteLine("work done ahead"); AheadTests.All(T, Is);
 Console.WriteLine("forgetting"); ForgetTests.All(T, Is);
 Console.WriteLine("saves"); Career.SaveTests(T, Is);
+Console.WriteLine("determinism"); DeterminismTests.All(T, Is);
 Console.WriteLine($"\n{ok} passed, {bad} failed"); return bad;
 
 class Check(string m) : Exception(m);
