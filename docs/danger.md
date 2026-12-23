@@ -1,6 +1,6 @@
 # Exploration and danger: decisions and plan
 
-Exploration's first part is built (below); danger is not. This records the user's calls of 23 December 2026 and a plan that follows them. Combat itself (shields, hits on specific parts, weapons, fighting on foot) is in the design document's Combat section.
+Exploration is built (below), and so is danger: ship combat, computer-flown pirates and police, ambushes, insurance and loss (phases 1–4). Phase 5, players lying in wait and bounties on players, is next. This records the user's calls of 23 December 2026 and a plan that follows them. Combat itself (shields, hits on specific parts, weapons, fighting on foot) is in the design document's Combat section.
 
 ## Exploration
 **Decisions:**
