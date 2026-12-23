@@ -99,17 +99,21 @@ public partial class World
     }
     /// <summary>How steep the ground under the wheels is nose to tail, as a gradient: the wheels' heights in the order <see cref="Wheels"/> gives them.</summary>
     static double Pitch(VehicleDef k, double fl, double fr, double rl, double rr) => Math.Abs(((fl + fr) - (rl + rr)) / 2 / (2 * k.HalfBase));
+    /// <summary>How far a boulder between the wheels stands up into the vehicle, m, over the ground its wheels are on (or the bare ground, if higher): more than its belly's height off the ground and it would be sitting on the rock.</summary>
+    double Belly(string frame, D3 c, D3 f, D3 right, VehicleDef k) { var (a, b, e, d) = Wheels(frame, c, f, right, k); return Floor(frame, c) - Math.Max(Floor(frame, c, false), (a + b + e + d) / 4); }
     /// <summary>The ground under each wheel (frame Y): front left, front right, rear left, rear right.</summary>
     (double, double, double, double) Wheels(string frame, D3 c, D3 f, D3 right, VehicleDef k, bool rocks = true)
     {
         double H(double x, double z) { var q = c + f * z + right * x; var h = Floor(frame, q, rocks); return double.IsFinite(h) ? h : c.Y; }
         return (H(-k.HalfTrack, k.HalfBase), H(k.HalfTrack, k.HalfBase), H(-k.HalfTrack, -k.HalfBase), H(k.HalfTrack, -k.HalfBase));
     }
-    /// <summary>Whether a turn would leave a vehicle facing up or down a slope steeper than its tyres hold, and steeper than it faced before.</summary>
+    /// <summary>Whether a turn would leave a vehicle facing up or down a slope steeper than its tyres hold, and steeper than it faced before, or sat deeper on a boulder than its belly clears.</summary>
     bool TurnTraps(Player p, VehicleDef k, Quat was, D3 f, D3 right)
     {
-        double lim = Math.Max(Math.Tan(k.Slope * Math.PI / 180), RoverGrip); var (a1, b1, c1, d1) = Wheels(p.Frame, p.Pos, f, right, k, false); double t1 = Pitch(k, a1, b1, c1, d1); if (t1 <= lim) return false;
-        var f0 = (was * D3.Forward).With(1, 0).Norm(); var (a0, b0, c0, d0) = Wheels(p.Frame, p.Pos, f0, f0.Cross(D3.Up), k, false); return t1 > Pitch(k, a0, b0, c0, d0) + 1e-5;
+        double lim = Math.Max(Math.Tan(k.Slope * Math.PI / 180), RoverGrip), belly = k.Body.Min.Y + 0.1; var f0 = (was * D3.Forward).With(1, 0).Norm(); var r0 = f0.Cross(D3.Up);
+        double in1 = Belly(p.Frame, p.Pos, f, right, k); if (in1 > belly && in1 > Belly(p.Frame, p.Pos, f0, r0, k) + 1e-9) return true;   /* nor round so its wheels come off a boulder under it and its belly down onto it: the driving's rock rule, for a turn */
+        var (a1, b1, c1, d1) = Wheels(p.Frame, p.Pos, f, right, k, false); double t1 = Pitch(k, a1, b1, c1, d1); if (t1 <= lim) return false;
+        var (a0, b0, c0, d0) = Wheels(p.Frame, p.Pos, f0, r0, k, false); return t1 > Pitch(k, a0, b0, c0, d0) + 1e-5;
     }
     /// <summary>What stops the vehicle somebody drives from going on half a metre the way it faces, or null: for the career bot's reports.</summary>
     public string? RoverAhead(Player p, double ahead = 0.5) { if (RoverOf(p) is not { } v) return null; var f = (p.Rot * D3.Forward).With(1, 0); if (f.Length < 1e-3) return null; f = f.Norm(); return RoverBlocked(p, v, p.Pos + f * ahead, f, f.Cross(D3.Up), p.Grounded > 0, true); }
@@ -129,8 +133,8 @@ public partial class World
             double lim = Math.Max(Math.Tan(k.Slope * Math.PI / 180), RoverGrip);
             double t0 = Pitch(k, e0, f0, g0, h0), t1 = Pitch(k, e1, f1, g1, h1); if (t1 > lim && t1 > t0 + 1e-5) return "slope";
         }
-        { double mid = Floor(p.Frame, to), bare = Floor(p.Frame, to, false), here = Floor(p.Frame, p.Pos), lim = k.Body.Min.Y + 0.1, in1 = mid - Math.Max(bare, (a1 + b1 + c1 + d1) / 4), in0 = here - Math.Max(Floor(p.Frame, p.Pos, false), (a0 + b0 + c0 + d0) / 4);
-          if (double.IsFinite(mid) && mid > bare + 0.05 && in1 > lim && in1 > in0 + 1e-3 && (mid > here + 1e-3 || in1 > lim + 0.15)) return "rock"; }   /* a boulder between the wheels higher than the belly, measured from the ground the wheels will be on, in the air too (it comes down onto them): onto a higher one it may not go, nor, going downhill with a boulder's top under it, sink much onto it (the ground itself it rides over). Further off one it may always go */
+        { double mid = Floor(p.Frame, to), bare = Floor(p.Frame, to, false), here = Floor(p.Frame, p.Pos), lim = k.Body.Min.Y + 0.1, in1 = mid - Math.Max(bare, (a1 + b1 + c1 + d1) / 4), in0 = Belly(p.Frame, p.Pos, f, right, k);
+          if (double.IsFinite(mid) && mid > bare + 0.05 && in1 > lim && in1 > in0 + 1e-9 && (mid > here + 1e-3 || in1 > lim + 0.15) && !(in0 > lim + 0.15 && run > 1e-9 && Belly(p.Frame, to + (to - p.Pos).With(1, 0) / run * k.HalfBase, f, right, k) < in0)) return "rock"; }   /* a boulder between the wheels higher than the belly, measured from the ground the wheels will be on, in the air too (it comes down onto them): onto a higher one it may not go, nor, going downhill with a boulder's top under it, sink much onto it (the ground itself it rides over). Further off one it may always go, and never deeper by a hair at a time: a slow crawl that let it sink a millimetre a tick left a bike perched on a boulder 0.7 m into its belly, unable to go either way (seed 7's bike trial). One already deeper on a boulder than driving would ever take it (left there by that creep in an older game) may drive off it any way the boulder is lower half a wheelbase on */
         int gb = GroundBody(p.Frame); var (fp, _, fr, _) = FramePose(p.Frame); var wp = fp + fr * to;
         if (gb >= 0 && Sys.Bodies[gb].Land is { HasSea: true } land && land.Height(BodyRot(gb, BodyAt).Inv() * (wp - BodyNow[gb]).Norm()) < land.Sea + 0.3) return "water";
         GatherAt(p.Frame, to, 4); double zl = k.Body.Max.Z - 0.2, wd = Math.Max(k.HalfTrack, k.Body.Max.X); foreach (var z in new[] { -zl, 0.0, zl }) { var c = to + f * z + D3.Up * 0.75; var cw = p.Pos + f * z + D3.Up * 0.75; foreach (var b in _near) if (b.Max.Y > to.Y + k.Step && b.Min.Y < to.Y + 2.2 && b.Grow(wd).Has(c) && !(away && (b.Closest(c) - c).Length > (b.Closest(cw) - cw).Length)) return "wall"; }   /* a floor under the wheels, or a ceiling over the driver, is no wall */
@@ -199,7 +203,7 @@ public partial class World
         foreach (var n in sides) foreach (var along in new[] { 0.0, 3, -3 })
         {
             var tan = new D3(-n.Z, 0, n.X); var l = e.Center.With(1, e.Min.Y) + n * (Math.Abs(n.X) * e.Size.X / 2 + Math.Abs(n.Z) * e.Size.Z / 2 + 3.2) + tan * along; var at = ginv * (s.Pos + s.Rot * l - gp); var hd = Math.Abs(n.X) > 0.5 ? fwd : fwd.Cross(D3.Up);
-            var h = Floor(s.LandedAt, at); if (!double.IsFinite(h)) continue; at = at.With(1, h); var right = hd.Cross(D3.Up); var (a, b, c, d) = Wheels(s.LandedAt, at, hd, right, K); if (Math.Max(Math.Max(a, b), Math.Max(c, d)) - Math.Min(Math.Min(a, b), Math.Min(c, d)) > 0.8) continue;
+            var h = Floor(s.LandedAt, at); if (!double.IsFinite(h)) continue; at = at.With(1, h); var right = hd.Cross(D3.Up); var (a, b, c, d) = Wheels(s.LandedAt, at, hd, right, K); if (Math.Max(Math.Max(a, b), Math.Max(c, d)) - Math.Min(Math.Min(a, b), Math.Min(c, d)) > 0.8 || Belly(s.LandedAt, at, hd, right, K) > K.Body.Min.Y + 0.1) continue;   /* nor sat on a boulder */
             var probe = new Player { Frame = s.LandedAt, Pos = at }; var v = new Rover { Id = $"{K.IdTag}{_nextRover++}", Kind = kind, Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = s.LandedAt, Pos = at.With(1, (a + b + c + d) / 4), Rot = Quat.Look(hd, D3.Up) };
             if (RoverBlocked(probe, v, at + hd * 0.01, hd, right) is not null) continue; Rovers.Add(v); Add(from, kind, -1); Tell(p, $"{Nm} driven down onto the ground beside {s.Name}"); Event("rover_out", p.Id, 1); return true;
         }
