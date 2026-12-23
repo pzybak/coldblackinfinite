@@ -10,6 +10,8 @@ public partial class Ui
     public string Tracking = "";
     MapScreen? _ms;
     public MapScreen MapS { get { if (_ms == null || !IsInstanceValid(_ms)) { _ms = new MapScreen { U = this }; AddChild(_ms); } return _ms; } }
+    /// <summary>Whether the map is on the screen: the HUD and the radio box stay off it.</summary>
+    public bool MapOpen => _ms != null && IsInstanceValid(_ms) && _ms.Visible;
     public static string Far(double d) => MapLook.Far(d);
     string Age(Bulletin b) => b.Live ? "live" : (W.Now - b.At) / 60 is var m && m < 60 ? $"{m:0} min old" : $"{(W.Now - b.At) / 3600:0.0} h old";
     /// <summary>Text column of fixed width, right-aligned.</summary>
@@ -64,7 +66,6 @@ public partial class Ui
     {
         var o = MapS.Orbit; string id = Sel; if (id == "" || id != "ship" && !id.StartsWith("mate:") && W.Targets().All(t => t.id != id) && W.PlaceOf(id) == null) id = o.Focus is { } fb ? Sys_(fb) : W.Sys.Ref(W.Sys.Bodies[0]);
         var ship = W.Mine(P);
-        if (!MapMarks.Hide.Contains("prices") && MapS.Shown == 3) PricesPick(s);
         if (id == "ship" && ship != null) { YouFill(s, ship); return; }
         if (id.StartsWith("mate:")) { MateFill(s, id[5..]); return; }
         if (W.Sys.BodyAt(id) is { } b) { BodyFill(s, b, ship); return; }
@@ -140,11 +141,5 @@ public partial class Ui
     void MateFill(MapSide s, string id)
     {
         var m = Syn.Mates.FirstOrDefault(x => x.Id == id); if (m == null) return; s.Kicker("SYNDICATE"); s.Title(m.Name); s.Sub(m.Online ? "Online" : "Offline"); s.Gap(12); if (m.ShipName != "") s.Row("Ship", m.ShipName); if (m.Place != "") s.Row(MateState.Say(m.State) is var w && w.Length > 0 ? char.ToUpper(w[0]) + w[1..] : "At", m.Place); s.Fill();
-    }
-    /// <summary>The prices layer: which good the stations are coloured for.</summary>
-    void PricesPick(MapSide s)
-    {
-        var goods = W.Prices.Values.SelectMany(b => b.P.Keys).Distinct().Where(x => Items.Get(x).Freight).OrderBy(x => Array.FindIndex(Items.List, i => i.Id == x)).ToList(); if (goods.Count == 0) return;
-        s.Kicker("PRICES"); s.Goods(goods, Good, g => { Good = Good == g ? "" : g; MapS.Panel.Dirty(); }); s.Gap(20);
     }
 }

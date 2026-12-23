@@ -24,16 +24,26 @@ public partial class Ui
     string StarsSig() { var sh = W.Mine(P); return StarSel + "|" + sh?.JumpDest + (int)(sh?.Fuel ?? 0) + W.SysHere + (int)(sh is { } s ? JumpDrive.Mass(s) : 0) + sh?.JumpFewest + Plans.Version + _setOnPlan + (Plans.Busy ? "busy" : ""); }
     /// <summary>A date on the calendar, for first surveys.</summary>
     static string When(double at) => MapLook.Date(at).Split(" · ")[0];
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool fuel, bool choke)> Facts = new(); Task? _factsJob;
+    /// <summary>Whether a star sells fuel and is a busy fuel stop (the same test as <see cref="World.Choke"/>), worked out on a worker the first time: the galaxy lookups behind them can take several milliseconds.</summary>
+    (bool fuel, bool choke)? StarFacts(Star s)
+    {
+        if (Facts.TryGetValue(s.Id, out var f)) return f; if (_factsJob is { IsCompleted: false }) return null; var g = W.Stars;
+        _factsJob = Task.Run(() => { bool fuel = g.Fuelled(s); int others = 0, settled = 0; if (fuel) foreach (var (o, _) in g.Near(s, JumpDrive.Reach)) if (g.Fuelled(o)) others++; if (fuel && others <= 1) foreach (var (o, _) in g.Near(s, JumpDrive.Reach * 2)) if (!o.Claim.IsWild) settled++; if (Facts.Count > 20000) Facts.Clear(); Facts[s.Id] = (fuel, fuel && others <= 1 && settled >= 3); });
+        return null;
+    }
+    /// <summary>Whether the galaxy panel has what it needs to be built: until the star's facts are in, the last panel stays up.</summary>
+    public bool StarsReady() { var here = W.StarOf(W.SysHere); var ship = W.Mine(P); var id = StarSel != "" ? StarSel : ship is { JumpDest.Length: > 0 } ? ship.JumpDest : here.Id; return W.Stars.Get(id) is not { } to || StarFacts(to) != null; }
     void StarsFill(MapSide side)
     {
         var here = W.StarOf(W.SysHere); var ship = W.Mine(P); var id = StarSel != "" ? StarSel : ship is { JumpDest.Length: > 0 } ? ship.JumpDest : here.Id; if (W.Stars.Get(id) is not { } to) return; bool isHere = to.Id == here.Id;
-        side.Kicker(StarHead(to.Kind)); side.Title(to.Name, 21); side.Gap(16);
+        long pt = MapCost.Start(); side.Kicker(StarHead(to.Kind)); side.Title(to.Name, 21); side.Gap(16);
         side.Row("Distance", isHere ? "You are here" : $"{here.To(to):#,0.0} ly".Replace(".0 ly", " ly"));
-        side.Row("Fuel sold", to.Kind.BlackHole ? "None" : W.Stars.Fuelled(to) ? "Yes" : "No");
-        var pr = W.Piracy.TryGetValue(to.Id, out var x) && W.Now - x.At < World.PirateFor ? $"{x.Seen} · last {MapLook.Ago(W.Now - x.At)}" : "None"; side.Row("Pirate reports", W.Choke(to) && pr == "None" ? "None · busy fuel stop" : pr, pr == "None" ? null : MapLook.Bad);
+        var facts = StarFacts(to) ?? (W.Stars.Fuelled(to), false); side.Row("Fuel sold", to.Kind.BlackHole ? "None" : facts.fuel ? "Yes" : "No");
+        var pr = W.Piracy.TryGetValue(to.Id, out var x) && W.Now - x.At < World.PirateFor ? $"{x.Seen} · last {MapLook.Ago(W.Now - x.At)}" : "None"; side.Row("Pirate reports", pr == "None" && facts.choke ? "None · busy fuel stop" : pr, pr == "None" ? null : MapLook.Bad);
         var mine = P.Surveys.FirstOrDefault(v => v.Star == to.Id); side.Row("First survey", W.Discovered.TryGetValue(to.Id, out var dv) ? $"{dv.By} · {When(dv.At)}" : !to.Claim.IsWild ? "Its claimants" : mine != null ? "Yours, not yet sold" : "Uncharted", W.Discovered.ContainsKey(to.Id) || !to.Claim.IsWild ? null : MapLook.AmberLight);
         foreach (var l in P.Losses.Where(l => l.Sys == to.Id && l.Find != "" && W.Now < l.Until)) side.Row("Your wreck", $"{l.Name} · {World.Left(l.Until - W.Now)} left", MapLook.Amber);
-        var plan = isHere ? null : ShownCourse(to.Id); var route = plan?.Legs; bool planning = Plans.Asked?.To == to.Id, set = ship?.JumpDest == to.Id;
+        pt = MapCost.Part("panel facts", pt); var plan = isHere ? null : ShownCourse(to.Id); pt = MapCost.Part("panel course", pt); var route = plan?.Legs; bool planning = Plans.Asked?.To == to.Id, set = ship?.JumpDest == to.Id;
         if (!isHere)
         {
             side.Section("ROUTE"); bool few = ship?.JumpFewest == true; side.Choice("MOST EFFICIENT", "FEWEST JUMPS", few ? 1 : 0, k => { bool f = k == 1; if (ship != null && ship.JumpFewest != f) M.Send(new CShip("routeby", f ? 1 : 0)); PlanTo(to.Id, f); MapS.Panel.Dirty(); });
@@ -42,7 +52,7 @@ public partial class Ui
             else if (route != null) { var lines = new List<(string, string, Color)> { ($"{route.Count:#,0} jump{(route.Count == 1 ? "" : "s")}", $"{plan!.Ly:#,0} ly · {plan.Fuel:#,0} fuel", MapLook.AmberLight), ("Fuel stops", plan.Stops == 0 ? "None needed" : $"{plan.Stops:#,0}", MapLook.Body) }; if (ship != null && plan.Fuel > ship.Fuel && plan.Stops == 0) lines.Add(("Fuel aboard", $"{ship.Fuel:0}, not enough", MapLook.Bad)); side.Box(lines.ToArray()); }
             else if (plan != null) side.Box(("No route", $"at {plan.Ask.Mass:0} t: {plan.Why.ToLower()}", MapLook.Bad));
         }
-        side.Fill();
+        pt = MapCost.Part("panel route", pt); side.Fill();
         if (!isHere) side.Button(set ? "COURSE SET" : _setOnPlan == to.Id ? "SET WHEN PLANNED" : "SET COURSE", "arrow", true, ship != null && !set && _setOnPlan != to.Id && !planning && !(plan != null && route == null), () => Course(to.Id));
         if (planning) side.Button("STOP PLANNING", "stop", false, true, () => { Plans.Cancel(); _setOnPlan = ""; MapS.Panel.Dirty(); });
         else if (ship is { JumpDest.Length: > 0 } && (set || isHere)) side.Button("CLEAR COURSE", "stop", false, true, () => Course(""));

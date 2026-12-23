@@ -17,13 +17,16 @@ public partial class StarMapView : Control
     const double GlowAt = 5;
 
     /// <summary>What a worker made for one view: the glow and territory images over a rectangle of the chart, and the stars to draw with how much of each.</summary>
-    sealed class Frame { public double X0, Z0, X1, Z1, Ly, Y; public Image? Glow, Terr; public ImageTexture? GlowT, TerrT; public readonly List<(Star s, float a)> Dots = new(); public float[] R0 = Array.Empty<float>(); public Color[] C = Array.Empty<Color>(); public double Share; public int Cells; }
+    sealed class Frame { public double X0, Z0, X1, Z1, Ly, Y; public Image? Glow, Terr; public ImageTexture? GlowT, TerrT; public readonly List<(Star s, float a)> Dots = new(); public float[] R0 = Array.Empty<float>(); public Color[] C = Array.Empty<Color>(); public double Share; public int Cells; public float[] Buf = Array.Empty<float>(); public int N; public double Px, Cx, Cz; public int[] Names = Array.Empty<int>(); public readonly List<(Color c, Vector2[] seg)> Edges = new(); }
     static Frame? _have; static Task<Frame>? _job; static (double x, double y, double z, double ly, Vector2 size) _asked; bool _dirty = true; double _since; Vector2 _down; bool _drag, _moved; string _hover = "";
-    readonly List<(Star s, Vector2 at)> _hits = new(); MultiMesh? _mm; float[] _buf = Array.Empty<float>(); readonly List<int> _shown = new(); static Texture2D? _dot; RouteLines? _lines;
+    readonly List<(Star s, Vector2 at)> _hits = new(); static Texture2D? _dot; RouteLines? _lines;
     /// <summary>A star's dot: a hard core in a soft glow, a quarter of the quad across.</summary>
     static Texture2D Dot() { var g = new Gradient(); g.Offsets = new[] { 0f, 0.22f, 0.3f, 1f }; g.Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 1), new Color(1, 1, 1, 0.18f), new Color(1, 1, 1, 0) }; return new GradientTexture2D { Gradient = g, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new(0.5f, 0.5f), FillTo = new(0.5f, 0), Width = 64, Height = 64 }; }
 
-    public override void _Ready() { ClipContents = true; FocusMode = FocusModeEnum.Click; }
+    public override void _Ready() { ClipContents = true; FocusMode = FocusModeEnum.Click; TextureFilter = TextureFilterEnum.Linear; }
+    HashSet<string> _mine = new(); double _mineAt = -1e9;
+    /// <summary>The stars the player found or surveyed first, looked up again every few seconds rather than every frame.</summary>
+    HashSet<string> Mine() { if (Time.GetTicksMsec() / 1000.0 - _mineAt < 3) return _mine; _mineAt = Time.GetTicksMsec() / 1000.0; return _mine = U.M.P.Surveys.Select(v => v.Star).Concat(W.Discovered.Where(d => d.Value.By == U.M.P.Name).Select(d => d.Key)).ToHashSet(); }
     double Px => Math.Min(Size.X, Size.Y) / U.MapLy;
     Vector2 Scr(D3 ly) => Size / 2 + new Vector2((float)((ly.X - U.MapAt.X) * Px), (float)((ly.Z - U.MapAt.Z) * Px));
     D3 At(Vector2 p) => new(U.MapAt.X + (p.X - Size.X / 2) / Px, U.MapAt.Y, U.MapAt.Z + (p.Y - Size.Y / 2) / Px);
@@ -33,7 +36,7 @@ public partial class StarMapView : Control
     {
         if (U.M.W == null || Size.X < 10) return; _since += d;
         var want = (U.MapAt.X, U.MapAt.Y, U.MapAt.Z, U.MapLy, Size);
-        if (_job is { IsCompleted: true } j) { long t0 = MapCost.Start(); _job = null; if (j.IsCompletedSuccessfully) { var f = j.Result; if (f.Glow != null) f.GlowT = ImageTexture.CreateFromImage(f.Glow); if (f.Terr != null) f.TerrT = ImageTexture.CreateFromImage(f.Terr); _have = f; _dirty = true; } MapCost.Part("glow textures", t0); }
+        if (_job is { IsCompleted: true } j) { long t0 = MapCost.Start(); _job = null; if (j.IsCompletedSuccessfully) { var f = j.Result; Upload(f); t0 = MapCost.Part("dots upload", t0); if (f.Glow != null) f.GlowT = ImageTexture.CreateFromImage(f.Glow); if (f.Terr != null) f.TerrT = ImageTexture.CreateFromImage(f.Terr); _have = f; _dirty = true; } MapCost.Part("glow textures", t0); }
         if (_job == null && want != _asked) { _asked = want; var g = G; double x = want.X, y = want.Y, z = want.Z, ly = want.MapLy; var size = Size; _job = Task.Run(() => Make(g, x, y, z, ly, size)); }
         if (_dirty || _since > 0.25) { _dirty = false; _since = 0; QueueRedraw(); }
     }
@@ -57,10 +60,10 @@ public partial class StarMapView : Control
                 double m = f.Share * n; for (int k = 0; k < m; k++) if (g.Make(x, y, z, k) is { } s && Math.Abs(s.Ly.Y - cy) <= half) f.Dots.Add((s, (float)Math.Clamp(m - k, 0, 1)));
             }
         }
-        f.R0 = new float[f.Dots.Count]; f.C = new Color[f.Dots.Count]; for (int i = 0; i < f.Dots.Count; i++) { var (s, a) = f.Dots[i]; f.R0[i] = 1.1f + 0.45f * (float)Math.Log10(Math.Max(s.Kind.Lum, 1e-4)); f.C[i] = new Color(Col(s.Kind), a); }   /* each dot's size before the zoom's boost, and colour: worked out here, not every frame */
+        f.R0 = new float[f.Dots.Count]; f.C = new Color[f.Dots.Count]; for (int i = 0; i < f.Dots.Count; i++) { var (s, a) = f.Dots[i]; f.R0[i] = 1.1f + 0.45f * (float)Math.Log10(Math.Max(s.Kind.Lum, 1e-4)); f.C[i] = new Color(Col(s.Kind), a); }   /* each dot's size before the zoom's boost, and colour: worked out here, not every frame */ Bake(f, cx, cz, px);
         // the glow: stars per square light year through the slab, on a log scale, less the share drawn one by one
-        int gw = GlowW, gh = Math.Max(8, (int)(GlowW * hh / hw)); var img = Image.CreateEmpty(gw, gh, false, Image.Format.Rgbaf); int steps = (int)Math.Clamp(Math.Ceiling(2 * Math.Min(half, 2500) / 150), 4, 28); float left = (float)(1 - f.Share);
-        var own = ly <= TerritoryTo ? new string[gw, gh] : null; var cont = ly <= TerritoryTo ? new bool[gw, gh] : null;
+        int gw = GlowW, gh = Math.Max(8, (int)(GlowW * hh / hw)); var img = Image.CreateEmpty(gw, gh, false, Image.Format.Rgba8); int steps = (int)Math.Clamp(Math.Ceiling(2 * Math.Min(half, 2500) / 150), 4, 28); float left = (float)(1 - f.Share);
+        var own = ly <= TerritoryTo ? Pooled(ref _own, gw, gh) : null; var cont = ly <= TerritoryTo ? Pooled(ref _cont, gw, gh) : null;   /* kept between views: big arrays made anew each time would wake the garbage collector */
         for (int j = 0; j < gh; j++) for (int i = 0; i < gw; i++)
         {
             double x = f.X0 + (i + 0.5) / gw * (f.X1 - f.X0), z = f.Z0 + (j + 0.5) / gh * (f.Z1 - f.Z0); double sig = g.Column(x, z, cy, half, steps);
@@ -76,9 +79,9 @@ public partial class StarMapView : Control
             for (int j = 0; j < gh; j++) for (int i = 0; i < gw; i++)
             {
                 var o = own[i, j]; if (o == "") { t.SetPixel(i, j, new Color(0, 0, 0, 0)); continue; } bool edge = false; foreach (var (di, dj) in Sides) { int a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < gw && b < gh && own[a, b] != o) edge = true; }
-                var c = Hex(Civ.Of(o).Colour); float al = o == Claim.Drift ? 0.03f : cont![i, j] ? 0.07f : 0.045f; if (edge) al = 0.2f; t.SetPixel(i, j, new Color(c, al));
+                var c = Hex(Civ.Of(o).Colour); float al = o == Claim.Drift ? 0.03f : cont![i, j] ? 0.07f : 0.045f; t.SetPixel(i, j, new Color(c, al));
             }
-            f.Terr = t;
+            f.Terr = t; Borders(f, own, gw, gh);
         }
         return f;
     }
@@ -115,7 +118,6 @@ public partial class StarMapView : Control
     }
     /// <summary>The view was moved from outside (a controller's stick): draw it again.</summary>
     public void Moved() => _dirty = true;
-    string Near(Vector2 p) { string b = ""; float d = 14; foreach (var (s, q) in _hits) if ((q - p).Length() is var l && l < d) { d = l; b = s.Id; } return b; }
     void T(Font f, string s, float x, float y, int z, Color c, int a = -1) { float w = Pen.Len(f, s, z); if (a > 0) x -= w; if (a == 0) x -= w / 2; DrawString(f, new(x + 1, y + 1), s, HorizontalAlignment.Left, -1, z, new Color(0, 0, 0, 0.85f)); DrawString(f, new(x, y), s, HorizontalAlignment.Left, -1, z, c); }
 
     public override void _Draw() { long t0 = MapCost.Start(); Paint(); MapCost.Add(t0); if (U.M.W != null) MapCost.Drawn(MapCost.Of(U.MapAt.X, U.MapAt.Z, U.MapLy, U.StarSel)); }
@@ -126,32 +128,13 @@ public partial class StarMapView : Control
         if (f != null)
         {
             var r = new Rect2(Scr(new D3(f.X0, 0, f.Z0)), Scr(new D3(f.X1, 0, f.Z1)) - Scr(new D3(f.X0, 0, f.Z0)));
-            if (f.GlowT != null) DrawTextureRect(f.GlowT, r, false, new Color(0.55f, 0.6f, 0.72f));   /* the glow held down, so the marks read over it */  if (f.TerrT != null && L("faction")) DrawTextureRect(f.TerrT, r, false, new Color(1, 1, 1, 1));
+            if (f.GlowT != null) DrawTextureRect(f.GlowT, r, false, new Color(0.4f, 0.48f, 0.72f));   /* the glow held down, so the marks read over it */  if (f.TerrT != null && L("faction")) { DrawTextureRect(f.TerrT, r, false, new Color(1, 1, 1, 1)); Borders(f); }
         }
-        pt = MapCost.Part("glow", pt);
+        Backdrop(px); pt = MapCost.Part("glow", pt);
         // the stars, one by one
-        var mine = U.M.P.Surveys.Select(v => v.Star).Concat(W.Discovered.Where(d => d.Value.By == U.M.P.Name).Select(d => d.Key)).ToHashSet(); var sel = U.StarSel != "" ? U.StarSel : ship?.JumpDest ?? "";
-        float boost = (float)Math.Clamp(Math.Log2(px / 8), 0, 2.5); bool names = px >= 22;
-        if (f != null)   /* one buffer for every dot on screen, handed over in one call */
-        {
-            _mm ??= new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseColors = true, Mesh = new QuadMesh { Size = Vector2.One } }; _dot ??= Dot(); if (_mm.InstanceCount < f.Dots.Count) { _mm.InstanceCount = f.Dots.Count + 512; _buf = new float[_mm.InstanceCount * 12]; }
-            int n = 0; _shown.Clear(); double mx = Size.X / 2 - U.MapAt.X * px, mz = Size.Y / 2 - U.MapAt.Z * px; float w0 = Size.X + 20, h0 = Size.Y + 20;
-            for (int i = 0; i < f.Dots.Count; i++)
-            {
-                var ly = f.Dots[i].s.Ly; float qx = (float)(mx + ly.X * px), qy = (float)(mz + ly.Z * px); if (qx < -20 || qy < -20 || qx > w0 || qy > h0) continue; _shown.Add(i);
-                float d = Mathf.Clamp(f.R0[i] + boost, 0.9f, 7) * 4.4f; var c = f.C[i]; int o = n++ * 12; _buf[o] = d; _buf[o + 1] = 0; _buf[o + 2] = 0; _buf[o + 3] = qx; _buf[o + 4] = 0; _buf[o + 5] = d; _buf[o + 6] = 0; _buf[o + 7] = qy; _buf[o + 8] = c.R; _buf[o + 9] = c.G; _buf[o + 10] = c.B; _buf[o + 11] = c.A;
-            }
-            _mm.VisibleInstanceCount = n; if (n > 0) { RenderingServer.MultimeshSetBuffer(_mm.GetRid(), _buf); DrawMultimesh(_mm, _dot); }
-            pt = MapCost.Part("star dots", pt);
-            foreach (int i in _shown)
-            {
-                var (s, a) = f.Dots[i]; var q = Scr(s.Ly); float rr = Mathf.Clamp(f.R0[i] + boost, 0.9f, 7);
-                if (a > 0.5f) _hits.Add((s, q));
-                if (names && a > 0.5f && s.Id != here.Id && s.Id != sel) MapLook.Say(this, MapLook.Text, s.Name, q.X + rr + 4, q.Y + 5, 13, here.To(s) <= range ? new Color(MapLook.Body2, 0.9f) : new Color(MapLook.Muted, 0.75f), -1, 2);
-                if (L("discoveries") && mine.Contains(s.Id)) Sparkle(q, 7);
-            }
-        }
-        if (L("discoveries") && f == null) foreach (var id in mine) if (G.Get(id) is { } ms) Sparkle(Scr(ms.Ly), 7);
+        var mine = Mine(); var sel = U.StarSel != "" ? U.StarSel : ship?.JumpDest ?? "";
+        if (f != null) { Dots(f, px); pt = MapCost.Part("star dots", pt); Names(f, px, here, sel, range); }
+        if (L("discoveries")) foreach (var id in mine) if (G.Get(id) is { } ms && Scr(ms.Ly) is var mq && mq.X > -10 && mq.Y > -10 && mq.X < Size.X + 10 && mq.Y < Size.Y + 10) Sparkle(mq, 7);
         pt = MapCost.Part("stars", pt);
         // the drive's reach round here, faint
         var hq = Scr(here.Ly); if (range * px > 3) DrawArc(hq, (float)(range * px), 0, Mathf.Tau, 128, new Color(MapLook.Info, 0.3f), 1, true);
@@ -165,7 +148,7 @@ public partial class StarMapView : Control
             if (label != "") MapLook.Say(this, MapLook.Semi, label, q.X + r + 6, q.Y + 5, 13, c);
         }
         foreach (var (fac, s) in G.Capitals) Mark(s, U.MapLy > 2500 ? "" : s.Name, Hex(Civ.Of(fac).Colour).Lightened(0.35f), 3);
-        if (U.MapLy > 2000) { float sr = (float)(Galaxy.Frontier * px); DrawArc(Scr(G.Home.Ly), Math.Max(sr, 6), 0, Mathf.Tau, 64, new Color(MapLook.Body, 0.35f), 1, true); MapLook.Say(this, MapLook.Text, "Settled space", Scr(G.Home.Ly).X, Scr(G.Home.Ly).Y + Math.Max(sr, 6) + 16, 13, MapLook.Muted, 0); }
+        if (U.MapLy > 2000) { float sr = (float)(Galaxy.Frontier * px); DrawArc(Scr(G.Home.Ly), Math.Max(sr, 6), 0, Mathf.Tau, 64, new Color(MapLook.Body, 0.35f), 1, true); MapLook.Say(this, MapLook.Text, "Settled space", Scr(G.Home.Ly).X, Scr(G.Home.Ly).Y - Math.Max(sr, 6) - 8, 13, MapLook.Muted, 0); }
         { var hq2 = Scr(G.Hole.Ly); if (hq2.X > -40 && hq2.Y > -40 && hq2.X < Size.X + 40 && hq2.Y < Size.Y + 40) { DrawCircle(hq2, 5, Colors.Black); DrawArc(hq2, 6, 0, Mathf.Tau, 24, new Color(MapLook.AmberLight, 0.6f), 1, true); _hits.Add((G.Hole, hq2)); if (U.MapLy < 60000) MapLook.Say(this, MapLook.Semi, $"The {G.Hole.Name}", hq2.X + 14, hq2.Y + 5, 13, MapLook.Body); } }   /* the black hole at the middle (sim/Hole.cs) */
         foreach (var s in U.Found) Mark(s, s.Id == sel ? "" : s.Name, MapLook.Info, 3);
         if (here.Id != StarSystem.Home) Mark(G.Home, U.MapLy > 2000 ? "" : G.Home.Name, MapLook.Body2, 3);
@@ -176,7 +159,7 @@ public partial class StarMapView : Control
             MapLook.Say(this, MapLook.Semi, ss.Name, q.X - 30 - MapLook.Len(MapLook.Semi, ss.Name, 15), q.Y + 50, 15, MapLook.AmberLight);
         }
         { DrawArc(hq, 16, 0, Mathf.Tau, 40, new Color(MapLook.AmberLight, 0.5f), 1, true); var a = -Mathf.Pi / 4; DrawColoredPolygon(new[] { hq + Vector2.FromAngle(a) * 9, hq + Vector2.FromAngle(a + 2.6f) * 8, hq - Vector2.FromAngle(a) * 3, hq + Vector2.FromAngle(a - 2.6f) * 8 }, MapLook.AmberLight); _hits.Add((here, hq)); var t = $"YOU · {here.Name.ToUpperInvariant()}"; DrawString(MapLook.Wide(1.9f), new(hq.X - MapLook.Len(MapLook.Wide(1.9f), t, 10) / 2, hq.Y + 42), t, HorizontalAlignment.Left, -1, 10, MapLook.AmberLight); }
-        if (_hover != "" && _hover != sel && G.Get(_hover) is { } hv) { var q = Scr(hv.Ly); DrawArc(q, 8, 0, Mathf.Tau, 32, new Color(MapLook.Body, 0.7f), 1.5f, true); if (!names) MapLook.Say(this, MapLook.Semi, hv.Name, q.X + 12, q.Y - 6, 14, MapLook.Strong); }
+        if (_hover != "" && _hover != sel && G.Get(_hover) is { } hv) { var q = Scr(hv.Ly); DrawArc(q, 8, 0, Mathf.Tau, 32, new Color(MapLook.Body, 0.7f), 1.5f, true); if (px < 22) MapLook.Say(this, MapLook.Semi, hv.Name, q.X + 12, q.Y - 6, 14, MapLook.Strong); }
         pt = MapCost.Part("landmarks", pt);
         if (L("gsyndicate") || L("gwaypoints")) SynStars(); if (L("pirates")) PirateStars(); WreckStars();
         var cq = Scr(G.Centre); if (U.MapLy > 60000 && cq.X > 0 && cq.Y > 0 && cq.X < Size.X && cq.Y < Size.Y) MapLook.Say(this, MapLook.Semi, "Galactic core", cq.X, cq.Y - 12, 14, MapLook.Body, 0);

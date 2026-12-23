@@ -6,7 +6,8 @@ namespace ColdBlack.Client;
 public partial class MapSide : Control
 {
     public Ui U = null!; VBoxContainer _v = null!; VBoxContainer _foot = null!; ScrollContainer _sc = null!; string _sig = "\u0001"; double _t; bool _dirty = true;
-    public void Dirty() => _dirty = true;
+    /// <summary>Asks for the panel to be built again: on the next frame, not this one, so the rebuild never lands in the frame that draws what was clicked.</summary>
+    public void Dirty() { _dirty = true; _hold = 1; } int _hold;
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Stop; ClipContents = true;
@@ -17,7 +18,7 @@ public partial class MapSide : Control
     }
     public override void _Process(double d)
     {
-        if (!IsVisibleInTree() || U.M.W == null) return; _t += d; if (!_dirty && _t < 0.15) return; _t = 0; long t0 = MapCost.Start(); var s = U.MapSig(); bool now = s != _sig || _dirty; _dirty = false; MapCost.Part("side list check", t0); if (!now) return; _sig = s;
+        if (!IsVisibleInTree() || U.M.W == null) return; _t += d; if (_hold > 0) { _hold--; return; } if (U.MapS.Shown == 4 && !U.StarsReady()) return; if (!_dirty && _t < 0.15) return; _t = 0; long t0 = MapCost.Start(); var s = U.MapSig(); bool now = s != _sig || _dirty; _dirty = false; MapCost.Part("side list check", t0); if (!now) return; _sig = s;
         long rt = MapCost.Start(); foreach (var c in _v.GetChildren().Concat(_foot.GetChildren())) { c.GetParent().RemoveChild(c); c.QueueFree(); } U.MapFill(this); MapCost.Part("side list", rt); MapCost.Add(rt);
     }
     public override void _Draw()

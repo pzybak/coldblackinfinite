@@ -11,7 +11,7 @@ public sealed class RouteLines
     public bool Fuel_ = true;
     public RouteLines(Course c)
     {
-        Course = c; _legs = c.Legs ?? new(); int n = _legs.Count; if (n == 0) return; var x = new double[n + 1]; var z = new double[n + 1]; x[0] = _legs[0].From.Ly.X; z[0] = _legs[0].From.Ly.Z; for (int i = 0; i < n; i++) { x[i + 1] = _legs[i].To.Ly.X; z[i + 1] = _legs[i].To.Ly.Z; } _lv.Add((x, z, 0));
+        Course = c; _legs = c.Legs ?? new(); int n = _legs.Count; if (n == 0) return; var rf = _legs.Where(l => l.Refuel).ToList(); _fx = rf.Select(l => l.From.Ly.X).ToArray(); _fz = rf.Select(l => l.From.Ly.Z).ToArray(); var x = new double[n + 1]; var z = new double[n + 1]; x[0] = _legs[0].From.Ly.X; z[0] = _legs[0].From.Ly.Z; for (int i = 0; i < n; i++) { x[i + 1] = _legs[i].To.Ly.X; z[i + 1] = _legs[i].To.Ly.Z; } _lv.Add((x, z, 0));
         for (double t = 2; _lv[^1].x.Length > 48 && t < 1e5; t *= 3)
         {
             var (px, pz, _) = _lv[^1]; var kx = new List<double> { px[0] }; var kz = new List<double> { pz[0] };
@@ -19,13 +19,21 @@ public sealed class RouteLines
             kx.Add(px[^1]); kz.Add(pz[^1]); _lv.Add((kx.ToArray(), kz.ToArray(), t));
         }
     }
+    readonly double[] _fx = Array.Empty<double>(), _fz = Array.Empty<double>(); static Texture2D? _diamond;
+    /// <summary>The fuel stop's mark: an amber diamond outline on a dark fill, 14 pixels across.</summary>
+    static Texture2D Diamond()
+    {
+        var img = Image.CreateEmpty(28, 28, false, Image.Format.Rgba8); var dark = new Color(0.02f, 0.03f, 0.04f);
+        for (int y = 0; y < 28; y++) for (int x = 0; x < 28; x++) { float d = Math.Abs(x - 13.5f) + Math.Abs(y - 13.5f); float edge = 1 - Math.Clamp(Math.Abs(d - 10) - 1.4f, 0, 1); var c = d < 10 ? dark : new Color(dark, 0); c = c.Lerp(Fuel, edge); if (d > 11.4f) c.A *= edge; img.SetPixel(x, y, c); }
+        return ImageTexture.CreateFromImage(img);
+    }
     /// <summary>The points at each level, finest first: for tests and timings.</summary>
     public IEnumerable<int> Levels => _lv.Select(l => l.x.Length);
 
     /// <summary>Draws it on <paramref name="ci"/> (from inside its _Draw) for a view whose middle <paramref name="mid"/> shows the chart point <paramref name="at"/>, at <paramref name="px"/> pixels a light year, clipped to <paramref name="box"/>; <paramref name="text"/> draws a label (font, text, x, y, size, colour).</summary>
     public void Draw(CanvasItem ci, Vector2 mid, D3 at, double px, Rect2 box, Action<Font, string, float, float, int, Color> text)
     {
-        if (_lv.Count == 0) return; int k = 0; while (k + 1 < _lv.Count && _lv[k + 1].tol * px <= 0.75) k++; var (xs, zs, _) = _lv[k];
+        if (_lv.Count == 0) return; int k = 0; while (k + 1 < _lv.Count && _lv[k + 1].tol * px <= 2) k++;   /* points closer than two pixels add nothing to the line but cost to draw */ var (xs, zs, _) = _lv[k];
         Vector2 Q(double x, double z) => new((float)(mid.X + (x - at.X) * px), (float)(mid.Y + (z - at.Z) * px));
         var run = new List<Vector2>(); var col = new Color(Line, 0.85f); Vector2 a = Q(xs[0], zs[0]);
         for (int i = 1; i < xs.Length; i++)
@@ -35,12 +43,10 @@ public sealed class RouteLines
             a = b;
         }
         if (run.Count > 1) ci.DrawPolyline(run.ToArray(), col, 1.6f, true);
-        var lastF = new Vector2(-1e6f, -1e6f); if (k == 0) foreach (var l in _legs)   /* every leg at full detail: dots, distances and fuel stops where they have room */
+        if (k == 0) for (int i = 0; i < _legs.Count; i++)   /* every leg at full detail: a dot at each star where the legs are long enough to tell apart */
         {
-            var p = Q(l.From.Ly.X, l.From.Ly.Z); var q = Q(l.To.Ly.X, l.To.Ly.Z); float len = (q - p).Length(); if (len < 6 && !l.Refuel || !box.HasPoint(p) && !box.HasPoint(q)) continue;
-            if (len > 6) ci.DrawCircle(q, 2, Line);
-            if (l.Refuel && Fuel_ && (p - lastF).Length() >= 28) { lastF = p; var kk = new Vector2[] { p + new Vector2(0, -5), p + new Vector2(5, 0), p + new Vector2(0, 5), p + new Vector2(-5, 0), p + new Vector2(0, -5) }; ci.DrawColoredPolygon(kk[..4], new Color(0.02f, 0.03f, 0.04f)); ci.DrawPolyline(kk, Fuel, 1.4f, true); }   /* a diamond where she fills her tanks */
+            var p = Q(xs[i], zs[i]); var q = Q(xs[i + 1], zs[i + 1]); if ((q - p).LengthSquared() < 36 || !box.HasPoint(q)) continue; ci.DrawTextureRect(StarMapView.Pin, new Rect2(q - new Vector2(5, 5), new Vector2(10, 10)), false, Line);
         }
-        else if (Fuel_) { var last = new Vector2(-1e6f, -1e6f); foreach (var l in _legs) if (l.Refuel) { var p = Q(l.From.Ly.X, l.From.Ly.Z); if (!box.HasPoint(p) || (p - last).Length() < 28) continue; last = p; var k2 = new Vector2[] { p + new Vector2(0, -5), p + new Vector2(5, 0), p + new Vector2(0, 5), p + new Vector2(-5, 0), p + new Vector2(0, -5) }; ci.DrawColoredPolygon(k2[..4], new Color(0.02f, 0.03f, 0.04f)); ci.DrawPolyline(k2, Fuel, 1.4f, true); } }   /* fuel stops at any scale, a few pixels apart at least */
+        if (Fuel_) { var last = new Vector2(-1e6f, -1e6f); _diamond ??= Diamond(); for (int i = 0; i < _fx.Length; i++) { var p = Q(_fx[i], _fz[i]); if (!box.HasPoint(p) || (p - last).LengthSquared() < 28 * 28) continue; last = p; ci.DrawTextureRect(_diamond, new Rect2(p - new Vector2(7, 7), new Vector2(14, 14)), false); } }   /* fuel stops, a few pixels apart at least: one small picture each */
     }
 }

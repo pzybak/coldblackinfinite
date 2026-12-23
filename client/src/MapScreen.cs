@@ -40,9 +40,11 @@ public partial class MapScreen : Control
     /// <summary>The level now shown: the orbit view counts as planet or system by how close it is.</summary>
     public int Shown => Level is 2 or 3 ? Orbit.Level : Level;
 
+    /// <summary>The HUD (radio, messages, marks) is hidden while the map is open, so nothing of the game's own overlay lies over it.</summary>
+    public override void _Notification(int what) { if (what == NotificationVisibilityChanged && U?.M?.Hud is { } h) h.Modulate = Visible ? Colors.Transparent : Colors.White; }
     public override void _Process(double d)
     {
-        if (!Visible) return; if (U.M.W == null || U.Current is not ("nav" or "plan" or "stars")) { Visible = false; Find.ReleaseFocus(); return; }
+        if (!Visible) return; if (U.M.W == null || U.Current is not ("nav" or "plan" or "stars")) { Visible = false; Find.ReleaseFocus(); return; } if (U.M.Hud is { } hud && hud.Modulate.A > 0) hud.Modulate = Colors.Transparent;
         if (Level is 2 or 3 && Orbit.Level != Level) { Level = Orbit.Level; _chrome.QueueRedraw(); Panel.Dirty(); }
         if (Pad.On && !Find.HasFocus()) Stick((float)d);
         _chrome.Tick();

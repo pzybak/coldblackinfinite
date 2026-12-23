@@ -61,7 +61,7 @@ public partial class MapMarks : Control
     void Arrange()
     {
         _taken.Clear(); _taken.Add(new Rect2(Size.X - MapScreen.Side - 20, 0, MapScreen.Side + 20, Size.Y)); _taken.Add(new Rect2(0, 0, 700, 92)); _taken.Add(new Rect2(0, 100, 84, 280)); _taken.Add(new Rect2(0, Size.Y - 44, Size.X, 44)); _taken.Add(new Rect2(80, Size.Y - 90, 140, 48));
-        for (int i = 0; i < All.Count; i++) { var m = All[i]; if (m.Kind is not K.Body || m.R < 12) _taken.Add(new Rect2(m.Q - new Vector2(m.R, m.R), new Vector2(m.R, m.R) * 2)); }
+        for (int i = 0; i < All.Count; i++) { var m = All[i]; float rr = m.Kind == K.Star ? Math.Max(m.R, 24) : m.R; if (m.Kind is not K.Body || m.R < 12) _taken.Add(new Rect2(m.Q - new Vector2(rr, rr), new Vector2(rr, rr) * 2)); }   /* the sun's glow is kept clear of names too */
         var order = Enumerable.Range(0, All.Count).OrderByDescending(i => All[i].Id == U.Sel ? 1000 : All[i].Pri).ToList();
         foreach (int i in order)
         {
@@ -71,7 +71,7 @@ public partial class MapMarks : Control
             int pick = -1; Rect2 best = default; Vector2 elbow = default; bool lead = false; int want = Pref.GetValueOrDefault(m.Id, -1);
             for (int k = -1; k < Spots; k++)
             {
-                int c = k < 0 ? want : k; if (c < 0 || k >= 0 && c == want) continue; var (r, e, l) = Spot(c, m.Q, m.R, w, h); if (!_view.Encloses(r)) continue; bool free = true; foreach (var t in _taken) if (t.Intersects(r)) { free = false; break; }
+                int c = k < 0 ? want : k; if (c < 0 || k >= 0 && c == want) continue; var (r, e, l) = Spot(c, m.Q, m.R, w, h); if (!_view.Encloses(r)) continue; bool free = true; var rg = r.Grow(4); foreach (var t in _taken) if (t.Intersects(rg)) { free = false; break; }   /* a little air round every name */
                 if (free) { pick = c; best = r; elbow = e; lead = l; break; }
             }
             if (pick < 0) { m.Shown = false; All[i] = m; continue; }
@@ -104,10 +104,11 @@ public partial class MapMarks : Control
         // the course: a dashed amber line from the ship to her target
         if (ship != null && ship.Target != "" && All.FirstOrDefault(m => m.Id == "ship") is { Id: not null } me && All.FirstOrDefault(m => m.Id == ship.Target) is { Id: not null } to) DrawDashedLine(me.Q, to.Q, MapLook.Amber, 1.8f, 8, true, true);
         foreach (var m in All) if (m.Shown && m.Lead) { var a = m.Q + (m.Elbow - m.Q).Normalized() * (m.R + 2); bool right = m.Elbow.X <= m.Label.Position.X; DrawPolyline(new[] { a, m.Elbow, m.Elbow + new Vector2(right ? 6 : -6, 0) }, MapLook.Lead, 1, true); }
-        _halo ??= MapView_Radial();
+        _halo ??= MapView_Radial(); int dz = On("danger") && V.Level == 3 ? DangerTier() : -1;
         foreach (var m in All)
         {
             var q = m.Q; bool on = m.Id == sel, hov = m.Id == Hover && !on; var c = MapLook.Good;
+            if (dz >= 0 && m.Kind is K.Station or K.Base or K.City or K.Field or K.Wreck or K.Thing or K.Outcrop or K.Crash) { int t = Math.Max(0, dz - (m.Kind is K.Station or K.City or K.Base ? 1 : 0)); DrawTextureRect(_soft ??= new GradientTexture2D { Gradient = new Gradient { Colors = new[] { new Color(1, 1, 1, 0.5f), new Color(1, 1, 1, 0) }, Offsets = new[] { 0f, 1f } }, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new(0.5f, 0.5f), FillTo = new(0.5f, 0), Width = 64, Height = 64 }, new Rect2(q - new Vector2(18, 18), new Vector2(36, 36)), false, Tiers[t]); }   /* the danger layer: a tint under each place by its tier */
             switch (m.Kind)
             {
                 case K.Star: break;
@@ -145,7 +146,9 @@ public partial class MapMarks : Control
     /// <summary>For the prices layer with a good chosen: a station's marker from red to green by what it pays for it, among those heard.</summary>
     Color? PriceTint(string id)
     {
-        if (U.Good == "" || !On("prices") || !W.Prices.TryGetValue(id, out var b) || b.Bid(U.Good) <= 0) return null; int lo = int.MaxValue, hi = 0; foreach (var x in W.Prices.Values) { int v = x.Bid(U.Good); if (v <= 0) continue; lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+        if (!On("prices") || !W.Prices.TryGetValue(id, out var b)) return null;
+        if (U.Good == "") { double age = b.Live ? 0 : W.Now - b.At; return age < 900 ? MapLook.Good : age < 3 * 3600 ? MapLook.AmberLight : MapLook.Muted; }   /* the prices layer: how fresh each place's prices are */
+        if (b.Bid(U.Good) <= 0) return null; int lo = int.MaxValue, hi = 0; foreach (var x in W.Prices.Values) { int v = x.Bid(U.Good); if (v <= 0) continue; lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
         float k = hi == lo ? 1 : (b.Bid(U.Good) - lo) / (float)(hi - lo); return MapLook.Bad.Lerp(MapLook.Good, k);
     }
     /// <summary>Arrows at the edge for you, the chosen place and the course's end when they are off the screen: the name only.</summary>
@@ -165,8 +168,15 @@ public partial class MapMarks : Control
         }
     }
     /// <summary>The scale bar, bottom left: a round length under 120 pixels.</summary>
+    static Texture2D? _soft;
+    static readonly Color[] Tiers = { MapLook.Good, MapLook.Amber, MapLook.Bad }; static readonly string[] TierNames = { "low", "raised", "high" };
+    /// <summary>This system's danger tier, 0 to 2: the chance of an ambush at its arrival point, one tier up while pirates have been reported here. Stations and settlements count a tier lower: they are guarded.</summary>
+    int DangerTier() { var st = W.StarOf(W.SysHere); double d = W.Danger(st); int t = d < 0.03 ? 0 : d < 0.09 ? 1 : 2; if (W.Piracy.TryGetValue(st.Id, out var x) && W.Now - x.At < World.PirateFor) t = Math.Min(2, t + 1); return t; }
+    /// <summary>The danger layer's key, beside the scale.</summary>
+    void DangerKey() { float x = 240, y = Size.Y - 57; DrawString(MapLook.Text, new(x, y), "danger", HorizontalAlignment.Left, -1, 12, MapLook.Muted); x += MapLook.Len(MapLook.Text, "danger", 12) + 12; for (int i = 0; i < 3; i++) { DrawCircle(new(x + 5, y - 4), 5, new Color(Tiers[i], 0.6f)); DrawString(MapLook.Text, new(x + 14, y), TierNames[i], HorizontalAlignment.Left, -1, 12, MapLook.Muted); x += 24 + MapLook.Len(MapLook.Text, TierNames[i], 12) + 12; } }
     void Scale()
     {
+        if (On("danger") && V.Level == 3) DangerKey();
         double want = 110 * MapView.Mpp, unit = Math.Pow(10, Math.Floor(Math.Log10(want))); foreach (var k in new[] { 5.0, 2 }) if (unit * k <= want) { unit *= k; break; }
         if (unit >= 0.5 * StarSystem.AU) unit = Math.Max(1, Math.Floor(want / StarSystem.AU)) * StarSystem.AU; float w = (float)(unit / MapView.Mpp), x = 96, y = Size.Y - 64;
         DrawLine(new(x, y), new(x + w, y), MapLook.Muted, 1); DrawLine(new(x, y - 5), new(x, y + 5), MapLook.Muted, 1); DrawLine(new(x + w, y - 5), new(x + w, y + 5), MapLook.Muted, 1);
