@@ -142,7 +142,7 @@ public partial class World
     /// <summary>Once a tick, before anything moves: a system somebody has come into wakes and catches up; one everybody has left goes to sleep. With nobody online anywhere, home keeps running as it always has.</summary>
     void Wake()
     {
-        _want.Clear(); if (Mirror) _want.Add(ViewSys()); else foreach (var p in People) _want.Add(SysOf(p)); if (_want.Count == 0) _want.Add(StarSystem.Home);
+        _want.Clear(); if (Mirror) _want.Add(ViewSys()); else { foreach (var p in People) _want.Add(SysOf(p)); _want.UnionWith(_ferrySys); /* a ferry flies as if a player were aboard (sim/Ferry.cs) */ } if (_want.Count == 0) _want.Add(StarSystem.Home);
         foreach (var id in _want) Build(id);
         foreach (var x in Systems.Values.ToList()) { bool w = _want.Contains(x.Id);   /* waking one may build another: a trader bound there */ if (w && !x.Awake) Rouse(x); else if (!w && x.Awake) { x.Awake = false; x.Slept = Now; } }
     }

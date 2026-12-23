@@ -19,10 +19,11 @@ public partial class World
         bool NoShip() { if (ship != null) return false; Out("You have no ship. Use newship"); return true; }
         switch (a[0])
         {
-            case "help": Out(string.Join("\n", CheatHelp.Select(h => $"{h.use,-15}{h.what}"))); break;
+            case "help": Out(string.Join("\n", CheatHelp.Concat(FleetHelp).Select(h => $"{h.use,-15}{h.what}"))); break;
             case "money": if (!Num(1, out var m)) { Out("money N"); break; } p.Credits = (int)Math.Clamp((long)p.Credits + m, 0, 1_000_000_000); Out($"{p.Credits:#,0} cr"); break;
             case "debt": if (!Num(1, out var db) || db < 0) { Out("debt N"); break; } p.Loan.Debt = db; p.Loan.Missed = 0; p.Loan.Arrears = 0; p.Loan.NextDue = Now + Loan.Period; Out(db == 0 ? "Debt cleared" : $"Debt is {db:#,0} cr"); break;
             case "fin": Out(FinCheat(p, a)); break;
+            case "parts": case "send": case "insure": case "emblem": case "dm": Out(FleetCheat(p, a, line)); break;   /* sim/FleetCheats.cs */
             case "items": Out(string.Join("\n", Items.List.Select(i => $"{i.Id,-15}{i.Name}"))); break;
             case "places": Out(string.Join("\n", Targets().Select(t => $"{StarSystem.Local(t.id),-15}{t.name} ({t.type})"))); break;
             case "give":
