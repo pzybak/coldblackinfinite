@@ -20,7 +20,7 @@ public partial class World
     /// <summary>A squatted wreck keeps air in the rooms its people sealed.</summary>
     public bool HasDen(string site) => Squatted(site) && Site(site) is { Def: "wreck" } && FrameDef(site).Seal >= 0;
     /// <summary>How much of an atmosphere is left behind the soft airlock: all of it until somebody cuts it, then it is gone in half a minute.</summary>
-    public double DenAir(string site) => !HasDen(site) || WreckAt(site) is not { } w ? 0 : w.VentedAt == 0 ? 1 : Math.Exp(-(Now - w.VentedAt) / VentTime);
+    public double DenAir(string site) => !HasDen(site) || WreckAt(site) is not { } w ? 0 : w.VentedAt == 0 ? 1 : DMath.Exp(-(Now - w.VentedAt) / VentTime);
     public const double VentTime = 6;
     /// <summary>The air where somebody is in a wreck, or -1 outside its sealed rooms.</summary>
     double DenAirAt(Player p) { if (!HasDen(p.Frame)) return -1; var d = FrameDef(p.Frame); int room = d.RoomAt(p.Walking ? p.Pos + p.Up * 0.9 : p.Pos); return Array.IndexOf(d.Den, room) >= 0 ? DenAir(p.Frame) : -1; }
@@ -83,20 +83,20 @@ public partial class World
         var t = Who(r.Target); bool see = t != null && Now - r.Since < 0.3 && !t.Dead && t.Frame == r.Site;
         switch (r.Mood)
         {
-            case Mood.Idle: { r.Facing += Math.Sin(Now * 0.23 + r.Id) * 0.25 * dt; face = b.Eye + Quat.Axis(D3.Up, r.Facing) * D3.Forward; turn = 0.6; break; }
+            case Mood.Idle: { r.Facing += DMath.Sin(Now * 0.23 + r.Id) * 0.25 * dt; face = b.Eye + Quat.Axis(D3.Up, r.Facing) * D3.Forward; turn = 0.6; break; }
             case Mood.Fight:
                 {
                     if (t == null || t.Dead || t.Frame != r.Site) { r.Mood = Mood.Home; break; }
                     var chest = t.Walking ? t.Pos + t.Up * (t.Height * 0.68) : t.Pos; face = see ? chest : r.Seen; turn = 4;
                     if (!see) { if (Now - r.Since > 9) { r.Mood = Mood.Search; break; } go = Towards(r, r.Seen); break; }
                     double l = (chest - b.Eye).Length; var to = (chest - b.Eye).Norm(); var fwd = b.View * D3.Forward;
-                    if (Now >= r.Spot && Now >= r.Next && b.Reload <= 0 && fwd.Dot(to) > Math.Cos(0.1))
+                    if (Now >= r.Spot && Now >= r.Next && b.Reload <= 0 && fwd.Dot(to) > DMath.Cos(0.1))
                     {
                         if (b.Mag <= 0) { if (b.Has("rounds")) StartReload(b); else { r.Mood = Mood.Home; break; } }
                         else
                         {
                             // squatters, not marksmen: a hurried first shot, steadier after; they aim where the target was a moment ago, so moving is worth something
-                            double sigma = (0.045 + 0.006 * t.Vel.Length + (t.Crouched ? -0.008 : 0)) / r.Skill * (1 + 0.8 * Math.Pow(0.6, r.Shots));
+                            double sigma = (0.045 + 0.006 * t.Vel.Length + (t.Crouched ? -0.008 : 0)) / r.Skill * (1 + 0.8 * DMath.Pow(0.6, r.Shots));
                             var at = (chest - t.Vel * 0.08 - b.Eye).Norm(); Fire(b, r.Site, b.Eye, Spread(at, sigma)); r.Shots++; r.Next = Now + _r.Range(0.55, 1.05) / r.Skill;
                         }
                     }
@@ -110,8 +110,8 @@ public partial class World
         if (face == null && go.LengthSq > 1e-6) face = b.Eye + go;
         double lookX = 0, lookY = 0; if (face is { } f)
         {
-            var to = f - b.Eye; var fl = to - b.Up * to.Dot(b.Up); if (fl.Length > 1e-3) { var fwd = b.Rot * D3.Forward; double ang = Math.Atan2(fwd.Cross(fl).Dot(b.Up), fwd.Dot(fl)); lookX = Math.Clamp(ang, -turn * dt, turn * dt); }
-            double pitch = Math.Atan2(to.Dot(b.Up), Math.Max(1e-3, fl.Length)); lookY = Math.Clamp(pitch - b.Pitch, -turn * dt, turn * dt);
+            var to = f - b.Eye; var fl = to - b.Up * to.Dot(b.Up); if (fl.Length > 1e-3) { var fwd = b.Rot * D3.Forward; double ang = DMath.Atan2(fwd.Cross(fl).Dot(b.Up), fwd.Dot(fl)); lookX = Math.Clamp(ang, -turn * dt, turn * dt); }
+            double pitch = DMath.Atan2(to.Dot(b.Up), Math.Max(1e-3, fl.Length)); lookY = Math.Clamp(pitch - b.Pitch, -turn * dt, turn * dt);
         }
         var right = b.Rot * D3.Right; var ahead = b.Rot * D3.Forward; if (go.LengthSq > 1) go = go.Norm();
         b.In = new MoveInput(go.Dot(right), 0, -go.Dot(ahead), 0, lookX, lookY, false, false, false, false, false);

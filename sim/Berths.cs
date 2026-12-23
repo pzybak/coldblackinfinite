@@ -213,7 +213,7 @@ public partial class World
     /// <summary>How far along its path in or out a trader is, in seconds of an unhindered run: the clock, but for the time spent giving way. A function of the time, so every copy draws the same smooth stop.</summary>
     public static double Along(Trader t, double now)
     {
-        if (t.Wait == 0 || t.Call is not (Visit.Inbound or Visit.Outbound)) return now - t.CallT; double x = Math.Max(0, now - t.WaitT), ease = HoldTau * (1 - Math.Exp(-x / HoldTau)); return t.WaitAt + (t.Wait == 1 ? ease : x - ease);
+        if (t.Wait == 0 || t.Call is not (Visit.Inbound or Visit.Outbound)) return now - t.CallT; double x = Math.Max(0, now - t.WaitT), ease = HoldTau * (1 - DMath.Exp(-x / HoldTau)); return t.WaitAt + (t.Wait == 1 ? ease : x - ease);
     }
     /// <summary>Stops a trader short of a ship going down to its bay or coming up out of it, and sends it on once that is clear.</summary>
     void GiveWay(Trader t)

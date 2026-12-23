@@ -37,14 +37,14 @@ public sealed partial class Galaxy
     void Lay()
     {
         var r = new Rng(Rng.Hash(Seed, "powers")); double a0 = r.Range(0, Math.Tau);
-        D3 Dir(double a, double y = 0) => new D3(Math.Cos(a), y, Math.Sin(a)).Norm();
+        D3 Dir(double a, double y = 0) => new D3(DMath.Cos(a), y, DMath.Sin(a)).Norm();
         void Power(string f, double a, double ly, double reach, int colonies)
         {
             var cap = Dir(a, r.Range(-0.05, 0.05)) * ly; Holdings.Add(new(f, cap, reach, 1, true)); var at = cap; double head = a;
             for (int i = 0; i < colonies; i++)
             {
                 head += r.Range(-0.9, 0.9); var step = Dir(head, r.Range(-0.12, 0.12)) * r.Range(40, 70); var next = at + step; if (next.Length < at.Length * 0.9) next = at - step * 0.5 + Dir(head + Math.PI / 2) * 30;
-                if (next.Length > Frontier - 60) { next = next.Norm() * (Frontier - 60); head = Math.Atan2(next.Z, next.X) + Math.PI * 0.6; }
+                if (next.Length > Frontier - 60) { next = next.Norm() * (Frontier - 60); head = DMath.Atan2(next.Z, next.X) + Math.PI * 0.6; }
                 at = next; Holdings.Add(new(f, at, r.Range(60, 95), r.Range(0.6, 0.95), false)); if (r.Chance(30)) at = cap;
             }
         }

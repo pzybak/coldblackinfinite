@@ -74,8 +74,8 @@ public partial class World
             if (Math.Abs(sp) > (sp > 0 ? k.Top : k.Back) + 0.5) a -= Math.Sign(sp) * Math.Min(grip, k.Brake);   /* the motors hold it to its top speed down a hill */
             double slope = (p.Rot * D3.Forward).Y; bool go = th != 0 && !i.Jump; a -= g * slope; if (!go) a -= Math.Sign(sp) * 0.15; double was = sp; sp += a * dt;
             if (Math.Abs(g * slope) < grip && (was != 0 && (!go || Math.Sign(th) != Math.Sign(was)) && Math.Sign(sp) != Math.Sign(was) || was == 0 && !go)) sp = 0;   /* brakes and rolling bring it to a stop and hold it there, unless the slope is too steep for the tyres */
-            if (slope * Math.Sign(sp) > Math.Sin(k.Slope * Math.PI / 180) && Math.Abs(sp) > Crawl) sp -= Math.Sign(sp) * Math.Min(Math.Abs(sp) - Crawl, k.Brake * dt);   /* climbing steeper than it climbs at speed: down to its lowest gear, at a crawl, as far as the tyres hold. A dip it rolled or jumped into it can always climb out of */
-            double yaw = sp * Math.Tan(steer * 0.55 / (1 + Math.Abs(sp) / 6)) / (2 * k.HalfBase); if (Math.Abs(sp * yaw) > grip) yaw = Math.Sign(yaw) * grip / Math.Max(0.1, Math.Abs(sp));   /* round a bend only as fast as the tyres hold */
+            if (slope * Math.Sign(sp) > DMath.Sin(k.Slope * Math.PI / 180) && Math.Abs(sp) > Crawl) sp -= Math.Sign(sp) * Math.Min(Math.Abs(sp) - Crawl, k.Brake * dt);   /* climbing steeper than it climbs at speed: down to its lowest gear, at a crawl, as far as the tyres hold. A dip it rolled or jumped into it can always climb out of */
+            double yaw = sp * DMath.Tan(steer * 0.55 / (1 + Math.Abs(sp) / 6)) / (2 * k.HalfBase); if (Math.Abs(sp * yaw) > grip) yaw = Math.Sign(yaw) * grip / Math.Max(0.1, Math.Abs(sp));   /* round a bend only as fast as the tyres hold */
             side -= Math.Sign(side) * Math.Min(Math.Abs(side), grip * dt); rot0 = p.Rot; p.Rot = (Quat.Axis(D3.Up, yaw * dt) * p.Rot).Norm(); f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up);
             if (yaw != 0 && TurnTraps(p, k, rot0, f, right)) { p.Rot = rot0; f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up); }   /* not round to face up or down a slope steeper than the tyres hold: there it could neither climb nor, past the brink, go down (day 1.10 of a career on seed 7) */
         }
@@ -110,7 +110,7 @@ public partial class World
     /// <summary>Whether a turn would leave a vehicle facing up or down a slope steeper than its tyres hold, and steeper than it faced before, or sat deeper on a boulder than its belly clears.</summary>
     bool TurnTraps(Player p, VehicleDef k, Quat was, D3 f, D3 right)
     {
-        double lim = Math.Max(Math.Tan(k.Slope * Math.PI / 180), RoverGrip), belly = k.Body.Min.Y + 0.1; var f0 = (was * D3.Forward).With(1, 0).Norm(); var r0 = f0.Cross(D3.Up);
+        double lim = Math.Max(DMath.Tan(k.Slope * Math.PI / 180), RoverGrip), belly = k.Body.Min.Y + 0.1; var f0 = (was * D3.Forward).With(1, 0).Norm(); var r0 = f0.Cross(D3.Up);
         double in1 = Belly(p.Frame, p.Pos, f, right, k); if (in1 > belly && in1 > Belly(p.Frame, p.Pos, f0, r0, k) + 1e-9) return true;   /* nor round so its wheels come off a boulder under it and its belly down onto it: the driving's rock rule, for a turn */
         var (a1, b1, c1, d1) = Wheels(p.Frame, p.Pos, f, right, k, false); double t1 = Pitch(k, a1, b1, c1, d1); if (t1 <= lim) return false;
         var (a0, b0, c0, d0) = Wheels(p.Frame, p.Pos, f0, r0, k, false); return t1 > Pitch(k, a0, b0, c0, d0) + 1e-5;
@@ -130,7 +130,7 @@ public partial class World
         {   // the slope it stands on, nose to tail the way it goes, after the move against before: it may not climb onto one steeper than the tyres hold, nor go over the brink of one, such as a small young crater's wall, that it could not climb back up.
             // Getting less steep is always allowed, so a vehicle set down or landed on a steep slope can still drive off it, and between the walls of a dip narrower than its wheels it can still go either way
             var (e0, f0, g0, h0) = Wheels(p.Frame, p.Pos, f, right, k, false); var (e1, f1, g1, h1) = Wheels(p.Frame, to, f, right, k, false);   /* the ground's own slope: a boulder it rolls over or off is a step, not a slope */
-            double lim = Math.Max(Math.Tan(k.Slope * Math.PI / 180), RoverGrip);
+            double lim = Math.Max(DMath.Tan(k.Slope * Math.PI / 180), RoverGrip);
             double t0 = Pitch(k, e0, f0, g0, h0), t1 = Pitch(k, e1, f1, g1, h1); if (t1 > lim && t1 > t0 + 1e-5) return "slope";
         }
         { double mid = Floor(p.Frame, to), bare = Floor(p.Frame, to, false), here = Floor(p.Frame, p.Pos), lim = k.Body.Min.Y + 0.1, in1 = mid - Math.Max(bare, (a1 + b1 + c1 + d1) / 4), in0 = Belly(p.Frame, p.Pos, f, right, k);
@@ -180,7 +180,7 @@ public partial class World
         var f = (p.Rot * D3.Forward).With(1, 0); f = f.Length < 1e-3 ? D3.Forward : f.Norm(); var right = f.Cross(D3.Up); var look = p.View * D3.Forward; var bw = v.Def.Body.Max.X; double near = pass ? bw - v.Def.Gap.X + 1.0 : -(bw + 0.75), far = pass ? -(bw + v.Def.Gap.X + 0.75) : bw + 0.75; var at = p.Pos + right * near;   /* out of the driver's side, or the passenger's */
         foreach (var sd in new[] { near, far, near + Math.Sign(near) * 0.8, far + Math.Sign(far) * 0.8 }) { var q = p.Pos + right * sd; var h = Floor(p.Frame, q); if (!double.IsFinite(h)) continue; q = q.With(1, h); GatherAt(p.Frame, q, 3); if (!Blocked(Body(q, D3.Up, 1.75))) { at = q; break; } }
         if (pass) v.Passenger = ""; else { v.Frame = p.Frame; v.Pos = p.Pos; v.Rot = p.Rot; v.Rider = ""; } p.Rides = ""; p.Pos = at; p.Vel = D3.Zero; p.Up = D3.Up; p.Walking = true; p.Grounded = 6; p.Look = 0;
-        var flat = look.With(1, 0); p.Rot = Quat.Look(flat.Length < 0.05 ? f : flat.Norm(), D3.Up); p.Pitch = Math.Asin(Math.Clamp(look.Y, -0.99, 0.99)); Event("rover_off", p.Id, 1);
+        var flat = look.With(1, 0); p.Rot = Quat.Look(flat.Length < 0.05 ? f : flat.Norm(), D3.Up); p.Pitch = DMath.Asin(Math.Clamp(look.Y, -0.99, 0.99)); Event("rover_off", p.Id, 1);
     }
     /// <summary>Out of the hold of a landed ship onto the ground beside her: by the airlock if there is room, else round her. True if it went.</summary>
     bool Deploy(Player p, Dictionary<string, int> from, string kind = "rover")

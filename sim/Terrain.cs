@@ -42,9 +42,9 @@ public sealed partial class Terrain
     public Terrain(Body b) : this(b.R, Rng.Hash((ulong)b.Seed, (ulong)b.Id + 1000), b.Kind == BodyKind.Ice, b.SurfaceP > 0 ? b.Kind : null, b.SurfaceP) { Warm = b.SurfaceT - 273.15; Hue = b.Seed % 200 / 100.0 - 1; }
     public Terrain(double r, ulong seed, bool icy = false, BodyKind? worn = null, double pressure = 0)
     {
-        if (worn != null) { Worn = worn; _keep = Math.Clamp(0.6 / (1 + pressure / 8e3), 0.02, 0.6); _least = Math.Clamp(40 * Math.Pow(pressure / 1e3, 0.6), 20, 3000); if (worn == BodyKind.Ocean) Sea = 0; } R = r; _seed = seed; Icy = icy; var g = new Rng(Rng.Hash(seed, "basins"));
+        if (worn != null) { Worn = worn; _keep = Math.Clamp(0.6 / (1 + pressure / 8e3), 0.02, 0.6); _least = Math.Clamp(40 * DMath.Pow(pressure / 1e3, 0.6), 20, 3000); if (worn == BodyKind.Ocean) Sea = 0; } R = r; _seed = seed; Icy = icy; var g = new Rng(Rng.Hash(seed, "basins"));
         // the largest ordinary craters are a few percent of the body, at most about 60 km across the rim
-        double big = Math.Min(R * 0.04, 60000); _top = big / 0.3; for (int k = 0; k < Classes; k++) _cell[k] = _top * Math.Pow(Step, k);
+        double big = Math.Min(R * 0.04, 60000); _top = big / 0.3; for (int k = 0; k < Classes; k++) _cell[k] = _top * DMath.Pow(Step, k);
         int nb = (int)g.Int(2, 5); _basins = new (D3, double, double, double, bool)[nb];
         for (int i = 0; i < nb; i++) { var c = new D3(g.Range(-1, 1), g.Range(-1, 1), g.Range(-1, 1)).Norm(); double ang = g.Range(0.12, 0.34), depth = Math.Min(R * 0.003, 6000) * g.Range(0.6, 1.0); _basins[i] = (c, ang, depth, depth * g.Range(0.25, 0.45), g.Chance(70)); }
         _wave0 = Math.Min(R * 0.06, 90000); _octaves = 0; for (double w = _wave0; w >= FinestNoise; w *= 0.5) _octaves++;
@@ -95,7 +95,7 @@ public sealed partial class Terrain
                 if (ox < ax || ox >= ax + L || oy < ay || oy >= ay + L || oz < az || oz >= az + L) continue;   // its spot on the surface has to lie in its own cell
                 double hr = ((hh >> 47) & 255) / 256.0, r = L * (0.07 + 0.23 * hr * hr); if (d2 >= r * r * 2.56) continue;
                 double d = Math.Sqrt(d2) / r, age = ((hh >> 55) & 255) / 256.0; var (depth, rim) = Bowl(r, age); double peak = r > 18000 ? depth * 0.55 * Math.Min(1, (r - 18000) / 15000) : 0, fl = Math.Clamp((r - 3000) / 25000, 0, 1) * 0.5;
-                if (d < 1) { double s = Math.Max(0, (d - fl) / (1 - fl)); h += rim - (depth + rim) * (1 - s * s) + peak * Math.Exp(-d * d * 40); } else h += rim * Sq(1 - (d - 1) / 0.6);
+                if (d < 1) { double s = Math.Max(0, (d - fl) / (1 - fl)); h += rim - (depth + rim) * (1 - s * s) + peak * DMath.Exp(-d * d * 40); } else h += rim * Sq(1 - (d - 1) / 0.6);
                 double young = Math.Max(0, 1 - age * 3.5); if (young > 0) fresh = Math.Max(fresh, young * young * Smooth(1.6, 0.9, d));
             }
         }
@@ -111,7 +111,7 @@ public sealed partial class Terrain
     /// <summary>The ground that weather makes, on top of basins and hills: ranges of mountains cut by valleys, in belts; continents and sea floors; dunes on the low dry plains.</summary>
     double Weathered(D3 p, double detail, double mare)
     {
-        double h = 0, w = R * 0.42; if (Worn == BodyKind.Ocean) { double c = Noise(p.X / w, p.Y / w, p.Z / w, 400) * 1.5 + Noise(p.X / w * 2.3, p.Y / w * 2.3, p.Z / w * 2.3, 401) * 0.7 + Noise(p.X / w * 7, p.Y / w * 7, p.Z / w * 7, 402) * 0.25 + Noise(p.X / w * 31, p.Y / w * 31, p.Z / w * 31, 403) * 0.06 - 0.08; h += LandHigh * Math.Tanh(c * 2.2); mare = 0; }
+        double h = 0, w = R * 0.42; if (Worn == BodyKind.Ocean) { double c = Noise(p.X / w, p.Y / w, p.Z / w, 400) * 1.5 + Noise(p.X / w * 2.3, p.Y / w * 2.3, p.Z / w * 2.3, 401) * 0.7 + Noise(p.X / w * 7, p.Y / w * 7, p.Z / w * 7, 402) * 0.25 + Noise(p.X / w * 31, p.Y / w * 31, p.Z / w * 31, 403) * 0.06 - 0.08; h += LandHigh * DMath.Tanh(c * 2.2); mare = 0; }
         double belt = Noise(p.X / w * 1.9 + 5, p.Y / w * 1.9, p.Z / w * 1.9, 410) + 0.45 * Noise(p.X / w * 6, p.Y / w * 6, p.Z / w * 6, 411), m = Smooth(-0.02, 0.38, belt) * (1 - mare) * (Worn == BodyKind.Ocean ? Smooth(-300, 900, h) : 1);
         if (m > 0)
         {   // ridges: each halving stands on the shoulders of the last, so peaks are sharp and valley floors smooth

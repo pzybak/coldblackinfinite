@@ -129,7 +129,7 @@ public partial class World
             s.ShieldGen = shield; s.Shield = Weaponry.Shield(shield)?.Max ?? 0; s.Cargo["shells"] = 600; if (s.Guns.Contains("rocketpod")) s.Cargo["rockets"] = 8;
             if (kind is "pirate" or "scav") { int k = (int)r.Int(1, kind == "pirate" ? 3 : 2); for (int j = 0; j < k; j++) AddCargo(s, kind == "scav" ? r.Pick(new[] { "scrap", "steel", "wire", "parts" }) : Pirated[r.Int(0, Pirated.Length - 1)], (int)r.Int(2, kind == "scav" ? 8 : 6)); } else { AddCargo(s, "parts", 2); AddCargo(s, "medkit", 2); }
             s.Grid.Fix(s.Cargo, HoldSlots);
-            double ang = (i - (n - 1) / 2.0) * 0.45 + r.Range(-0.15, 0.15), el = r.Range(-0.2, 0.2); var off = (axis * Math.Cos(ang) + a * Math.Sin(ang)) * Math.Cos(el) + b * Math.Sin(el);
+            double ang = (i - (n - 1) / 2.0) * 0.45 + r.Range(-0.15, 0.15), el = r.Range(-0.2, 0.2); var off = (axis * DMath.Cos(ang) + a * DMath.Sin(ang)) * DMath.Cos(el) + b * DMath.Sin(el);
             s.Pos = mark.Pos + off.Norm() * (dist + r.Range(-250, 250) + i * 180); s.Vel = mark.Vel; s.RefVel = mark.RefVel; s.Rot = Quat.Look((mark.Pos - s.Pos).Norm(), D3.Up); s.AngVel = D3.Zero; s.Assist = true;
             s.Ai = new Brain { Skill = skill, Nerve = nerve, Run = r.Range(7, 13), R = new Rng(r.Next()) }; Ships.Add(s); _grav.Remove(s.Id); g.Ships.Add(s.Id);
         }

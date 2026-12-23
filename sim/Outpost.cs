@@ -93,7 +93,7 @@ public partial class StarSystem
         var land = b.Land; D3 best = D3.Up; double score = double.MaxValue, hb = 0;
         for (int t = 0; t < 32; t++)
         {
-            double lat = Math.Asin(r.Range(-0.8, 0.8)), lon = r.Range(-Math.PI, Math.PI); var n = new D3(Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat), Math.Cos(lat) * Math.Cos(lon)); var e1 = n.Perp(); var e2 = n.Cross(e1);
+            double lat = DMath.Asin(r.Range(-0.8, 0.8)), lon = r.Range(-Math.PI, Math.PI); var n = new D3(DMath.Cos(lat) * DMath.Sin(lon), DMath.Sin(lat), DMath.Cos(lat) * DMath.Cos(lon)); var e1 = n.Perp(); var e2 = n.Cross(e1);
             double lo = double.MaxValue, hi = double.MinValue, sum = 0; int c = 0;
             foreach (var (u, v) in Ring) { var m = (n * b.R + (e1 * u + e2 * v) * OutpostFlat).Norm(); double h = land.Height(m, 4); lo = Math.Min(lo, h); hi = Math.Max(hi, h); sum += h; c++; }
             if (land.HasSea && lo < land.Sea + 4) continue; double sc = hi - lo; if (sc < score) { score = sc; best = n; hb = sum / c; }
@@ -101,9 +101,9 @@ public partial class StarSystem
         var id = World.GroundId(b.Id, best, r.Range(0, Math.Tau)); land.Flats.Add((Unpack(id), OutpostFlat, hb)); return id;
     }
     /// <summary>Points round a spot and across it, as multiples of a radius: the ground an outpost would stand on.</summary>
-    static readonly (double, double)[] Ring = Enumerable.Range(0, 12).Select(i => (Math.Cos(i * Math.PI / 6), Math.Sin(i * Math.PI / 6))).Concat(Enumerable.Range(0, 6).Select(i => (0.5 * Math.Cos(i * Math.PI / 3), 0.5 * Math.Sin(i * Math.PI / 3)))).Append((0.0, 0.0)).ToArray();
+    static readonly (double, double)[] Ring = Enumerable.Range(0, 12).Select(i => (DMath.Cos(i * Math.PI / 6), DMath.Sin(i * Math.PI / 6))).Concat(Enumerable.Range(0, 6).Select(i => (0.5 * DMath.Cos(i * Math.PI / 3), 0.5 * DMath.Sin(i * Math.PI / 3)))).Append((0.0, 0.0)).ToArray();
     /// <summary>The unit direction a ground id stands at, in its body's axes.</summary>
-    public static D3 Unpack(string id) { var f = id[1..].Split('_'); double lat = (long.Parse(f[1]) - 1600000) * 1e-6, lon = (long.Parse(f[2]) - 3200000) * 1e-6; return new(Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat), Math.Cos(lat) * Math.Cos(lon)); }
+    public static D3 Unpack(string id) { var f = id[1..].Split('_'); double lat = (long.Parse(f[1]) - 1600000) * 1e-6, lon = (long.Parse(f[2]) - 3200000) * 1e-6; return new(DMath.Cos(lat) * DMath.Sin(lon), DMath.Sin(lat), DMath.Cos(lat) * DMath.Cos(lon)); }
 }
 
 public partial class World

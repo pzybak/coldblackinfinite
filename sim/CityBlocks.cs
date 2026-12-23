@@ -61,7 +61,7 @@ public sealed partial class Terrain
         // the ground under the block, on a three by three grid: buildings stand on the lowest of it under them, and none goes into the sea or onto a slope
         var g = new double[3, 3]; for (int a = 0; a < 3; a++) for (int e = 0; e < 3; e++) g[a, e] = Height(c.Dir(x0 + (x1 - x0) * a / 2, z0 + (z1 - z0) * e / 2), 2);
         double G(double x, double z) { double u = Math.Clamp((x - x0) / (x1 - x0) * 2, 0, 2), v = Math.Clamp((z - z0) / (z1 - z0) * 2, 0, 2); int a = Math.Min(1, (int)u), e = Math.Min(1, (int)v); u -= a; v -= e; return (g[a, e] * (1 - u) + g[a + 1, e] * u) * (1 - v) + (g[a, e + 1] * (1 - u) + g[a + 1, e + 1] * u) * v; }
-        double lift = Math.Clamp(Math.Pow(9.81 / Math.Max(1, c.G), 0.6), 0.5, 2.2), sea = HasSea ? Sea + 1.5 : double.NegativeInfinity; var l = new List<Building>(4);
+        double lift = Math.Clamp(DMath.Pow(9.81 / Math.Max(1, c.G), 0.6), 0.5, 2.2), sea = HasSea ? Sea + 1.5 : double.NegativeInfinity; var l = new List<Building>(4);
         void Put(double bx, double bz, double a, double bb, double h, int kind)
         {
             h = Math.Min(h, cap); double lo = double.MaxValue, hi = double.MinValue; foreach (var (u, v) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1), (0, 0) }) { double q = G(bx + u * a, bz + v * bb); lo = Math.Min(lo, q); hi = Math.Max(hi, q); }
@@ -73,7 +73,7 @@ public sealed partial class Terrain
             Put(cx, cz, w / 2 - 0.5, dd / 2 - 0.5, r.Range(7, 13), 5);
             if (d > 0.85 && cap > c.Tall * 2.5 && r.Chance(14)) { double half = r.Range(22, 30); Put(cx, cz, half, half * r.Range(0.85, 1.15), c.Tall * r.Range(1.6, 2.5), 0); return l.ToArray(); }   // a megatower: a district in one building, standing over all the rest
             int n = r.Chance(55) ? 1 : 2, before = l.Count;
-            for (int k = 0; k < n; k++) { double tx = n == 1 ? cx : x0 + w * (k + 0.5) / 2, half = n == 1 ? r.Range(15, 26) : r.Range(11, 18), h = c.Tall * (0.3 + 0.7 * Math.Pow((d - 0.68) / 0.32, 1.3)) * r.Range(0.45, 1.0); Put(tx + r.Range(-4, 4), cz + r.Range(-6, 6), half, half * r.Range(0.7, 1.25), Math.Max(24, h), r.Chance(65) ? 0 : 1); }
+            for (int k = 0; k < n; k++) { double tx = n == 1 ? cx : x0 + w * (k + 0.5) / 2, half = n == 1 ? r.Range(15, 26) : r.Range(11, 18), h = c.Tall * (0.3 + 0.7 * DMath.Pow((d - 0.68) / 0.32, 1.3)) * r.Range(0.45, 1.0); Put(tx + r.Range(-4, 4), cz + r.Range(-6, 6), half, half * r.Range(0.7, 1.25), Math.Max(24, h), r.Chance(65) ? 0 : 1); }
             if (n == 2 && l.Count == before + 2 && r.Chance(60))
             {   // a sky bridge between the pair, well up
                 var (a, b) = (l[^2], l[^1]); double y = Math.Min(a.Top, b.Top) - r.Range(0.25, 0.55) * Math.Min(a.High, b.High), x0b = a.X + a.A, x1b = b.X - b.A;

@@ -37,7 +37,7 @@ public sealed partial class Galaxy
     Galaxy(ulong world)
     {
         World = world; Seed = Rng.Hash(world, "galaxy"); var r = new Rng(Seed);
-        double a = r.Range(0, Math.Tau), d = r.Range(NearLo, NearHi), z = r.Range(-0.15, 0.15); var at = new D3(Math.Cos(a), z, Math.Sin(a)).Norm() * d;   /* the first neighbour's place, rolled as it always was */
+        double a = r.Range(0, Math.Tau), d = r.Range(NearLo, NearHi), z = r.Range(-0.15, 0.15); var at = new D3(DMath.Cos(a), z, DMath.Sin(a)).Norm() * d;   /* the first neighbour's place, rolled as it always was */
         var ns = SystemSeed(world, Neighbour);
         Shape(); Lay();
         Home = Fixed(StarSystem.Home, world, D3.Zero); Next = Fixed(Neighbour, ns, at); _fixed = new[] { Home, Next };
@@ -85,8 +85,8 @@ public sealed partial class Galaxy
     }
     static int Poisson(ref Rng r, double lam)
     {
-        if (lam < 30) { double l = Math.Exp(-lam), p = r.Unit(); int k = 0; while (p > l) { p *= r.Unit(); k++; } return k; }
-        double g = Math.Sqrt(-2 * Math.Log(1 - r.Unit())) * Math.Cos(Math.Tau * r.Unit()); return Math.Max(0, (int)Math.Round(lam + Math.Sqrt(lam) * g));
+        if (lam < 30) { double l = DMath.Exp(-lam), p = r.Unit(); int k = 0; while (p > l) { p *= r.Unit(); k++; } return k; }
+        double g = Math.Sqrt(-2 * DMath.Log(1 - r.Unit())) * DMath.Cos(Math.Tau * r.Unit()); return Math.Max(0, (int)Math.Round(lam + Math.Sqrt(lam) * g));
     }
     /// <summary>The k-th star of a cube, made from its own hash alone: so the first few of a cube can be made without the rest (the chart does this far out). Null where it would have fallen too close to home or the first neighbour.</summary>
     public Star? Make(int x, int y, int z, int k)
@@ -142,7 +142,7 @@ public static partial class JumpDrive
     /// <summary>Her mass now, tonnes: hull, what is in the hold, and the fuel in her tanks.</summary>
     public static double Mass(Ship s) => s.H.Mass + s.CargoBulk() * CargoTonnes + s.Fuel * FuelTonnes;
     /// <summary>The longest jump, light years, for a ship of this mass.</summary>
-    public static double Range(double mass, double drive = 1) => Reach * drive * Math.Cbrt(RefMass / Math.Max(1, mass));
+    public static double Range(double mass, double drive = 1) => Reach * drive * DMath.Cbrt(RefMass / Math.Max(1, mass));
     /// <summary>Her longest jump now, light years: her mass and her hull's drive.</summary>
     public static double Range(Ship s) => Range(Mass(s), s.Drive);
     /// <summary>Fuel a jump of so many light years burns for her as she is: her mass and her drive's setting.</summary>

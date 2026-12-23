@@ -61,11 +61,11 @@ public partial class StarSystem
         double scale = c switch { Settled.Core => 2.5, Settled.Farming => 1.5, Settled.Industrial => 1, Settled.Mining => 0.35, Settled.Frontier => 0.12, _ => 0 };
         if (scale > 0 && air.Count > 0 && (c != Settled.Frontier || Habitable(air[0]) > 0.3))
         {
-            var t = new Rng(Rng.Hash(s.Seed, "cities")); var cap = air[0]; var towns = new List<(Body b, double pop, string fac)> { (cap, Math.Pow(10, 4.7 + 2.5 * Habitable(cap)) * t.Range(0.7, 1.3) * scale, own0) };
+            var t = new Rng(Rng.Hash(s.Seed, "cities")); var cap = air[0]; var towns = new List<(Body b, double pop, string fac)> { (cap, DMath.Pow(10, 4.7 + 2.5 * Habitable(cap)) * t.Range(0.7, 1.3) * scale, own0) };
             if (c is Settled.Core or Settled.Farming or Settled.Industrial)
             {
                 if (Air.Fit(cap)) towns.Add((cap, towns[0].pop * t.Range(0.15, 0.4), own1));
-                else if (air.Skip(1).FirstOrDefault(b => Habitable(b) > 0.2) is { } w2) towns.Add((w2, Math.Pow(10, 4.7 + 2.5 * Habitable(w2)) * t.Range(0.3, 0.7) * scale, own1));
+                else if (air.Skip(1).FirstOrDefault(b => Habitable(b) > 0.2) is { } w2) towns.Add((w2, DMath.Pow(10, 4.7 + 2.5 * Habitable(w2)) * t.Range(0.3, 0.7) * scale, own1));
             }
             for (int k = 0; k < towns.Count; k++) if (Found(s, towns[k].b, towns[k].pop, k, towns[k].fac, towns[k].fac, ref t) is { } city) { var site = s.Sites[^1]; site.Extra = Leaning(s, c, "City", towns[k].b, false); }
         }
@@ -78,13 +78,13 @@ public partial class StarSystem
         var jit = new double[s.Bodies.Count]; for (int i = 0; i < jit.Length; i++) jit[i] = r.Unit(); var refinery = s.Sites.FirstOrDefault(x => x.Type == "Refinery") is { } rf ? s.Bodies[rf.Body] : null;
         Body pick = type switch
         {
-            "Trade hub" => s.Sites.Any(x => x.Type == "Trade hub" && x.Body == main.Id) ? planets.Where(b => b != main).MinBy(b => Math.Abs(Math.Log(b.Sma / main.Sma))) ?? main : main,
+            "Trade hub" => s.Sites.Any(x => x.Type == "Trade hub" && x.Body == main.Id) ? planets.Where(b => b != main).MinBy(b => Math.Abs(DMath.Log(b.Sma / main.Sma))) ?? main : main,
             "Agri-ring" => planets.OrderBy(b => Math.Abs(b.TempK - 290) + (Air.Giant(b) ? 40 : 0) + (hosts.Contains(b) ? 25 : 0)).First(),
             "Refinery" => planets.OrderByDescending(b => Moons(b) * 2 + (Air.Giant(b) ? 2 : 0) + (b.Landable ? 1 : 0) - hosts.Count(h => h == b) * 2 + jit[b.Id]).First(),
             "Foundry" => refinery ?? main,
             _ => r.Chance(50) && planets.Where(Air.Giant).ToList() is { Count: > 0 } g ? r.Pick(g) : r.Pick(planets),
         };
-        if (hosts.Count(h => h == pick) >= 3) pick = planets.Where(b => hosts.Count(h => h == b) < 3).MinBy(b => Math.Abs(Math.Log(b.Sma / pick.Sma))) ?? pick;
+        if (hosts.Count(h => h == pick) >= 3) pick = planets.Where(b => hosts.Count(h => h == b) < 3).MinBy(b => Math.Abs(DMath.Log(b.Sma / pick.Sma))) ?? pick;
         return pick;
     }
     /// <summary>Moves a site out along its orbit's size until it keeps clear of every other one round the same body (a twentieth of the body's radius between any two) and of the body's moons' orbits.</summary>

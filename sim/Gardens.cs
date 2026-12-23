@@ -53,7 +53,7 @@ public partial class StructureDef
         // ---- outside: the bays like petals round the glass ring, a dome over the court, mirrors spread below to catch the sun
         void Ext(double x0, double x1, double y0, double y1, double z0, double z1) => d.Exterior.Add(new(Box.Of(x0, x1, y0, y1, z0, z1), "station_hull"));
         Ext(-54, -X - 0.4, -8, 14.9, -Z, Z); Ext(X + 0.4, 54, -8, 14.9, -Z, Z); Ext(-18, 18, -8, 14.9, -65, -Z - 0.4); Ext(-18, 18, -8, 14.9, Z + 0.4, 65); Ext(-X - 0.4, X + 0.4, -14, 10.5, -Z - 0.4, Z + 0.4); Ext(-11, 11, 10.5, 21, -11, 11); Ext(-6, 6, 21, 25.5, -6, 6); foreach (var b in d.Berths) d.Exterior.Add(new(b.Place(Box.Of(-13, 13, 14.9, 15, -15, 17)), "station_hull"));
-        Ext(-9, 9, -62, -14, -9, 9); for (int k = 0; k < 8; k++) { double a = Math.Tau * (k + 0.5) / 8; for (int j = 0; j < 5; j++) { double r = 34 + j * 22, y = -50 + j * 5.5, w = 11 + j * 1.6; Ext(Math.Cos(a) * r - w, Math.Cos(a) * r + w, y - 4, y + 4, Math.Sin(a) * r - w, Math.Sin(a) * r + w); } }
+        Ext(-9, 9, -62, -14, -9, 9); for (int k = 0; k < 8; k++) { double a = Math.Tau * (k + 0.5) / 8; for (int j = 0; j < 5; j++) { double r = 34 + j * 22, y = -50 + j * 5.5, w = 11 + j * 1.6; Ext(DMath.Cos(a) * r - w, DMath.Cos(a) * r + w, y - 4, y + 4, DMath.Sin(a) * r - w, DMath.Sin(a) * r + w); } }
         return d;
     }
     public const int GaSteps = 23; public const double GaStair0 = -2.4, GaStair1 = GaStair0 + GaSteps * 0.28, GaLand = GaStair1 + 1.6;

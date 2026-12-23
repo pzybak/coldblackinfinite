@@ -38,7 +38,7 @@ public struct Quat
     public static readonly Quat Identity = new(0, 0, 0, 1);
     public static Quat Axis(D3 axis, double angle)
     {
-        var s = Math.Sin(angle / 2); return new(axis.X * s, axis.Y * s, axis.Z * s, Math.Cos(angle / 2));
+        var s = DMath.Sin(angle / 2); return new(axis.X * s, axis.Y * s, axis.Z * s, DMath.Cos(angle / 2));
     }
     public static Quat operator *(Quat a, Quat b) => new(
         a.W * b.X + a.X * b.W + a.Y * b.Z - a.Z * b.Y,
@@ -65,13 +65,13 @@ public struct Quat
     {
         f = f.Norm(); var q = FromTo(D3.Forward, f); var u = q * D3.Up;
         var want = up - f * up.Dot(f); if (want.Length < 1e-6) return q; want = want.Norm();
-        return (Axis(f, Math.Atan2(u.Cross(want).Dot(f), u.Dot(want))) * q).Norm();
+        return (Axis(f, DMath.Atan2(u.Cross(want).Dot(f), u.Dot(want))) * q).Norm();
     }
     /// <summary>Rotation as axis * angle, angle in (-pi, pi].</summary>
     public D3 ToVec()
     {
         var q = W < 0 ? new Quat(-X, -Y, -Z, -W) : this; var v = new D3(q.X, q.Y, q.Z); var l = v.Length;
-        return l < 1e-9 ? v * 2 : v * (2 * Math.Atan2(l, q.W) / l);
+        return l < 1e-9 ? v * 2 : v * (2 * DMath.Atan2(l, q.W) / l);
     }
     public static Quat FromVec(D3 v) { var l = v.Length; return l < 1e-12 ? Identity : Axis(v / l, l); }
     public static Quat Slerp(Quat a, Quat b, double t) => (a * FromVec((a.Inv() * b).ToVec() * t)).Norm();

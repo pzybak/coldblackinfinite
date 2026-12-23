@@ -56,7 +56,7 @@ public partial class FieldView : SiteView
         const int N = 8; var vs = new List<Vector3>(); var ns = new List<Vector3>(); var cs = new List<Color>(); var ix = new List<int>(); var pt = new Vector3[N + 3, N + 3]; var lo = new float[N + 3, N + 3]; D3[] fx = { new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1) };
         void Cell(D3 f, D3 a, D3 b, double u, double v, double s)
         {
-            D3 At(double x, double y) => (f + a * Math.Tan(x * Math.PI / 4) + b * Math.Tan(y * Math.PI / 4)).Norm(); var mid = At(u + s / 2, v + s / 2); double near = 99; foreach (var m in r.Seams) near = Math.Min(near, (mid - m).Length * r.R - s * r.R * 0.6);
+            D3 At(double x, double y) => (f + a * DMath.Tan(x * Math.PI / 4) + b * DMath.Tan(y * Math.PI / 4)).Norm(); var mid = At(u + s / 2, v + s / 2); double near = 99; foreach (var m in r.Seams) near = Math.Min(near, (mid - m).Length * r.R - s * r.R * 0.6);
             double size = s * Math.PI / 4 * r.R / N, want = Math.Min(0.95, 0.14 + Math.Max(0, near - 1.9) * 0.13); if (size > want && s > 0.005) { double h = s / 2; Cell(f, a, b, u, v, h); Cell(f, a, b, u + h, v, h); Cell(f, a, b, u, v + h, h); Cell(f, a, b, u + h, v + h, h); return; }
             for (int i = 0; i < N + 3; i++) for (int j = 0; j < N + 3; j++) { var d = At(u + s * (i - 1) / N, v + s * (j - 1) / N); pt[i, j] = (d * r.Surface(d, out var l)).V(); lo[i, j] = (float)l; }
             int o = vs.Count; for (int i = 1; i <= N + 1; i++) for (int j = 1; j <= N + 1; j++) { vs.Add(pt[i, j]); ns.Add((pt[i + 1, j] - pt[i - 1, j]).Cross(pt[i, j + 1] - pt[i, j - 1]).Normalized()); cs.Add(new(lo[i, j], 0, 0)); }

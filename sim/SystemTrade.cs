@@ -16,7 +16,7 @@ public partial class Economy
         foreach (var (g, mk, us) in s.Extra)
         {
             if (mk > 0) st.Made[g] = (Make[s.Type].FirstOrDefault(x => x.g == g).perHour + mk) * scale;
-            if (us > 0) st.Used[g] = (Use[s.Type].FirstOrDefault(x => x.g == g).perHour + us) * Math.Pow(scale, 0.4);
+            if (us > 0) st.Used[g] = (Use[s.Type].FirstOrDefault(x => x.g == g).perHour + us) * DMath.Pow(scale, 0.4);
         }
     }
     /// <summary>Whether a station can post an ordinary haul: another station in orbit to take it to, and something it makes that goes by the load.</summary>

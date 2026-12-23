@@ -21,7 +21,7 @@ public static class CrashSite
         // the pieces: the big ones near, the small ones thrown furthest; a few off to the sides
         for (int i = 0; i < Pieces; i++)
         {
-            double t = Math.Pow(r.Unit(), 1.4), z = z0 + 4 + t * (Run - 4), side = (r.Unit() - 0.5) * (Wide + t * 22); int kind = i < 6 ? i % 4 : (int)r.Int(0, 8); if (r.Unit() < 0.15) { z = e.Center.Z + (r.Unit() - 0.5) * e.Size.Z; side = (e.Size.X / 2 + 2 + r.Unit() * 10) * (r.Unit() < 0.5 ? -1 : 1); }
+            double t = DMath.Pow(r.Unit(), 1.4), z = z0 + 4 + t * (Run - 4), side = (r.Unit() - 0.5) * (Wide + t * 22); int kind = i < 6 ? i % 4 : (int)r.Int(0, 8); if (r.Unit() < 0.15) { z = e.Center.Z + (r.Unit() - 0.5) * e.Size.Z; side = (e.Size.X / 2 + 2 + r.Unit() * 10) * (r.Unit() < 0.5 ? -1 : 1); }
             var m = Models.Make("crash_debris", n); foreach (var c in m.GetChildren()) if (c is Node3D c3) c3.Visible = c3.Name == $"deb{kind}";
             float yaw = (float)(r.Unit() * Mathf.Tau), tilt = (float)((r.Unit() - 0.5) * 0.25), sc = (float)(0.7 + r.Unit() * 0.5 * (1 - t));
             m.Transform = new Transform3D(new Basis(Vector3.Up, yaw) * new Basis(Vector3.Right, tilt) * Basis.FromScale(Vector3.One * sc), new((float)side, (float)Ground(side, z) - 0.06f * sc, (float)z));

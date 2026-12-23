@@ -22,14 +22,14 @@ public partial class World
             if (s.Super == Sc.On) { Turn(l.Rot); s.Throttle = l.Throttle; s.ApNote = $"In formation on {l.Name}, supercruise"; return; }   /* riding in her bubble: see Tether */
             if (s.Super == Sc.Charging) { Turn(l.Rot); s.ApNote = "Supercruise charging"; return; }
             if (Lock(s, 1.3) is { } lk) { var n = Nearest(s.Pos, 5200); _apVel = (n != null && GroundOf(n) < 0 ? (s.Pos - SiteNow[n.Id].pos).Norm() : (l.Rot * D3.Forward)) * s.H.Cap; Turn(l.Rot); s.ApNote = $"Clearing mass lock: {lk.name}"; return; }
-            Turn(l.Rot); double off = Math.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(l.Rot * D3.Forward), -1, 1)); s.ApNote = $"Following {l.Name} into supercruise"; if (off < 0.15 && s.ScReady) ToggleSuper(s); return;
+            Turn(l.Rot); double off = DMath.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(l.Rot * D3.Forward), -1, 1)); s.ApNote = $"Following {l.Name} into supercruise"; if (off < 0.15 && s.ScReady) ToggleSuper(s); return;
         }
         if (s.Super == Sc.On) { Turn(Quat.Look(to, up)); if (dist < 30000) { ToggleSuper(s); s.Vel = l.Vel; s.RefVel = l.RefVel; } else s.Throttle = dist > 2e6 ? 1 : 0.1; s.ApNote = $"Supercruise to {l.Name}"; return; }
         if (s.Super == Sc.Charging) { Turn(Quat.Look(to, up)); s.ApNote = "Supercruise charging"; return; }
         if (dist > 60000)
         {
             if (Lock(s, 1.3) is { } lk) { var n = Nearest(s.Pos, 5200); _apVel = (n != null && GroundOf(n) < 0 ? (s.Pos - SiteNow[n.Id].pos).Norm() : to.Norm()) * s.H.Cap; s.ApNote = $"Clearing mass lock: {lk.name}"; return; }
-            Turn(Quat.Look(to, up)); double off = Math.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(to.Norm()), -1, 1)); s.ApNote = $"Aligning on {l.Name}"; if (off < 0.1) { if (s.ScReady) ToggleSuper(s); else Stop("supercruise drive unavailable"); } return;
+            Turn(Quat.Look(to, up)); double off = DMath.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(to.Norm()), -1, 1)); s.ApNote = $"Aligning on {l.Name}"; if (off < 0.1) { if (s.ScReady) ToggleSuper(s); else Stop("supercruise drive unavailable"); } return;
         }
         double v = Math.Min(s.H.Cap, Math.Sqrt(2 * 4 * Math.Max(0, dist - 2))); _apVel = l.Vel - s.RefVel + (dist > 1 ? to / dist * v : D3.Zero);
         Turn(dist > 3000 ? Quat.Look(to, up) : l.Rot); s.ApNote = dist < FollowGap * 2 ? $"In formation on {l.Name}" : $"Closing on {l.Name}, {(dist > 2000 ? $"{dist / 1000:0.0} km" : $"{dist:0} m")}";

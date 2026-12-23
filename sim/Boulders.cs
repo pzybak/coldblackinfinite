@@ -4,7 +4,7 @@ namespace ColdBlack.Sim;
 public readonly record struct Boulder(D3 N, double Ground, double A, double B, double C, double Yaw, double Mid, int Look, double Fresh, double Mare)
 {
     /// <summary>The rock's level axes: along A, and along B.</summary>
-    public (D3 a, D3 b) Axes() { var e1 = N.Perp(); var e2 = N.Cross(e1); return (e1 * Math.Cos(Yaw) + e2 * Math.Sin(Yaw), e2 * Math.Cos(Yaw) - e1 * Math.Sin(Yaw)); }
+    public (D3 a, D3 b) Axes() { var e1 = N.Perp(); var e2 = N.Cross(e1); return (e1 * DMath.Cos(Yaw) + e2 * DMath.Sin(Yaw), e2 * DMath.Cos(Yaw) - e1 * DMath.Sin(Yaw)); }
     public double Wide => Math.Max(A, B);
     /// <summary>Height of its highest point above the mean radius.</summary>
     public double Top => Ground + Mid + C;
@@ -30,14 +30,14 @@ public sealed partial class Terrain
         var (cell, min, max, share) = RockClasses[cls]; long cells = (long)Math.Ceiling(R * Math.PI / 2 / cell); double far2 = reach * reach / (R * R), pad = (reach * 1.5 / R + 1e-12) * 4 / Math.PI; ulong seed = Rng.Hash(_seed, (ulong)cls + 500);   /* a cube's cells shrink to 1 / 1.41 of their size at worst, so reach spans at most that many more */
         for (int f = 0; f < 6; f++)
         {
-            var (fn, fu, fv) = Cube[f]; double z = n.Dot(fn); if (z < 0.5) continue; double a = Math.Atan(n.Dot(fu) / z) * 4 / Math.PI, b = Math.Atan(n.Dot(fv) / z) * 4 / Math.PI; if (Math.Abs(a) > 1 + pad || Math.Abs(b) > 1 + pad) continue;
+            var (fn, fu, fv) = Cube[f]; double z = n.Dot(fn); if (z < 0.5) continue; double a = DMath.Atan(n.Dot(fu) / z) * 4 / Math.PI, b = DMath.Atan(n.Dot(fv) / z) * 4 / Math.PI; if (Math.Abs(a) > 1 + pad || Math.Abs(b) > 1 + pad) continue;
             long x0 = Cell(a - pad), x1 = Cell(a + pad), y0 = Cell(b - pad), y1 = Cell(b + pad); long Cell(double q) => Math.Clamp((long)Math.Floor((q + 1) / 2 * cells), 0, cells - 1);
             for (long x = x0; x <= x1; x++) for (long y = y0; y <= y1; y++)
             {
                 ulong h = Hash(x, y, f, seed); double roll = U(h, 0); if (roll > 0.9) continue; double ca = -1 + 2 * (x + 0.1 + 0.8 * U(h, 13)) / cells, cb = -1 + 2 * (y + 0.1 + 0.8 * U(h, 26)) / cells;
-                var d = (fn + fu * Math.Tan(ca * Math.PI / 4) + fv * Math.Tan(cb * Math.PI / 4)).Norm(); if ((d - n).LengthSq > far2 || Flats.Count > 0 && Levelled(d) || Cities.Count > 0 && Urban(d) > 0.03) continue;
+                var d = (fn + fu * DMath.Tan(ca * Math.PI / 4) + fv * DMath.Tan(cb * Math.PI / 4)).Norm(); if ((d - n).LengthSq > far2 || Flats.Count > 0 && Levelled(d) || Cities.Count > 0 && Urban(d) > 0.03) continue;
                 var s = At(d); var p = d * R; double clump = Noise(p.X / 90, p.Y / 90, p.Z / 90, 300UL + (ulong)cls); if (roll > Math.Min(0.9, share * Math.Max(0.15, 1 + 2.5 * clump) * (1 - 0.3 * s.Mare) + s.Fresh * 0.8)) continue;
-                ulong g = Hash(y, x, f, seed ^ 0x5bd1e995UL); double q = U(g, 0), w = min * Math.Pow(max / min, q * q) / 2 /* most are near the small end */, c = w * (0.5 + 0.35 * U(g, 13));
+                ulong g = Hash(y, x, f, seed ^ 0x5bd1e995UL); double q = U(g, 0), w = min * DMath.Pow(max / min, q * q) / 2 /* most are near the small end */, c = w * (0.5 + 0.35 * U(g, 13));
                 into.Add(new(d, s.H, w, w * (0.65 + 0.35 * U(g, 26)), c, U(g, 39) * Math.Tau, c * (0.45 * U(h, 39) - 0.05), (int)(g >> 52 & 0xFF), s.Fresh, s.Mare));
             }
         }

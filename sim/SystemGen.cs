@@ -73,8 +73,8 @@ public partial class StarSystem
         {
             if (!beltTried && sma > snow * 0.7) { beltTried = true; if (r.Chance(45)) { belts.Add(sma); sma *= r.Range(lo, hi); continue; } }   /* rubble that never made a world, where the giants start */
             bool giant = sma > snow * 0.8 && r.Chance(70) || made == 0 && hotGiant; double me = giant ? r.Int(15, 400) : r.Int(8, 400) / 100.0;
-            double re = giant ? (me > 60 ? r.Int(90, 115) / 10.0 : r.Int(35, 50) / 10.0) : Math.Pow(me, 0.28);
-            double teq = 278 * Math.Pow(k.Lum, 0.25) / Math.Sqrt(sma); bool atm = giant || me > 0.35 && teq < 700;
+            double re = giant ? (me > 60 ? r.Int(90, 115) / 10.0 : r.Int(35, 50) / 10.0) : DMath.Pow(me, 0.28);
+            double teq = 278 * DMath.Pow(k.Lum, 0.25) / Math.Sqrt(sma); bool atm = giant || me > 0.35 && teq < 700;
             if (!giant && (k.Letter == 'M' && sma < hz * 0.7 && r.Chance(25) || k.Dwarf && r.Chance(70))) atm = false;   /* a red dwarf's flares stripped it, or a dying star blew it off */
             var kind = giant ? (me > 60 ? BodyKind.Gas : BodyKind.IceGiant) : teq > 700 ? BodyKind.Lava : teq < 210 ? BodyKind.Ice : atm && me > 0.6 && teq is > 245 and < 310 ? BodyKind.Ocean : atm ? BodyKind.Desert : BodyKind.Rock;
             var b = Planet(ref r, s, kind, me, re, 0, sma * AU, $"{s.Name} {Roman(made + 1)}"); b.TempK = teq; b.Atmosphere = atm; b.Rings = giant && r.Chance(55) || !giant && me > 1.2 && r.Chance(6); s.Bodies.Add(b);
@@ -91,13 +91,13 @@ public partial class StarSystem
     static void Moons(StarSystem s, Body b, bool giant, double me, double teq, double sma, ref Rng r)
     {
         int moons = b.Kind == BodyKind.Gas ? (int)r.Int(2, 5) : b.Kind == BodyKind.IceGiant ? (int)r.Int(1, 3) : me > 0.3 && r.Chance(40) ? (me > 2 && r.Chance(25) ? 2 : 1) : 0;
-        double hill = sma * AU * Math.Cbrt(b.Mu / (3 * s.Bodies[0].Mu));
+        double hill = sma * AU * DMath.Cbrt(b.Mu / (3 * s.Bodies[0].Mu));
         for (int k = 0; k < moons; k++)
         {
             bool big = giant && r.Chance(18); double mm = big ? r.Range(0.03, 0.25) : r.Int(2, 40) / 1000.0, ms = Math.Min(b.R * (giant ? 6 : 28) * (1 + k * 0.8), hill * (0.12 + 0.08 * k)); if (ms < b.R * 4) break;
             bool atm = big && (teq < 210 || mm > 0.1 && teq < 340); var kind = teq > 700 ? BodyKind.Lava : teq < 210 ? BodyKind.Ice : atm && teq is > 245 and < 310 ? BodyKind.Ocean : atm ? BodyKind.Desert : BodyKind.Rock;
             if (kind == BodyKind.Lava) atm = false;
-            var mo = Planet(ref r, s, kind, mm, Math.Pow(mm, 0.3), b.Id, ms, $"{b.Name}{(char)('a' + k)}"); mo.TempK = teq; mo.Atmosphere = atm; s.Bodies.Add(mo);
+            var mo = Planet(ref r, s, kind, mm, DMath.Pow(mm, 0.3), b.Id, ms, $"{b.Name}{(char)('a' + k)}"); mo.TempK = teq; mo.Atmosphere = atm; s.Bodies.Add(mo);
         }
     }
 

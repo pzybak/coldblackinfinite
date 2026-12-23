@@ -90,8 +90,8 @@ public partial class World
             for (int i = 1; i < Sys.Bodies.Count && clear; i++) { var b = Sys.Bodies[i]; double d = (BodyNow[i] - at).Length; if (d < b.R + ScFloorOf(i) * 4 || b.Mu / (d * d) > JumpDrive.Well * 0.5) clear = false; }
             foreach (var x in Sys.Sites) if (clear && SiteNow.TryGetValue(x.Id, out var sp) && (sp.pos - at).Length < 2e6) clear = false;
             if (!clear) continue;
-            var n = (n0 - at.Norm() * n0.Dot(at.Norm())).Norm(); double incl = Math.Acos(Math.Clamp(n.Y, -1, 1)), si = Math.Sin(incl), lan = si < 1e-9 ? 0 : Math.Atan2(n.X / si, n.Z / si); double cl = Math.Cos(lan), sl = Math.Sin(lan), ci = Math.Cos(incl);
-            var e1 = new D3(cl, 0, -sl); var e2 = new D3(-ci * sl, si, -ci * cl); double R = at.Length, M = Math.Atan2(at.Dot(e2), at.Dot(e1)), mean = Math.Sqrt(sun.Mu / (R * R * R));
+            var n = (n0 - at.Norm() * n0.Dot(at.Norm())).Norm(); double incl = DMath.Acos(Math.Clamp(n.Y, -1, 1)), si = DMath.Sin(incl), lan = si < 1e-9 ? 0 : DMath.Atan2(n.X / si, n.Z / si); double cl = DMath.Cos(lan), sl = DMath.Sin(lan), ci = DMath.Cos(incl);
+            var e1 = new D3(cl, 0, -sl); var e2 = new D3(-ci * sl, si, -ci * cl); double R = at.Length, M = DMath.Atan2(at.Dot(e2), at.Dot(e1)), mean = Math.Sqrt(sun.Mu / (R * R * R));
             double m0 = (M - mean * Now) % Math.Tau; if (m0 < 0) m0 += Math.Tau; return (at, incl, lan, m0, R);
         }
         return null;

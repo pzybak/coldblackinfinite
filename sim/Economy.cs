@@ -75,7 +75,7 @@ public partial class StationState
     public double Ratio(string g) => Stock.GetValueOrDefault(g) / Math.Max(1, Target.GetValueOrDefault(g));
     /// <summary>Local mid price. Scarcity raises it, glut lowers it; there is no global price list.</summary>
     public double Mid(string g) => MidAt(g, Stock.GetValueOrDefault(g));
-    double MidAt(string g, double stock) => Items.Get(g).Price * Math.Clamp(Math.Pow(1 / Math.Max(0.02, stock / Math.Max(1, Target.GetValueOrDefault(g))), 0.45), 0.4, 3.2);
+    double MidAt(string g, double stock) => Items.Get(g).Price * Math.Clamp(DMath.Pow(1 / Math.Max(0.02, stock / Math.Max(1, Target.GetValueOrDefault(g))), 0.45), 0.4, 3.2);
     public int Ask(string g) => (int)Math.Ceiling(Mid(g) * 1.04); public int Bid(string g) => Target.ContainsKey(g) ? (int)(Mid(g) * 0.94) : 0;
     /// <summary>What a load fetches, unit by unit: each one sold fills the shelf a little and makes the next worth less. Without this a hold full of anything sold at the price of the first, wherever shelves were bare.</summary>
     public long SellValue(string g, int n) { if (!Target.ContainsKey(g)) return 0; long sum = 0; double s0 = Stock.GetValueOrDefault(g); for (int k = 0; k < n; k++) sum += (int)(MidAt(g, s0 + k) * 0.94); return sum; }
@@ -156,7 +156,7 @@ public partial class Economy
     /// <param name="scale">how much more than an orbital station a place trades: a city's port, by its people</param>
     public void Shelve(StationState st, string type, double scale = 1)
     {
-            foreach (var (g, n) in Make[type]) st.Made.TryAdd(g, n * scale); foreach (var (g, n) in Use[type]) st.Used.TryAdd(g, n * Math.Pow(scale, 0.4));   /* a big city makes most of what it needs on its own ground: what it takes from orbit grows slowly with it */
+            foreach (var (g, n) in Make[type]) st.Made.TryAdd(g, n * scale); foreach (var (g, n) in Use[type]) st.Used.TryAdd(g, n * DMath.Pow(scale, 0.4));   /* a big city makes most of what it needs on its own ground: what it takes from orbit grows slowly with it */
             foreach (var g in Stocked.Concat(st.Made.Keys).Concat(st.Used.Keys).Concat(Deals[type]).Distinct())
             {
                 if (st.Target.ContainsKey(g)) { if (st.Target[g] < Least.GetValueOrDefault(g)) st.Target[g] = Least[g]; continue; }
@@ -173,7 +173,7 @@ public partial class Economy
     /// <summary>One minute of economy, or several in one step when a sleeping system catches up (by the same rules: nothing comes back faster than it would have). Production needs its inputs: a factory starved of steel makes fewer machines.</summary>
     public void Tick(StarSystem sys, double now, int minutes = 1)
     {
-        double h = minutes / 60.0, relax = minutes == 1 ? 0.002 : 1 - Math.Pow(0.998, minutes); Landing?.Invoke(this, sys, now); List<Trader>? gone = null;
+        double h = minutes / 60.0, relax = minutes == 1 ? 0.002 : 1 - DMath.Pow(0.998, minutes); Landing?.Invoke(this, sys, now); List<Trader>? gone = null;
         foreach (var s in Stations)
         {
             double fed = s.Used.Count == 0 ? 1 : s.Used.Average(u => Math.Min(1, s.Stock[u.Key] / Math.Max(1, u.Value * 2)));
@@ -196,7 +196,7 @@ public partial class Economy
                     if (!spare.TryGetValue(g, out var sp)) continue; var (have, a) = sp;
                     int q = (int)Math.Min(Math.Min(t.Hold * 4 / Items.Get(g).Bulk, have * 0.4), t.Credits / a); if (q < 1) continue;
                     double coming = d.Stock[g] + inb.GetValueOrDefault(g); q = Math.Min(q, (int)(d.Target[g] * 2 - coming)); if (q < 1) continue;  // no more than they can use
-                    double sold = coming + q * 0.5, p = Items.Get(g).Price * Math.Clamp(Math.Pow(d.Target[g] / Math.Max(1, sold), 0.45), 0.4, 3.2) * 0.94;
+                    double sold = coming + q * 0.5, p = Items.Get(g).Price * Math.Clamp(DMath.Pow(d.Target[g] / Math.Max(1, sold), 0.45), 0.4, 3.2) * 0.94;
                     double gain = (p - a) * q; if (gain <= 25) continue; gain *= 1 + 8 * Math.Max(0, 1 - sold / d.Target[g] * 2);  // stations with empty shelves pay a bonus on arrival, so small essentials get carried too
                     if (gain > best) { best = gain; good = g; dest = d.Id; qty = q; }
                 }

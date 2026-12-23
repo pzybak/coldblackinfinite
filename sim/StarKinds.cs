@@ -16,7 +16,7 @@ public sealed record StarKind(string Class, double Mass, double Radius, double T
     /// <summary>A star like ours, for anything that needs one.</summary>
     public static readonly StarKind Sun = Rolled(1);
     /// <summary>The kind of a star whose system rolled its own mass, as the home system and the first neighbour do: the generator's own rules (luminosity as mass to the 3.5, temperature 5772 K times mass to the 0.54, radius as mass to the 0.8).</summary>
-    public static StarKind Rolled(double m) { double t = 5772 * Math.Pow(m, 0.54); return new(Spectral(t) + " V", m, Math.Pow(m, 0.8), t, Math.Pow(m, 3.5)); }
+    public static StarKind Rolled(double m) { double t = 5772 * DMath.Pow(m, 0.54); return new(Spectral(t) + " V", m, DMath.Pow(m, 0.8), t, DMath.Pow(m, 3.5)); }
 
     /// <summary>The main sequence: mass, temperature, radius, luminosity, in suns and kelvin. Between the rows it is read off on a log scale.</summary>
     static readonly double[,] Seq =
@@ -28,13 +28,13 @@ public sealed record StarKind(string Class, double Mass, double Radius, double T
     public static StarKind Main(double m)
     {
         int n = Seq.GetLength(0); m = Math.Clamp(m, Seq[0, 0], Seq[n - 1, 0]); int i = 0; while (i < n - 2 && m > Seq[i + 1, 0]) i++;
-        double f = Math.Log(m / Seq[i, 0]) / Math.Log(Seq[i + 1, 0] / Seq[i, 0]); double L(int c) => Math.Exp(Math.Log(Seq[i, c]) * (1 - f) + Math.Log(Seq[i + 1, c]) * f);
+        double f = DMath.Log(m / Seq[i, 0]) / DMath.Log(Seq[i + 1, 0] / Seq[i, 0]); double L(int c) => DMath.Exp(DMath.Log(Seq[i, c]) * (1 - f) + DMath.Log(Seq[i + 1, c]) * f);
         double t = L(1); return new(Spectral(t) + " V", m, L(2), t, L(3));
     }
     /// <summary>A giant of this mass, temperature and radius: luminosity from its size and heat.</summary>
-    public static StarKind GiantOf(double m, double t, double r) => new(Spectral(t) + " III", m, r, t, r * r * Math.Pow(t / 5772, 4));
+    public static StarKind GiantOf(double m, double t, double r) => new(Spectral(t) + " III", m, r, t, r * r * DMath.Pow(t / 5772, 4));
     /// <summary>A white dwarf of this mass and temperature, about the size of a world.</summary>
-    public static StarKind DwarfOf(double m, double t) { double r = 0.0125 / Math.Cbrt(m / 0.6); return new(t > 12000 ? "DA" : t > 7500 ? "DB" : "DC", m, r, t, r * r * Math.Pow(t / 5772, 4)); }
+    public static StarKind DwarfOf(double m, double t) { double r = 0.0125 / DMath.Cbrt(m / 0.6); return new(t > 12000 ? "DA" : t > 7500 ? "DB" : "DC", m, r, t, r * r * DMath.Pow(t / 5772, 4)); }
 
     /// <summary>The shares of the kinds, per thousand stars: mostly small red stars, as in the real sky, with a few bright ones. Bright young stars (O, B, A) gather in the spiral arms, giants in the old core.</summary>
     public const int PerM = 620, PerK = 150, PerG = 90, PerF = 50, PerA = 20, PerB = 5, PerWd = 55, PerGiant = 10;
@@ -60,7 +60,7 @@ public sealed record StarKind(string Class, double Mass, double Radius, double T
     public static uint Blackbody(double t)
     {
         double k = Math.Clamp(t, 1000, 40000) / 100, r, g, b;
-        r = k <= 66 ? 255 : 329.7 * Math.Pow(k - 60, -0.1332); g = k <= 66 ? 99.47 * Math.Log(k) - 161.12 : 288.12 * Math.Pow(k - 60, -0.0755); b = k >= 66 ? 255 : k <= 19 ? 0 : 138.52 * Math.Log(k - 10) - 305.04;
+        r = k <= 66 ? 255 : 329.7 * DMath.Pow(k - 60, -0.1332); g = k <= 66 ? 99.47 * DMath.Log(k) - 161.12 : 288.12 * DMath.Pow(k - 60, -0.0755); b = k >= 66 ? 255 : k <= 19 ? 0 : 138.52 * DMath.Log(k - 10) - 305.04;
         double m = Math.Max(r, Math.Max(g, b)) / 255; uint C(double v) => (uint)Math.Clamp(v / m, 0, 255); return C(r) << 16 | C(g) << 8 | C(b);
     }
 }

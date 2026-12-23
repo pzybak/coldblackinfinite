@@ -63,7 +63,7 @@ public partial class ShipBus(World w, Ship s, Computer_ c) : IBus
                 var t = s.Rot.Inv() * (w.TargetPos(s) - s.Pos); var v = s.Rot.Inv() * (s.Vel - s.RefVel);
                 return r switch
                 {
-                    1 => U(t.Length / 1000), 2 => U(Math.Min(t.Length, 32000)), 3 => S(Math.Atan2(t.X, -t.Z) * 573), 4 => S(Math.Atan2(t.Y, Math.Sqrt(t.X * t.X + t.Z * t.Z)) * 573), 5 => S((s.Super == Sc.On ? s.ScSpeed : v.Length) * 10), 6 => S(v.X * 10), 7 => S(v.Y * 10), 8 => S(v.Z * 10),
+                    1 => U(t.Length / 1000), 2 => U(Math.Min(t.Length, 32000)), 3 => S(DMath.Atan2(t.X, -t.Z) * 573), 4 => S(DMath.Atan2(t.Y, Math.Sqrt(t.X * t.X + t.Z * t.Z)) * 573), 5 => S((s.Super == Sc.On ? s.ScSpeed : v.Length) * 10), 6 => S(v.X * 10), 7 => S(v.Y * 10), 8 => S(v.Z * 10),
                     9 => (ushort)s.Super, 10 => (ushort)(s.Dock == DockState.Docked ? 1 : 0), 12 => S(t.X), 13 => S(t.Y), 14 => S(t.Z), 15 => S(t.X * 10), 16 => S(t.Y * 10), 17 => S(t.Z * 10), 18 => (ushort)Math.Max(0, w.Targets().FindIndex(x => x.id == s.Target)), 19 => (ushort)w.Targets().Count, _ => 0
                 };
             case "flight": return r switch { 0 => S(s.Throttle * 1000), 6 => (ushort)(s.Assist ? 1 : 0), 7 => (ushort)s.Autopilot, 9 => (ushort)(s.CpuControl ? 1 : 0), _ => 0 };

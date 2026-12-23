@@ -109,7 +109,7 @@ public sealed class Replica
     {
         if (Stage != Step.Playing) return; m = Orders.Rounded(m); if (fly != null) fly = Orders.Rounded(fly); _seq++; _pending.Add((_seq, m, fly)); if (_pending.Count > 180) _pending.RemoveAt(0);
         int n = Math.Min(_pending.Count, 12); _w.Clear(); _w.Byte((byte)Msg.Input); _w.UInt(_pending[^n].seq); _w.Byte((byte)n); for (int i = _pending.Count - n; i < _pending.Count; i++) { Orders.Controls(_w, _pending[i].m); _w.Bool(_pending[i].f != null); if (_pending[i].f is { } f) Orders.Stick(_w, f); } _wire.Send(_seal!.Close(_w.Span, 1), false);
-        Apply(m, fly); W.Follow(P); Remember(_seq); Slip *= Math.Exp(-World.Dt * 11); if (Slip.LengthSq < 1e-8) Slip = D3.Zero;
+        Apply(m, fly); W.Follow(P); Remember(_seq); Slip *= DMath.Exp(-World.Dt * 11); if (Slip.LengthSq < 1e-8) Slip = D3.Zero;
         // everybody else is drawn a little in the past, between two places the server really put them
         double server = W.Now - _pending.Count * World.Dt; foreach (var (id, o) in _others)
         {

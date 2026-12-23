@@ -74,7 +74,7 @@ public partial class GroundView : Node3D
         _traffic.Sync(body, camL, rel, rot, _w.Now); _people.Sync(body, camL, rel, rot, _w.Now); _signs.Sync(body, camL, rel, rot); _street.Sync(body, camL, rel, rot); _front.Sync(body, camL, rel, rot); _roof.Sync(body, camL, rel, rot); _domes.Sync(body, camL, rel, rot); _city.Front(_front.GlobalPosition, _front.Live ? (float)FrontView.Reach : 0); { float nt = (float)Math.Clamp((0.1 - camL.Norm().Dot(_sunL)) / 0.2, 0, 1); _city.Light(_sky, nt); _traffic.Light(_sky, nt); _people.Light(_sky, nt); _street.Light(nt); _front.Light(nt); } Busy = _want.Count + _running + _rocks.Busy + _city.Busy;
         for (int k = 0; k < ApplyPerFrame && _done.TryDequeue(out var j); k++) Apply(j);
         // scale: the far ground is pulled in toward the eye so that it ends inside the depth range, and everything else in the sky is pushed out behind it
-        double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, Math.Pow(body.R + _t.Relief, 2) - rin * rin)); double squeeze = far > FarFit ? (FarFit - Near) / (far - Near) : 1; Squeeze = squeeze;
+        double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, DMath.Pow(body.R + _t.Relief, 2) - rin * rin)); double squeeze = far > FarFit ? (FarFit - Near) / (far - Near) : 1; Squeeze = squeeze;
         _space.Behind = ready ? (float)Behind : 0; var cpd = new D3(cp.X, cp.Y, cp.Z); Shown = 0; _mat.SetShaderParameter(Sn.Of("near"), (float)Near); _mat.SetShaderParameter(Sn.Of("squeeze"), (float)squeeze); _mat.SetShaderParameter(Sn.Of("eye_sun"), SpaceView.EyeSun); _mat.SetShaderParameter(Sn.Of("night"), (float)Math.Clamp((0.1 - camL.Norm().Dot(_sunL)) / 0.2, 0, 1)); if (_seas.TryGetValue(_body, out var sea)) { sea.SetShaderParameter(Sn.Of("near"), (float)Near); sea.SetShaderParameter(Sn.Of("squeeze"), (float)squeeze); sea.SetShaderParameter(Sn.Of("eye_sun"), SpaceView.EyeSun); }
         foreach (var p in _live) if (p.Mesh != null && p.Mesh.M.Visible)
         {   /* each chunk placed by its own factor, from its far edge, and the shader moves each vertex to the same squeeze: true size within Near, so things standing on the ground are not hidden behind ground drawn nearer than it is */
@@ -128,7 +128,7 @@ public partial class GroundView : Node3D
     // ------------------------------------------------------------------ building a chunk, on a worker thread
     static readonly (D3 n, D3 u, D3 v)[] Faces = { (D3.Right, D3.Up, new(0, 0, 1)), (-D3.Right, new(0, 0, 1), D3.Up), (D3.Up, new(0, 0, 1), D3.Right), (-D3.Up, D3.Right, new(0, 0, 1)), (new(0, 0, 1), D3.Right, D3.Up), (new(0, 0, -1), D3.Up, D3.Right) };
     /// <summary>Unit direction at face coordinates a, b in [-1, 1]; the tangent warp spreads the cube's cells evenly over the sphere.</summary>
-    static D3 Dir(int f, double a, double b) { var (n, u, v) = Faces[f]; return (n + u * Math.Tan(a * Math.PI / 4) + v * Math.Tan(b * Math.PI / 4)).Norm(); }
+    static D3 Dir(int f, double a, double b) { var (n, u, v) = Faces[f]; return (n + u * DMath.Tan(a * Math.PI / 4) + v * DMath.Tan(b * Math.PI / 4)).Norm(); }
     static readonly int[] Index = MakeIndex();
     const int G = Seg + 1, Rim = 4 * Seg;
     static int[] MakeIndex()
@@ -229,7 +229,7 @@ public partial class GroundView : Node3D
     {
         var t = b.Land; double texel = b.R * Math.PI / MapH; var h = new double[MapW * MapH]; var sp = new Terrain.Spot[MapW * MapH]; var tone = new double[MapW * MapH];
         static D3 At(int x, int y) => At2(x, y);
-        static D3 At2(double x, double y) { double th = (y + 0.5) / MapH * Math.PI, ph = ((x + 0.5) / MapW - 0.5) * 2 * Math.PI; return new(Math.Sin(th) * Math.Sin(ph), Math.Cos(th), Math.Sin(th) * Math.Cos(ph)); }
+        static D3 At2(double x, double y) { double th = (y + 0.5) / MapH * Math.PI, ph = ((x + 0.5) / MapW - 0.5) * 2 * Math.PI; return new(DMath.Sin(th) * DMath.Sin(ph), DMath.Cos(th), DMath.Sin(th) * DMath.Cos(ph)); }
         System.Threading.Tasks.Parallel.For(0, MapH, y => { for (int x = 0; x < MapW; x++) { var d = At(x, y); var s = t.At(d, texel * 2.5); sp[y * MapW + x] = s; h[y * MapW + x] = Math.Max(s.H, t.Sea); tone[y * MapW + x] = t.Tone(d, texel); } });
         var ca = new byte[MapW * MapH * 4]; var cn = new byte[MapW * MapH * 4];
         System.Threading.Tasks.Parallel.For(0, MapH, y =>

@@ -32,7 +32,7 @@ public partial class World
         var l = new List<Place>(); var b = Sys.Bodies[i]; if (!b.Landable) return l; long cells = Cells(b); double pad = (reach * 1.5 / b.R + 1e-12) * 4 / Math.PI, far2 = reach * reach / (b.R * b.R);
         for (int f = 0; f < 6; f++)
         {
-            var (fn, fu, fv) = Faces[f]; double z = n.Dot(fn); if (z < 0.5) continue; double a = Math.Atan(n.Dot(fu) / z) * 4 / Math.PI, c = Math.Atan(n.Dot(fv) / z) * 4 / Math.PI; if (Math.Abs(a) > 1 + pad || Math.Abs(c) > 1 + pad) continue;
+            var (fn, fu, fv) = Faces[f]; double z = n.Dot(fn); if (z < 0.5) continue; double a = DMath.Atan(n.Dot(fu) / z) * 4 / Math.PI, c = DMath.Atan(n.Dot(fv) / z) * 4 / Math.PI; if (Math.Abs(a) > 1 + pad || Math.Abs(c) > 1 + pad) continue;
             long Cell(double q) => Math.Clamp((long)Math.Floor((q + 1) / 2 * cells), 0, cells - 1);
             for (long x = Cell(a - pad); x <= Cell(a + pad); x++) for (long y = Cell(c - pad); y <= Cell(c + pad); y++) if (PlaceIn(i, f, x, y) is { } p && (p.N - n).LengthSq < far2 && !l.Contains(p)) l.Add(p);
         }
@@ -45,8 +45,8 @@ public partial class World
         bool crash = false; if (r.Unit() < PlaceShare) { crash = r.Unit() < CrashShare;
             for (int k = 0; k < 4 && pl == null; k++)
             {
-                double ca = -1 + 2 * (x + r.Range(0.12, 0.88)) / cells, cb = -1 + 2 * (y + r.Range(0.12, 0.88)) / cells; var n = (fn + fu * Math.Tan(ca * Math.PI / 4) + fv * Math.Tan(cb * Math.PI / 4)).Norm(); double yaw = r.Range(-Math.PI, Math.PI);
-                if (t.Cities.Count > 0 && t.Urban(n) > 0 || t.HasSea && t.Height(n, 50) < t.Sea + 6 || Math.Acos(Math.Clamp(t.Normal(n, 25, 2).Dot(n), -1, 1)) > 0.16) continue;   /* dry and fairly flat */
+                double ca = -1 + 2 * (x + r.Range(0.12, 0.88)) / cells, cb = -1 + 2 * (y + r.Range(0.12, 0.88)) / cells; var n = (fn + fu * DMath.Tan(ca * Math.PI / 4) + fv * DMath.Tan(cb * Math.PI / 4)).Norm(); double yaw = r.Range(-Math.PI, Math.PI);
+                if (t.Cities.Count > 0 && t.Urban(n) > 0 || t.HasSea && t.Height(n, 50) < t.Sea + 6 || DMath.Acos(Math.Clamp(t.Normal(n, 25, 2).Dot(n), -1, 1)) > 0.16) continue;   /* dry and fairly flat */
                 var id = InSystem(GroundId(i, n, yaw), Sys.Id); var g = Spot(id); if (g == null) break; var q = new Rng(Rng.Hash(h, "name"));
                 if (crash && Lying(g, StructureDef.WreckOf(id)) is { } lift) { id = Raised(id, lift); pl = new() { Id = id, Kind = "crash", Body = i, N = g.Origin.Norm(), Seed = h, Name = $"Derelict: {StarSystem.Lost[q.Int(0, StarSystem.Lost.Length - 1)]}" }; pl.Site = new() { Id = id, Name = pl.Name, Type = "Crash site", Def = "wreck", Body = i, Seed = h }; break; }
                 pl = new() { Id = id, Kind = "outcrop", Body = i, N = g.Origin.Norm(), Seed = h }; pl.Name = $"Outcrop {StarSystem.Word(ref q)}-{q.Int(100, 999)}"; pl.Site = new() { Id = id, Name = pl.Name, Type = "Outcrop", Def = pl.Kind, Body = i, Seed = h };
@@ -57,7 +57,7 @@ public partial class World
     public Place? PlaceOf(string id)
     {
         if (!IsGround(id)) return null; if (_places.TryGetValue(id, out var p)) return p; if (Spot(id) is not { } g) return null; var n = g.Origin.Norm(); var b = Sys.Bodies[g.Body]; long cells = Cells(b); Place? hit = null;
-        for (int f = 0; f < 6 && hit == null; f++) { var (fn, fu, fv) = Faces[f]; double z = n.Dot(fn); if (z < 0.5) continue; double a = Math.Atan(n.Dot(fu) / z) * 4 / Math.PI, c = Math.Atan(n.Dot(fv) / z) * 4 / Math.PI; if (Math.Abs(a) > 1 || Math.Abs(c) > 1) continue; long x = Math.Clamp((long)Math.Floor((a + 1) / 2 * cells), 0, cells - 1), y = Math.Clamp((long)Math.Floor((c + 1) / 2 * cells), 0, cells - 1); if (PlaceIn(g.Body, f, x, y) is { } q && q.Id == id) hit = q; }
+        for (int f = 0; f < 6 && hit == null; f++) { var (fn, fu, fv) = Faces[f]; double z = n.Dot(fn); if (z < 0.5) continue; double a = DMath.Atan(n.Dot(fu) / z) * 4 / Math.PI, c = DMath.Atan(n.Dot(fv) / z) * 4 / Math.PI; if (Math.Abs(a) > 1 || Math.Abs(c) > 1) continue; long x = Math.Clamp((long)Math.Floor((a + 1) / 2 * cells), 0, cells - 1), y = Math.Clamp((long)Math.Floor((c + 1) / 2 * cells), 0, cells - 1); if (PlaceIn(g.Body, f, x, y) is { } q && q.Id == id) hit = q; }
         if (_places.Count > 20000) _places.Clear(); return _places[id] = hit;
     }
     /// <summary>What is laid out in a place's frame: its rocks and seams.</summary>
@@ -82,11 +82,11 @@ public partial class World
         var d = new StructureDef { Id = "outcrop" }; var g = Spot(pl.Id)!; var r = new Rng(Rng.Hash(pl.Seed, "outcrop")); var mix = new Rng(Rng.Hash((ulong)Sys.Bodies[pl.Body].Seed, "ores")); bool air = Sys.Bodies[pl.Body].SurfaceP > 0; double copper = air ? mix.Range(0.2, 0.35) : mix.Range(0.2, 0.5), rare = air ? mix.Range(0.4, 0.7) : mix.Range(0.06, 0.3);   /* water and weather laid down richer ore where there is air: worth the long way down */ double ext = 0; int n = (int)r.Int(2, 5);
         for (int i = 0; i < n; i++)
         {
-            double R = i == 0 ? r.Range(5, 8.5) : r.Range(2.8, 6), a = r.Range(0, Math.Tau), at = i == 0 ? 0 : r.Range(9, 26); double x = Math.Cos(a) * at, z = Math.Sin(a) * at; if (d.Rocks.Any(k => new D3(k.Pos.X - x, 0, k.Pos.Z - z).Length < k.R + R * 0.6)) continue;
+            double R = i == 0 ? r.Range(5, 8.5) : r.Range(2.8, 6), a = r.Range(0, Math.Tau), at = i == 0 ? 0 : r.Range(9, 26); double x = DMath.Cos(a) * at, z = DMath.Sin(a) * at; if (d.Rocks.Any(k => new D3(k.Pos.X - x, 0, k.Pos.Z - z).Length < k.R + R * 0.6)) continue;
             int seed = (int)r.Int(0, 99999); double tall = new Rock(D3.Zero, R, seed).Surface(D3.Up); var rock = new Rock(new D3(x, LocalGround(g, x, z) - tall * r.Range(0.2, 0.4), z), R, seed);   /* its top stands 60 to 80% of its height out of the ground */ d.Rocks.Add(rock); ext = Math.Max(ext, at + R); int want = (int)r.Int(2, 4);
             for (int k = 0, got = 0; k < (i == 0 ? 90 : 30) && got < want; k++)
             {
-                double az = r.Range(0, Math.Tau), want0 = r.Range(0.5, 1.5), sy = 0.3; D3 nd = D3.Up; for (int it = 0; it < 4; it++) { nd = new D3(Math.Cos(az) * Math.Sqrt(1 - sy * sy), sy, Math.Sin(az) * Math.Sqrt(1 - sy * sy)); var q = rock.Pos + nd * rock.Surface(nd); sy = Math.Clamp((LocalGround(g, q.X, q.Z) + want0 - rock.Pos.Y) / rock.Surface(nd), 0, 0.95); }   /* the height on its side within reach of somebody standing */
+                double az = r.Range(0, Math.Tau), want0 = r.Range(0.5, 1.5), sy = 0.3; D3 nd = D3.Up; for (int it = 0; it < 4; it++) { nd = new D3(DMath.Cos(az) * Math.Sqrt(1 - sy * sy), sy, DMath.Sin(az) * Math.Sqrt(1 - sy * sy)); var q = rock.Pos + nd * rock.Surface(nd); sy = Math.Clamp((LocalGround(g, q.X, q.Z) + want0 - rock.Pos.Y) / rock.Surface(nd), 0, 0.95); }   /* the height on its side within reach of somebody standing */
                 var p = rock.Pos + nd * rock.Surface(nd); double up = p.Y - LocalGround(g, p.X, p.Z); if (up is < 0.3 or > 1.9 || rock.Seams.Any(s => (s - nd).Length * R < 5)) continue;
                 double roll = r.Unit(); int kind = roll < rare ? 2 : roll < rare + copper ? 1 : 0; rock.Seam(nd); var o = rock.Normal(nd); d.Fixtures.Add(new($"ore{i}_{k}", Fx.Ore, kind, Box.At(rock.Pos + nd * rock.Surface(nd) + o * 0.25, 1.7, 1.7, 1.7), o, "", d.Rocks.Count - 1)); got++;
             }

@@ -39,7 +39,7 @@ public partial class World
         if (!IsGround(id) || GroundSys(id) != Sys.Id) return null; /* another system's ground means nothing here */ if (_spots.TryGetValue(id, out var g)) return g; var f = id[1..].Split('_'); if (f[0].IndexOf(':') is >= 0 and var cc) f[0] = f[0][(cc + 1)..]; static bool L(string s, out long v) => long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
         long hc = HOff; if (f.Length == 5 && L(f[4], out hc)) f = f[..4];
         if (f.Length == 4 && int.TryParse(f[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) && i > 0 && i < Sys.Bodies.Count && Sys.Bodies[i].Landable && L(f[1], out var la) && L(f[2], out var lo) && L(f[3], out var ya))
-        { double lat = (la - LatOff) * 1e-6, lon = (lo - LonOff) * 1e-6; var n = new D3(Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat), Math.Cos(lat) * Math.Cos(lon)); var b = Sys.Bodies[i]; g = new(i, n * (b.R + b.Land.Height(n) + (hc - HOff) * 0.01), Tangent(n, (ya - YawOff) * 1e-3)); }
+        { double lat = (la - LatOff) * 1e-6, lon = (lo - LonOff) * 1e-6; var n = new D3(DMath.Cos(lat) * DMath.Sin(lon), DMath.Sin(lat), DMath.Cos(lat) * DMath.Cos(lon)); var b = Sys.Bodies[i]; g = new(i, n * (b.R + b.Land.Height(n) + (hc - HOff) * 0.01), Tangent(n, (ya - YawOff) * 1e-3)); }
         if (_spots.Count > 4096) _spots.Clear(); return _spots[id] = g;
     }
     /// <summary>Axes on the ground at a direction from the body's centre: Y up, -Z north turned by a heading.</summary>
@@ -47,12 +47,12 @@ public partial class World
     /// <summary>The id of the ground frame at a direction from body i's centre (in its own axes), headed so that -Z points along heading (also in its axes).</summary>
     public static string GroundId(int i, D3 n, D3 heading)
     {
-        n = n.Norm(); var l = Tangent(n, 0).Inv() * heading; return GroundId(i, n, l.X * l.X + l.Z * l.Z < 1e-9 ? 0 : Math.Atan2(-l.X, -l.Z));
+        n = n.Norm(); var l = Tangent(n, 0).Inv() * heading; return GroundId(i, n, l.X * l.X + l.Z * l.Z < 1e-9 ? 0 : DMath.Atan2(-l.X, -l.Z));
     }
     /// <summary>The same, headed by an angle (radians) from north.</summary>
     public static string GroundId(int i, D3 n, double yaw)
     {
-        n = n.Norm(); return FormattableString.Invariant($"@{i}_{(long)Math.Round(Math.Asin(Math.Clamp(n.Y, -1, 1)) * 1e6) + LatOff}_{(long)Math.Round(Math.Atan2(n.X, n.Z) * 1e6) + LonOff}_{(long)Math.Round(yaw * 1e3) + YawOff}");
+        n = n.Norm(); return FormattableString.Invariant($"@{i}_{(long)Math.Round(DMath.Asin(Math.Clamp(n.Y, -1, 1)) * 1e6) + LatOff}_{(long)Math.Round(DMath.Atan2(n.X, n.Z) * 1e6) + LonOff}_{(long)Math.Round(yaw * 1e3) + YawOff}");
     }
     /// <summary>Where a ground frame is and how it moves, now or at the end of this tick: the same four things FramePose gives for a ship or a site. Its turn is the body's spin, in its own axes.</summary>
     public (D3 pos, D3 vel, Quat rot, D3 ang) GroundPose(GroundSpot g, bool next = false)
@@ -88,7 +88,7 @@ public partial class World
     }
     static int IdNum(string id) { int n = 0; foreach (var ch in id) if (char.IsAsciiDigit(ch)) n = n * 10 + ch - 48; return n; }
     /// <summary>How far the gear's springs are pressed in, m: they settle with a small bounce after touchdown.</summary>
-    public static double Sag(Ship s) => !s.Landed ? 0 : s.LandT > 6 ? SagRest : SagRest * (1 - Math.Exp(-4 * s.LandT) * Math.Cos(9 * s.LandT));
+    public static double Sag(Ship s) => !s.Landed ? 0 : s.LandT > 6 ? SagRest : SagRest * (1 - DMath.Exp(-4 * s.LandT) * DMath.Cos(9 * s.LandT));
 
     // ------------------------------------------------------------------ touching down
     /// <summary>A foot has touched: lands her if the touchdown is gentle, square and on flat enough ground, settling her on the ground under her feet. False if it is a collision instead.</summary>
@@ -98,7 +98,7 @@ public partial class World
         if (sink > LandSink || sink < -0.5 || slide > LandSlide || s.AngVel.Length > 0.35) return false;
         var pts = new D3[feet.Length]; for (int k = 0; k < feet.Length; k++) { var n = inv * (s.Pos + s.Rot * feet[k] - c).Norm(); pts[k] = c + rot * (n * (b.R + b.Land.Solid(n))); }
         var nrm = (feet.Length >= 4 ? (pts[2] - pts[0]).Cross(pts[3] - pts[1]) : (pts[1] - pts[0]).Cross(pts[2] - pts[0])).Norm(); if (nrm.Dot(up) < 0) nrm = -nrm; var sup = s.Rot * D3.Up;
-        static double Deg(double cos) => Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI; if (Deg(nrm.Dot(up)) > LandSlope || Deg(nrm.Dot(sup)) > LandTilt) return false;
+        static double Deg(double cos) => DMath.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI; if (Deg(nrm.Dot(up)) > LandSlope || Deg(nrm.Dot(sup)) > LandTilt) return false;
         // settle: turn her square to the ground under the feet, and set the feet on it
         var q = (Quat.FromTo(sup, nrm) * s.Rot).Norm(); D3 fc = D3.Zero, pc = D3.Zero; for (int k = 0; k < feet.Length; k++) { fc += feet[k]; pc += pts[k]; } fc /= feet.Length; pc /= feet.Length; var pos = s.Pos - nrm * nrm.Dot(s.Pos + q * fc - pc);
         var id = InSystem(GroundId(i, inv * (pos - c), inv * (q * D3.Forward)), Sys.Id); var g = Spot(id)!; var fr = (rot * g.Rot).Norm(); var fp = c + rot * g.Origin;
@@ -149,7 +149,7 @@ public partial class World
     {
         var b = Sys.Bodies[i]; var inv = BodyRot(i, Now).Inv(); var n0 = inv * (pos - BodyNow[i]).Norm(); var e1 = n0.Perp(); var e2 = n0.Cross(e1); var best = n0; double bs = double.MaxValue, bsl = 90; var keep = PlacesNear(i, n0, look + PlaceKeep + 40).Select(q => (q.N, PlaceKeep + PlaceDef(q).Envelope.Size.X / 2)).ToList();
         foreach (var st in Sys.Sites) if (st.Ground != "" && st.Type != "City" && Spot(st.Ground) is { } sg && sg.Body == i) { var sn = (inv * (SiteNow[st.Id].pos - BodyNow[i])).Norm(); double sr = PlaceKeep + DefOf(st).Envelope.Size.Length / 2; if ((sn - n0).Length * b.R < look + sr + 40) keep.Add((sn, sr)); }   /* and clear of a camp: off its roof pad, the point under her is the camp itself */
-        var at = new List<D3>(); for (double r = 0, step = look / 6; r <= look; r += step) for (int k = 0, m = r == 0 ? 1 : 12; k < m; k++) { double a = Math.Tau * k / m; at.Add((n0 * b.R + (e1 * Math.Cos(a) + e2 * Math.Sin(a)) * r).Norm()); }
+        var at = new List<D3>(); for (double r = 0, step = look / 6; r <= look; r += step) for (int k = 0, m = r == 0 ? 1 : 12; k < m; k++) { double a = Math.Tau * k / m; at.Add((n0 * b.R + (e1 * DMath.Cos(a) + e2 * DMath.Sin(a)) * r).Norm()); }
         var city = b.Land.Cities.Count > 0 ? CityAt(i, n0) : null; if (city != null)
         {   // in a city the open ground is where the streets cross, so those are looked at too
             const double P = StarSystem.CityPitch; var (cx, cz) = city.Plane(n0); long ci = (long)Math.Round(cx / P), cj = (long)Math.Round(cz / P); int span = (int)Math.Ceiling(look / P);
@@ -158,7 +158,7 @@ public partial class World
         foreach (var n in at)
         {
             double r = (n - n0).Length * b.R; if (r > look * 1.5 || city != null && city.Plane(n) is var (px, pz) && city.InGrounds(px, pz)) continue;   /* never in a port's grounds */ if (b.Land.HasSea && b.Land.Height(n) < b.Land.Sea + 1 || keep.Any(q => (q.N - n).Length * b.R < q.Item2) || b.Land.Cities.Count > 0 && b.Land.BuildingAt(n, CityClear) > double.NegativeInfinity) continue;   /* in a city: a street or a yard, room for the hull clear of the walls, never a roof */ double sl = 0;
-            foreach (var e in new[] { 10.0, 3.0 }) sl = Math.Max(sl, Math.Acos(Math.Clamp(b.Land.Normal(n, e, 1).Dot(n), -1, 1)) * 180 / Math.PI);
+            foreach (var e in new[] { 10.0, 3.0 }) sl = Math.Max(sl, DMath.Acos(Math.Clamp(b.Land.Normal(n, e, 1).Dot(n), -1, 1)) * 180 / Math.PI);
             double sc = sl + r * 1.2 / look; if (sc >= bs) continue; sc += b.Land.Rubble(n, 12) * 6; /* a metre of boulder where the hull would stand is as bad as six degrees */ if (sc < bs) { bs = sc; best = n; bsl = sl; }
         }
         return (best, bsl);

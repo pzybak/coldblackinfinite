@@ -164,7 +164,7 @@ public partial class Ship
         {
             var r = Rooms[i]; double p = P(i); bool duct = !(i == lk && lockShut) && !Faults.Any(f => f.Kind == "duct" && f.Room == i);
             if (duct && r.Valve > 0.02 && p < 0.998 && Air > 0) { var f = Math.Min(Math.Min(Air, 4 * r.Valve * dt), (1 - p) * V(i)); Mix(r, f, 0); Air -= f; }
-            if (duct && r.Foul > 0 && D("o2gen").Powered) { r.Foul *= Math.Exp(-dt / 90); if (r.Foul < 1e-4) r.Foul = 0; }   // the scrubbers take out what came in from outside
+            if (duct && r.Foul > 0 && D("o2gen").Powered) { r.Foul *= DMath.Exp(-dt / 90); if (r.Foul < 1e-4) r.Foul = 0; }   // the scrubbers take out what came in from outside
             foreach (var f in Faults) if (f.Kind == "breach" && f.Room == i) { double g = (Around - p) * Math.Min(1.2 * f.Sev * dt, V(i) * 0.5); if (g > 0) Mix(r, g, OutFoul ? 1 : 0); else r.Gas += g; }
             if (D("heater").Powered && D("heater").Work > 0 && r.Valve > 0.02 && p > 0.2 && r.Temp < 22) r.Temp += 0.12 * dt;
             if (i == Def.Engine && Fuel > 0 && r.Temp < 24) r.Temp += 0.02 * dt;
@@ -179,9 +179,9 @@ public partial class Ship
         for (int i = 0; i < DoorOpen.Length; i++)
         {
             Flow[i] = 0; if (!DoorOpen[i]) continue; var d = Def.Doors[i]; var a = Rooms[d.A]; double va = V(d.A);
-            if (d.B < 0) { double g = (ExtP * va - a.Gas) * (1 - Math.Exp(-4 * dt)); double of = Dock == DockState.Docked || !OutFoul ? 0 : 1; if (g > 0) Mix(a, g, of); else a.Gas += g; if (ExtP > 0.05) a.Foul += (of - a.Foul) * (1 - Math.Exp(-0.4 * dt)); Flow[i] = -g / dt; continue; }   // through an open door the air outside mixes in, not only what pressure pushes
-            var b = Rooms[d.B]; double vb = V(d.B), eq = (a.Gas + b.Gas) / (va + vb), k = 1 - Math.Exp(-2.5 * dt), m = (a.Gas - eq * va) * k; Flow[i] = m / dt; if (m > 0) { a.Gas -= m; Mix(b, m, a.Foul); } else { b.Gas += m; Mix(a, -m, b.Foul); } if (a.Foul != b.Foul && a.Gas + b.Gas > 1e-6) { double ef = (a.Foul * a.Gas + b.Foul * b.Gas) / (a.Gas + b.Gas), kf = 1 - Math.Exp(-0.3 * dt); a.Foul += (ef - a.Foul) * kf; b.Foul += (ef - b.Foul) * kf; }
-            double t = (a.Temp * va + b.Temp * vb) / (va + vb), kt = 1 - Math.Exp(-0.25 * dt); a.Temp += (t - a.Temp) * kt; b.Temp += (t - b.Temp) * kt;
+            if (d.B < 0) { double g = (ExtP * va - a.Gas) * (1 - DMath.Exp(-4 * dt)); double of = Dock == DockState.Docked || !OutFoul ? 0 : 1; if (g > 0) Mix(a, g, of); else a.Gas += g; if (ExtP > 0.05) a.Foul += (of - a.Foul) * (1 - DMath.Exp(-0.4 * dt)); Flow[i] = -g / dt; continue; }   // through an open door the air outside mixes in, not only what pressure pushes
+            var b = Rooms[d.B]; double vb = V(d.B), eq = (a.Gas + b.Gas) / (va + vb), k = 1 - DMath.Exp(-2.5 * dt), m = (a.Gas - eq * va) * k; Flow[i] = m / dt; if (m > 0) { a.Gas -= m; Mix(b, m, a.Foul); } else { b.Gas += m; Mix(a, -m, b.Foul); } if (a.Foul != b.Foul && a.Gas + b.Gas > 1e-6) { double ef = (a.Foul * a.Gas + b.Foul * b.Gas) / (a.Gas + b.Gas), kf = 1 - DMath.Exp(-0.3 * dt); a.Foul += (ef - a.Foul) * kf; b.Foul += (ef - b.Foul) * kf; }
+            double t = (a.Temp * va + b.Temp * vb) / (va + vb), kt = 1 - DMath.Exp(-0.25 * dt); a.Temp += (t - a.Temp) * kt; b.Temp += (t - b.Temp) * kt;
             if (a.Fire > 0.6 && b.Fire == 0 && P(d.B) > 0.4) b.Fire = 0.1; if (b.Fire > 0.6 && a.Fire == 0 && P(d.A) > 0.4) a.Fire = 0.1;
         }
         if (AirlockPump != 0)

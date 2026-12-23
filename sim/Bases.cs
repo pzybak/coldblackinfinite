@@ -121,11 +121,11 @@ public partial class World
     public (string why, D3 at, int turn, string frame) Siting(Player p, string kit)
     {
         var d = ModuleDef.All.First(x => x.Kit == kit); if (!IsGround(p.Frame) || !p.Walking) return ("set it down on open ground", D3.Zero, 0, p.Frame);
-        var fw = (p.Rot * D3.Forward).With(1, 0); if (fw.Length < 0.1) fw = D3.Forward; fw = fw.Norm(); int turn = ((int)Math.Round(Math.Atan2(-fw.X, -fw.Z) / (Math.PI / 2)) % 4 + 4) % 4;   /* its front to the player */
+        var fw = (p.Rot * D3.Forward).With(1, 0); if (fw.Length < 0.1) fw = D3.Forward; fw = fw.Norm(); int turn = ((int)Math.Round(DMath.Atan2(-fw.X, -fw.Z) / (Math.PI / 2)) % 4 + 4) % 4;   /* its front to the player */
         var m = new Module { Kind = d.Kind, Turn = turn }; var foot = BoxOf(m); double reach = Math.Max(foot.Size.X, foot.Size.Z) / 2 + 1.2; var at = p.Pos + fw * reach; var frame = p.Frame;
         var mine = Modules.Where(o => o.Kind == "core" && Builds(p, o.Owner)).ToList(); var wb = OnBody(p.Frame, at); var near = mine.FirstOrDefault(c => GroundBody(c.Frame) == GroundBody(p.Frame) && BaseOf(c).Any(o => (OnBody(o.Frame, o.Pos) - wb).Length <= LinkReach));
         if (near != null && near.Frame != p.Frame && Spot(near.Frame) is { } hg)   /* the player stands in another ground frame than the base: the module goes in the base's */
-        { frame = near.Frame; at = hg.Rot.Inv() * (wb - hg.Origin); var f2 = (hg.Rot.Inv() * (Spot(p.Frame)!.Rot * fw)).With(1, 0).Norm(); turn = ((int)Math.Round(Math.Atan2(-f2.X, -f2.Z) / (Math.PI / 2)) % 4 + 4) % 4; m.Turn = turn; foot = BoxOf(m); }
+        { frame = near.Frame; at = hg.Rot.Inv() * (wb - hg.Origin); var f2 = (hg.Rot.Inv() * (Spot(p.Frame)!.Rot * fw)).With(1, 0).Norm(); turn = ((int)Math.Round(DMath.Atan2(-f2.X, -f2.Z) / (Math.PI / 2)) % 4 + 4) % 4; m.Turn = turn; foot = BoxOf(m); }
         var (lo, hi) = FootSpan(frame, at, foot.Size);
         if (hi - lo > (d.Kind is "hab" or "pad" ? HabSlope : 0.9)) return ("the ground is too steep here", at, turn, frame);
         if (d.Kind == "icedrill" && Spot(frame) is { } ig && IceIn(ig.Body, (ig.Origin + ig.Rot * at).Norm()) <= 0) return ("there is no ice under this ground", at, turn, frame); at = at.With(1, hi - 0.05); m.Pos = at; m.Frame = frame; var box = BoxOf(m);

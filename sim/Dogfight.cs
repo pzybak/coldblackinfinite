@@ -35,14 +35,14 @@ public partial class World
         var to = foe.Pos - s.Pos; double d = Math.Max(1, to.Length); var dir = to / d; var fv = foe.Vel - s.RefVel;
         if (s.Hull < a.Nerve && a.Mode != Moves.Hold) { a.Mode = Moves.Flee; a.T = 0; a.Off = (-dir + dir.Perp().Norm() * a.R.Range(-0.5, 0.5)).Norm(); s.Stance = Stances.Running; return; }
         var w = Primary(s); double speed = w?.Speed ?? 1200, range = w?.Range ?? 2000; var lead = speed > 0 ? Lead(s.Pos, s.Vel, foe, speed) : dir;
-        if (Now >= a.ErrAt) { a.ErrAt = Now + a.R.Range(0.6, 1.4); var p = dir.Perp().Norm(); var q = dir.Cross(p); double ang = a.R.Range(0, Math.Tau), m = (1 - a.Skill) * 0.035 * a.R.Unit(); a.Err = (p * Math.Cos(ang) + q * Math.Sin(ang)) * m; }
-        var aim = (lead + a.Err).Norm(); var nose = s.Rot * D3.Forward; double off = Math.Acos(Math.Clamp(nose.Dot(lead), -1, 1)), tol = 0.012 + (1 - a.Skill) * 0.035 + Math.Atan2(7, d);
+        if (Now >= a.ErrAt) { a.ErrAt = Now + a.R.Range(0.6, 1.4); var p = dir.Perp().Norm(); var q = dir.Cross(p); double ang = a.R.Range(0, Math.Tau), m = (1 - a.Skill) * 0.035 * a.R.Unit(); a.Err = (p * DMath.Cos(ang) + q * DMath.Sin(ang)) * m; }
+        var aim = (lead + a.Err).Norm(); var nose = s.Rot * D3.Forward; double off = DMath.Acos(Math.Clamp(nose.Dot(lead), -1, 1)), tol = 0.012 + (1 - a.Skill) * 0.035 + DMath.Atan2(7, d);
         bool hit = Now - s.HitAt < 0.25 && s.HitBy != ""; a.Burst -= Dt; if (a.Burst < -a.Gap) { a.Burst = a.R.Range(1.2, 2.2); a.Gap = a.R.Range(0.6, 1.4) * (1.6 - a.Skill); } bool burst = a.Burst > 0;   /* guns fire in bursts, a worse pilot pausing longer between them */
         switch (a.Mode)
         {
             case Moves.Hold:
                 {
-                    if (a.Off.LengthSq < 1) { var p = dir.Perp().Norm(); var q = dir.Cross(p); double ang = a.R.Range(0, Math.Tau); a.Off = (-dir * 0.8 + (p * Math.Cos(ang) + q * Math.Sin(ang)) * 0.6).Norm() * a.R.Range(1200, 1800); }
+                    if (a.Off.LengthSq < 1) { var p = dir.Perp().Norm(); var q = dir.Cross(p); double ang = a.R.Range(0, Math.Tau); a.Off = (-dir * 0.8 + (p * DMath.Cos(ang) + q * DMath.Sin(ang)) * 0.6).Norm() * a.R.Range(1200, 1800); }
                     var goal = foe.Pos + a.Off - s.Pos; Steer(s, dir); Go(s, fv + (goal * 0.2).ClampLen(120)); return;
                 }
             case Moves.Idle: Go(s, fv); Steer(s, dir); return;
@@ -52,7 +52,7 @@ public partial class World
                 {
                     Steer(s, aim, 0.7 + 0.5 * a.Skill); Go(s, fv + dir * Math.Clamp((d - 250) * 0.12, 15, 110));
                     if (d < range && off < tol && burst) a.Fire = true; if (d is > 300 and < 1700 && off < tol * 1.5 && a.R.Unit() < 0.02) a.Alt = true;
-                    if (d < BreakAt + 120 * (1 - a.Skill) || a.T > a.Run) { var p = dir.Perp().Norm(); var q = dir.Cross(p); double ang = a.R.Range(0, Math.Tau); Switch(a, Moves.Extend); a.Off = (-dir * 0.5 + (p * Math.Cos(ang) + q * Math.Sin(ang))).Norm(); }
+                    if (d < BreakAt + 120 * (1 - a.Skill) || a.T > a.Run) { var p = dir.Perp().Norm(); var q = dir.Cross(p); double ang = a.R.Range(0, Math.Tau); Switch(a, Moves.Extend); a.Off = (-dir * 0.5 + (p * DMath.Cos(ang) + q * DMath.Sin(ang))).Norm(); }
                     else if (d > range * 1.15) Switch(a, Moves.Close);
                     else if (hit && a.T > 1.2 && a.R.Unit() < 0.01 + 0.025 * a.Skill) Evade(a, dir);
                     break;
@@ -61,7 +61,7 @@ public partial class World
                 Steer(s, a.Off); Go(s, a.Off * s.H.Cap); if (d > 1300 + 600 * a.Skill || a.T > 7) { Switch(a, Moves.Run); a.Run = a.R.Range(7, 13); } break;
             case Moves.Evade:
                 {
-                    if (Now >= a.JinkAt) { a.JinkAt = Now + a.R.Range(0.4, 0.8); var p = dir.Perp().Norm(); var q = dir.Cross(p); double ang = a.R.Range(0, Math.Tau); a.Jink = p * Math.Cos(ang) + q * Math.Sin(ang); }
+                    if (Now >= a.JinkAt) { a.JinkAt = Now + a.R.Range(0.4, 0.8); var p = dir.Perp().Norm(); var q = dir.Cross(p); double ang = a.R.Range(0, Math.Tau); a.Jink = p * DMath.Cos(ang) + q * DMath.Sin(ang); }
                     Steer(s, (aim + a.Jink * 0.6).Norm()); Go(s, fv + a.Jink * s.H.Cap * 0.7 + dir * 30); if (off < tol && burst) a.Fire = true; if (a.T > 2.4) Switch(a, Moves.Run); break;
                 }
         }

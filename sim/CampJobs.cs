@@ -33,7 +33,7 @@ public partial class World
     public static double BearingDeg(D3 from, D3 to)
     {
         var north = D3.Up - from * from.Y; if (north.Length < 1e-6) north = D3.Forward - from * from.Dot(D3.Forward); north = north.Norm(); var east = north.Cross(from).Norm(); var d = to - from * to.Dot(from);
-        double a = Math.Atan2(d.Dot(east), d.Dot(north)) * 180 / Math.PI; return a < 0 ? a + 360 : a;
+        double a = DMath.Atan2(d.Dot(east), d.Dot(north)) * 180 / Math.PI; return a < 0 ? a + 360 : a;
     }
     public static string Compass(double deg) => new[] { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" }[(int)Math.Round(deg / 45) % 8];
 

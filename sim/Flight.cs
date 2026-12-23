@@ -174,7 +174,7 @@ public partial class World
     int Escort(Ship s)
     {
         int best = -1; double b = 8; for (int i = 0; i < Sys.Bodies.Count; i++) { double r = (BodyNow[i] - s.Pos).Length / Sys.Bodies[i].R; if (r < b) { b = r; best = i; } }
-        return best >= 0 ? best : Enumerable.Range(0, Sys.Bodies.Count).MinBy(i => (BodyNow[i] - s.Pos).Length / Math.Pow(Sys.Bodies[i].Mu, 0.4));
+        return best >= 0 ? best : Enumerable.Range(0, Sys.Bodies.Count).MinBy(i => (BodyNow[i] - s.Pos).Length / DMath.Pow(Sys.Bodies[i].Mu, 0.4));
     }
 
     // ------------------------------------------------------------------ autopilot, the stock firmware
@@ -220,7 +220,7 @@ public partial class World
             }
             for (int i = 0; i < Sys.Bodies.Count; i++) if (Sys.Ref(Sys.Bodies[i]) != s.Target) Round(BodyNow[i] - s.Pos, Sys.Bodies[i].R * 1.3);
             foreach (var x in Sys.Sites) if (x.Id != s.Target && (SiteNow[x.Id].pos - s.Pos).Length < 1e6) Round(SiteNow[x.Id].pos - s.Pos, 6500);
-            double off = Math.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(aim.Norm()), -1, 1)); Turn(Quat.Look(aim, up));
+            double off = DMath.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(aim.Norm()), -1, 1)); Turn(Quat.Look(aim, up));
             if (s.Super == Sc.On) { s.Throttle = off < 0.25 ? 1 : 0.05; s.ApNote = "Supercruise"; return; }
             var lk = s.Super == Sc.Charging ? null : Lock(s, 1.3)?.name;   /* a margin over the floor, so the drive does not start where a dip drops it straight out */
             // leaving a place: out on the side that faces the target, and if the place itself is between the ship and the target, sideways until the line to the target clears it,

@@ -19,7 +19,7 @@ public partial class World
     public D3 SurfaceVel(int i, D3 pos, double t) { var b = Sys.Bodies[i]; var w = Quat.Axis(D3.Right, b.Tilt) * D3.Up * (2 * Math.PI / b.Spin); return Sys.BodyVel(i, t) + w.Cross(pos - Sys.BodyPos(i, t)); }
     /// <summary>How high a body's ground frame reaches: GroundFrame, or if its air pushes the drive's floor higher, past the 1.3 floors the autopilot climbs to before it starts the drive, so flight assist holds her up all the way there (a Pelican on Umborin III's 17 m/s² stopped climbing where the frame ended and fell with it).</summary>
     public static double FrameTop(Body b) => Math.Max(GroundFrame, Floor0(b) * 1.4);
-    static double Floor0(Body b) => b.SurfaceP <= 0 ? ScFloor : b.Landable ? Math.Max(ScFloor, b.ScaleH * Math.Log(Math.Max(1, b.SurfaceP / ThinAir))) : Math.Max(ScFloor, Air.Top(b));
+    static double Floor0(Body b) => b.SurfaceP <= 0 ? ScFloor : b.Landable ? Math.Max(ScFloor, b.ScaleH * DMath.Log(Math.Max(1, b.SurfaceP / ThinAir))) : Math.Max(ScFloor, Air.Top(b));
     /// <summary>The landable body whose ground frame a point is in, or -1.</summary>
     public int Over(D3 pos) { for (int i = 1; i < Sys.Bodies.Count; i++) { var b = Sys.Bodies[i]; if (b.Landable && (BodyNow[i] - pos).Length - b.R < FrameTop(b)) return i; } return -1; }
     /// <summary>How close to a body supercruise may go, above its mean radius.</summary>
@@ -48,7 +48,7 @@ public partial class World
     public (Body body, double alt, double vs, double hs, double slope)? OverGround(Ship s)
     {
         int i = Over(s.Pos); if (i < 0) return null; var b = Sys.Bodies[i]; var d = s.Pos - BodyNow[i]; var up = d.Norm(); var n = BodyRot(i, Now).Inv() * up; double alt = d.Length - b.R - b.Land.Surf(n, 2) + (s.H.Feet.Length > 0 ? s.H.Feet[0].Y * s.GearT : 0);   /* with the gear down, the height of the feet */
-        var v = s.Super == Sc.On ? s.Rot * D3.Forward * s.ScSpeed : s.Vel - SurfaceVel(i, s.Pos, Now); double vs = v.Dot(up); double slope = b.Land.Wet(n) ? 0 : Math.Acos(Math.Clamp(b.Land.Normal(n, Math.Clamp(alt * 0.05, 4, 400), 2).Dot(n), -1, 1)) * 180 / Math.PI;
+        var v = s.Super == Sc.On ? s.Rot * D3.Forward * s.ScSpeed : s.Vel - SurfaceVel(i, s.Pos, Now); double vs = v.Dot(up); double slope = b.Land.Wet(n) ? 0 : DMath.Acos(Math.Clamp(b.Land.Normal(n, Math.Clamp(alt * 0.05, 4, 400), 2).Dot(n), -1, 1)) * 180 / Math.PI;
         return (b, alt, vs, (v - up * vs).Length, slope);
     }
 

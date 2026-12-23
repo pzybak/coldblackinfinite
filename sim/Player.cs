@@ -98,7 +98,7 @@ public partial class World
         bool Aboard(D3 q) => Beside(p.Frame, q) is { } b && b.Def.RoomAt(BayOf(b).In(q) + new D3(0, 0.5, 0)) >= 0;
         bool Floor(D3 q) => Blocked(Box.At(q - new D3(0, 0.15, 0), 0.3, 0.3, 0.3)); bool In(D3 q) => d.RoomAt(q + new D3(0, 0.5, 0)) >= 0;
         if (!d.Envelope.Has(p.Pos) || !p.Walking || Aboard(p.Pos)) return; if (In(p.Pos) && Clear(p.Pos)) return;
-        for (double r = 0.25; In(p.Pos) && r < 8; r += 0.25) for (int i = 0; i < 24; i++) { double a = Math.Tau * i / 24; var q = p.Pos + new D3(Math.Cos(a) * r, 0, Math.Sin(a) * r); if (In(q) && !Aboard(q) && Clear(q) && Floor(q)) { p.Pos = q; p.Vel = D3.Zero; return; } }
+        for (double r = 0.25; In(p.Pos) && r < 8; r += 0.25) for (int i = 0; i < 24; i++) { double a = Math.Tau * i / 24; var q = p.Pos + new D3(DMath.Cos(a) * r, 0, DMath.Sin(a) * r); if (In(q) && !Aboard(q) && Clear(q) && Floor(q)) { p.Pos = q; p.Vel = D3.Zero; return; } }
         p.Pos = d.Clinic; p.Vel = D3.Zero; p.Rot = Quat.Axis(D3.Up, d.ClinicYaw); p.Pitch = 0;
     }
     static Box Body(D3 feet, D3 up, double h) { const double w = 0.28; var a = feet + up * 0.02; var b = feet + up * h; var side = new D3(up.X != 0 ? 0 : w, up.Y != 0 ? 0 : w, up.Z != 0 ? 0 : w); return new(new D3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z)) - side, new D3(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z)) + side); }
@@ -160,7 +160,7 @@ public partial class World
         {   // stand up on the new surface
             var c = p.Walking ? p.Pos + p.Up * 0.9 : p.Pos; var look = p.View * D3.Forward; var feet = c - up * 0.9; for (int k = 0; k < 30 && Blocked(Body(feet, up, 1.1)); k++) feet += up * 0.06;
             if (Blocked(Body(feet, up, 1.1))) stick = false;
-            else { p.Pos = feet; p.Up = up; p.Walking = true; p.Crouched = Blocked(Body(feet, up, 1.75)); var flat = look - up * look.Dot(up); if (flat.Length < 0.05) flat = p.Rot * D3.Up * -Math.Sign(look.Dot(up)); p.Rot = Quat.Look(flat, up); p.Pitch = Math.Asin(Math.Clamp(look.Dot(up), -0.99, 0.99)); }
+            else { p.Pos = feet; p.Up = up; p.Walking = true; p.Crouched = Blocked(Body(feet, up, 1.75)); var flat = look - up * look.Dot(up); if (flat.Length < 0.05) flat = p.Rot * D3.Up * -Math.Sign(look.Dot(up)); p.Rot = Quat.Look(flat, up); p.Pitch = DMath.Asin(Math.Clamp(look.Dot(up), -0.99, 0.99)); }
         }
         if (!stick && p.Walking) { p.Pos += p.Up * 0.9; p.Walking = false; p.Rot = p.View; p.Pitch = 0; p.Grounded = 0; }
         if (p.Walking) Walk(p, i, dt, grav, gee, gb >= 0 && room < 0); else { p.Vel += p.Wind * dt; if (grav && p.Swept > 0) p.Vel += D3.Up * (-9.81 * dt); Float(p, i, dt, ship, room); }

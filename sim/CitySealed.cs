@@ -71,7 +71,7 @@ public partial class Terrain
         for (int q = 0; q < 4; q++)
         {   /* the foot between one doorway and the next, in chords */
             double a0 = q * Math.PI / 2 + g, a1 = (q + 1) * Math.PI / 2 - g; const int N = 10;
-            for (int n = 0; n < N; n++) { double u = a0 + (a1 - a0) * n / N, v = a0 + (a1 - a0) * (n + 1) / N; wall(cx + r * Math.Cos(u), cz + r * Math.Sin(u), cx + r * Math.Cos(v), cz + r * Math.Sin(v), DomeFoot); }
+            for (int n = 0; n < N; n++) { double u = a0 + (a1 - a0) * n / N, v = a0 + (a1 - a0) * (n + 1) / N; wall(cx + r * DMath.Cos(u), cz + r * DMath.Sin(u), cx + r * DMath.Cos(v), cz + r * DMath.Sin(v), DomeFoot); }
         }
     }
     /// <summary>A park's dome: its middle on the plane and its radius, m; or null if block (i, j) is no park.</summary>

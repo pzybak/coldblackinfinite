@@ -46,15 +46,15 @@ public partial class StarSystem
     public readonly List<City> Cities = new();
     public City? CityOf(string siteId) { foreach (var c in Cities) if (c.Id == siteId) return c; return null; }
     /// <summary>How well people could live on a body, 0 to 1: warmth, air to breathe or not, and weight.</summary>
-    public static double Habitable(Body b) { double t = b.SurfaceT - 273.15, ht = Math.Exp(-Sq((t - 15) / 55)), hg = Math.Exp(-Sq((b.SurfaceG - 9.8) / 8)); return ht * hg * (Air.Fit(b) ? 1 : 0.45); static double Sq(double x) => x * x; }
+    public static double Habitable(Body b) { double t = b.SurfaceT - 273.15, ht = DMath.Exp(-Sq((t - 15) / 55)), hg = DMath.Exp(-Sq((b.SurfaceG - 9.8) / 8)); return ht * hg * (Air.Fit(b) ? 1 : 0.45); static double Sq(double x) => x * x; }
     /// <summary>Cities on the worlds with air: the capital on the home world if it can be landed on, else on the best world that can; a second, smaller one on a world people can breathe on. A roll of their own, so nothing else in a system moves.</summary>
     static void PlaceCities(StarSystem s, ulong seed)
     {
         var r = new Rng(Rng.Hash(seed, "cities")); var home = s.Bodies.Where(b => b.Parent == 0 && b.Kind != BodyKind.Star).OrderBy(b => Math.Abs(b.TempK - 280)).FirstOrDefault();
         var worlds = s.Bodies.Where(b => b.Landable && b.SurfaceP > 0 && !Air.Giant(b)).OrderByDescending(b => b == home ? 9 : Habitable(b)).ToList(); if (worlds.Count == 0) return;
-        var cap = worlds[0]; var plan = new List<(Body b, double pop)> { (cap, Math.Pow(10, 4.7 + 2.5 * Habitable(cap)) * r.Range(0.7, 1.3)) };
+        var cap = worlds[0]; var plan = new List<(Body b, double pop)> { (cap, DMath.Pow(10, 4.7 + 2.5 * Habitable(cap)) * r.Range(0.7, 1.3)) };
         if (Air.Fit(cap)) plan.Add((cap, plan[0].pop * r.Range(0.15, 0.4)));
-        else if (worlds.Skip(1).FirstOrDefault(b => Habitable(b) > 0.2) is { } w2) plan.Add((w2, Math.Pow(10, 4.7 + 2.5 * Habitable(w2)) * r.Range(0.3, 0.7)));
+        else if (worlds.Skip(1).FirstOrDefault(b => Habitable(b) > 0.2) is { } w2) plan.Add((w2, DMath.Pow(10, 4.7 + 2.5 * Habitable(w2)) * r.Range(0.3, 0.7)));
         string[] factions = { s.Sites.FirstOrDefault(x => Local(x.Id) == "st0")?.Faction ?? "", s.Sites.FirstOrDefault(x => Local(x.Id) == "st1")?.Faction ?? "" };
         for (int k = 0; k < plan.Count; k++)
         {
@@ -65,9 +65,9 @@ public partial class StarSystem
     /// Named in a power's manner (<see cref="Naming.City"/>), or with the old neutral syllables for none.</summary>
     static City? Found(StarSystem s, Body b, double pop, int k, string faction, string? culture, ref Rng r)
     {
-        var land = b.Land; double reach = 700 * Math.Pow(pop / 1e4, 0.38); if (Spot(s, b, land, reach, ref r) is not var (c, zax, portZ)) return null;
+        var land = b.Land; double reach = 700 * DMath.Pow(pop / 1e4, 0.38); if (Spot(s, b, land, reach, ref r) is not var (c, zax, portZ)) return null;
         var city = new City { Id = s.Ref($"ct{k}"), Body = b.Id, Seed = r.Next(), C = c, Z = zax, X = c.Cross(zax), Pop = pop, Reach = reach, Sealed = !Air.Fit(b), PortZ = portZ, Land = land, G = b.SurfaceG };
-        city.Tall = Math.Clamp((25 + 45 * Math.Log10(pop / 1e4)) * Math.Clamp(Math.Pow(9.81 / b.SurfaceG, 0.6), 0.5, 2.2) * (city.Sealed ? 0.6 : 1), 18, 420); city.Name = culture == null ? Word(ref r) : Naming.City(culture, ref r);
+        city.Tall = Math.Clamp((25 + 45 * DMath.Log10(pop / 1e4)) * Math.Clamp(DMath.Pow(9.81 / b.SurfaceG, 0.6), 0.5, 2.2) * (city.Sealed ? 0.6 : 1), 18, 420); city.Name = culture == null ? Word(ref r) : Naming.City(culture, ref r);
         var port = city.Dir(City.PortX, portZ); var id = World.GroundId(b.Id, port, -zax); double hb = 0; int n = 0; foreach (var (u, v) in Ring) { hb += land.Height(city.Dir(City.PortX + u * PortFlat, portZ + v * PortFlat), 4); n++; } land.Flats.Add((Unpack(id), PortFlat, hb / n));
         land.Cities.Add(city); s.Cities.Add(city);
         s.Sites.Add(new SiteDef { Id = city.Id, Name = $"{city.Name} Port", Type = "City", Def = "station", Body = b.Id, Seed = city.Seed, Ground = id, Faction = faction, Companies = new[] { r.Pick(Companies), r.Pick(Companies), "Sunfall Power" } }); return city;
@@ -80,16 +80,16 @@ public partial class StarSystem
         var camps = s.Sites.Where(x => x.Type == "Outpost" && x.Body == b.Id).Select(x => Unpack(x.Ground)).Concat(land.Cities.Select(x => x.C)).ToList(); (D3, D3, double)? best = null; double score = double.MaxValue;
         for (int t = 0; t < 90; t++)
         {
-            double lat = Math.Asin(r.Range(-0.75, 0.75)), lon = r.Range(-Math.PI, Math.PI); var n = new D3(Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat), Math.Cos(lat) * Math.Cos(lon));
+            double lat = DMath.Asin(r.Range(-0.75, 0.75)), lon = r.Range(-Math.PI, Math.PI); var n = new D3(DMath.Cos(lat) * DMath.Sin(lon), DMath.Sin(lat), DMath.Cos(lat) * DMath.Cos(lon));
             if (camps.Any(q => (q - n).Length * b.R < reach * City.Edge * 2 + 8000)) continue; double h0 = land.Height(n, 30); if (land.HasSea && h0 < land.Sea + 6) continue;
             var e1 = n.Perp(); var e2 = n.Cross(e1); int dry = 0, all = 0; double lo = h0, hi = h0;
-            foreach (var f in new[] { 0.35, 0.7, 1.0 }) for (int a = 0; a < 12; a++) { var m = (n * b.R + (e1 * Math.Cos(a * Math.PI / 6) + e2 * Math.Sin(a * Math.PI / 6)) * reach * f).Norm(); double h = land.Height(m, 30); all++; if (land.HasSea && h < land.Sea + 2) continue; dry++; lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
+            foreach (var f in new[] { 0.35, 0.7, 1.0 }) for (int a = 0; a < 12; a++) { var m = (n * b.R + (e1 * DMath.Cos(a * Math.PI / 6) + e2 * DMath.Sin(a * Math.PI / 6)) * reach * f).Norm(); double h = land.Height(m, 30); all++; if (land.HasSea && h < land.Sea + 2) continue; dry++; lo = Math.Min(lo, h); hi = Math.Max(hi, h); }
             double land_ = dry / (double)all, sc = (hi - lo) / Math.Max(reach, 1) * 400 + Math.Max(0, h0 - (land.HasSea ? land.Sea : lo) - 80) * 0.05;
             if (land.HasSea) { if (land_ < 0.5) continue; sc += land_ > 0.95 ? 30 : 0; }   /* a coast, with land round most of it */
             if (sc >= score) continue;
             for (int a = 0; a < 12; a++)   // the port: out along one of twelve ways, on the flattest dry ground there
             {
-                var dir = e1 * Math.Cos(a * Math.PI / 6) + e2 * Math.Sin(a * Math.PI / 6); double pz = Math.Max(240, Math.Round(reach * 0.6 / CityPitch) * CityPitch); double plo = double.MaxValue, phi = double.MinValue; bool wet = false;
+                var dir = e1 * DMath.Cos(a * Math.PI / 6) + e2 * DMath.Sin(a * Math.PI / 6); double pz = Math.Max(240, Math.Round(reach * 0.6 / CityPitch) * CityPitch); double plo = double.MaxValue, phi = double.MinValue; bool wet = false;
                 foreach (var (u, v) in Ring) { var m = (n * b.R + dir * (pz + v * PortFlat * 1.6) + n.Cross(dir) * u * PortFlat * 1.6).Norm(); double h = land.Height(m, 4); if (land.HasSea && h < land.Sea + 4) wet = true; plo = Math.Min(plo, h); phi = Math.Max(phi, h); }
                 if (wet || phi - plo > 25) continue; double ps = sc + (phi - plo) * 0.5; if (ps < score) { score = ps; best = (n, dir.Norm(), pz); }
             }

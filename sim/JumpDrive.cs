@@ -86,7 +86,7 @@ public partial class World
             Turn(Quat.Look(aim, up)); s.ApNote = s.Jumping == 1 ? s.JumpT >= JumpDrive.Charge && ConvoyOf(s) != null ? "Charged: waiting for the convoy" : "Jump drive charging" : "Clear of the wells";
             if (s.Super == Sc.On) s.Throttle = 0; if (s.Jumping == 0) { if (CantJump(s) is { } why) Stop(why); else ToggleJump(s); } return;
         }
-        var dir = ((s.Pos - BodyNow[well.Value.body]).Norm() + aim * 0.3).Norm(); double off = Math.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(dir), -1, 1)); Turn(Quat.Look(dir, up));
+        var dir = ((s.Pos - BodyNow[well.Value.body]).Norm() + aim * 0.3).Norm(); double off = DMath.Acos(Math.Clamp((s.Rot * D3.Forward).Dot(dir), -1, 1)); Turn(Quat.Look(dir, up));
         if (s.Super == Sc.On) { s.Throttle = off < 0.25 ? 1 : 0.05; s.ApNote = $"Climbing out of the gravity well of {well.Value.name}"; return; }
         if (s.Super == Sc.Charging) { s.ApNote = "Supercruise charging"; return; }
         if (Lock(s, 1.3) is { } lk)

@@ -41,7 +41,7 @@ public partial class World
     /// <summary>A direction knocked off true by up to about sigma radians.</summary>
     D3 Spread(D3 d, double sigma)
     {
-        var a = d.Perp(); var b = d.Cross(a); double r = sigma * Math.Sqrt(-2 * Math.Log(Math.Max(1e-9, _r.Unit()))), t = _r.Unit() * Math.Tau; return (d + (a * Math.Cos(t) + b * Math.Sin(t)) * r).Norm();
+        var a = d.Perp(); var b = d.Cross(a); double r = sigma * Math.Sqrt(-2 * DMath.Log(Math.Max(1e-9, _r.Unit()))), t = _r.Unit() * Math.Tau; return (d + (a * DMath.Cos(t) + b * DMath.Sin(t)) * r).Norm();
     }
 
     /// <summary>Who and what a round meets first. Walls, rock and other people stop it.</summary>

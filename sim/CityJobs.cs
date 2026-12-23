@@ -19,7 +19,7 @@ public partial class World
         for (int tries = 0; tries < 24; tries++)
         {
             double far = Math.Min(CourierFar, city.Reach * 0.8); if (far < CourierNear * 1.5) return false; double d = r.Range(CourierNear, far), a = r.Range(0, Math.Tau);
-            double px = City.PortX + Math.Cos(a) * d, pz = city.PortZ + Math.Sin(a) * d; var (i, j) = Terrain.BlockOf(px, pz); var (x0, x1, z0, z1) = Terrain.BlockAt(i, j);
+            double px = City.PortX + DMath.Cos(a) * d, pz = city.PortZ + DMath.Sin(a) * d; var (i, j) = Terrain.BlockOf(px, pz); var (x0, x1, z0, z1) = Terrain.BlockAt(i, j);
             if (t.Density(city, (x0 + x1) / 2, (z0 + z1) / 2) < 0.12 || city.PortBlock(i, j)) continue;
             var bl = t.Block(city, i, j); if (bl.Length == 0) continue; int side = (int)r.Int(0, 3); const double W = Terrain.Pavement;
             /* the building line of that side, the way along it, and a door somewhere along it with a building behind */

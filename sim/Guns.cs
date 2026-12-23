@@ -274,8 +274,8 @@ public partial class World
     SiteDef Circle(int body, D3 pos, D3 vel)
     {
         double t = _here.BodyAt; var rel = pos - BodyNow[body]; var rv = vel - Sys.BodyVel(body, t); var n = rel.Cross(rv); n = n.Length > 1e-9 * Math.Max(1, rel.Length * rv.Length) ? n.Norm() : D3.Up;
-        double incl = Math.Acos(Math.Clamp(n.Y, -1, 1)), si = Math.Sin(incl), lan = si < 1e-9 ? 0 : Math.Atan2(n.X / si, n.Z / si); double cl = Math.Cos(lan), sl = Math.Sin(lan), ci = Math.Cos(incl);
-        var e1 = new D3(cl, 0, -sl); var e2 = new D3(-ci * sl, si, -ci * cl); double R = Math.Max(1, rel.Length), M = Math.Atan2(rel.Dot(e2), rel.Dot(e1)), mean = Math.Sqrt(Sys.Bodies[body].Mu / (R * R * R));
+        double incl = DMath.Acos(Math.Clamp(n.Y, -1, 1)), si = DMath.Sin(incl), lan = si < 1e-9 ? 0 : DMath.Atan2(n.X / si, n.Z / si); double cl = DMath.Cos(lan), sl = DMath.Sin(lan), ci = DMath.Cos(incl);
+        var e1 = new D3(cl, 0, -sl); var e2 = new D3(-ci * sl, si, -ci * cl); double R = Math.Max(1, rel.Length), M = DMath.Atan2(rel.Dot(e2), rel.Dot(e1)), mean = Math.Sqrt(Sys.Bodies[body].Mu / (R * R * R));
         double m0 = (M - mean * t) % Math.Tau; if (m0 < 0) m0 += Math.Tau; return new SiteDef { Body = body, Sma = R, Incl = incl, Lan = lan, M0 = m0 };
     }
 
@@ -310,7 +310,7 @@ public partial class World
             case "ahead":
                 {
                     if (!s.D("sensors").Powered) break; var nose = s.Rot * D3.Forward; Ship? best = null; double ba = 0.35;
-                    foreach (var x in Contacts(s)) if (x.Kind is "ship" or "distress" or "hostile" or "police" or "wanted" && x.Id != s.Lock && Ship_(x.Id) is { } o && Hittable(o) && Math.Acos(Math.Clamp((o.Pos - s.Pos).Norm().Dot(nose), -1, 1)) is var a && a < ba) { ba = a; best = o; }
+                    foreach (var x in Contacts(s)) if (x.Kind is "ship" or "distress" or "hostile" or "police" or "wanted" && x.Id != s.Lock && Ship_(x.Id) is { } o && Hittable(o) && DMath.Acos(Math.Clamp((o.Pos - s.Pos).Norm().Dot(nose), -1, 1)) is var a && a < ba) { ba = a; best = o; }
                     if (best != null) { s.Lock = best.Id; Say(s, $"Weapons: locked on {best.Name}"); } else if (s.Lock != "") { s.Lock = ""; Say(s, "Weapons: lock released"); }
                     break;
                 }

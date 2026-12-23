@@ -75,7 +75,7 @@ public partial class StructureDef
         Ext(-26, 62, -8, 14.9, -88, 88); Ext(-16, 62, -22, -8, -42, 42); Ext(62, 74, -22, 14.9, -24, 24); foreach (var b in d.Berths) d.Exterior.Add(new(b.Place(Box.Of(-13, 13, 14.9, 15, -15, 17)), "station_hull"));
         Ext(8.5, 15.5, 14.9, 18.4, -80, 80); Ext(27, 65, 14.9, 48, -18, 18); Ext(31, 61, 48, 86, -14, 14); Ext(35.5, 56.5, 86, 118, -9.5, 9.5); Ext(40, 52, 118, 134, -5, 5); Ext(45, 47, 134, 172, -1, 1);
         Ext(2, 46, -50, -22, -22, 22); Ext(9, 39, -92, -50, -14, 14); Ext(16, 32, -122, -92, -7, 7);
-        for (int i = 0; i < 48; i++) { double a = Math.Tau * (i + 0.5) / 48, x = 24 + RingR * Math.Cos(a), z = RingR * Math.Sin(a), w = 4 + 7.8 * Math.Abs(Math.Sin(a)), l = 4 + 7.8 * Math.Abs(Math.Cos(a)); Ext(x - w, x + w, RingY - 5, RingY + 5, z - l, z + l); }
+        for (int i = 0; i < 48; i++) { double a = Math.Tau * (i + 0.5) / 48, x = 24 + RingR * DMath.Cos(a), z = RingR * DMath.Sin(a), w = 4 + 7.8 * Math.Abs(DMath.Sin(a)), l = 4 + 7.8 * Math.Abs(DMath.Cos(a)); Ext(x - w, x + w, RingY - 5, RingY + 5, z - l, z + l); }
         Ext(24 - RingR, 24 + RingR, RingY - 2, RingY + 2, -2, 2); Ext(22, 26, RingY - 2, RingY + 2, -RingR, RingR);
         return d;
     }

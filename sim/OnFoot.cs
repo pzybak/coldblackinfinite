@@ -13,7 +13,7 @@ public partial class World
     D3 Steep(Player p, D3 mv)
     {
         var run = new D3(mv.X, 0, mv.Z); if (run.Length < 1e-6) return mv; mv = RoundRocks(p, mv, run); run = new(mv.X, 0, mv.Z); double l = run.Length; if (l < 1e-6) return mv; double f0 = Floor(p.Frame, p.Pos, false), f1 = Floor(p.Frame, p.Pos + run, false);
-        if (f1 - f0 <= l * Math.Tan(WalkSlope * Math.PI / 180) || f1 < p.Pos.Y - 0.05) return mv; p.Vel = new(0, p.Vel.Y, 0); return new(0, mv.Y, 0);
+        if (f1 - f0 <= l * DMath.Tan(WalkSlope * Math.PI / 180) || f1 < p.Pos.Y - 0.05) return mv; p.Vel = new(0, p.Vel.Y, 0); return new(0, mv.Y, 0);
     }
     /// <summary>The highest rock a person can step onto without jumping, m, and how near its side they can stand.</summary>
     public const double StepUp = 0.35, RockGap = 0.3;
@@ -68,7 +68,7 @@ public partial class World
         if (to == p.Frame || to == "") return; var (fp, fv, fr, fa) = FramePose(p.Frame); var (np, nv, nr, na) = FramePose(to); var inv = nr.Inv(); var wp = fp + fr * p.Pos; var wv = fv + fr * (p.Vel + fa.Cross(p.Pos));
         if (p.Walking && !p.Up.Equals(D3.Up)) { p.Pos += p.Up * 0.9; wp += fr * (p.Up * 0.9); p.Rot = p.View; p.Pitch = 0; p.Walking = false; }
         var look = inv * (fr * (p.View * D3.Forward)); p.Pos = inv * (wp - np); p.Vel = inv * (wv - nv) - na.Cross(p.Pos); p.Frame = to;
-        if (p.Walking) { var flat = new D3(look.X, 0, look.Z); if (flat.Length < 0.05) flat = inv * (fr * (p.Rot * D3.Forward)) with { Y = 0 }; p.Rot = Quat.Look(flat, D3.Up); p.Pitch = Math.Asin(Math.Clamp(look.Y, -0.99, 0.99)); p.Up = D3.Up; }
+        if (p.Walking) { var flat = new D3(look.X, 0, look.Z); if (flat.Length < 0.05) flat = inv * (fr * (p.Rot * D3.Forward)) with { Y = 0 }; p.Rot = Quat.Look(flat, D3.Up); p.Pitch = DMath.Asin(Math.Clamp(look.Y, -0.99, 0.99)); p.Up = D3.Up; }
         else p.Rot = (inv * fr * p.Rot).Norm();
     }
 }

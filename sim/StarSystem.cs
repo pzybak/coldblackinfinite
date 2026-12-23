@@ -54,21 +54,21 @@ public partial class StarSystem
         if (star != null) return Generated(seed, id, star);
         var r = new Rng(Rng.Hash(seed, "system")); var s = new StarSystem { Id = id, Seed = seed, Name = Word(ref r) };
         // star: mass in thousandths of a sun; luminosity ~ M^3.5, radius ~ M^0.8
-        double m = r.Int(350, 1400) / 1000.0, lum = Math.Pow(m, 3.5), tStar = 5772 * Math.Pow(m, 0.54), rad = 6.957e8 * Math.Pow(m, 0.8);
+        double m = r.Int(350, 1400) / 1000.0, lum = DMath.Pow(m, 3.5), tStar = 5772 * DMath.Pow(m, 0.54), rad = 6.957e8 * DMath.Pow(m, 0.8);
         s.Bodies.Add(new() { Id = 0, Name = s.Name, Kind = BodyKind.Star, R = rad, Mu = G * 1.989e30 * m, TempK = tStar, Spin = r.Int(400, 900) * 3600, Seed = (int)r.Int(0, 99999) });
         int n = (int)r.Int(5, 8); double hz = Math.Sqrt(lum), sma = hz * r.Int(280, 420) / 1000.0, snow = 2.7 * hz;
         for (int i = 0; i < n; i++)
         {
             bool giant = sma > snow * 0.8 && r.Chance(70); double me = giant ? r.Int(15, 400) : r.Int(8, 400) / 100.0;
-            double re = giant ? (me > 60 ? r.Int(90, 115) / 10.0 : r.Int(35, 50) / 10.0) : Math.Pow(me, 0.28);
-            double teq = 278 * Math.Pow(lum, 0.25) / Math.Sqrt(sma); bool atm = giant || (me > 0.35 && teq < 700);
+            double re = giant ? (me > 60 ? r.Int(90, 115) / 10.0 : r.Int(35, 50) / 10.0) : DMath.Pow(me, 0.28);
+            double teq = 278 * DMath.Pow(lum, 0.25) / Math.Sqrt(sma); bool atm = giant || (me > 0.35 && teq < 700);
             var kind = giant ? (me > 60 ? BodyKind.Gas : BodyKind.IceGiant) : teq > 700 ? BodyKind.Lava : teq < 210 ? BodyKind.Ice : atm && me > 0.6 && teq is > 245 and < 310 ? BodyKind.Ocean : atm ? BodyKind.Desert : BodyKind.Rock;
             var b = Planet(ref r, s, kind, me, re, 0, sma * AU, $"{s.Name} {Roman(i + 1)}"); b.TempK = teq; b.Atmosphere = atm; b.Rings = giant && r.Chance(55); s.Bodies.Add(b); int pid = b.Id;
             int moons = giant ? (int)r.Int(1, 3) : r.Chance(45) ? 1 : 0;
             for (int k = 0; k < moons; k++)
             {
-                double mm = r.Int(2, 40) / 1000.0, hill = sma * AU * Math.Cbrt(b.Mu / (3 * s.Bodies[0].Mu)), ms = Math.Min(b.R * (giant ? 7 : 28) * (1 + k * 0.9), hill * (0.2 + 0.1 * k));
-                var mo = Planet(ref r, s, teq < 200 ? BodyKind.Ice : BodyKind.Rock, mm, Math.Pow(mm, 0.3), pid, ms, $"{b.Name}{(char)('a' + k)}"); mo.TempK = teq; s.Bodies.Add(mo);
+                double mm = r.Int(2, 40) / 1000.0, hill = sma * AU * DMath.Cbrt(b.Mu / (3 * s.Bodies[0].Mu)), ms = Math.Min(b.R * (giant ? 7 : 28) * (1 + k * 0.9), hill * (0.2 + 0.1 * k));
+                var mo = Planet(ref r, s, teq < 200 ? BodyKind.Ice : BodyKind.Rock, mm, DMath.Pow(mm, 0.3), pid, ms, $"{b.Name}{(char)('a' + k)}"); mo.TempK = teq; s.Bodies.Add(mo);
             }
             sma *= r.Int(148, 205) / 100.0;
         }
@@ -108,9 +108,9 @@ public partial class StarSystem
     // ---- clockwork: position from the time alone ----
     static D3 Orbit(double mu, double sma, double ecc, double incl, double lan, double argp, double m0, double t)
     {
-        double M = (m0 + Math.Sqrt(mu / (sma * sma * sma)) * t) % (2 * Math.PI), E = M; for (int i = 0; i < 6; i++) E -= (E - ecc * Math.Sin(E) - M) / (1 - ecc * Math.Cos(E));
-        double x = sma * (Math.Cos(E) - ecc), y = sma * Math.Sqrt(1 - ecc * ecc) * Math.Sin(E);
-        double ca = Math.Cos(argp), sa = Math.Sin(argp), xp = x * ca - y * sa, yp = x * sa + y * ca, ci = Math.Cos(incl), si = Math.Sin(incl), cl = Math.Cos(lan), sl = Math.Sin(lan);
+        double M = (m0 + Math.Sqrt(mu / (sma * sma * sma)) * t) % (2 * Math.PI), E = M; for (int i = 0; i < 6; i++) E -= (E - ecc * DMath.Sin(E) - M) / (1 - ecc * DMath.Cos(E));
+        double x = sma * (DMath.Cos(E) - ecc), y = sma * Math.Sqrt(1 - ecc * ecc) * DMath.Sin(E);
+        double ca = DMath.Cos(argp), sa = DMath.Sin(argp), xp = x * ca - y * sa, yp = x * sa + y * ca, ci = DMath.Cos(incl), si = DMath.Sin(incl), cl = DMath.Cos(lan), sl = DMath.Sin(lan);
         return new(xp * cl - yp * ci * sl, yp * si, -(xp * sl + yp * ci * cl));
     }
     public D3 BodyPos(int id, double t)
