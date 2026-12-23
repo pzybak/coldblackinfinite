@@ -20,7 +20,7 @@ sealed class Journal(World w, NetServer net, Action<string> say, Action<string> 
                 case "death": if (w.Players.FirstOrDefault(p => p.Id == e.Who) is { } d) say($"{d.Name} died in {Place(d.Frame)}: {d.Cause}"); break;
                 case "crash": if (w.Ship_(e.Who) is { } cs && e.V > 0.2) say($"{cs.Name} ({Who(cs.Owner)}) hit something at {e.V * 25:0} m/s, hull {cs.Hull:0}%"); break;
                 case "chat": if (e.V > 0) { var i = e.Text.IndexOf('\n'); say($"chat  {e.Text[..Math.Max(0, i)]}: {e.Text[(i + 1)..]}"); } break;
-                case "dm": if (e.V > 0 && e.Text.Split('\n', 3) is { Length: 3 } d) say($"dm    {Who(e.Who)} > {d[1]}: {d[2]}"); break;
+                case "dm": if (e.V > 0 && e.Text.Split('\n', 3) is { Length: 3 } dm) say($"dm    {Who(e.Who)} > {dm[1]}: {dm[2]}"); break;
                 case "cheat": say($"cheat  {Who(e.Who)}: {e.Text}"); break;
                 case "title": say($"{Who(e.Who)} paid off the loan"); break;
                 case "msg" when e.V == 0: say($"to {Who(e.Who)}: {e.Text}"); break;
