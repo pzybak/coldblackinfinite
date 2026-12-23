@@ -37,7 +37,8 @@ public partial class StarMapView : Control
         if (U.M.W == null || Size.X < 10) return; _since += d;
         var want = (U.MapAt.X, U.MapAt.Y, U.MapAt.Z, U.MapLy, Size);
         if (_job is { IsCompleted: true } j) { long t0 = MapCost.Start(); _job = null; if (j.IsCompletedSuccessfully) { var f = j.Result; Upload(f); t0 = MapCost.Part("dots upload", t0); if (f.Glow != null) f.GlowT = ImageTexture.CreateFromImage(f.Glow); if (f.Terr != null) f.TerrT = ImageTexture.CreateFromImage(f.Terr); _have = f; _dirty = true; } MapCost.Part("glow textures", t0); }
-        if (_job == null && want != _asked) { _asked = want; var g = G; double x = want.X, y = want.Y, z = want.Z, ly = want.MapLy; var size = Size; _job = Task.Run(() => Make(g, x, y, z, ly, size)); }
+        if (_pending != null) { long t1 = MapCost.Start(); UploadStep(); MapCost.Part("dots upload", t1); }
+        if (_job == null && _pending == null && want != _asked) { _asked = want; var g = G; double x = want.X, y = want.Y, z = want.Z, ly = want.MapLy; var size = Size; _job = Task.Run(() => Make(g, x, y, z, ly, size)); }
         if (_dirty || _since > 0.25) { _dirty = false; _since = 0; QueueRedraw(); }
     }
 

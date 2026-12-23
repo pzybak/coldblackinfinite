@@ -18,7 +18,7 @@ public partial class MapView : Control
     internal D3 C, R, Up_, F; internal double Look; internal Vector2 Mid;
     MapGlobe[] _globes = Array.Empty<MapGlobe>(); internal MapMarks Marks = null!;
     bool _drag; Vector2 _press, _last; double _since; bool _dirty = true;
-    static readonly Dictionary<int, D3[]> Orbits = new();
+    static readonly Dictionary<int, D3[]> Orbits = new(); Vector2[] _pts = new Vector2[129], _dash = new Vector2[2800];   /* kept between frames: a new array a path a frame fed the collector */
 
     public override void _Ready()
     {
@@ -150,15 +150,15 @@ public partial class MapView : Control
             var pc = W.BodyNow[b.Parent]; double rs = b.Sma / Mpp; if (rs < 5 || rs > 3e5) continue; if (near > 0.6 && foc != null && b.Id == foc.Id && b.Parent == 0) continue;   /* the world's own path round the star cuts through its globe close in */
             var q = Scr(pc); if (q.X + rs < -10 || q.X - rs > Size.X + 10 || q.Y + rs < -10 && near < 0.1 || q.Y - rs > Size.Y + 10 && near < 0.1) continue;
             if (!Orbits.TryGetValue(b.Id, out var o)) { double per = Math.Tau * Math.Sqrt(b.Sma * b.Sma * b.Sma / Sys.Bodies[b.Parent].Mu); o = new D3[129]; for (int i = 0; i <= 128; i++) { double t = W.Now + per * i / 128; o[i] = Sys.BodyPos(b.Id, t) - Sys.BodyPos(b.Parent, t); } Orbits[b.Id] = o; }
-            var pts = new Vector2[o.Length]; for (int i = 0; i < o.Length; i++) pts[i] = Scr(pc + o[i]); bool lit = Sys.Ref(b) == sel || foc?.Id == b.Id && near < 0.3;
-            DrawPolyline(pts, lit ? new Color(MapLook.Amber, 0.75f) : MapLook.Orbit, 1, true);
+            if (_pts.Length < o.Length) _pts = new Vector2[o.Length]; var pts = _pts; for (int i = 0; i < o.Length; i++) pts[i] = Scr(pc + o[i]); bool lit = Sys.Ref(b) == sel || foc?.Id == b.Id && near < 0.3;
+            DrawPolyline(pts.AsSpan(0, o.Length), lit ? new Color(MapLook.Amber, 0.75f) : MapLook.Orbit, 1, true);
         }
         // stations' and moons' rings round a world close in: dotted, as the mockup draws them
         if (foc != null) foreach (var s in Sys.Sites) if (s.Body == foc.Id && s.Ground == "" && W.SiteNow.TryGetValue(s.Id, out var sv))
         {
             var rel = sv.pos - W.BodyNow[foc.Id]; double rs = rel.Length / Mpp; if (rs < 8 || rs > 2e5) continue; var n = rel.Cross(sv.vel - Sys.BodyVel(foc.Id, W.Now)).Norm(); if (!n.Finite || n.Length < 0.5) n = D3.Up; var e1 = rel.Norm(); var e2 = n.Cross(e1);
-            int nd = Math.Clamp((int)(rs * Math.Tau / 7), 48, 1400); var dash = new Vector2[nd * 2]; for (int i = 0; i < nd; i++) { double a0 = Math.Tau * i / nd, a1 = a0 + Math.Tau / nd * 0.45; dash[i * 2] = Scr(W.BodyNow[foc.Id] + (e1 * Math.Cos(a0) + e2 * Math.Sin(a0)) * rel.Length); dash[i * 2 + 1] = Scr(W.BodyNow[foc.Id] + (e1 * Math.Cos(a1) + e2 * Math.Sin(a1)) * rel.Length); }
-            DrawMultiline(dash, s.Id == sel ? new Color(MapLook.Amber, 0.6f) : MapLook.Moon, 1);
+            int nd = Math.Clamp((int)(rs * Math.Tau / 7), 48, 1400); if (_dash.Length < nd * 2) _dash = new Vector2[2800]; var dash = _dash; for (int i = 0; i < nd; i++) { double a0 = Math.Tau * i / nd, a1 = a0 + Math.Tau / nd * 0.45; dash[i * 2] = Scr(W.BodyNow[foc.Id] + (e1 * Math.Cos(a0) + e2 * Math.Sin(a0)) * rel.Length); dash[i * 2 + 1] = Scr(W.BodyNow[foc.Id] + (e1 * Math.Cos(a1) + e2 * Math.Sin(a1)) * rel.Length); }
+            DrawMultiline(dash.AsSpan(0, nd * 2), s.Id == sel ? new Color(MapLook.Amber, 0.6f) : MapLook.Moon, 1);
         }
         pt = MapCost.Part("orbits", pt);
         // the star's glow, then the globes big enough to show

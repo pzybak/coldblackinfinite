@@ -9,7 +9,7 @@ public partial class StarMapView
     /// <summary>On the worker: the dots' buffer for the multimesh and the stars to name, for a view <paramref name="px"/> pixels a light year about (cx, cz).</summary>
     static void Bake(Frame f, double cx, double cz, double px)
     {
-        f.Cx = cx; f.Cz = cz; f.Px = px; int n = f.Dots.Count; f.N = n; f.Buf = NextBuf(n * 12); float boost = (float)Math.Clamp(Math.Log2(px / 8), 0, 2.5);
+        f.Cx = cx; f.Cz = cz; f.Px = px; int n = Math.Min(f.Dots.Count, Parts * PartN); f.N = n; f.Buf = NextBuf(n * 12); float boost = (float)Math.Clamp(Math.Log2(px / 8), 0, 2.5);
         for (int i = 0; i < n; i++)
         {
             var ly = f.Dots[i].s.Ly; float d = (float)(Mathf.Clamp(f.R0[i] + boost, 0.9f, 7) * 4.4f / px); var c = f.C[i]; int o = i * 12;
@@ -33,7 +33,7 @@ public partial class StarMapView
     /// <summary>A worker's grid, kept from the last view when it is the same size (only one worker runs at a time).</summary>
     static T[,] Pooled<T>(ref T[,]? a, int w, int h) { if (a == null || a.GetLength(0) != w || a.GetLength(1) != h) a = new T[w, h]; return a; }
     /// <summary>The dots' buffer: two kept in turn, so the one being handed to the multimesh is never the one a worker fills.</summary>
-    static float[] NextBuf(int n) { _bufAt ^= 1; if (_bufs[_bufAt].Length < n) _bufs[_bufAt] = new float[Math.Max(n, 12288 * 12)]; return _bufs[_bufAt]; }
+    static float[] NextBuf(int n) { _bufAt ^= 1; if (_bufs[_bufAt].Length < Parts * PartN * 12) _bufs[_bufAt] = new float[Parts * PartN * 12]; return _bufs[_bufAt]; }
     /// <summary>On the worker: the borders between territories as contour lines (marching squares over each owner's share of the grid, softened twice, so edges run smooth rather than in steps), in light years.</summary>
     static void Borders(Frame f, string[,] own, int gw, int gh)
     {
@@ -63,19 +63,24 @@ public partial class StarMapView
     static readonly (int, int)[][] Cases = { new (int, int)[0], new[] { (3, 0) }, new[] { (0, 1) }, new[] { (3, 1) }, new[] { (1, 2) }, new[] { (3, 0), (1, 2) }, new[] { (0, 2) }, new[] { (3, 2) }, new[] { (2, 3) }, new[] { (0, 2) }, new[] { (0, 1), (2, 3) }, new[] { (1, 2) }, new[] { (1, 3) }, new[] { (0, 1) }, new[] { (3, 0) }, new (int, int)[0] };
 
     // ---- on the main thread
-    MultiMesh? _mmF; Frame? _mmFor; static readonly Dictionary<string, TextLine> Lines = new();
-    /// <summary>Hands a new view's dots to the multimesh, once.</summary>
-    void Upload(Frame f)
+    static readonly Dictionary<string, TextLine> Lines = new();
+    /// <summary>The dots are kept in four parts, each with the view it was made for: a new view's dots go up one part a frame, so no frame carries the whole upload. Every part is drawn where its own stars truly are, so a view half handed over still shows each star in its place.</summary>
+    const int Parts = 4, PartN = 3072; readonly MultiMesh?[] _mmP = new MultiMesh?[Parts]; readonly (double cx, double cz, int n)[] _part = new (double, double, int)[Parts]; Frame? _pending; int _next;
+    /// <summary>Starts handing a new view's dots over.</summary>
+    void Upload(Frame f) { _pending = f; _next = 0; }
+    /// <summary>Hands one part over; called once a frame while one is pending.</summary>
+    void UploadStep()
     {
-        _mmF ??= new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseColors = true, Mesh = new QuadMesh { Size = Vector2.One } }; _mmFor = f;
-        if (_mmF.InstanceCount != f.Buf.Length / 12) _mmF.InstanceCount = f.Buf.Length / 12;   /* the buffers are of one size, so this is seldom made anew */
-        _mmF.VisibleInstanceCount = f.N; if (f.N > 0) RenderingServer.MultimeshSetBuffer(_mmF.GetRid(), f.Buf);
+        if (_pending is not { } f) return; int k = _next++; var mm = _mmP[k] ??= new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseColors = true, Mesh = new QuadMesh { Size = Vector2.One }, InstanceCount = PartN };
+        int n = Math.Clamp(f.N - k * PartN, 0, PartN); _part[k] = (f.Cx, f.Cz, n); mm.VisibleInstanceCount = n; if (n > 0) RenderingServer.MultimeshSetBuffer(mm.GetRid(), f.Buf.AsSpan(k * PartN * 12, PartN * 12));
+        if (_next >= Parts) _pending = null; _dirty = true;
     }
-    /// <summary>Every dot of the view in one call, placed by a transform from the view it was made for to this one.</summary>
+    /// <summary>Every dot of the view, a call for each part, placed by a transform from the view it was made for to this one.</summary>
     void Dots(Frame f, double px)
     {
-        if (_mmFor != f) Upload(f); if (f.N == 0) return; _dot ??= Dot(); var o = Scr(new D3(f.Cx, 0, f.Cz));
-        DrawSetTransform(o, 0, new Vector2((float)px, (float)px)); DrawMultimesh(_mmF!, _dot); DrawSetTransformMatrix(Transform2D.Identity);
+        _dot ??= Dot();
+        for (int k = 0; k < Parts; k++) { if (_mmP[k] is not { } mm || _part[k].n == 0) continue; DrawSetTransform(Scr(new D3(_part[k].cx, 0, _part[k].cz)), 0, new Vector2((float)px, (float)px)); DrawMultimesh(mm, _dot); }
+        DrawSetTransformMatrix(Transform2D.Identity);
     }
     /// <summary>The chosen stars' names, drawn from shaped text kept between frames; only while the view is near the scale they were chosen for.</summary>
     void Names(Frame f, double px, Star here, string sel, double range)
