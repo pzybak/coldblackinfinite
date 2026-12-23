@@ -247,7 +247,7 @@ public partial class World
         }
         Event("hit", t.Id, dmg, $"{lp.X:0.##} {lp.Y:0.##} {lp.Z:0.##} {where} {kind} {shot}");
         if (dmg <= 0 || t.Safe) return; var cause = $"{what} fire from {from?.Name ?? "another ship"}";
-        t.Hull = Math.Max(0, t.Hull - dmg * Weaponry.HullTakes(kind) / Weaponry.ArmourOf(t.Model) * 100); Crime(by, from, t, false);
+        double was = t.Hull; t.Hull = Math.Max(0, t.Hull - dmg * Weaponry.HullTakes(kind) / Weaponry.ArmourOf(t.Model) * 100); Crime(by, from, t, false); if (was >= 25 && t.Hull < 25 && t.Hull > 0 && t.Ai == null) Say(t, "HULL CRITICAL. Suits on");
         if (t.Hull <= 0) { Sink(t, cause, by, from); return; }
         if (_r.Unit() >= Weaponry.Pierce(kind) * (1 + (100 - t.Hull) / 100)) return;   /* worn plating lets more through */
         var (room, a, b) = t.Pierced(lp, ld, dmg, kind, cause, Now, ref _r); if (room < 0) return;
@@ -255,23 +255,24 @@ public partial class World
     }
     static double SegDistW(D3 p, D3 a, D3 b) { var ab = b - a; double l = ab.LengthSq, t = l < 1e-12 ? 0 : Math.Clamp((p - a).Dot(ab) / l, 0, 1); return (a + ab * t - p).Length; }
 
-    /// <summary>A ship's hull is gone: what is left of her hold drifts as wreckage to be picked over, and she is lost with anybody aboard.
-    /// The hooks for what comes later: insurance pays out from here, and salvage of the hull itself.</summary>
-    void Sink(Ship t, string cause, string by, Ship? from)
+    /// <summary>A ship's hull is gone: what is left of her hold drifts as wreckage to be picked over, those aboard in suits drift by it, and her insurance answers (<see cref="Destroy"/>). Lost to the police or a navy, the policy is void.
+    /// The hook for what comes later: salvage of the hull itself.</summary>
+    internal void Sink(Ship t, string cause, string by, Ship? from)
     {
-        if (t.Destroyed || t.Safe) return; Wreckage(t); Crime(by, from, t, true); Destroy(t, "was destroyed by " + char.ToLowerInvariant(cause[0]) + cause[1..]); t.Sunk = Now; t.Lock = ""; t.Shield = 0;
+        if (t.Destroyed || t.Safe) return; Crime(by, from, t, true); Destroy(t, "was destroyed by " + char.ToLowerInvariant(cause[0]) + cause[1..], false, from?.Role is "police" or "navy"); t.Sunk = Now; t.Lock = ""; t.Shield = 0;
         if (Who(by) is { } k && k.Id != t.Owner) Tell(k, $"{t.Name} destroyed");
         if (t.Ai != null) Downed(t, by); else Unmarked(t);   /* sim/Wings.cs */
     }
-    /// <summary>The hold of a ship lost in flight, spread in crates round where she was, as a find on an orbit through that point round whatever she was nearest. Some of it burns with her.</summary>
-    public Find? Wreckage(Ship t)
+    /// <summary>The hold of a ship lost in flight, spread in crates round where she was, as a find on an orbit through that point round whatever she was nearest. Some of it burns with her.
+    /// A player's lasts longer (<see cref="WreckKeep"/>), so its owner can go back for what is left; with nothing left of the hold there is a wreck only if somebody is coming out of her alive (always).</summary>
+    public Find? Wreckage(Ship t, bool always = false)
     {
-        var goods = t.Cargo.Where(kv => kv.Value > 0).Select(kv => (kv.Key, n: (int)Math.Round(kv.Value * _r.Range(0.4, 0.8)))).Where(x => x.n > 0).ToList(); if (goods.Count == 0) return null;
-        int body = Escort(t); var f = new Find { Id = Sys.Ref($"fx{_nextFind++}"), Kind = "pod", Sys = Sys.Id, Born = Now, Ends = Now + 1800 };
+        var goods = t.Cargo.Where(kv => kv.Value > 0).Select(kv => (kv.Key, n: (int)Math.Round(kv.Value * _r.Range(0.4, 0.8)))).Where(x => x.n > 0).ToList(); if (goods.Count == 0 && !always) return null;
+        int body = Escort(t); var f = new Find { Id = Sys.Ref($"fx{_nextFind++}"), Kind = "pod", Sys = Sys.Id, Born = Now, Ends = Now + (IsNpc(t) || t.Ai != null || Who(t.Owner) == null ? 1800 : WreckKeep) };
         f.Site = Circle(body, t.Pos, t.Vel); f.Site.Id = f.Id; f.Site.Name = $"Wreckage: {t.Name}"; f.Site.Type = "Wreckage"; f.Site.Def = "pod"; f.Site.Seed = _r.Next(); Finds.Add(f); Plant(_here, f);
         int crates = 0, total = 0;
         foreach (var (g, n0) in goods) { int n = n0, each = Math.Max(1, (int)(12 / Items.Get(g).Bulk)); while (n > 0 && crates < 16) { int k = Math.Min(each, n); n -= k; total += k; crates++; Lay(new Drop { Id = _nextDrop++, Frame = f.Id, Big = "crate", Items = new() { [g] = k }, Pos = new D3(_r.Range(-4, 4), _r.Range(-2, 2), _r.Range(-4, 4)), Turn = _r.Range(-3, 3), Expires = f.Ends + 600 }); } }
-        f.Need = goods[0].Key; f.Qty = total; return f;
+        f.Need = goods.Count > 0 ? goods[0].Key : ""; f.Qty = total; return f;
     }
     /// <summary>A circular orbit round a body through a point, in the plane the point is moving in: where a find left by a ship can stay near where she was.</summary>
     SiteDef Circle(int body, D3 pos, D3 vel)
@@ -327,14 +328,14 @@ public partial class World
         if (t.What == "weapon")
         {
             var ms = ship.Mounts; if (t.N < 0 || t.N >= ms.Length) return; var old = Weaponry.Weapon(ship.Guns[t.N]);
-            if (t.Id == "") { if (old == null) return; ship.Guns[t.N] = ""; p.Credits += old.Price / 2; Event("cash", p.Id, 1); ship.Note(Now, $"{old.Name} taken off: {ms[t.N].Name}"); return; }
-            var w = Weaponry.Weapon(t.Id); if (w == null || w == old || !Weaponry.Fits(w, ms[t.N]) || !pay(w.Price - (old?.Price ?? 0) / 2)) return; ship.Guns[t.N] = w.Id; ship.Cool[t.N] = 0; ship.Note(Now, $"{w.Name} fitted: {ms[t.N].Name}");
+            if (t.Id == "") { if (old == null) return; ship.Guns[t.N] = ""; p.Credits += old.Price / 2; Spent(ship, -old.Price / 2); Event("cash", p.Id, 1); ship.Note(Now, $"{old.Name} taken off: {ms[t.N].Name}"); return; }
+            var w = Weaponry.Weapon(t.Id); if (w == null || w == old || !Weaponry.Fits(w, ms[t.N]) || !pay(w.Price - (old?.Price ?? 0) / 2)) return; Spent(ship, w.Price - (old?.Price ?? 0) / 2); ship.Guns[t.N] = w.Id; ship.Cool[t.N] = 0; ship.Note(Now, $"{w.Name} fitted: {ms[t.N].Name}");
         }
         else
         {
             var old = ship.Shielding;
-            if (t.Id == "") { if (old == null) return; ship.ShieldGen = ""; ship.Shield = 0; p.Credits += old.Price / 2; Event("cash", p.Id, 1); ship.Note(Now, $"{old.Name} taken out"); return; }
-            var sd = Weaponry.Shield(t.Id); if (sd == null || sd == old || !pay(sd.Price - (old?.Price ?? 0) / 2)) return; ship.ShieldGen = sd.Id; ship.Shield = 0; ship.ShieldQuiet = 99; ship.Note(Now, $"{sd.Name} fitted");
+            if (t.Id == "") { if (old == null) return; ship.ShieldGen = ""; ship.Shield = 0; p.Credits += old.Price / 2; Spent(ship, -old.Price / 2); Event("cash", p.Id, 1); ship.Note(Now, $"{old.Name} taken out"); return; }
+            var sd = Weaponry.Shield(t.Id); if (sd == null || sd == old || !pay(sd.Price - (old?.Price ?? 0) / 2)) return; Spent(ship, sd.Price - (old?.Price ?? 0) / 2); ship.ShieldGen = sd.Id; ship.Shield = 0; ship.ShieldQuiet = 99; ship.Note(Now, $"{sd.Name} fitted");
         }
     }
     /// <summary>A target drone: an unmanned Kestrel with a light shield and a turret its computer works badly, that fires on whoever comes near. For the playtest and the debug console.</summary>

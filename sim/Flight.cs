@@ -306,7 +306,7 @@ public partial class World
 
     void Collide(Ship s, SiteDef? near, double dt)
     {
-        for (int i = 0; i < Sys.Bodies.Count; i++) if (Sys.Bodies[i].Landable) { Ground(s, i); if (s.Destroyed) return; } else if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R * (Air.Giant(Sys.Bodies[i]) ? 0.97 : 1)) { if (s.Safe) { var up = (s.Pos - BodyNext[i]).Norm(); s.Pos = BodyNext[i] + up * (Sys.Bodies[i].R * 1.001); s.Vel = Sys.BodyVel(i, Now) + up * 50; _grav.Remove(s.Id); return; } Destroy(s, $"flew into {Sys.Bodies[i].Name}"); return; }
+        for (int i = 0; i < Sys.Bodies.Count; i++) if (Sys.Bodies[i].Landable) { Ground(s, i); if (s.Destroyed) return; } else if ((s.Pos - BodyNext[i]).Length < Sys.Bodies[i].R * (Air.Giant(Sys.Bodies[i]) ? 0.97 : 1)) { if (s.Safe) { var up = (s.Pos - BodyNext[i]).Norm(); s.Pos = BodyNext[i] + up * (Sys.Bodies[i].R * 1.001); s.Vel = Sys.BodyVel(i, Now) + up * 50; _grav.Remove(s.Id); return; } Destroy(s, $"flew into {Sys.Bodies[i].Name}", true); return; }
         if (near == null) return; var def = DefOf(near); var (pos, vel) = SiteNext[near.Id]; var rot = SiteRot(near); var rp = s.Pos - pos; if (rp.Length > def.Envelope.Size.Length + 400) return;
         var lp = rot.Inv() * rp; var lq = rot.Inv() * s.Rot; var lv = rot.Inv() * (s.Vel - vel);
         // landing on the pad
@@ -343,8 +343,13 @@ public partial class World
         }
         return worst;
     }
-    void Destroy(Ship s, string cause)
+    /// <summary>A ship is lost. In open space what is left of her hold drifts as wreckage, and anybody aboard in a working suit is thrown clear to drift by it until rescued (<see cref="Bail"/>); the rest die with her. Into a world's ground or air (burn) nobody comes out.
+    /// Law: the police or a navy took her, which voids her insurance (<see cref="Lost"/>).</summary>
+    public void Destroy(Ship s, string cause, bool burn = false, bool law = false)
     {
-        if (s.Destroyed || s.Safe || Mirror) return; s.Destroyed = true; s.Note(Now, "Ship lost: " + cause); Event("boom", s.Id, 1); foreach (var p in People.Where(p => p.Frame == s.Id && InShipEnvelope(p)).ToList()) Kill(p, "your ship " + cause);
+        if (s.Destroyed || s.Safe || Mirror) return; var aboard = People.Where(p => p.Frame == s.Id && !p.Dead).ToList(); var wreck = burn ? null : Wreckage(s, aboard.Any(p => !InShipEnvelope(p) || SuitWorks(p) || p.God));
+        s.Destroyed = true; s.Note(Now, "Ship lost: " + cause); Event("boom", s.Id, 1);
+        foreach (var p in aboard) if (wreck != null && (!InShipEnvelope(p) || SuitWorks(p) || p.God)) Bail(p, s, wreck); else if (InShipEnvelope(p)) Kill(p, "your ship " + cause);
+        Lost(s, cause, wreck, law);
     }
 }
