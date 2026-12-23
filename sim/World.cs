@@ -291,7 +291,7 @@ public partial class World
     /// <summary>The current step of the opening, read from state, so nothing can be done in the wrong order.</summary>
     public string Objective(Player p)
     {
-        var s = Mine(p); if (s == null) return "Your ship is gone. A shipyard will issue a replacement against your debt."; var d = p.Loan;
+        var s = Mine(p); if (s == null) return p.Policies.FirstOrDefault(x => x.Lost >= 0 && !x.Void) is { } cl ? $"Your ship is gone. She was insured: at any credit office, {cl.Excess:#,0} cr has her rebuilt at {Site(cl.Station)?.Name ?? "the station of the policy"}." : "Your ship is gone. A shipyard will issue a replacement against your debt."; var d = p.Loan;
         if (!s.D("grav").Powered && s.Dock != DockState.Docked && s.Faults.Count < 4) return s.Breakers[2].Load > 10 || s.D("heater").Circuit == 2 ? "Gravity is out. In Engineering, the HAB breaker is carrying the heater as well. Unplug HEATER, plug it into LIFE or SPARE, then reset breaker 3." : "Reset breaker 3 HAB in Engineering.";
         if (s.Faults.FirstOrDefault(f => f.Kind == "breach") is { } b) return $"{s.Def.Rooms[b.Room].Name} is leaking. Find the hiss, take a hull patch in hand and hold {{key:fire}} on the hole. Open its air valve in Life support afterwards.";
         if (s.Dock != DockState.Docked && d.Debt > 0 && !d.Shown.Contains("dock")) return $"Sit in the pilot seat and dock at {Site(d.Station)!.Name}. {{key:map}} opens the map; {{key:dockauto}} flies you in and docks.";

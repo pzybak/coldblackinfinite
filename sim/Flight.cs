@@ -345,7 +345,7 @@ public partial class World
     }
     /// <summary>A ship is lost. In open space what is left of her hold drifts as wreckage, and anybody aboard in a working suit is thrown clear to drift by it until rescued (<see cref="Bail"/>); the rest die with her. Into a world's ground or air (burn) nobody comes out.
     /// Law: the police or a navy took her, which voids her insurance (<see cref="Lost"/>).</summary>
-    internal void Destroy(Ship s, string cause, bool burn = false, bool law = false)
+    public void Destroy(Ship s, string cause, bool burn = false, bool law = false)
     {
         if (s.Destroyed || s.Safe || Mirror) return; var aboard = People.Where(p => p.Frame == s.Id && !p.Dead).ToList(); var wreck = burn ? null : Wreckage(s, aboard.Any(p => !InShipEnvelope(p) || SuitWorks(p) || p.God));
         s.Destroyed = true; s.Note(Now, "Ship lost: " + cause); Event("boom", s.Id, 1);
