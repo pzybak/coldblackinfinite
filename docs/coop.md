@@ -19,8 +19,8 @@ From the user's playtests: a passenger on a friend's ship had nothing to do, and
 - **Communication:** a syndicate radio channel, and pings that put a place on every member's chart.
 - **Meeting up:** "set course to a member". A new player can choose to start at a member's station.
 - **Sharing:** members may use and build at each other's bases, and get ship access by syndicate permission. Surveys sold credit the syndicate as well as the person.
-- **Ranks:** founder, officer, member. Invitations; leaving; officers can remove members.
-- **Later:** a treasury, and big contracts that need several ships.
+- **Owner and Treasurers** (replaced the ranks founder, officer, member on 23 December): see "Roles, treasury, syndicate bases and the share lock" below.
+- **Treasury** and **syndicate bases**: built, below. **Later:** big contracts that need several ships.
 
 ## Build order
 1. Syndicates (roster, locations, channel, pings, course to a member, base and ship permissions) and automatic crew pay shares.
@@ -30,7 +30,7 @@ From the user's playtests: a passenger on a friend's ship had nothing to do, and
 
 ## What was built (step 1 and 2, 23 December)
 **Syndicates** (`sim/Syndicate.cs`, page in `client/src/UiSyn.cs`, marks in `client/src/SynMarks.cs`). One command, `CSyn(What, Id, S, N)`, carries every verb: `found`, `invite`, `accept`, `decline`, `leave`, `remove`, `rank`, `share`, `say`, `ping`, `course`, `start`, `pay`, and the convoy verbs below. Each checks who may do it on the server; a hostile client's nonsense is refused and changes nothing.
-- A syndicate has a name (unique, 2 to 32 characters), up to 64 members, and ranks founder, officer and member. Officers and the founder invite and remove those below them; the founder promotes and demotes. When the founder leaves, the highest rank who has been in longest takes over; the last one out ends the syndicate. A player is in one syndicate at a time.
+- A syndicate has a name (unique, 2 to 32 characters), up to 64 members, an owner, and Treasurers (ranks were replaced: see below). The last one out ends the syndicate. A player is in one syndicate at a time.
 - **Roster:** each member's online state and where their transponder last put them (docked, landed, flying, in supercruise, between the stars, on the ground, aboard a station), with the system. Sent to each client only for its own player, in the `y:` state blob (`SynView`), so a client learns nothing of other syndicates. Shown on the Syndicate page (pause menu, or U), as green marks on the star chart (members' stars) and on the system map (members in this system).
 - **Channel and marks:** Y opens the chat line on the syndicate's channel (`say`), shown in green. "Mark for the syndicate" on the map's side panel or the star chart's selected star (`ping`) puts the place on every member's chart for ten minutes, three marks a member and twelve a syndicate at once.
 - **Course to a member:** to their system if they are elsewhere (the jump course), else the follow autopilot onto their ship if they are flying, else a target on their station or place.
@@ -103,3 +103,67 @@ From the user's playtests: a passenger on a friend's ship had nothing to do, and
 **Solo and with crew.** A solo pilot sets the drive and the priorities once and flies; the machines purge their own jams and the load manager keeps the power, so nothing needs a hand. Crew make it better: someone in the hold clears jams at once and services the machines, someone in the engine room watches the power, sheds what the charge does not need and keeps the drive serviced so it can run tuned without a yard. None of it is needed for the ship to work.
 
 **Not done:** the medical bay keeps its own screen and takes no wear; the reactor and other systems do not wear; the console's page is a menu, not keys on the console itself; no sounds of their own for a jam or a purge.
+
+## Roles, treasury, syndicate bases and the share lock (23 December)
+The user's calls: syndicates get a treasury, so they need defined roles, and a player may hold several. Then, simplified: "I don't think most of those should be restricted to one person. Invite permissions should be set by the owner of the syndicate. Maybe owner and treasurer are the only two that need to be defined in game." Bases can belong to a syndicate. Crew shares are locked per trip (the fix for changing shares just before a payout). Convoys are independent of syndicates.
+
+Code: `sim/SynRoles.cs` (permissions, settings, roles, succession), `sim/Treasury.cs`, `sim/SynBases.cs`, `sim/CrewPay.cs` (share lock, contract split), `sim/SynCheats.cs` (console), `sim/SaveUpgrade.cs` (save version 4). Tests: `tests/SynTreasury.cs` ("syndicate ..." and "crew shares locked ..."), updated `tests/Syndicates.cs`. Protocol 27. **No new UI was built**: the existing Syndicate page still works (its "Make officer" button now makes a Treasurer); everything new is reachable from the console (`syn`, below).
+
+### Owner, Treasurer and the owner's settings
+- **Owner:** the founder, or whoever took the place over. Holds every permission; gives and takes the Treasurer role; sets every setting; names an heir; hands the place over (`owner`); dissolves the syndicate (`dissolve yes`); sets the Treasurers' limits.
+- **Treasurer:** the only defined role. Pays members from the treasury within the owner's limits and sets the treasury's own rules (the reserve, and whether bases' supplies are paid from it). Several members may be Treasurers; a member may hold several roles (the list is kept as flags so more can be added later).
+- **Everything else is a syndicate-wide setting** the owner sets to *owner only*, *owner and Treasurers*, or *every member* (`level KEY 0|1|2`):
+
+| Setting | Lets | New syndicate |
+|---|---|---|
+| `invite` | invite players | every member |
+| `remove` | remove members (never the owner; somebody holding a role only by the owner) | owner only |
+| `bases` | rearrange or remove (pack up) modules and extractors at syndicate bases, keep each base's leave list, take in a member's base offered | owner only |
+| `baseout` | give a syndicate base back out to a member | owner only |
+| `marks` | set lasting waypoints (a week) and delete others' marks | owner only |
+| `stock` | take the stock out of syndicate bases: silo ore, refinery bins, extractor canisters | every member |
+
+Every member may always: see the roster and the ledger, talk on the channel, mark places for ten minutes, deposit, build at and use syndicate bases (power, hab, bunk, tap, greens, charged cells, terminal, switching on and off), come onto them without trespass, and wake in their habs. Inside, permissions are flags (`Perm`: Invite, Remove, Pay, Rules, Bases, Marks, Stock, Roles, BaseOut); a role is a bundle of flags (`SynRole`), a setting adds its flag by level.
+
+**Succession** (decided for the user): when the owner leaves, or has been offline 14 days (`World.OwnerAway`), the place goes to the heir the owner named (`heir`), if still a member; else the longest-standing Treasurer; else the longest-standing member. An absent owner who returns stays a member with no roles. With nobody else in the syndicate nothing changes.
+
+**Old saves** (save version 3 to 4): the founder (rank 2) is the owner; officers become plain members (what an officer did beyond a member was inviting, which every member may do by default, and removing, which the owner can open up). Ranks are not written again.
+
+### Treasury
+- **In:** members deposit (`deposit N [why]`); a syndicate base's freight hand pays its sales into the treasury. A deposit is a gift to the syndicate: a member who leaves or is removed leaves it behind.
+- **Out:** syndicate bases' supplies (the freight hand's fuel rods and air bottles, bought only when the Treasurers' rule allows, `supplies 1|0`; bases have no other upkeep); payouts to members.
+- **Payouts** (`payout MEMBER N [why]`): the owner pays at once, without limits. A Treasurer pays at once only if all of these hold: not to themselves, not over the second-signature line (`cosign`, 10,000 cr in a new syndicate), within their limit for a rolling day (`limit`, 20,000 cr), and leaving at least the reserve (`reserve`, 0). Otherwise the payout waits (up to 8 at once, for a day) for a second signature (`approve N`): the owner's always; another Treasurer's (not the one who asked and not the one paid) only when it is within the asker's daily limit and the reserve, so past the limit or the reserve only the owner can sign. The owner, the asker or any Treasurer can refuse it (`deny N`). Everything is checked again when it is signed. Only members can be paid.
+- **Ledger:** every deposit, payout (with who signed), request, refusal, base sale, supply bought, rule change, base handover and the dissolution, with when, who, for whom, the amount and the balance after, the last 200 lines, visible to every member.
+- **Dissolution** (decided for the user): the owner's `dissolve yes`, or the last member leaving. The treasury is split among the members in proportion to what each put in less what each was paid out (never below nothing; if nobody is ahead, evenly); what rounding leaves goes to the owner. Each syndicate base goes back to the member who founded it for the syndicate or handed it over, if still a member, else to the owner; extractors on no base go to the owner. (A share that would take a player past the most credits a player can hold is clipped: the only way money can be lost, at two billion.)
+- **No money made or lost:** each movement is a transfer between a player's credits and the treasury, checked against both; the fuzz test of 3,000 random treasury commands keeps the total exact. The treasury, waiting payouts, the daily spending and the ledger are saved with the world in one piece, so a save and a load cannot pay twice (tested: a payout signed after a load pays once; loading the same save again gives the state as saved).
+
+### Syndicate bases
+- A base belongs to a player or to a syndicate: its modules' owner is then the syndicate's id (`y3`), and the base is everything joined to its core, as before.
+- **Handing over** (`hand CORE`): the base's owner offers it; with the `bases` permission it becomes the syndicate's at once, else it waits a day for somebody who has it (`takebase CORE`, or `nobase CORE` to refuse or withdraw). The extractors the base feeds go with it. **Taking back out** (`baseout CORE MEMBER`) needs the `baseout` permission (the owner by default), within the member's own two bases. **Founding fresh** (`basefor 1`): the next core the member sets down founds a base for the syndicate. A syndicate holds up to two bases a member, at most 24.
+- At a syndicate base, members build (modules join it as the syndicate's) and use; packing up and rearranging need `bases`; taking stock needs `stock`. An extractor anchored within reach of a syndicate base (and nearer it than the player's own) is the syndicate's, up to the extractors-each rule times its bases.
+- **It stays when its builder leaves.** The core remembers who brought it, for the dissolution only.
+- `World.May`, trespass (members have leave; whoever has `bases` keeps the leave list and is told of intruders), the hab respawn, extractors, silos and refineries, the base computer, the freight hand (sales to the treasury, supplies from it) all go by syndicate ownership. A syndicate's bases and extractors run while **any** member is online, and in a sleeping system for the week as before; they stand still when no member is in the world. Old saves keep everything personal.
+
+### Crew shares locked per trip
+- `Ship.Shares` is the split the owner sets; `Ship.Split` is the split in force. The owner's change (`pay`) always waits: it comes into force when she next leaves a station or lifts off the ground (`World.Departures`, every tick on the server). So a change mid-trip, or in port just before a sale, pays nothing different until the next trip.
+- Everybody aboard (and the crew of her trip) is told of each change, with the split in force and the one pending, and again at the departure that brings it into force. Both splits travel with the ship to the clients (`World.Pending(ship)` gives the pending one).
+- **A contract pays by the split in force when it was taken:** taking it (at the desk, by radio, or a find's passage or return job) keeps the ship and the split of those then with her (`Contract.Signed`, `Contract.Split`). It is paid to those of that split still with her under the existing rules; somebody who joined after gets nothing of it. Older contracts pay by the split in force.
+- Old saves: the old shares are in force.
+
+### Convoys need no syndicate
+`cinvite` asks any player with a ship (convoys were already limited to eight ships and the existing range rules). Nothing in convoy logic, follow mode 6 or replication assumes a shared syndicate; a convoy mate can be given a course to as a syndicate mate can. (There is no player block list in the game yet.)
+
+### Console (debug games; admins on a server)
+- `syn` prints the syndicate: owner, heir, members with roles and permissions, settings, treasury and limits, waiting payouts, bases. `syn help`, `syn ledger [N]`, `syn bases`, `syn split` (your ship's split in force and pending).
+- `syn VERB ...` sends any verb as the Syndicate page would: `found NAME`, `invite P`, `accept Y`, `leave`, `remove P`, `role P treasurer 1|0`, `level invite|remove|bases|baseout|marks|stock 0|1|2`, `heir P`, `owner P`, `dissolve yes`, `deposit N [why]`, `payout P N [why]`, `approve N`, `deny N`, `limit N`, `cosign N`, `reserve N`, `supplies 1|0`, `hand CORE`, `takebase CORE`, `nobase CORE`, `baseout CORE P`, `basefor 1|0`, `ping PLACE`, `waypoint PLACE`, `unmark N`, `pay P N`, `convoy`, `cinvite P`, `cjoin C`, `cleave`. Players by name or id.
+- `syn mate NAME` brings in a stand-in player who joins your syndicate; `syn as NAME VERB ...` acts as them (so second signatures, roles and offers can be tried alone); `syn away NAME DAYS` makes a player gone that long (succession).
+
+### What the future screens need (for the mockups)
+All of it is in the `y:` blob (`SynView`, members only) and the ship.
+- **Syndicate screen, members:** each `Mate`: name, online, where (`State`, `Place`, `SysName`), tier (`Rank`: owner, officer = holds a role, member), `Roles` (ids), `Perms` (flags), lets the syndicate aboard. Actions per member, shown only with the permission: remove (`Remove`), make or unmake Treasurer, make heir, hand over the owner's place (owner).
+- **Settings (owner):** `Syn.Levels` per key of `World.Settings` (key, what it lets, level 0/1/2), and the heir (`Syn.Heir`).
+- **Treasury:** `Syn.Treasury`; `DayLimit`, `CoSign` (owner edits), `Reserve`, `Supplies` (Treasurers edit); the viewer's own spending today (from `Syn.Spent`); deposit field; payout (member, amount, why). **Waiting payouts:** `Syn.Payouts` (id, by, to, amount, why, needs the owner or not, until), with sign and refuse buttons where allowed. **Ledger:** `Syn.Ledger` (when, kind, by and for names, amount, balance after, note), filterable by kind and member. Each member's net contribution (`Syn.Given`) for the dissolution, and a dissolve button (owner) with its consequences.
+- **Bases:** `SynView.Bases`: each syndicate base and each offered one (id, name, body, system, modules, extractors, stored and most kWh, who brought it, offered or not), with take in / refuse (`bases`), give out to a member (`baseout`), and the member's own "offer my base" and "found the next base for the syndicate" (`Player.SynFound`). `Syn.Offers` lists offers with their expiry.
+- **Marks:** `Syn.Pings` (id, by, star or place, name, until, lasting or not), with delete where allowed.
+- **Fleet screen, crew shares:** per ship, the crew of her trip (`Ship.Hands`), the split in force (`Ship.Split`), the owner's split (`Ship.Shares`) and whether it is pending (`World.Pending`), as shares and percentages; the owner edits the pending one. For each contract the player holds, the split it pays by (`Contract.Split`, `Contract.Signed`).
+- **Convoy:** unchanged (`SynView.Convoy`, `ConvoyAsks`), now with anybody as a possible member: the screen needs a way to pick any player, not just mates and crew.

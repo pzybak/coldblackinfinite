@@ -22,8 +22,8 @@ static class DeterminismTests
 {
     /// <summary><see cref="MathBits.PortHash"/>: changes only if DMath itself is changed.</summary>
     const ulong PortHash = 0x280c4ebef18cbfa5UL;
-    /// <summary>`--fingerprint 7`, recorded after the portable maths went in.</summary>
-    static readonly (string, string)[] Expected = { ("built", "BE530FC71D734C3D"), ("charts", "8FDB6DCE0B38AE0E"), ("woken", "518E965769AFBE97"), ("world", "D8A5598070896312"), ("bots", "73846A47650BBAC8  (5 systems, jumps 2, trips 10)") };
+    /// <summary>`--fingerprint 7`, recorded after the portable maths went in; re-recorded when contracts kept their crew split and saves the syndicate treasury, roles and ships' split in force (save version 4): built and woken change because station boards' contracts carry the new fields.</summary>
+    static readonly (string, string)[] Expected = { ("built", "C7B86FB664916DFA"), ("charts", "8FDB6DCE0B38AE0E"), ("woken", "2D98D532A83497A2"), ("world", "E99F9A7980A004FC"), ("bots", "44A0F05AB7AE0896  (5 systems, jumps 2, trips 10)") };
     public static void All(Action<string, Action> T, Action<bool, string> Is)
     {
         T("portable maths: the same bits as recorded, near the platform's, sine and cosine as one", () =>
