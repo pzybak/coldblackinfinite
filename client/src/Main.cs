@@ -243,7 +243,7 @@ public partial class Main : Node3D
         // into supercruise and out of it: a kick you feel and hear, so nobody has to read a screen to know which side they are on
         var scNow = s?.Super ?? Sc.Off; if (s != null && s.Id == _scShip && (scNow == Sc.On) != (_scWas == Sc.On) && (P.Seated || W.RoomOf(P).ship == s)) { bool into = scNow == Sc.On; if (!into && !P.Seated) _shake = Mathf.Max(_shake, 0.45f); Snd.Play(into ? "boom" : "thud", into ? 0.55f : 0.9f); _fovKick = into ? 14 : -9; _punch.V += into ? new Vector3(-0.6f, 0, 0) : new Vector3(1.4f, (GD.Randf() * 2 - 1) * 0.4f, (GD.Randf() * 2 - 1) * 0.6f); Pad.Jolt(into ? 0.3f : 0.6f, into ? 0.4f : 0.9f, into ? 0.3f : 0.45f); Hud.Wash(into); } _scWas = scNow; _scShip = s?.Id ?? "";
         if (s != null && s.Super == Sc.Charging && s.ScCharge < 0.03 && !_chg) { _chg = true; Snd.Play("charge", 0.7f); } if (s == null || s.Super != Sc.Charging) _chg = false;
-        JumpSounds(s, live, amb);
+        JumpSounds(s, live, amb); HoleSound(s, amb);
     }
     /// <summary>How loud the people about the player are: each within 22 m adds a little, the nearest most, and a crowded hall tops out.</summary>
     float Crowd()

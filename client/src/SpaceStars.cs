@@ -28,11 +28,14 @@ public partial class SpaceView
             void Vx(double a, double b) { st.SetColor(c); st.SetUV(new Vector2((float)(a + 1) / 2, (float)(b + 1) / 2)); st.AddVertex(P(a, b)); }
             Vx(-1, -1); Vx(1, -1); Vx(1, 1); Vx(-1, -1); Vx(1, 1); Vx(-1, 1); n++;
         }
-        if (n > 0) { _shell = new MeshInstance3D { Mesh = st.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, VertexColorUseAsAlbedo = true, AlbedoTexture = StarMapView.Pin, CullMode = BaseMaterial3D.CullModeEnum.Disabled, DisableFog = true }, ExtraCullMargin = FarAt * 2 }; AddChild(_shell); }
+        if (n > 0) { _shell = new MeshInstance3D { Mesh = st.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, VertexColorUseAsAlbedo = true, AlbedoTexture = StarMapView.Pin, CullMode = BaseMaterial3D.CullModeEnum.Disabled, DisableFog = true }, ExtraCullMargin = FarAt * 2 }; AddChild(_shell);
+            if (_lens != null && _shell.MaterialOverride is StandardMaterial3D sm) { sm.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor; sm.AlphaScissorThreshold = 0.5f; sm.AlphaAntialiasingMode = BaseMaterial3D.AlphaAntiAliasing.AlphaToCoverage; sm.BlendMode = BaseMaterial3D.BlendModeEnum.Mix; }   /* by the black hole the stars are drawn with what is solid, so the lens bends them with the rest of the sky */ }
         // the Milky Way: the galactic plane through here, its core, and how thick the stars are here
-        double above = here.Ly.Y - g.Centre.Y; var core = (g.Centre - here.Ly).Norm();
-        _sky.SetShaderParameter(Sn.Of("pole"), new Vector3(0, 1, 0)); _sky.SetShaderParameter(Sn.Of("band_shift"), (float)(above / Math.Sqrt(above * above + 1200 * 1200)));
-        _sky.SetShaderParameter(Sn.Of("core_dir"), core.V()); _sky.SetShaderParameter(Sn.Of("mw_bright"), (float)Math.Clamp(Math.Pow(g.Density(here.Ly) / Galaxy.Local, 0.35), 0.3, 2.5));
+        double above = here.Ly.Y - g.Centre.Y, mid = (g.Centre - here.Ly).Length; var core = mid > 1 ? (g.Centre - here.Ly).Norm() : D3.Right;   /* at the black hole itself the core is all round */
+        SkyParam("pole", new Vector3(0, 1, 0)); SkyParam("band_shift", (float)(above / Math.Sqrt(above * above + 1200 * 1200)));
+        SkyParam("core_dir", core.V()); SkyParam("mw_bright", (float)Math.Clamp(Math.Pow(g.Density(here.Ly) / Galaxy.Local, 0.35), 0.3, 2.5));
+        // near the core the bulge spreads across the sky, and deep in it glows all round and the sky is crowded with stars; from home's distance none of this changes anything
+        SkyParam("bulge_k", (float)(9 * Math.Clamp(mid / 20000, 0.04, 1))); SkyParam("inside", (float)Math.Pow(Math.Clamp(1 - mid / Galaxy.Bulge, 0, 1), 2)); SkyParam("crowd", (float)Math.Clamp(Math.Log10(g.Density(here.Ly) / Galaxy.Local) / Math.Log10(Galaxy.Most / Galaxy.Local), 0, 1));
     }
     void Far(Quat inv, Vector3 cam) { foreach (var (m, d) in _far) { m.Position = cam + (inv * d).V() * FarAt; m.Visible = !Indoors; } if (_shell != null) { _shell.Position = cam; _shell.Quaternion = inv.Q(); _shell.Visible = !Indoors; } }
 }

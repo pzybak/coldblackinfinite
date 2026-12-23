@@ -159,18 +159,19 @@ public partial class StarMapView : Control
         }
         foreach (var (fac, s) in G.Capitals) Mark(s, U.MapLy > 2500 ? "" : U.MapLy > 40 ? $"{s.Name}, capital of {Civ.Of(fac).Short.Replace("the ", "The ")}" : s.Name, Hex(Civ.Of(fac).Colour).Lightened(0.35f), 3);
         if (U.MapLy > 2000) { float sr = (float)(Galaxy.Frontier * px); DrawArc(Scr(G.Home.Ly), Math.Max(sr, 6), 0, Mathf.Tau, 64, new Color(Ink, 0.6f), 1.5f, true); T(Type.Text, "settled space", Scr(G.Home.Ly).X, Scr(G.Home.Ly).Y + Math.Max(sr, 6) + 16, 13, Ink, 0); }
+        Mark(G.Hole, U.MapLy > 60000 ? "" : U.MapLy > 40 ? $"the {G.Hole.Name}, black hole" : $"the {G.Hole.Name}", new Color(Ink, 0.85f), 3);   /* the black hole at the middle (sim/Hole.cs) */
         foreach (var s in U.Found) Mark(s, s.Name, Violet, 3);
         if (here.Id != StarSystem.Home) Mark(G.Home, U.MapLy > 2000 ? "" : G.Home.Name + " (home)", Ink, 3);
         Mark(here, U.MapLy > 2000 ? "" : here.Name + ", you are here", Cyan, 4);
         if (ship is { JumpDest.Length: > 0 } && G.Get(ship.JumpDest) is { } dest) { Mark(dest, "", Violet, 4); DrawArc(Scr(dest.Ly), 12, 0, Mathf.Tau, 40, Violet, 2, true); }
         if (sel != "" && G.Get(sel) is { } ss) { var q = Scr(ss.Ly); DrawArc(q, 9, 0, Mathf.Tau, 40, Amber, 2, true); if (!names || f?.Dots.All(x => x.s.Id != ss.Id) != false) T(Type.Bold, ss.Name, q.X + 12, q.Y + 16, 14, Amber); if (ss.Claim.IsWild && W.Discovered.TryGetValue(ss.Id, out var sd) && !near) T(Type.Text, $"charted by {sd.By}", q.X + 12, q.Y - 6, 12, Violet); }
-        if (_hover != "" && G.Get(_hover) is { } hv) { var q = Scr(hv.Ly); DrawArc(q, 8, 0, Mathf.Tau, 32, new Color(Ink, 0.7f), 1.5f, true); T(Type.Bold, hv.Name, q.X + 12, q.Y - 10, 14, Ink); T(Type.Text, $"{hv.Kind.Class}, {here.To(hv):0.0} ly", q.X + 12, q.Y + 6, 12, Dim); }
+        if (_hover != "" && G.Get(_hover) is { } hv) { var q = Scr(hv.Ly); DrawArc(q, 8, 0, Mathf.Tau, 32, new Color(Ink, 0.7f), 1.5f, true); T(Type.Bold, hv.Name, q.X + 12, q.Y - 10, 14, Ink); T(Type.Text, $"{(hv.Kind.BlackHole ? "black hole" : hv.Kind.Class)}, {here.To(hv):0.0} ly", q.X + 12, q.Y + 6, 12, Dim); }
         // the scale, the plane, the centre
         double nice = new[] { 1.0, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000 }.LastOrDefault(v => v * px <= 160, 1); float bl = (float)(nice * px);
         DrawLine(new(18, Size.Y - 22), new(18 + bl, Size.Y - 22), Ink, 2); DrawLine(new(18, Size.Y - 27), new(18, Size.Y - 17), Ink, 2); DrawLine(new(18 + bl, Size.Y - 27), new(18 + bl, Size.Y - 17), Ink, 2); T(Type.Text, $"{nice:#,0} ly", 18 + bl + 8, Size.Y - 17, 13, Ink);
         double up = U.MapAt.Y - G.Centre.Y; T(Type.Text, half >= 2500 ? "Looking down through the whole disc" : $"Stars from {up - half:#,0} to {up + half:#,0} ly above the galactic plane", 16, 26, 13, Dim);
         if (f is { Share: > 0 and < 0.999 }) T(Type.Text, $"{f.Dots.Count:#,0} of the brightest-ranked stars drawn; the glow is the rest", 16, 44, 12, Dim);
-        SynStars(); PirateStars(); WreckStars(); var cq = Scr(G.Centre); if (cq.X > 0 && cq.Y > 0 && cq.X < Size.X && cq.Y < Size.Y) T(Type.Bold, "Galactic core", cq.X, cq.Y - 12, 14, new Color(Ink, 0.8f), 0);
+        SynStars(); PirateStars(); WreckStars(); var cq = Scr(G.Centre); if (cq.X > 0 && cq.Y > 0 && cq.X < Size.X && cq.Y < Size.Y) { if (U.MapLy > 60000) T(Type.Bold, "Galactic core", cq.X, cq.Y - 12, 14, new Color(Ink, 0.8f), 0); }
         else if (U.MapLy < 30000) { var dir = (cq - Size / 2).Normalized(); var e = Size / 2 + dir * (Mathf.Min(Size.X, Size.Y) / 2 - 30); T(Type.Text, "to the core", e.X, e.Y, 12, Dim, 0); }
     }
 }
