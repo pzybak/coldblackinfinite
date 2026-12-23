@@ -3,7 +3,7 @@ namespace ColdBlack.Sim;
 /// <summary>The Anchor: the supermassive black hole at the galaxy's middle, in the spirit of Sagittarius A*. About four million suns inside a horizon 0.079 AU in radius, a hot disc of gas round it, and a handful of stars on tight, fast orbits close in.
 /// It is a real destination: a fixed star of the chart at <see cref="Galaxy.Centre"/>, reached by the jump drive like any other. Nothing lives there: no stations, no fuel. Getting there is the achievement, and the first to sell its survey to the cartographers' guild charts it.
 /// Everything here is in metres and seconds except where it says "rs": radii of the event horizon (<see cref="Hole.Rs"/>).</summary>
-public static class Hole
+public static partial class Hole
 {
     /// <summary>The black hole's id on the chart (the first part of every address there, "anchor/b0"), its name, and its catalogue number in its cube (home has 4095, the first neighbour 4094).</summary>
     public const string Id = "anchor", Name = "Anchor"; public const int CatalogNo = 4093;
@@ -69,11 +69,12 @@ public sealed partial class Galaxy
 
 public partial class World
 {
-    /// <summary>A tick of the black hole on a ship in its system, under way or in supercruise: the disc's light heats the hull (burning it past <see cref="SkinMax"/>, with warnings first), its hard light inside <see cref="Hole.RadR"/> hurts the crew, and the horizon takes her whole.</summary>
+    /// <summary>A tick of the black hole on a ship in its system, under way or in supercruise: the disc's light heats the hull (burning it past <see cref="SkinMax"/>, with warnings first), its hard light inside <see cref="Hole.RadR"/> hurts the crew, and past the point of no return (<see cref="Hole.Past"/>) or the horizon she is lost with everybody aboard (<see cref="Fell"/>).</summary>
     internal void HoleStep(Ship s, double dt)
     {
         var bh = Sys.Bodies[0]; double r = (s.Pos - BodyNow[0]).Length / bh.R; bool tell = (_scan + IdNum(s.Id)) % 300 == 0;
-        if (r < 1) { if (!Mirror && !s.Safe) Destroy(s, $"fell through the event horizon of the {bh.Name}", true); return; }   /* a ship kept safe is put back out by the collision with it (Collide) */
+        if (r < 1 || Hole.Past(s.Pos - BodyNow[0], s.Vel - Sys.BodyVel(0, Now))) { if (!Mirror && !s.Safe) { Fell(s); return; } if (r < 1) return; }   /* past the point of no return, lost (sim/Fall.cs); a ship kept safe is put back out by the collision with it (Collide) */
+        if (s.Super == Sc.On) { if (tell && r < 15 && !Mirror && !s.Safe) Say(s, $"Supercruise toward the {bh.Name}: its floor, {Hole.NoReturn:0} horizon radii out, is the point of no return"); return; }   /* the drive's bubble keeps the disc's light off the hull; dropping out puts her in it */
         s.Skin += (Hole.Skin(r) - s.Skin) * Math.Min(1, dt / 5); if (Mirror || s.Safe) return;
         if (tell && s.Skin > SkinMax * 0.85) Say(s, s.Skin > SkinMax ? $"Hull burning through in the light of the {bh.Name}'s disc. Turn away!" : $"Hull overheating: the {bh.Name}'s disc is too close. Get clear");
         if (s.Skin > SkinMax) { s.Hull = Math.Max(0, s.Hull - (s.Skin - SkinMax) / 100 * SkinBurn * dt); if (s.Hull <= 0) { Destroy(s, $"burned up in the accretion disc of the {bh.Name}", true); return; } }

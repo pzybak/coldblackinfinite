@@ -65,11 +65,11 @@ static class HoleTests
             double out6 = Low(6); Is(out6 > 5, $"2% slow at 6 rs came down to {out6:0.00} rs"); double in29 = Low(2.9); Is(in29 <= 1.2, $"2% slow at 2.9 rs, inside the last stable orbit, still above {in29:0.00} rs after {fall:0} s");
             Console.WriteLine($"        burned up in {t:0} s at 8 rs; 2% slow at 2.9 rs fell through the horizon in {fall:0} s, at 6 rs never below {out6:0.00} rs");
         });
-        T("the black hole: supercruise drops a ship out at the last stable orbit, too late for her hull", () =>
+        T("the black hole: supercruise into it warns, and its floor, the last stable orbit, is the point of no return", () =>
         {
             var (w, p, s) = There(); var to = (w.BodyNow[0] - s.Pos).Norm(); s.Rot = Quat.Look(to, D3.Up); s.AngVel = D3.Zero; s.Target = ""; w.ToggleSuper(s); Run(w, 5.5); Is(s.Super == Sc.On, $"supercruise did not start: {s.Super} {string.Join(" | ", s.Log.TakeLast(2))}"); s.Throttle = 1; double t = 0;
             while (!s.Destroyed && s.Super == Sc.On && t < 600) { Run(w, 0.5); t += 0.5; }
-            Is(s.Destroyed && s.Log.Any(l => l.Contains("overheating")), $"after {t:0} s: {s.Super}, {(s.Pos - w.BodyNow[0]).Length / Hole.Rs:0.0} rs, hull {s.Hull:0.0}: {string.Join(" | ", s.Log.TakeLast(3))}");
+            Is(s.Destroyed && s.Log.Any(l => l.Contains("is the point of no return")) && s.Log.Last().Contains("event horizon"), $"after {t:0} s: {s.Super}, {(s.Pos - w.BodyNow[0]).Length / Hole.Rs:0.0} rs, hull {s.Hull:0.0}: {string.Join(" | ", s.Log.TakeLast(3))}");
         });
         T("the black hole: arriving starts a survey, the S-stars are scanned in passing, and the first to sell it charts it, for a fortune", () =>
         {
