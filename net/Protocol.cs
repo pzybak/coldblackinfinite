@@ -4,7 +4,7 @@ namespace ColdBlack.Net;
 public static class Protocol
 {
     /// <summary>Raised whenever anything that is sent changes shape, including the simulation's classes. Both sides must have the same.</summary>
-    public const int Version = 22; public const int Port = 27415; public const string Tag = "coldblackinfinite";
+    public const int Version = 23; public const int Port = 27415; public const string Tag = "coldblackinfinite";
     /// <summary>Ticks between positions and between checks for changes. Ticks are 60 a second.</summary>
     public const int PoseEvery = 3, StateEvery = 6, SlowEvery = 60;
     public const int MaxFromClient = 200 * 1024, MaxFromServer = 32 << 20, Datagram = 960;
@@ -81,12 +81,12 @@ public class Roster { public List<Seat> L = new(); public int Max; public string
 /// <summary>What others can see of somebody near them, apart from where they are.</summary>
 public class Looks { public string Id = ""; public Drop? Load; public string Held = "", Hand = ""; public double Env; }
 /// <summary>What everybody shares and that hardly ever changes.</summary>
-public class Common { public Rules Rules = new(); public bool Permadeath, Debug; public HashSet<string> Charted = new(); public Dictionary<string, Discovery> Discovered = new(); public List<SiteDef> Roaming = new(); public Dictionary<string, int> Mined = new(); }
+public class Common { public Rules Rules = new(); public bool Permadeath, Debug; public HashSet<string> Charted = new(); public Dictionary<string, Discovery> Discovered = new(); public Dictionary<string, Sighting> Piracy = new(); public List<SiteDef> Roaming = new(); public Dictionary<string, int> Mined = new(); }
 
 /// <summary>The commands a client may send besides its controls. Anything else is refused before it is read.</summary>
 public static class Orders
 {
-    delegate Cmd Get(ref Reader r); static readonly (Type t, Action<Writer, Cmd> put, Get get)[] L = { E<CShip>(), E<CItem>(), E<CSlot>(), E<CTrade>(), E<CKey>(), E<CLeaveTerminal>(), E<CFlash>(), E<CDebug>(), E<CRespawn>(), E<CCheat>(), E<CCrew>(), E<CSay>(), E<CSyn>(), E<CSensor>(), E<CGun>() };
+    delegate Cmd Get(ref Reader r); static readonly (Type t, Action<Writer, Cmd> put, Get get)[] L = { E<CShip>(), E<CItem>(), E<CSlot>(), E<CTrade>(), E<CKey>(), E<CLeaveTerminal>(), E<CFlash>(), E<CDebug>(), E<CRespawn>(), E<CCheat>(), E<CCrew>(), E<CSay>(), E<CSyn>(), E<CSensor>(), E<CGun>(), E<CHail>() };
     static (Type, Action<Writer, Cmd>, Get) E<T>() where T : Cmd => (typeof(T), (w, c) => Codec<T>.Write(w, (T)c), (ref Reader r) => Codec<T>.Read(ref r) ?? throw new BadMessage("empty command"));
     public static bool Write(Writer w, Cmd c) { int i = Array.FindIndex(L, x => x.t == c.GetType()); if (i < 0) return false; w.Byte((byte)i); L[i].put(w, c); return true; }
     public static Cmd Read(ref Reader r) { int i = r.Byte(); if (i >= L.Length) throw new BadMessage("unknown command"); var c = L[i].get(ref r); foreach (var p in c.GetType().GetProperties()) if (p.PropertyType == typeof(string) && p.GetValue(c) == null) throw new BadMessage("missing text"); else if (p.PropertyType == typeof(double) && p.GetValue(c) is double d && !double.IsFinite(d)) throw new BadMessage("bad number"); return c; }

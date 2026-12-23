@@ -56,8 +56,6 @@ public partial class World
     internal double SensorBoost = 1;
     /// <summary>Whether any lawful faction has a station in a system.</summary>
     static bool Lawful(StarSystem y) => y.Sites.Any(x => x.Def == "station" && x.Faction != "" && Civ.Of(x.Faction).Lawful);
-    /// <summary>The hook for the ambushes that will come with combat: the share of finds that are a trap. Nothing is a trap yet.</summary>
-    public double TrapShare(Ship s) => 0;
 
     /// <summary>A ship has come out of a jump into the current system: once a star is quiet again, a roll for something near; then the sensors report whatever is there to be found, near or far.</summary>
     internal void Sensed(Ship s)
@@ -65,6 +63,7 @@ public partial class World
         if (Mirror || Who(s.Owner) is null) return; var star = s.SysId; if (FindRolled.Count > 0 && FindRolled.Values.Any(t => Now - t >= Quiet)) { FindRolled = FindRolled.Where(k => Now - k.Value < Quiet).ToDictionary(k => k.Key, k => k.Value); FindLook = FindLook.Where(k => FindRolled.ContainsKey(k.Key)).ToDictionary(k => k.Key, k => k.Value); }   /* a new table, so a loaded game's matches this one's to the last entry */
         if (!FindRolled.ContainsKey(star)) { FindRolled[star] = Now; var r = RollAt(star, Now); double c = FindChance(s); FindLook[star] = c; if (r.Unit() < c) { FindLook[star] = 2; Spawn(s, KindFor(Sys, s, ref r), ref r); } }
         foreach (var f in FindsIn(star).Where(f => !f.Done)) Report(s, f);
+        Trap(s);   /* an ambush at the arrival point: sim/Ambush.cs */
     }
     /// <summary>Which kind of find, by where: data caches only where nobody has charted (twice as often for an active scan, which picks them out), ships in trouble and lost cargo where there is traffic, wrecks and seams where there is not.</summary>
     string KindFor(StarSystem y, Ship s, ref Rng r)

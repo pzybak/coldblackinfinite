@@ -105,17 +105,19 @@ public partial class World
     void Guns()
     {
         if (Mirror) return; Fly();   /* what was in flight moves on first: a round fired now leaves the muzzle where the ship is at the end of this tick */
+        if (_scan % 6 == 2) Musters(); if (_scan % 120 == 5) Strays(); if (_scan % 60 == 29) Patrols();   /* computer-flown wings: sim/Wings.cs, sim/Ambush.cs */
         foreach (var s in Ships)
         {
             if (s.SysId != SysHere || s.Destroyed || !s.Armed) continue; if (s.Cool.Length != s.Guns.Length) s.Rearm();
             for (int i = 0; i < s.Cool.Length; i++) if (s.Cool[i] > -Dt) s.Cool[i] -= Dt;
-            if (IsNpc(s)) Drone(s); else if (s.Lock != "" && _scan % 30 == 7 && !(Ship_(s.Lock) is { } lk && Hittable(lk) && Contacts(s).Any(c => c.Id == lk.Id))) { s.Lock = ""; Say(s, "Weapons: lock lost"); }
+            if (s.Ai != null) Dogfight(s); else if (IsNpc(s)) Drone(s); else if (s.Lock != "" && _scan % 30 == 7 && !(Ship_(s.Lock) is { } lk && Hittable(lk) && Contacts(s).Any(c => c.Id == lk.Id))) { s.Lock = ""; Say(s, "Weapons: lock lost"); }
             if (!Ready(s)) continue; var ms = s.Mounts; Player? pilot = null; bool asked = false;
             for (int i = 0; i < ms.Length && i < s.Guns.Length; i++)
             {
                 var w = s.Gun(i); if (w == null || s.Cool[i] > 0) continue; var m = ms[i]; var at = s.Pos + s.Rot * m.Pos;
                 if (!w.Turret)
                 {
+                    if (s.Ai != null) { if (w.Kind == "rocket" ? s.Ai.Alt : s.Ai.Fire) Fire(s, i, w, at, Spread(s.Rot * Bore(m), w.Spread), s.Owner); continue; }
                     if (!asked) { pilot = PilotOf(s); asked = true; } if (pilot == null || !(w.Kind == "rocket" ? pilot.In.Alt : pilot.In.Fire)) continue;
                     Fire(s, i, w, at, Spread(s.Rot * Bore(m), w.Spread), pilot.Id); continue;
                 }
@@ -123,7 +125,7 @@ public partial class World
                 if (s.Turret == 0 || Ship_(s.Lock) is not { } t || !Hittable(t) || t.SysId != s.SysId || (t.Pos - at).Length > w.Range) continue;
                 var gunner = OperatorOf(s); if (gunner == null && !s.D("computer").Powered) continue;
                 var dir = Lead(at, s.Vel, t, w.Speed); if (dir.Dot(s.Rot * m.Up) < -0.05) continue;   /* below the turret's ring: the hull is in the way */
-                Fire(s, i, w, at, Spread(dir, gunner != null ? Weaponry.GunnerSpread : Weaponry.ComputerSpread), gunner?.Id ?? s.Owner);
+                Fire(s, i, w, at, Spread(dir, s.Ai != null ? 0.005 + (1 - s.Ai.Skill) * 0.018 : gunner != null ? Weaponry.GunnerSpread : Weaponry.ComputerSpread), gunner?.Id ?? s.Owner);
             }
         }
         if (_scan % 60 == 23) Ships.RemoveAll(s => s.Destroyed && IsNpc(s) && Now - s.Sunk > 5);
@@ -236,7 +238,7 @@ public partial class World
     void Hit(Ship t, D3 lp, D3 ld, double dmg, string kind, Ship? from, string by, string what, bool onShield, int shot)
     {
         if (Spared(by, t)) { Event("hit", t.Id, 0, $"{lp.X:0.##} {lp.Y:0.##} {lp.Z:0.##} {(onShield ? "shield" : "hull")} {kind} {shot}"); return; }
-        t.ShieldQuiet = 0; if (by != "" && by != t.Owner) { t.HitBy = by; t.HitAt = Now; }
+        t.ShieldQuiet = 0; if (by != "" && by != t.Owner) { t.HitBy = by; t.HitAt = Now; } if (t.Ai != null) Provoked(t, from, by);
         string where = "hull";
         if (onShield)
         {
@@ -259,6 +261,7 @@ public partial class World
     {
         if (t.Destroyed || t.Safe) return; Wreckage(t); Crime(by, from, t, true); Destroy(t, "was destroyed by " + char.ToLowerInvariant(cause[0]) + cause[1..]); t.Sunk = Now; t.Lock = ""; t.Shield = 0;
         if (Who(by) is { } k && k.Id != t.Owner) Tell(k, $"{t.Name} destroyed");
+        if (t.Ai != null) Downed(t, by); else Unmarked(t);   /* sim/Wings.cs */
     }
     /// <summary>The hold of a ship lost in flight, spread in crates round where she was, as a find on an orbit through that point round whatever she was nearest. Some of it burns with her.</summary>
     public Find? Wreckage(Ship t)
@@ -306,11 +309,11 @@ public partial class World
         var s = RoomOf(p).ship; if (s == null || s.Destroyed || !May(p, s.Owner) || !(p.Seated || OperatorOf(s) == p)) return;
         switch (c.What)
         {
-            case "lock": if (c.Id == "") { s.Lock = ""; break; } if (c.Id != s.Id && s.D("sensors").Powered && Contacts(s).Any(x => x.Id == c.Id && x.Kind is "ship" or "distress") && Ship_(c.Id) is { } t) { s.Lock = t.Id; Say(s, $"Weapons: locked on {t.Name}"); } break;
+            case "lock": if (c.Id == "") { s.Lock = ""; break; } if (c.Id != s.Id && s.D("sensors").Powered && Contacts(s).Any(x => x.Id == c.Id && x.Kind is "ship" or "distress" or "hostile" or "police") && Ship_(c.Id) is { } t) { s.Lock = t.Id; Say(s, $"Weapons: locked on {t.Name}"); } break;
             case "ahead":
                 {
                     if (!s.D("sensors").Powered) break; var nose = s.Rot * D3.Forward; Ship? best = null; double ba = 0.35;
-                    foreach (var x in Contacts(s)) if (x.Kind is "ship" or "distress" && x.Id != s.Lock && Ship_(x.Id) is { } o && Hittable(o) && Math.Acos(Math.Clamp((o.Pos - s.Pos).Norm().Dot(nose), -1, 1)) is var a && a < ba) { ba = a; best = o; }
+                    foreach (var x in Contacts(s)) if (x.Kind is "ship" or "distress" or "hostile" or "police" && x.Id != s.Lock && Ship_(x.Id) is { } o && Hittable(o) && Math.Acos(Math.Clamp((o.Pos - s.Pos).Norm().Dot(nose), -1, 1)) is var a && a < ba) { ba = a; best = o; }
                     if (best != null) { s.Lock = best.Id; Say(s, $"Weapons: locked on {best.Name}"); } else if (s.Lock != "") { s.Lock = ""; Say(s, "Weapons: lock released"); }
                     break;
                 }

@@ -105,7 +105,7 @@ public partial class World
         {   // come out on a circular orbit round whatever pulls hardest here
             int b = Enumerable.Range(0, Sys.Bodies.Count).MaxBy(i => Sys.Bodies[i].Mu / (BodyNow[i] - s.Pos).LengthSq); Orbit(s, b, BodyNow[b], f);
         }
-        s.Vel = s.RefVel + f * 120; s.ScSpeed = 0; _grav.Remove(s.Id);
+        s.Vel = s.RefVel + f * 120; s.ScSpeed = 0; _grav.Remove(s.Id); Dropped(s);   /* a wing chasing her comes out near her (sim/Wings.cs) */
         if (hard) { Say(s, "Emergency drop: structural stress"); s.Impact(new(_r.Range(-2.4, 2.4), 1.2, _r.Range(-6, 12)), 0.35, "emergency drop from supercruise", Now, ref _r); foreach (var p in Aboard(s)) Hurt(p, "torso", 8, "thrown around by an emergency drop"); }
     }
 

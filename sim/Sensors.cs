@@ -77,7 +77,7 @@ public partial class World
         foreach (var q in Ships)
         {
             if (q == s || q.Destroyed || q.SysId != s.SysId || q.Dock is DockState.Docked or DockState.Stored or DockState.Raising or DockState.Lowering) continue; var d = q.Pos - s.Pos; double n = d.Length; if (n > r) continue;
-            l.Add(new(q.Id, q.Name, Distressed(q) ? "distress" : "ship", n, n < 1e-6 ? 0 : d.Norm().Dot(s.Vel - q.Vel)));
+            l.Add(new(q.Id, q.Name, Distressed(q) ? "distress" : KindOf(q, s), n, n < 1e-6 ? 0 : d.Norm().Dot(s.Vel - q.Vel)));
         }
         if (s.SysId == SysHere) foreach (var x in Sys.Sites)
         {
@@ -88,6 +88,8 @@ public partial class World
         return l.OrderBy(c => c.Dist).Take(most).ToList();
     }
 
+    /// <summary>What a ship reads as to another's sensors: hostile (a pirate or scavenger, or anybody fighting her), police (a patrol or a navy ship that is not), or just a ship.</summary>
+    public static string KindOf(Ship q, Ship to) => q.Role is "pirate" or "scav" || q.Foe == to.Id && q.Stance == Stances.Hostile ? "hostile" : q.Role is "police" or "navy" ? "police" : "ship";
     /// <summary>Where the operator sits: on a stool before the station, facing it. Null on a hull without one.</summary>
     public static (D3 at, Quat rot)? SensorSeat(Ship s) => SensorSeat(s.Def);
     public static (D3 at, Quat rot)? SensorSeat(StructureDef d)

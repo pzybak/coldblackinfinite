@@ -9,7 +9,7 @@ public partial class World
         ("star ID", "your ship to another star, where a jump would bring her"), ("goto [PLACE]", "move the ship and you to a place; no name means the current target"), ("dock [PLACE]", "put the ship in a station's bay; no name means the nearest"), ("places", "list every place"), ("board", "put you in your ship's cockpit"), ("newship [HULL]", "replace your ships with one new one, free: kestrel, or another hull the yards sell"),
         ("god", "switch damage to you and your ship on or off"), ("heal", "restore your body, needs and suit"), ("fix", "repair the ship, refill its rooms and close its breakers"), ("fill", "fill fuel, air, water and battery"),
         ("leak [ROOM]", "open a breach"), ("fire [ROOM]", "start a fire"), ("test NAME", "go straight to something worth trying; no name lists them"), ("time HOURS", "move the clock forward, up to 240 hours"), ("find KIND", "something picked up near the ship: beacon, wreck, pod, seam or cache"),
-        ("arm [WEAPON MOUNT]", "fit a weapon on a hardpoint (0 first); no name: cannon, rockets, a turret, a shield and ammunition"), ("drone [M]", "a target drone that shoots back weakly, M metres ahead (default 1200)"),
+        ("arm [WEAPON MOUNT]", "fit a weapon on a hardpoint (0 first); no name: cannon, rockets, a turret, a shield and ammunition"), ("drone [M]", "a target drone that shoots back weakly, M metres ahead (default 1200)"), ("hostile KIND [M]", "a wing that comes for your ship: scav, pirate, police or navy, M metres ahead (default 6000)"), ("calm", "every computer-flown wing in this system goes away"),
     };
     void Cheat(Player p, string line)
     {
@@ -53,6 +53,9 @@ public partial class World
                 }
             case "arm": if (NoShip()) break; Out(ArmCheat(ship!, a.Length > 1 ? a[1] : "", Num(2, out var mi) ? mi : -1)); break;
             case "drone": { if (NoShip()) break; if (ship!.Dock != DockState.Free || ship.Super != Sc.Off) { Out("Out in flight first"); break; } double dd = Num(1, out var dn) ? Math.Clamp(dn, 100, 20000) : 1200; var d = Drone(ship, dd); Out($"{d.Name} {dd:0} m ahead"); break; }
+            case "hostile": { if (NoShip()) break; if (ship!.Dock != DockState.Free || ship.Super != Sc.Off) { Out("Out in flight first"); break; } var k = a.Length > 1 ? a[1] switch { "scavs" or "scavenger" or "scavengers" => "scav", "pirates" => "pirate", "patrol" => "police", _ => a[1] } : ""; double hd = Num(2, out var hn) ? Math.Clamp(hn, 500, 50000) : 6000;
+                    var g = Muster(k, ship, hd); if (g == null) { Out("hostile scav|pirate|police|navy [M]; police and navies need a lawful power"); break; } if (g.Law) g.Why = Wanted(p, g.Faction) ? $"There is a warrant on your transponder: {Owed(p, g.Faction):#,0} credits." : "Routine inspection."; Out($"{g.Name}: {string.Join(", ", g.Ships.Select(i => Ship_(i)!.Name))}, {hd:0} m ahead"); break; }
+            case "calm": { int n = 0; foreach (var g in Wings.Where(x => x.Sys == SysOf(p)).ToList()) { Disband(g); n++; } Out($"{n} wing{(n == 1 ? "" : "s")} sent away"); break; }
             case "fill": if (NoShip()) break; ship!.Fuel = ship.FuelMax; ship.Water = ship.WaterMax; ship.Air = ship.AirMax; ship.Battery = ship.BatteryMax; Out("Fuel, air, water and battery are full"); break;
             case "leak": case "fire":
                 {
