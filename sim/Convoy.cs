@@ -39,7 +39,7 @@ public partial class World
     /// <summary>The convoy's course for one of its ships: the leader's destination, planned for the convoy's worst: the shortest reach, and the fuel stops for the tank that goes least far on the least fuel. The legs' fuel is hers.</summary>
     public List<JumpDrive.Leg>? ConvoyRoute(Convoy c, Ship s)
     {
-        var lead = LeadOf(c); if (lead == null || lead.JumpDest == "") return null; var a = Stars.Get(s.SysId); var b = Stars.Get(lead.JumpDest); if (a == null || b == null) return null; if (a.Id == b.Id) return new();
+        var lead = LeadOf(c); if (lead == null || lead.JumpDest == "") return null; var a = Stars.Get(s.SysId); var b = Stars.Get(NextStop(lead)); if (a == null || b == null) return null; if (a.Id == b.Id) return new(); if (a.To(b) > RoutePlan.SimMost) return null;   /* the leader's next waypoint: a long course is flown a stretch at a time */
         double reach = double.MaxValue, tank = double.MaxValue, start = double.MaxValue;
         foreach (var id in c.Ships)
         {
@@ -107,7 +107,7 @@ public partial class World
             foreach (var id in cv.Ships.ToList()) if (Ship_(id) is not { Destroyed: false } x || Who(x.Owner) == null) { cv.Ships.Remove(id); if (Ship_(id) is { } gone) gone.Follow = ""; }
             if (cv.Ships.Count == 0) { Convoys.Remove(cv); continue; } if (cv.Ships.Count == 1) { cv.Count = -1; Ship_(cv.Ships[0])!.Follow = ""; continue; }   /* a leader waiting for the others flies alone */
             var lead = LeadOf(cv)!; if (lead.Owner != cv.Lead) cv.Lead = lead.Owner; var ships = cv.Ships.Select(id => Ship_(id)!).ToList();
-            foreach (var x in ships.Skip(1)) { x.JumpDest = lead.JumpDest; x.JumpFewest = lead.JumpFewest; x.Follow = lead.Id; }
+            foreach (var x in ships.Skip(1)) { x.SetJump(lead.JumpDest); x.JumpFewest = lead.JumpFewest; x.Follow = lead.Id; }
             if (ships.Any(x => x.Jumping == 2) || !ships.Any(x => x.Jumping == 1)) { cv.Count = -1; if (!ships.Any(x => x.Jumping == 1)) cv.Held = ""; continue; }
             string hold = ""; bool ready = true; string? hop = null;
             foreach (var x in ships)

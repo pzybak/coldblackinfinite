@@ -23,7 +23,7 @@ static class DeterminismTests
     /// <summary><see cref="MathBits.PortHash"/>: changes only if DMath itself is changed.</summary>
     const ulong PortHash = 0x280c4ebef18cbfa5UL;
     /// <summary>`--fingerprint 7`, recorded after the portable maths went in.</summary>
-    static readonly (string, string)[] Expected = { ("built", "BE530FC71D734C3D"), ("charts", "8FDB6DCE0B38AE0E"), ("woken", "518E965769AFBE97"), ("world", "9BFE400EA9E151CC"), ("bots", "F54583BBB1B32E81  (5 systems, jumps 2, trips 10)") };
+    static readonly (string, string)[] Expected = { ("built", "BE530FC71D734C3D"), ("charts", "8FDB6DCE0B38AE0E"), ("woken", "518E965769AFBE97"), ("world", "D8A5598070896312"), ("bots", "73846A47650BBAC8  (5 systems, jumps 2, trips 10)") };
     public static void All(Action<string, Action> T, Action<bool, string> Is)
     {
         T("portable maths: the same bits as recorded, near the platform's, sine and cosine as one", () =>

@@ -7,7 +7,7 @@ namespace ColdBlack.Client;
 public partial class StarMapView : Control
 {
     public Ui U = null!; World W => U.M.W!; Galaxy G => W.Stars;
-    static readonly Color FuelC = new("7fd8ff"); static readonly Color Ink = new("e9e1cf"), Dim = new(0.91f, 0.88f, 0.81f, 0.55f), Amber = new("ffae3d"), Cyan = new("6fdcf0"), Violet = new("a79bff"), Green = new("7fd09a");
+    static readonly Color Ink = new("e9e1cf"), Dim = new(0.91f, 0.88f, 0.81f, 0.55f), Amber = new("ffae3d"), Cyan = new("6fdcf0"), Violet = new("a79bff"), Green = new("7fd09a");
     /// <summary>The most stars drawn one by one; where a view would hold more, the first ones of each cube are drawn and the glow holds the rest.</summary>
     public const int Budget = 7000;
     /// <summary>Views wider than this (light years) draw no single stars; below <see cref="StarsFull"/> the stars are at full share.</summary>
@@ -17,9 +17,9 @@ public partial class StarMapView : Control
     const double GlowAt = 5;
 
     /// <summary>What a worker made for one view: the glow and territory images over a rectangle of the chart, and the stars to draw with how much of each.</summary>
-    sealed class Frame { public double X0, Z0, X1, Z1, Ly, Y; public Image? Glow, Terr; public ImageTexture? GlowT, TerrT; public readonly List<(Star s, float a)> Dots = new(); public double Share; public int Cells; }
+    sealed class Frame { public double X0, Z0, X1, Z1, Ly, Y; public Image? Glow, Terr; public ImageTexture? GlowT, TerrT; public readonly List<(Star s, float a)> Dots = new(); public float[] R0 = Array.Empty<float>(); public Color[] C = Array.Empty<Color>(); public double Share; public int Cells; }
     static Frame? _have; static Task<Frame>? _job; static (double x, double y, double z, double ly, Vector2 size) _asked; bool _dirty = true; double _since; Vector2 _down; bool _drag, _moved; string _hover = "";
-    readonly List<(Star s, Vector2 at)> _hits = new(); MultiMesh? _mm; static Texture2D? _dot;
+    readonly List<(Star s, Vector2 at)> _hits = new(); MultiMesh? _mm; float[] _buf = Array.Empty<float>(); readonly List<int> _shown = new(); static Texture2D? _dot; RouteLines? _lines;
     /// <summary>A star's dot: a hard core in a soft glow, a quarter of the quad across.</summary>
     static Texture2D Dot() { var g = new Gradient(); g.Offsets = new[] { 0f, 0.22f, 0.3f, 1f }; g.Colors = new[] { new Color(1, 1, 1, 1), new Color(1, 1, 1, 1), new Color(1, 1, 1, 0.18f), new Color(1, 1, 1, 0) }; return new GradientTexture2D { Gradient = g, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new(0.5f, 0.5f), FillTo = new(0.5f, 0), Width = 64, Height = 64 }; }
 
@@ -28,11 +28,12 @@ public partial class StarMapView : Control
     Vector2 Scr(D3 ly) => Size / 2 + new Vector2((float)((ly.X - U.MapAt.X) * Px), (float)((ly.Z - U.MapAt.Z) * Px));
     D3 At(Vector2 p) => new(U.MapAt.X + (p.X - Size.X / 2) / Px, U.MapAt.Y, U.MapAt.Z + (p.Y - Size.Y / 2) / Px);
 
-    public override void _Process(double d)
+    public override void _Process(double d) { long t0 = MapCost.Start(); Process(d); MapCost.Add(t0); }
+    void Process(double d)
     {
         if (U.M.W == null || Size.X < 10) return; _since += d;
         var want = (U.MapAt.X, U.MapAt.Y, U.MapAt.Z, U.MapLy, Size);
-        if (_job is { IsCompleted: true } j) { _job = null; if (j.IsCompletedSuccessfully) { var f = j.Result; if (f.Glow != null) f.GlowT = ImageTexture.CreateFromImage(f.Glow); if (f.Terr != null) f.TerrT = ImageTexture.CreateFromImage(f.Terr); _have = f; _dirty = true; } }
+        if (_job is { IsCompleted: true } j) { long t0 = MapCost.Start(); _job = null; if (j.IsCompletedSuccessfully) { var f = j.Result; if (f.Glow != null) f.GlowT = ImageTexture.CreateFromImage(f.Glow); if (f.Terr != null) f.TerrT = ImageTexture.CreateFromImage(f.Terr); _have = f; _dirty = true; } MapCost.Part("glow textures", t0); }
         if (_job == null && want != _asked) { _asked = want; var g = G; double x = want.X, y = want.Y, z = want.Z, ly = want.MapLy; var size = Size; _job = Task.Run(() => Make(g, x, y, z, ly, size)); }
         if (_dirty || _since > 0.25) { _dirty = false; _since = 0; QueueRedraw(); }
     }
@@ -56,6 +57,7 @@ public partial class StarMapView : Control
                 double m = f.Share * n; for (int k = 0; k < m; k++) if (g.Make(x, y, z, k) is { } s && Math.Abs(s.Ly.Y - cy) <= half) f.Dots.Add((s, (float)Math.Clamp(m - k, 0, 1)));
             }
         }
+        f.R0 = new float[f.Dots.Count]; f.C = new Color[f.Dots.Count]; for (int i = 0; i < f.Dots.Count; i++) { var (s, a) = f.Dots[i]; f.R0[i] = 1.1f + 0.45f * (float)Math.Log10(Math.Max(s.Kind.Lum, 1e-4)); f.C[i] = new Color(Col(s.Kind), a); }   /* each dot's size before the zoom's boost, and colour: worked out here, not every frame */
         // the glow: stars per square light year through the slab, on a log scale, less the share drawn one by one
         int gw = GlowW, gh = Math.Max(8, (int)(GlowW * hh / hw)); var img = Image.CreateEmpty(gw, gh, false, Image.Format.Rgbaf); int steps = (int)Math.Clamp(Math.Ceiling(2 * Math.Min(half, 2500) / 150), 4, 28); float left = (float)(1 - f.Share);
         var own = ly <= TerritoryTo ? new string[gw, gh] : null; var cont = ly <= TerritoryTo ? new bool[gw, gh] : null;
@@ -84,7 +86,8 @@ public partial class StarMapView : Control
     public static Color Col(StarKind k) => Hex(k.Colour);
     public static Texture2D Pin => _dot ??= Dot();
 
-    public override void _GuiInput(InputEvent e)
+    public override void _GuiInput(InputEvent e) { long t0 = MapCost.Start(); Take(e); MapCost.Add(t0); }
+    void Take(InputEvent e)
     {
         if (e is InputEventMouseButton { Pressed: true } w && (w.ButtonIndex == MouseButton.WheelUp || w.ButtonIndex == MouseButton.WheelDown))
         {
@@ -108,49 +111,50 @@ public partial class StarMapView : Control
     string Near(Vector2 p) { string b = ""; float d = 14; foreach (var (s, q) in _hits) if ((q - p).Length() is var l && l < d) { d = l; b = s.Id; } return b; }
     void T(Font f, string s, float x, float y, int z, Color c, int a = -1) { float w = Pen.Len(f, s, z); if (a > 0) x -= w; if (a == 0) x -= w / 2; DrawString(f, new(x + 1, y + 1), s, HorizontalAlignment.Left, -1, z, new Color(0, 0, 0, 0.85f)); DrawString(f, new(x, y), s, HorizontalAlignment.Left, -1, z, c); }
 
-    public override void _Draw()
+    public override void _Draw() { long t0 = MapCost.Start(); Paint(); MapCost.Add(t0); if (U.M.W != null) MapCost.Drawn(MapCost.Of(U.MapAt.X, U.MapAt.Z, U.MapLy, U.StarSel)); }
+    void Paint()
     {
         if (U.M.W == null) return; DrawRect(new(Vector2.Zero, Size), new("05070a")); var here = W.StarOf(W.SysHere); var ship = W.Mine(U.M.P); double mass = ship == null ? HullDef.Kestrel.Mass : JumpDrive.Mass(ship), range = ship == null ? JumpDrive.Range(mass) : JumpDrive.Range(ship), px = Px; _hits.Clear();
-        var f = _have; double half = Math.Min(U.MapLy / 2, 2600);
+        var f = _have; double half = Math.Min(U.MapLy / 2, 2600); long pt = MapCost.Start();
         if (f != null)
         {
             var r = new Rect2(Scr(new D3(f.X0, 0, f.Z0)), Scr(new D3(f.X1, 0, f.Z1)) - Scr(new D3(f.X0, 0, f.Z0)));
             if (f.GlowT != null) DrawTextureRect(f.GlowT, r, false); if (f.TerrT != null) DrawTextureRect(f.TerrT, r, false, new Color(1, 1, 1, 1));
         }
+        pt = MapCost.Part("glow", pt);
         // the stars, one by one
         var been = new HashSet<string>(ship?.Been ?? new()) { StarSystem.Home, W.SysHere }; var known = W.Prices.Keys.Select(StarSystem.SystemOf).Where(k => k != "").ToHashSet(); var sel = U.StarSel != "" ? U.StarSel : ship?.JumpDest ?? "";
         float boost = (float)Math.Clamp(Math.Log2(px / 8), 0, 2.5); bool names = px >= 22, near = px >= 34;
-        if (f != null)
+        if (f != null)   /* one buffer for every dot on screen, handed over in one call */
         {
-            _mm ??= new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseColors = true, Mesh = new QuadMesh { Size = Vector2.One } }; _dot ??= Dot(); if (_mm.InstanceCount < f.Dots.Count) _mm.InstanceCount = f.Dots.Count + 512; int n = 0;
-            foreach (var (s, a) in f.Dots)
+            _mm ??= new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseColors = true, Mesh = new QuadMesh { Size = Vector2.One } }; _dot ??= Dot(); if (_mm.InstanceCount < f.Dots.Count) { _mm.InstanceCount = f.Dots.Count + 512; _buf = new float[_mm.InstanceCount * 12]; }
+            int n = 0; _shown.Clear(); double mx = Size.X / 2 - U.MapAt.X * px, mz = Size.Y / 2 - U.MapAt.Z * px; float w0 = Size.X + 20, h0 = Size.Y + 20;
+            for (int i = 0; i < f.Dots.Count; i++)
             {
-                var q = Scr(s.Ly); if (q.X < -20 || q.Y < -20 || q.X > Size.X + 20 || q.Y > Size.Y + 20) continue; float rr = Mathf.Clamp(1.1f + 0.45f * (float)Math.Log10(Math.Max(s.Kind.Lum, 1e-4)) + boost, 0.9f, 7);
-                _mm.SetInstanceTransform2D(n, new Transform2D(0, new Vector2(rr * 4.4f, rr * 4.4f), 0, q)); _mm.SetInstanceColor(n++, new Color(Col(s.Kind), a));
+                var ly = f.Dots[i].s.Ly; float qx = (float)(mx + ly.X * px), qy = (float)(mz + ly.Z * px); if (qx < -20 || qy < -20 || qx > w0 || qy > h0) continue; _shown.Add(i);
+                float d = Mathf.Clamp(f.R0[i] + boost, 0.9f, 7) * 4.4f; var c = f.C[i]; int o = n++ * 12; _buf[o] = d; _buf[o + 1] = 0; _buf[o + 2] = 0; _buf[o + 3] = qx; _buf[o + 4] = 0; _buf[o + 5] = d; _buf[o + 6] = 0; _buf[o + 7] = qy; _buf[o + 8] = c.R; _buf[o + 9] = c.G; _buf[o + 10] = c.B; _buf[o + 11] = c.A;
             }
-            _mm.VisibleInstanceCount = n; if (n > 0) DrawMultimesh(_mm, _dot);
-        }
-        if (f != null) foreach (var (s, a) in f.Dots)
-        {
-            var q = Scr(s.Ly); if (q.X < -20 || q.Y < -20 || q.X > Size.X + 20 || q.Y > Size.Y + 20) continue; float rr = Mathf.Clamp(1.1f + 0.45f * (float)Math.Log10(Math.Max(s.Kind.Lum, 1e-4)) + boost, 0.9f, 7);
-            if (a > 0.5f) _hits.Add((s, q));
-            if (names && a > 0.5f && s.Id != here.Id) { double ly = here.To(s); T(Type.Text, s.Name, q.X + rr + 4, q.Y + 5, 13, ly <= range ? Ink : new Color(Ink, 0.6f)); if (near && ly <= range * 3) T(Type.Text, $"{ly:0.0} ly, {JumpDrive.Fuel(mass, ly) * (ship?.JumpBurn ?? 1):0} fuel", q.X + rr + 4, q.Y + 20, 11, Dim); }
-            if (been.Contains(s.Id)) DrawArc(q, rr + 4, 0, Mathf.Tau, 24, Green, 1.5f, true); else if (known.Contains(s.Id)) DrawArc(q, rr + 4, 0, Mathf.Tau, 24, new Color(Green, 0.45f), 1, true);
-            if (s.Claim.IsWild && W.Discovered.TryGetValue(s.Id, out var dv))   /* a wild star somebody has charted: a small diamond, and close in the discoverer's name */
+            _mm.VisibleInstanceCount = n; if (n > 0) { RenderingServer.MultimeshSetBuffer(_mm.GetRid(), _buf); DrawMultimesh(_mm, _dot); }
+            pt = MapCost.Part("star dots", pt);
+            foreach (int i in _shown)
             {
-                float k = rr + 6.5f; DrawPolyline(new[] { q + new Vector2(0, -k), q + new Vector2(k, 0), q + new Vector2(0, k), q + new Vector2(-k, 0), q + new Vector2(0, -k) }, new Color(Violet, 0.55f), 1, true);
-                if (near && a > 0.5f && s.Id != here.Id) T(Type.Text, $"charted by {dv.By}", q.X + rr + 4, q.Y - 9, 11, new Color(Violet, 0.85f));   /* above the name: the distance and the route's sum go below */
+                var (s, a) = f.Dots[i]; var q = Scr(s.Ly); float rr = Mathf.Clamp(f.R0[i] + boost, 0.9f, 7);
+                if (a > 0.5f) _hits.Add((s, q));
+                if (names && a > 0.5f && s.Id != here.Id) { double ly = here.To(s); T(Type.Text, s.Name, q.X + rr + 4, q.Y + 5, 13, ly <= range ? Ink : new Color(Ink, 0.6f)); if (near && ly <= range * 3) T(Type.Text, $"{ly:0.0} ly, {JumpDrive.Fuel(mass, ly) * (ship?.JumpBurn ?? 1):0} fuel", q.X + rr + 4, q.Y + 20, 11, Dim); }
+                if (been.Contains(s.Id)) DrawArc(q, rr + 4, 0, Mathf.Tau, 24, Green, 1.5f, true); else if (known.Contains(s.Id)) DrawArc(q, rr + 4, 0, Mathf.Tau, 24, new Color(Green, 0.45f), 1, true);
+                if (s.Claim.IsWild && W.Discovered.TryGetValue(s.Id, out var dv))   /* a wild star somebody has charted: a small diamond, and close in the discoverer's name */
+                {
+                    float k = rr + 6.5f; DrawPolyline(new[] { q + new Vector2(0, -k), q + new Vector2(k, 0), q + new Vector2(0, k), q + new Vector2(-k, 0), q + new Vector2(0, -k) }, new Color(Violet, 0.55f), 1, true);
+                    if (near && a > 0.5f && s.Id != here.Id) T(Type.Text, $"charted by {dv.By}", q.X + rr + 4, q.Y - 9, 11, new Color(Violet, 0.85f));   /* above the name: the distance and the route's sum go below */
+                }
             }
         }
+        pt = MapCost.Part("stars", pt);
         // the drive's reach round here
         var hq = Scr(here.Ly); if (range * px > 3) { DrawArc(hq, (float)(range * px), 0, Mathf.Tau, 128, new Color(Cyan, 0.55f), 1.5f, true); if (range * px > 60) T(Type.Text, $"reach {range:0.0} ly at {mass:0} t", hq.X + (float)(range * px) * 0.71f + 6, hq.Y - (float)(range * px) * 0.71f, 13, Cyan); }
         // the route
-        var route = sel == "" || sel == here.Id ? null : U.RouteTo(sel, out _);
-        if (route != null)
-        {
-            Vector2? last = null; var box = new Rect2(-40, -40, Size.X + 80, Size.Y + 80); foreach (var l in route) { var a = Scr(l.From.Ly); var b = Scr(l.To.Ly); last = b; if (!box.HasPoint(a) && !box.HasPoint(b) && (b - a).Length() < Size.X) continue; DrawLine(a, b, new Color(Amber, 0.9f), 2, true); if ((b - a).Length() > 90) T(Type.Text, $"{l.Ly:0.0} ly, {l.Fuel:0}", (a.X + b.X) / 2 + 6, (a.Y + b.Y) / 2 - 6, 12, Amber); last = b; if ((b - a).Length() > 6) DrawCircle(b, 2.5f, Amber); if (l.Refuel) { DrawArc(a, 6, 0, Mathf.Tau, 16, FuelC, 1.5f, true); if ((b - a).Length() > 40) T(Type.Text, "fuel", a.X + 8, a.Y + 14, 11, FuelC); } }   /* a ring where she fills her tanks */
-            if (last is { } e) T(Type.Bold, $"{route.Count} jumps, {route.Sum(l => l.Ly):0} ly, {route.Sum(l => l.Fuel):0} fuel", e.X + 12, e.Y + 28, 13, Amber);
-        }
+        if (sel != "" && sel != here.Id && U.ShownCourse(sel) is { Legs.Count: > 0 } course) { if (_lines?.Course != course) _lines = new RouteLines(course); _lines.Draw(this, Size / 2, U.MapAt, px, new Rect2(-40, -40, Size.X + 80, Size.Y + 80), (fo, t, x, y, z, c) => T(fo, t, x, y, z, c)); }   /* built once a course, drawn as far as it shows */
+        pt = MapCost.Part("route", pt);
         // landmarks: here, home, the capitals, the chosen star, the course, the search
         void Mark(Star s, string label, Color c, float r)
         {
@@ -165,6 +169,7 @@ public partial class StarMapView : Control
         if (ship is { JumpDest.Length: > 0 } && G.Get(ship.JumpDest) is { } dest) { Mark(dest, "", Violet, 4); DrawArc(Scr(dest.Ly), 12, 0, Mathf.Tau, 40, Violet, 2, true); }
         if (sel != "" && G.Get(sel) is { } ss) { var q = Scr(ss.Ly); DrawArc(q, 9, 0, Mathf.Tau, 40, Amber, 2, true); if (!names || f?.Dots.All(x => x.s.Id != ss.Id) != false) T(Type.Bold, ss.Name, q.X + 12, q.Y + 16, 14, Amber); if (ss.Claim.IsWild && W.Discovered.TryGetValue(ss.Id, out var sd) && !near) T(Type.Text, $"charted by {sd.By}", q.X + 12, q.Y - 6, 12, Violet); }
         if (_hover != "" && G.Get(_hover) is { } hv) { var q = Scr(hv.Ly); DrawArc(q, 8, 0, Mathf.Tau, 32, new Color(Ink, 0.7f), 1.5f, true); T(Type.Bold, hv.Name, q.X + 12, q.Y - 10, 14, Ink); T(Type.Text, $"{hv.Kind.Class}, {here.To(hv):0.0} ly", q.X + 12, q.Y + 6, 12, Dim); }
+        pt = MapCost.Part("landmarks", pt);
         // the scale, the plane, the centre
         double nice = new[] { 1.0, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000 }.LastOrDefault(v => v * px <= 160, 1); float bl = (float)(nice * px);
         DrawLine(new(18, Size.Y - 22), new(18 + bl, Size.Y - 22), Ink, 2); DrawLine(new(18, Size.Y - 27), new(18, Size.Y - 17), Ink, 2); DrawLine(new(18 + bl, Size.Y - 27), new(18 + bl, Size.Y - 17), Ink, 2); T(Type.Text, $"{nice:#,0} ly", 18 + bl + 8, Size.Y - 17, 13, Ink);
@@ -181,12 +186,5 @@ public partial class Ui
     public D3 MapAt; public double MapLy = 60; public string MapFor = "";
     /// <summary>Stars the last search found, marked on the chart.</summary>
     public List<Star> Found = new();
-    readonly Dictionary<string, Task> _plans = new();
-    /// <summary>The route to a star for the ship as she is, planned on a worker so a route across the galaxy never stops the game; null while it is being planned (ready false) or if there is none.</summary>
-    public List<JumpDrive.Leg>? RouteTo(string to, out bool ready)
-    {
-        var here = W.SysHere; var ship = W.Mine(P); double mass = ship == null ? HullDef.Kestrel.Mass : JumpDrive.Mass(ship), drive = ship?.Drive ?? 1, burn = ship?.JumpBurn ?? 1, tank = ship?.FuelMax ?? HullDef.Kestrel.Fuel, fuel = ship == null ? tank : Math.Floor(ship.Fuel / JumpDrive.FuelStep) * JumpDrive.FuelStep; bool fewest = ship?.JumpFewest ?? false; var key = $"{here}>{to}>{Math.Floor(JumpDrive.Range(mass, drive) * 100)}>{fewest}>{fuel}>{burn}";
-        if (!_plans.TryGetValue(key, out var t)) { if (_plans.Count > 40) _plans.Clear(); var g = W.Stars; _plans[key] = t = Task.Run(() => JumpDrive.Route(g, here, to, mass, fewest, drive, tank, fuel, burn)); }
-        ready = t.IsCompleted; return ready ? JumpDrive.Route(W.Stars, here, to, mass, fewest, drive, tank, fuel, burn) : null;
-    }
 }
+

@@ -7,13 +7,14 @@ public partial class Tester
     async Task GalaxyShots()
     {
         static void Seat(Player p) { p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; }
-        void Chart(double ly, Func<World, Star?> pick, Func<World, D3>? at = null) { var w = M.W!; M.Ui.Stars(); var s = pick(w); M.Ui.StarSel = s?.Id ?? ""; M.Ui.MapLy = ly; M.Ui.MapAt = at?.Invoke(w) ?? w.Stars.Home.Ly; M.Ui.Stars(); }
+        void Chart(double ly, Func<World, Star?> pick, Func<World, D3>? at = null) { var w = M.W!; M.Ui.Stars(); var s = pick(w); M.Ui.StarSel = s?.Id ?? ""; if (s != null) M.Ui.PlanTo(s.Id, false); M.Ui.MapLy = ly; M.Ui.MapAt = at?.Invoke(w) ?? w.Stars.Home.Ly; M.Ui.Stars(); }
         static Star Toward(World w, double ly, double a) => w.Stars.Near(new D3(Math.Cos(a) * ly, 0, Math.Sin(a) * ly), 12)[0].s;
         await Shot("map-near", (w, p, s) => Seat(p), 90, 7, () => Chart(36, w => Toward(w, 22, 0.8)));
         await Shot("map-120", (w, p, s) => Seat(p), 90, 7, () => Chart(120, w => Toward(w, 45, 2.2)));
         await Shot("map-300", (w, p, s) => Seat(p), 120, 7, () => Chart(300, w => Toward(w, 110, 2.2)));
         await Shot("map-settled", (w, p, s) => Seat(p), 150, 7, () => Chart(800, w => w.Stars.Capitals[3].star));
         await Shot("map-route", (w, p, s) => Seat(p), 150, 7, () => Chart(700, w => Toward(w, 420, 4.0), w => Toward(w, 210, 4.0).Ly));
+        await Shot("map-core-route", (w, p, s) => Seat(p), 200, 7, () => Chart(40000, w => { var g = w.Stars; var at = g.Home.Ly + (g.Centre - g.Home.Ly) * 0.95; return g.Near(at with { Y = g.Centre.Y }, 12)[0].s; }, w => w.Stars.Home.Ly + (w.Stars.Centre - w.Stars.Home.Ly) * 0.5));
         await Shot("map-arms", (w, p, s) => Seat(p), 150, 7, () => Chart(9000, w => null));
         await Shot("map-disc", (w, p, s) => Seat(p), 150, 7, () => Chart(120000, w => null, w => w.Stars.Centre with { Y = 0 }));
         static void Out(World w, Ship s) { s.Pos = new D3(0.3, 2.2, 0.1) * StarSystem.AU; s.Vel = s.RefVel = D3.Zero; w.Moved(s); }

@@ -189,7 +189,7 @@ public partial class World
     {
         var q = Who(id); var ship = RoomOf(p).ship ?? ShipAt(p) ?? Mine(p); if (q == null || q == p || ship == null || !May(p, ship.Owner) || !(Mates(p.Id, q.Id) || SameConvoy(p, q))) return;
         var m = MateOf(new() { Id = q.Id }, p); if (m.State == MateState.Jumping) { Tell(p, $"{q.Name} is between the stars"); return; }
-        if (m.Sys != ship.SysId) { ship.JumpDest = m.Sys; Say(ship, $"Jump course set for {m.SysName}, where {q.Name} is"); return; }
+        if (m.Sys != ship.SysId) { ship.SetJump(m.Sys); Say(ship, $"Jump course set for {m.SysName}, where {q.Name} is"); return; }
         if (ship.SysId != SysHere) return; var their = Ship_(m.PlaceId);
         if (their != null && their != ship && !their.Landed) { ship.Follow = their.Id; var near = Nearest(their.Pos, 40000); if (near != null) { ship.Target = near.Id; ship.Cleared = false; } Say(ship, $"{q.Name}'s {their.Name} is the one to follow. Autopilot follow flies her there"); return; }
         if (Targets().Any(t => t.id == m.PlaceId)) { ship.Target = m.PlaceId; ship.Cleared = false; if (ship.Autopilot == 2) ship.Autopilot = 0; Say(ship, $"Course set for {m.Place}, where {q.Name} is"); }
