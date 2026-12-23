@@ -9,6 +9,7 @@ public partial class ShipView
     {
         var lockers = _w.Ships.Where(x => x != S && !x.Destroyed && x.Lock == S.Id && x.Armed).ToList();
         if (lockers.Count > 0 && S.D("sensors").Powered) { var a = lockers.Count == 1 ? $"LOCKED ON: {lockers[0].Name.ToUpper()}" : $"LOCKED ON BY {lockers.Count} SHIPS"; float w = Pen.Len(Type.Bold, a, 30) + 36; p.R(p.W / 2 - w / 2, p.H - 128, w, 44, new Color(CRed, Blink ? 0.9f : 0.45f)); p.T(Type.Bold, a, p.W / 2, p.H - 96, 30, new("0a0c0e"), 0); }
+        Hostiles(p, at, on, inv);   /* computer-flown ships and an open hail: client/src/CockpitHostiles.cs */
         if (!S.Armed) return; bool up = S.D("weapons").Powered; var col = up ? CAmber : new Color(CAmber, 0.4f);
         // the guns and their ammunition, along the bottom left
         float y = p.H - 30, x = 26; var seen = new HashSet<string>();

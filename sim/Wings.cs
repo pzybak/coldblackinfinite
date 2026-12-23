@@ -45,8 +45,10 @@ public record CHail(string What, string Id = "") : Cmd;
 public partial class World
 {
     public List<Wing> Wings = new(); int _nextWing = 1;
-    /// <summary>Where pirates and scavengers have been met, by star.</summary>
+    /// <summary>Where pirates and scavengers have been met, by star; a report is dropped after <see cref="PirateFor"/>.</summary>
     public Dictionary<string, Sighting> Piracy = new();
+    /// <summary>How long a report of pirates stays on the chart, game seconds.</summary>
+    public const double PirateFor = 3 * 86400;
     /// <summary>Who the police of a faction have just searched or let go, by player id and faction: no patrol stops them again before this time.</summary>
     public Dictionary<string, double> Let = new();
 
@@ -151,7 +153,7 @@ public partial class World
     /// <summary>Wings in a system nobody is in any more are gone with it, and a fighting ship whose wing is gone goes too.</summary>
     void Strays()
     {
-        if (Mirror) return; foreach (var g in Wings.ToList()) if (!Ticking(g.Sys)) Disband(g);
+        if (Mirror) return; foreach (var g in Wings.ToList()) if (!Ticking(g.Sys)) Disband(g); if (Piracy.Values.Any(x => Now - x.At > PirateFor)) Piracy = Piracy.Where(x => Now - x.Value.At <= PirateFor).ToDictionary(x => x.Key, x => x.Value);
         if (Ships.Any(s => s.Ai != null && WingOf(s) == null)) Ships.RemoveAll(s => s.Ai != null && WingOf(s) == null && !s.Destroyed);
     }
     void Stage(Wing g, int st) { g.Stage = st; g.T = 0; }

@@ -23,18 +23,19 @@ public partial class Ui
             if (s.ScanBody >= 0 && s.ScanBody < W.Sys.Bodies.Count) { float t = (float)Math.Clamp(s.ScanT / (World.DetailTime * (m == ScanMode.Crew ? 1 : 1.5)), 0, 1); Draw_(_body, 700, 26, x => { x.T(Type.Text, $"Detail scan of {W.Sys.Bodies[s.ScanBody].Name}", 0, 18, 18, Green); x.R(360, 9, 300, 8, new("1c2022")); x.R(360, 9, 300 * t, 8, Green); }); }
             else if (World.Active(m)) Para(_body, "No world scanned is near enough for a detail scan.", Dim, 13);
         }
+        Hails(s);   /* an open hail and the answers to it: client/src/UiHails.cs */
         Head("Contacts"); var near = m == ScanMode.Dark ? new List<Contact>() : W.Contacts(s); if (near.Count == 0) Para(_body, "Nothing in range.", Dim, 14);
         bool may = W.May(P, s.Owner); var targets = W.Targets().Select(t => t.id).ToHashSet();
         foreach (var c in near)
         {
-            var r = Row(); L(r, c.Name, c.Kind == "distress" ? Red : c.Kind == "find" ? Amber : Ink, 15, true); L(r, KindName(c.Kind), Dim, 14, false, 130); Num(r, Dist(c.Dist), 130, Ink, 15); Num(r, Math.Abs(c.Closing) < 1 || c.Dist > 1e8 ? "" : c.Closing > 0 ? $"closing {c.Closing:0} m/s" : $"opening {-c.Closing:0} m/s", 190, Dim, 13);
+            var r = Row(); L(r, c.Name, c.Kind is "distress" or "hostile" ? Red : c.Kind == "find" ? Amber : c.Kind == "police" ? Violet : Ink, 15, true); L(r, KindName(c.Kind), Dim, 14, false, 130); Num(r, Dist(c.Dist), 130, Ink, 15); Num(r, Math.Abs(c.Closing) < 1 || c.Dist > 1e8 ? "" : c.Closing > 0 ? $"closing {c.Closing:0} m/s" : $"opening {-c.Closing:0} m/s", 190, Dim, 13);
             string id = c.Kind == "distress" ? W.Finds.FirstOrDefault(f => f.Ship == c.Id)?.Id ?? "" : c.Id; bool on = may && targets.Contains(id); B(r, s.Target == id && id != "" ? "Targeted" : "Target", () => M.Send(new CShip("target", 0, id)), on && s.Target != id, 110); if (s.Armed) Gunnery(r, s, c, may);   /* client/src/UiArms.cs */
         }
         if (s.Armed && may) GunneryFoot(s);
         B((Container)_foot, "Trade planning", Trades, true, 180); B((Container)_foot, "Leave the station", Close, true, 190);
-    }, () => { var s = Aboard; return s == null ? "-" : $"{(int)W.Now}|{W.ScanOf(s)}|{s.Target}|{s.ScanBody}|{s.Lock}|{s.Turret}"; });
+    }, () => { var s = Aboard; return s == null ? "-" : $"{(int)W.Now}|{W.ScanOf(s)}|{s.Target}|{s.ScanBody}|{s.Lock}|{s.Turret}|{ShipView.HailOn(W, s)?.Id}"; });
     Player? OwnerOf(Ship s) => W.Who(s.Owner);
-    static string KindName(string k) => k switch { "distress" => "distress call", "find" => "signal", "ship" => "ship", "station" => "station", "wreck" => "wreck", "field" => "rock field", _ => k };
+    static string KindName(string k) => k switch { "distress" => "distress call", "find" => "signal", "ship" => "ship", "hostile" => "hostile ship", "police" => "patrol", "station" => "station", "wreck" => "wreck", "field" => "rock field", _ => k };
     static string Dist(double d) => d < 10000 ? $"{d:0} m" : d < 1e7 ? $"{d / 1000:0.0} km" : d < 2e9 ? $"{d / 1e6:0.0} thousand km" : $"{d / StarSystem.AU:0.00} AU";
 
     /// <summary>Trade planning: what the hold fetches where, runs the price lists suggest, and work by radio.</summary>
