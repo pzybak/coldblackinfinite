@@ -43,6 +43,8 @@ public partial class World
         double c = Danger(StarOf(s.SysId)); if (ConvoyOf(s) is { Ships.Count: > 1 } cv) c /= 1 + 0.6 * (cv.Ships.Count - 1); if (s.Armed && s.Shield > 0) c *= 0.7; return c;
     }
     /// <summary>A player's ship has come out of a jump: once the star is quiet again, the dice for an ambush at the arrival point, and a navy waiting for those wanted for murder in its space.</summary>
+    /// <summary>Scavengers only go for a hold worth at least this much: an empty ship is not worth their fuel.</summary>
+    public const int ScavFloor = 300;
     internal void Trap(Ship s)
     {
         if (Mirror || Who(s.Owner) is not { } p || Wings.Any(g => g.Mark == s.Id)) return; var star = StarOf(s.SysId); var r = new Rng(Rng.Hash(Rng.Hash(Seed, "trap" + star.Id), (ulong)Math.Round(Now * 60)));
@@ -50,14 +52,14 @@ public partial class World
         if (TrapRolled.Count > 0 && TrapRolled.Values.Any(t => Now - t >= TrapQuiet)) TrapRolled = TrapRolled.Where(k => Now - k.Value < TrapQuiet).ToDictionary(k => k.Key, k => k.Value);
         if (TrapRolled.ContainsKey(star.Id)) return; TrapRolled[star.Id] = Now;
         if (r.Unit() >= TrapShare(s)) return; bool lawless = star.Claim.IsWild || star.Claim.Lawless;
-        Muster(r.Unit() < (lawless ? 0.6 : 0.5) ? "pirate" : "scav", s, r.Range(4500, 7500), "", s.Rot * D3.Forward);   /* they lie at the arrival point, toward the star */
+        Muster(r.Unit() < (lawless ? 0.6 : 0.5) || HoldWorth(s) < ScavFloor ? "pirate" : "scav", s, r.Range(4500, 7500), "", s.Rot * D3.Forward);   /* they lie at the arrival point, toward the star */
     }
     /// <summary>A ship dropped out of supercruise by a station where nobody keeps law: now and then somebody is waiting on the approach.</summary>
     void Approach(Ship s)
     {
         if (Who(s.Owner) is null || s.Ai != null || Wings.Any(g => g.Mark == s.Id) || Nearest(s.Pos, 30000) is not { Def: "station" } st || SpaceLaw(s).faction != "" || Recent(s.Id + "apr" + st.Id, 900)) return;
         var r = new Rng(Rng.Hash(Rng.Hash(Seed, "apr" + s.Id), (ulong)Math.Round(Now * 60))); if (r.Unit() >= StationTrap * (s.Armed && s.Shield > 0 ? 0.7 : 1)) return;
-        Muster(r.Chance(55) ? "pirate" : "scav", s, r.Range(4000, 6500), "", (SiteNow[st.Id].pos - s.Pos).Norm());
+        Muster(r.Chance(55) || HoldWorth(s) < ScavFloor ? "pirate" : "scav", s, r.Range(4000, 6500), "", (SiteNow[st.Id].pos - s.Pos).Norm());
     }
     /// <summary>Whether somebody is wanted by a power for destroying a ship, or counted its enemy: what calls out its navy.</summary>
     public bool Murderer(Player p, string faction) => p.Civic.Fines.Any(f => f.Faction == faction && f.Why.StartsWith("destroying")) || StandingOf(p, faction) == Standing.Hostile;

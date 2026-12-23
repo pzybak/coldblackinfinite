@@ -46,7 +46,7 @@ static partial class Career
             var from = S.SysId; double fuel = S.Fuel;
             if (S.Dock == DockState.Docked) { W.Submit(_id, new CShip("launch")); for (int i = 0; i < 60 * 90 && S.Dock != DockState.Free; i++) yield return true; if (S.Dock != DockState.Free) { Bad($"never got off the pad at {_at} to jump"); done(false); yield break; } }
             W.Submit(_id, new CShip("course", 0, star)); W.Submit(_id, new CShip("auto", 5)); double t = 0;
-            while (t < 1800 && !(S.SysId == star && S.Jumping == 0) && !P.Dead && !S.Destroyed) { for (int i = 0; i < 60; i++) yield return true; t++; if (S.Autopilot == 0 && S.SysId != star && S.Jumping == 0 && t % 30 == 0) { W.Submit(_id, new CShip("course", 0, star)); W.Submit(_id, new CShip("auto", 5)); } }
+            while (t < 1800 && !(S.SysId == star && S.Jumping == 0) && !P.Dead && !S.Destroyed) { for (int i = 0; i < 60; i++) yield return true; t++; if (S.Autopilot == 0 && S.SysId != star && S.Jumping == 0 && t % 30 == 0 && !Stopped) { W.Submit(_id, new CShip("course", 0, star)); W.Submit(_id, new CShip("auto", 5)); } }
             if (S.SysId != star) { var s = S; Bad($"{W.Stars.Get(from)?.Name} to {W.Stars.Get(star)?.Name}: no jump after {t:0} s: ap {s.Autopilot} '{s.ApNote}' super {s.Super} fuel {s.Fuel:0} well {W.InWell(s)?.name} {string.Join(" | ", s.Log.TakeLast(3))}"); done(false); yield break; }
             Jumps++; JumpFuel += fuel - S.Fuel; JumpTime += t; done(true);
         }

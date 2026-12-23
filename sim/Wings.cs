@@ -26,6 +26,8 @@ public class Wing
     public int Stage, Demand, Follows, Lost, Size;
     /// <summary>Whether its demand takes credits as well as cargo; whether it has called the police (or, police, for help); whether the mark has been fined for running from it.</summary>
     public bool Credits, Called, Backup, Fined;
+    /// <summary>She was already charging her supercruise drive when they hailed, so she gets a moment to answer before it counts as running.</summary>
+    public bool Charging;
     /// <summary>Seconds in this stage, when the hail runs out (or a chase comes out of supercruise), seconds the mark has held still for the police, and when it was met.</summary>
     public double T, Due, Held, Born;
     public List<string> Ships = new(); public List<Ship> Away = new(); public Rng R;
@@ -51,6 +53,8 @@ public partial class World
     // ---- tuning (first guesses for the balance pass)
     /// <summary>How long a hail gives before the guns come out, s: a pirate's demand, a scavenger's, the police's order to stop.</summary>
     public const double PirateWait = 30, ScavWait = 12, PoliceWait = 25;
+    /// <summary>Seconds after a hail before a supercruise charge counts as running: a pilot already charging when they speak has that long to answer or stop it.</summary>
+    public const double HailGrace = 3;
     /// <summary>How near the lead ship comes before hailing, m, and how long she tries to get there before hailing from where she is.</summary>
     public const double HailAt = 2600, HailTry = 40;
     /// <summary>How long the police want a ship held still before they are satisfied, s, and how slow counts as still against them, m/s.</summary>
@@ -166,14 +170,14 @@ public partial class World
                 {
                     foreach (var s in mine) Order(s, Moves.Close, mark!.Id, Stances.None);
                     if (lead == null) break; double d = (lead.Pos - mark!.Pos).Length;
-                    if (mark.Super != Sc.Off && g.Kind != "scav") { Open(g, mine, "Running? Not from us."); break; }
+                    if (mark.Super != Sc.Off && g.Kind != "scav") { Hail(g, mine, mark); g.Charging = true; break; }   /* she is leaving: they speak at once, from wherever they are */
                     if (d < HailAt || g.T > HailTry) Hail(g, mine, mark);
                     break;
                 }
             case Wing.Hailing:
                 {
                     Hailers(g, mine, mark!);
-                    if (mark!.Super != Sc.Off) { if (g.Law) Fled(g, mark); Open(g, mine, g.Law ? "Failure to stop. Weapons free." : "Running? Wrong answer."); break; }
+                    if (mark!.Super != Sc.Off && (!g.Charging || g.T > HailGrace)) { if (g.Law) Fled(g, mark); Open(g, mine, g.Law ? "Failure to stop. Weapons free." : "Running? Wrong answer."); break; }
                     if (g.Law)
                     {
                         double rel = (mark.Vel - mark.RefVel).Length, d = lead == null ? 0 : (mark.Pos - lead.Pos).Length;

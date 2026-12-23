@@ -53,7 +53,7 @@ static partial class Career
         // the run: bots outside the clock, the server's tick (inputs, world, what is sent) on it
         var ms = new List<double>(); var worst = new List<(double ms, double at, string what)>(); long alloc = 0, sent0 = 0; double from = w.Now; int built0 = w.Systems.Count; var built = new List<(string id, double ms)>(); var roused = new List<(string id, double ms)>();
         using var types = Environment.GetEnvironmentVariable("CBI_ALLOCS") != null ? new Allocs() : null;   /* what the ticks allocate, by type: sampled, and slows the run a little */
-        int gc0 = GC.CollectionCount(0), gc2 = GC.CollectionCount(2); sw.Restart(); double end = w.Now + minutes * 60, warm = w.Now + 30;
+        int gc0 = GC.CollectionCount(0), gc2 = GC.CollectionCount(2); double nextFight = Environment.GetEnvironmentVariable("CBI_NOFIGHTS") != null ? double.MaxValue : w.Now + 60; int fights = 0, peakAi = 0; sw.Restart(); double end = w.Now + minutes * 60, warm = w.Now + 30;
         while (w.Now < end)
         {
             Pump();   /* no net.Before: the bots are these clients' hands, and hold their own controls as a client would */
@@ -62,6 +62,8 @@ static partial class Career
             w.Events.Clear(); w.Tick(); net.After();
             double d = Stopwatch.GetElapsedTime(t).TotalMilliseconds; long a1 = GC.GetAllocatedBytesForCurrentThread();
             foreach (var e in w.Events) if (e.Kind == "msg") foreach (var b in bots) b.Heard(e);
+            if (w.Now >= nextFight) { nextFight = w.Now + 45; foreach (var sh in w.Ships.Where(x => x.Owner != "" && !World.IsNpc(x) && x.Ai == null && x.Dock == DockState.Free && x.Super == Sc.Off && !x.Destroyed).GroupBy(x => x.SysId).Select(g => g.First()).ToList()) if (!w.Wings.Any(g => g.Mark == sh.Id) && w.Muster("pirate", sh, 4000) != null) fights++; }   /* a crew at one flying ship in each system every 45 s, the worst the ambushes would do */
+            peakAi = Math.Max(peakAi, w.Ships.Count(x => x.Ai != null));
             if (w.Now < warm) continue; if (sent0 == 0) { sent0 = ends.Sum(e => e.c.BytesOut); from = w.Now; }
             ms.Add(d); alloc += a1 - a0; var news = w.Systems.Keys.Where(k => !sys0.Contains(k)).ToList(); var woke = w.Systems.Values.Where(x => x.Awake && !awake0.Contains(x.Id) && sys0.Contains(x.Id)).Select(x => x.Id).ToList();
             foreach (var n in news) built.Add((n, d)); foreach (var n in woke) roused.Add((n, d));
@@ -74,6 +76,7 @@ static partial class Career
         foreach (var x in worst.OrderByDescending(x => x.ms).Take(8)) Console.WriteLine($"    {x.ms,6:0.0} ms at {x.at / 60:0.00} min {x.what}");
         Console.WriteLine($"  systems: {w.Systems.Count} built ({w.Systems.Count - built0} in the run), {awake} awake, {w.Systems.Count - awake} asleep, {w.Systems.Values.Count(x => x.Forgotten)} forgotten (forgot {w.Forgot}, remembered {w.Remembered}); charts {w.ChartCount}");
         foreach (var b in built) Console.WriteLine($"    built {b.id} in a {b.ms:0.0} ms tick"); foreach (var b in roused) Console.WriteLine($"    woke {b.id} in a {b.ms:0.0} ms tick");
+        Console.WriteLine($"  fights: {fights} wings mustered at players, {peakAi} computer-flown ships at once at most, {w.Piracy.Count} pirate reports");
         Console.WriteLine($"  network: {bytes / Math.Max(1, game) / players / 1024.0:0.00} KB a game second to each client ({players} clients)");
         if (types != null) Console.WriteLine("  allocated most: " + string.Join(", ", types.Top(16)));
         GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); Console.WriteLine($"  memory: {GC.GetTotalMemory(true) >> 20} MB managed, {Environment.WorkingSet >> 20} MB working set");
