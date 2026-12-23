@@ -18,14 +18,4 @@ public partial class Ui
         return char.ToUpper(l[0][0]) + string.Join("; ", l)[1..] + ".";
     }
     // the Factions tab of the hub: HubFactions.cs
-    /// <summary>The fines block at a credit office: each faction's fines, why and where, and a button to pay them.</summary>
-    void Fines(Container into)
-    {
-        if (P.Civic.Fines.Count == 0) return; into.AddChild(new HSeparator()); L(into, "Fines", Amber, 16);
-        foreach (var g in P.Civic.Fines.GroupBy(f => f.Faction))
-        {
-            int sum = g.Sum(f => f.Amount); bool wanted = W.Wanted(P, g.Key); var r = Row(into); L(r, $"{g.Key}{(wanted ? ", warrant issued" : "")}", wanted ? Red : Ink, 15, true); B(r, $"Pay {Cr(sum)}", () => M.Send(new CTrade("fine", g.Key)), P.Credits >= sum);
-            foreach (var f in g) Para(into, $"{Cr(f.Amount)} for {f.Why}, at {f.Where}{(wanted ? "" : $", due in {World.Left(Math.Max(0, f.At + Civ.Grace - W.Now))}")}", Dim, 13);
-        }
-    }
 }

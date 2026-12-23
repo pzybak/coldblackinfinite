@@ -2,25 +2,9 @@ using ColdBlack.Sim;
 using Godot;
 namespace ColdBlack.Client;
 
-/// <summary>The loan at the credit office, and the ship's title once nothing is owed on it.</summary>
+/// <summary>The ship's title once nothing is owed on it: a printed sheet, and naming her. The credit office is TermCredit.cs.</summary>
 public partial class Ui
 {
-    void Finance() => Show("finance", "Account", P.Loan.Debt <= 0 ? 640 : 960, P.Loan.Debt <= 0 ? (P.Civic.Fines.Count > 0 ? 460 : 280) : 630, () =>
-    {
-        var d = P.Loan; if (d.Debt <= 0) { Para(_body, "Nothing is owed on this account.", Ink, 17); var tr = Row(); if (d.Released >= 0) B(tr, "Read the title", Title); B(tr, "Ship insurance", Cover); Fines(_body); Done(); return; }
-        var cols = Row(); cols.AddThemeConstantOverride("separation", 36); var a = new VBoxContainer { CustomMinimumSize = new(370, 0) }; cols.AddChild(a); var b = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill }; cols.AddChild(b);
-        void R(string k, string v, Color? c = null) { var r = Row(a); L(r, k, Dim, 15, true); L(r, v, c, 16); }
-        L(a, Cr(Math.Ceiling(d.Debt)), Ink, 30); Para(a, $"owed on the {W.Mine(P)?.Name ?? "ship"}", Dim, 15); a.AddChild(new HSeparator());
-        R("Payment", $"{Cr(d.Payment)} every 24 h"); R("Next due in", World.Left(Math.Max(0, d.NextDue - W.Now))); if (d.Arrears > 0) R("Arrears", Cr(Math.Ceiling(d.Arrears)), Red); R("Standing", d.Standing, d.Missed > 0 ? Red : Green); R("You have", Cr(P.Credits), Amber); a.AddChild(new HSeparator());
-        int due = (int)Math.Ceiling(d.Arrears > 0 ? d.Arrears : Math.Min(d.Payment, d.Debt)), all = (int)Math.Ceiling(d.Debt); if (due < all) B(a, d.Arrears > 0 ? $"Clear the arrears ({Cr(due)})" : $"Make a payment ({Cr(due)})", () => M.Send(new CTrade("pay", "", due)), P.Credits >= due);
-        void All() => M.Send(new CTrade("pay", "", Math.Min(P.Credits, all)));
-        if (P.Credits >= all) B(a, $"Pay it off ({Cr(all)})", All); else B(a, "Pay everything you have", () => Confirm("Pay it all?", $"{Cr(P.Credits)} goes to {d.Lender}. That leaves nothing for fuel.", () => { All(); Finance(); }, Finance), P.Credits > 0);
-        B(a, "Ship insurance", Cover); Fines(a); Para(a, "One missed payment adds a penalty. Two, and stations refuse you service. Three, and the docking clamps stay shut.", Dim, 12);
-        var h = Row(b); L(h, "Terms of the loan", Amber, 16, true); L(h, $"{d.Shown.Count} of {World.Terms.Length} met", Dim, 15); Para(b, $"The first time you do each of these, {Cr(World.Allowance)} comes off the debt. Any order will do.", Dim, 14);
-        foreach (var t in World.Terms) { bool ok = d.Shown.Contains(t.Id); var r = Row(b); r.AddChild(new TextureRect { Texture = Box_(ok), StretchMode = TextureRect.StretchModeEnum.KeepCentered, SizeFlagsVertical = SizeFlags.ShrinkCenter }); var l = L(r, t.Name, ok ? Dim : Ink, 15, true); l.TooltipText = t.How; l.MouseFilter = MouseFilterEnum.Stop; if (ok) L(r, "Done", Green, 14); }
-        if (World.Terms.FirstOrDefault(t => !d.Shown.Contains(t.Id)) is { } n) { b.AddChild(new HSeparator()); Para(b, $"{n.Name}. {n.How}", Ink, 15); } Done();
-    }, () => $"{P.Credits}{P.Loan.Debt}{P.Loan.Missed}{P.Loan.Shown.Count}{(int)(W.Now / 60)}{P.Civic.Fines.Count}", P.Loan.Lender);
-
     string _newName = "";
     /// <summary>A printed sheet: the ship, its owner, and the lender's claim on it struck out.</summary>
     public void Title()
