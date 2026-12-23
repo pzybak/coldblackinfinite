@@ -31,7 +31,7 @@ public partial class Ui
                 if (rank == Rank.Founder) B(r, m.Rank == Rank.Officer ? "Make member" : "Make officer", () => M.Send(new CSyn("rank", m.Id, "", m.Rank == Rank.Officer ? Rank.Member : Rank.Officer)), true, 130);
                 if (rank > m.Rank && rank >= Rank.Officer) B(r, "Remove", () => Confirm("Remove from the syndicate?", $"{m.Name} will no longer see the roster or the channel.", () => M.Send(new CSyn("remove", m.Id)), Syndicate), true, 80);
             }
-            if (y.Pings.Count > 0) { Head("Marked on the chart"); foreach (var g in y.Pings) L(_body, $"{g.Name}{(g.Place == "" ? "" : $", {W.StarOf(g.Sys).Name}")}, by {g.By}, {Math.Max(0, (g.Until - W.Now) / 60):0} min left", Ink, 14); }
+            if (y.Pings.Count > 0) { Head("Marked on the chart"); foreach (var g in y.Pings) L(_body, $"{g.Name}{(g.Place == "" ? "" : $", {W.StarOf(g.Sys).Name}")}, by {g.By}, {(g.Keep ? "waypoint" : $"{Math.Max(0, (g.Until - W.Now) / 60):0} min left")}", Ink, 14); }
             if (rank >= Rank.Officer) { var others = Seats().Where(s => s.Id != P.Id && y.Members.All(m => m.Id != s.Id)).ToList(); if (others.Count > 0) { Head("Invite"); var r = Row(); foreach (var s in others.Take(8)) B(r, y.Asked.Contains(s.Id) ? $"{s.Name}: asked" : s.Name, () => M.Send(new CSyn("invite", s.Id)), !y.Asked.Contains(s.Id)); } }
             Head("Sharing"); Tick(_body, "Members may come aboard and use my ships, rovers and machines, and build at my bases", P.SynCrew, on => M.Send(new CSyn("share", "", "", on ? 1 : 0)));
         }

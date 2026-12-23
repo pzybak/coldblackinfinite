@@ -30,7 +30,7 @@ public class Syndicate
 /// <summary>One member: who, the roles they hold (ids of <see cref="Syndicate.Roles"/>), and since when.</summary>
 public class SynMember { public string Id = ""; public List<string> Roles = new(); public double Since; }
 /// <summary>A place a member has marked on every member's chart for a while: a star (Place empty) or a place in that star's system. A Navigator's waypoint lasts a week (Keep).</summary>
-public class Ping { public int Id; public string By = "", Sys = "", Place = "", Name = ""; public double Until; public bool Keep; }
+public class Ping { public int Id; public string By = "", Sys = "", Place = "", Name = ""; public double Until; public bool Keep; /* a kept waypoint never runs out */ }
 /// <summary>How the existing roster shows a member. Roles replaced ranks: Founder is the owner, Officer anybody who holds a role (a Treasurer) (<see cref="World.TierOf"/>).</summary>
 public static class Rank
 {
@@ -86,7 +86,7 @@ public partial class World
     public SynView? SynSeen;
     public const int MaxMembers = 64, MaxSyndicates = 2000, PingsEach = 3, PingsMost = 12;
     /// <summary>How long a ping stays on the chart, seconds.</summary>
-    public const double PingLife = 600, WaypointLife = 7 * 86400; public const int WaypointsMost = 8;
+    public const double PingLife = 600; public const int WaypointsMost = 20, WaypointName = 32;
     Dictionary<string, Syndicate>? _synBy, _synId;
     /// <summary>The syndicate a player is in, or null.</summary>
     public Syndicate? SynOf(string id) { if (_synBy == null) { _synBy = new(); _synId = new(); foreach (var y in Syndicates) { _synId[y.Id] = y; foreach (var m in y.Members) _synBy[m.Id] = y; } } return _synBy.GetValueOrDefault(id); }
@@ -151,7 +151,7 @@ public partial class World
             case "share": p.SynCrew = c.N != 0; Tell(p, p.SynCrew ? "Your syndicate may come aboard and use your ships, rovers and machines, and build at your bases" : "Only your crew may use your ships and machines now"); break;
             case "say": SynChat(p, c.S); break;
             case "ping": Mark(p, y, c.Id, false); break;
-            case "waypoint": if (y != null && Can(y, p.Id, Perm.Marks)) Mark(p, y, c.Id, true); break;
+            case "waypoint": if (y != null && Can(y, p.Id, Perm.Marks)) Mark(p, y, c.Id, true, c.S); break;
             case "unmark": Unmark(p, y, c.N); break;
             case "course": CourseToMate(p, c.Id); break;
             case "start": StartAt(p, c.Id); break;
@@ -177,16 +177,17 @@ public partial class World
         text = new string((text ?? "").Where(c => !char.IsControl(c)).Take(MaxChat).ToArray()).Trim(); if (text == "") return;
         if (SynOf(p.Id) is not { } y) { Tell(p, "You are not in a syndicate"); return; } foreach (var m in y.Members) if (Who(m.Id) is { Online: true } q) Event("chat", q.Id, q == p ? 2 : -1, $"{p.Name} ({y.Name})\n{text}");
     }
-    /// <summary>Puts a place on every member's chart for <see cref="PingLife"/>, or a Navigator's waypoint for <see cref="WaypointLife"/>: a star by its id, or a place in the player's own system.</summary>
-    void Mark(Player p, Syndicate? y, string id, bool keep)
+    /// <summary>Puts a place on every member's chart for <see cref="PingLife"/>, or a waypoint that stays until somebody deletes it, under the name its setter gave (the place's own name if none): a star by its id, or a place in the player's own system. A full list of waypoints refuses a new one rather than drop one.</summary>
+    void Mark(Player p, Syndicate? y, string id, bool keep, string name = "")
     {
         if (y == null) return; Ping g;
         if (Stars.Get(id) is { } star) g = new() { By = p.Name, Sys = star.Id, Name = star.Name };
         else if (Targets().FirstOrDefault(t => t.id == id) is { id: not null } t) g = new() { By = p.Name, Sys = SysHere, Place = t.id, Name = t.name };
         else return;
-        g.Id = y.NextPing++; g.Keep = keep; g.Until = Now + (keep ? WaypointLife : PingLife);
-        if (keep) { var kept = y.Pings.Where(x => x.Keep).ToList(); if (kept.Count >= WaypointsMost) y.Pings.Remove(kept[0]); }
-        else { var mine = y.Pings.Where(x => x.By == p.Name && !x.Keep).ToList(); if (mine.Count >= PingsEach) y.Pings.Remove(mine[0]); var brief = y.Pings.Where(x => !x.Keep).ToList(); if (brief.Count >= PingsMost) y.Pings.Remove(brief[0]); }
+        if (keep && y.Pings.Count(x => x.Keep) >= WaypointsMost) { Tell(p, $"{WaypointsMost} waypoints are set: delete one first"); return; }
+        name = new string((name ?? "").Where(c => !char.IsControl(c)).Take(WaypointName).ToArray()).Trim(); if (keep && name != "") g.Name = name;
+        g.Id = y.NextPing++; g.Keep = keep; g.Until = keep ? 0 : Now + PingLife;
+        if (!keep) { var mine = y.Pings.Where(x => x.By == p.Name && !x.Keep).ToList(); if (mine.Count >= PingsEach) y.Pings.Remove(mine[0]); var brief = y.Pings.Where(x => !x.Keep).ToList(); if (brief.Count >= PingsMost) y.Pings.Remove(brief[0]); }
         y.Pings.Add(g); SynRadio(y, $"{p.Name} {(keep ? "set a waypoint at" : "marked")} {g.Name}{(g.Place == "" ? "" : $", {StarOf(g.Sys).Name} system")}");
     }
     /// <summary>Takes a mark off the chart: one's own, or anybody's for a Navigator.</summary>
@@ -261,7 +262,7 @@ public partial class World
         Tell(p, $"Ansel Freight re-routed the tow: you were let go short of {st.Name}, where {a.By} is. The loan is held there now");
     }
     /// <summary>Once a second: pings that have run out come off the chart.</summary>
-    void Pings() { foreach (var y in Syndicates) { y.Pings.RemoveAll(g => g.Until < Now); y.Payouts.RemoveAll(a => a.Until < Now); y.Offers.RemoveAll(o => o.Until < Now); y.Spent.RemoveAll(x => x.At < Now - 86400); } Successions(); }
+    void Pings() { foreach (var y in Syndicates) { y.Pings.RemoveAll(g => !g.Keep && g.Until < Now); y.Payouts.RemoveAll(a => a.Until < Now); y.Offers.RemoveAll(o => o.Until < Now); y.Spent.RemoveAll(x => x.At < Now - 86400); } Successions(); }
 }
 
 public partial class SaveData

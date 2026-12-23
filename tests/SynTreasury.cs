@@ -37,7 +37,8 @@ static class SynTreasuryTests
             foreach (var q in new[] { b, c, e }) { Do(w, q, new("level", "", "remove", Level.Members)); Do(w, q, new("role", c.Id, "treasurer", 1)); Do(w, q, new("heir", c.Id)); Do(w, q, new("owner", q.Id)); Do(w, q, new("dissolve", "", "yes")); Do(w, q, new("limit", "", "", 5)); Do(w, q, new("cosign", "", "", 5)); Do(w, q, new("remove", b == q ? c.Id : b.Id)); Do(w, q, new("waypoint", "home/st2")); Do(w, q, new("baseout", c.Id, "", 1)); }
             Is(System.Text.Json.JsonSerializer.Serialize(y, World.Json) == was && w.Syndicates.Contains(y), "a verb went through without its permission");
             Do(w, c, new("ping", "home/st2")); var g = y.Pings.Single(); Do(w, b, new("unmark", "", "", g.Id)); Is(y.Pings.Count == 1, "a Treasurer took a member's mark off without leave"); Do(w, a, new("level", "", "marks", Level.Treasurers)); Do(w, b, new("unmark", "", "", g.Id)); Is(y.Pings.Count == 0, "the Treasurer could not once the owner let them");
-            Do(w, b, new("waypoint", "home/st2")); Is(y.Pings.Single().Keep && y.Pings[0].Until > w.Now + 86400, "no lasting waypoint");
+            Do(w, b, new("waypoint", "home/st2", "Main base")); Is(y.Pings.Single().Keep && y.Pings[0].Name == "Main base", "no named waypoint");
+            w.SetClock(w.Now + 400 * 86400.0); Run(w, 1.1); Is(y.Pings.Count == 1, "a waypoint ran out");
         });
         T("syndicate succession: the heir, else the longest-standing Treasurer, else the longest-standing member takes the owner's place when the owner leaves or is gone two weeks", () =>
         {

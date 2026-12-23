@@ -120,7 +120,7 @@ Code: `sim/SynRoles.cs` (permissions, settings, roles, succession), `sim/Treasur
 | `remove` | remove members (never the owner; somebody holding a role only by the owner) | owner only |
 | `bases` | rearrange or remove (pack up) modules and extractors at syndicate bases, keep each base's leave list, take in a member's base offered | owner only |
 | `baseout` | give a syndicate base back out to a member | owner only |
-| `marks` | set lasting waypoints (a week) and delete others' marks | owner only |
+| `marks` | set waypoints (named, kept until deleted, at most 20; a full list refuses a new one) and delete others' marks | owner only |
 | `stock` | take the stock out of syndicate bases: silo ore, refinery bins, extractor canisters | every member |
 
 Every member may always: see the roster and the ledger, talk on the channel, mark places for ten minutes, deposit, build at and use syndicate bases (power, hab, bunk, tap, greens, charged cells, terminal, switching on and off), come onto them without trespass, and wake in their habs. Inside, permissions are flags (`Perm`: Invite, Remove, Pay, Rules, Bases, Marks, Stock, Roles, BaseOut); a role is a bundle of flags (`SynRole`), a setting adds its flag by level.
