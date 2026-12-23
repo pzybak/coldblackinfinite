@@ -6,7 +6,7 @@ Approved 23 Dec 2026. Every new menu, window and terminal page is built from the
 - `Ux.cs`: colours, type, sizes, and how dates, spans, distances and credits are written.
 - `UxDraw.cs`: `CutBox` (the cut-corner `StyleBox`), the big panel, scan lines, the line icons, the credit sign, the body figure.
 - `UxParts.cs`: ready-made controls. Each takes the parent container first, adds itself and returns itself.
-- `UiHub.cs`: the hub frame (Tab). `HubPack.cs`, `HubContracts.cs`: its first two redesigned tabs.
+- `UiHub.cs`: the hub frame (Tab). `HubPack.cs`, `HubContracts.cs`: its first two redesigned tabs. `HubSyn.cs` (Overview, and before joining), `HubSynMoney.cs` (Treasury), `HubSynSettings.cs`, `HubSynEmblem.cs` (the emblem editor): the Syndicate tab. `HubFleet.cs`: the Fleet tab. `HubBits.cs`: small parts those share (section label, small and rimmed buttons, the online dot, a drop-down, a pop-up menu, a split page, a list that scrolls or fades out). `EmblemArt.cs`: how each emblem shape is drawn, and emblems as textures.
 
 ## Colours (`Ux.`)
 `Page` behind everything; the big panel runs `Top` to `Bottom` with an `Edge` rim; dividers `Line` and `Soft`. Text from `Strong`, `Body`, `Body2`, `Sub`, `Muted` to `Faint`. Accent `Amber`, lit text `Light`, hurt-orange `Hot`. Primary button `BtnTop`/`BtnBottom` with `BtnInk` (or flat `Amber` with `Ink`). `Good`, `Bad` (+ `BadEdge` for a danger button's rim), `Info` (blue: kinds of thing, treasurer chips). Fills: `Well` (secondary button, empty bar), `Inset` (logo tile, text field), `Seg` (unchosen segment), `Pop` (menus, tooltips). `Ux.A(c, a)` gives a colour at an opacity.
@@ -57,6 +57,7 @@ Tab opens it (`Ui.Pack()`, or `Contracts()`, `Syndicate()`... for each tab): a 1
 - `HubSplit(leftWidth, leftGap, rightGap)` gives the usual two columns with the 1 px divider between.
 - `HubKeys((key, what), ...)` fills the faint strip at the bottom; a tab without keys gets its room (Contracts).
 - No title, no Close button: Esc, Tab and the tab's own key close it; Q and E (a controller's triggers) step through the tabs.
-- Syndicate, Fleet, Comms, Factions and Codex still show their old pages inside the frame until each is rebuilt from its mockup.
+- Comms, Factions and Codex still show their old pages inside the frame until each is rebuilt from its mockup.
+- Syndicate: Overview, Treasury and Settings (the owner's) as sub-tabs under the emblem and name; the emblem tile opens the editor for whoever the "emblem" setting lets; every button shows only to a member who may use it. Fleet: the crew's shares of the ship's trip (the owner's + and −, the change shown "next trip"), the player's ships wherever they are (from the `f:` blob), and the convoy.
 
 Screenshots: `tools/shots.sh OUT hub-` (in `client/src/TesterHub.cs`).

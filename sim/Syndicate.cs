@@ -55,8 +55,8 @@ public static class MateState
     public const int Docked = 1, Landed = 2, Flying = 3, Cruising = 4, Jumping = 5, Ground = 6, Station = 7, Space = 8;
     public static string Say(int s) => s switch { Docked => "docked at", Landed => "landed at", Flying => "flying near", Cruising => "in supercruise near", Jumping => "between the stars, bound for", Ground => "on the ground at", Station => "aboard", Space => "out in space near", _ => "last seen at" };
 }
-/// <summary>An invitation: to a syndicate, or to a convoy.</summary>
-public class SynAsk { public string Id = "", Name = "", By = ""; }
+/// <summary>An invitation: to a syndicate, or to a convoy. For a syndicate also how many members it has, when it was founded and its emblem, for the invitation's card.</summary>
+public class SynAsk { public string Id = "", Name = "", By = ""; public int Members; public double Founded; public Emblem? Emblem; }
 /// <summary>Everything one player is told about their syndicate and convoy: what the transponder network knows, and nothing about anybody else.</summary>
 public class SynView
 {
@@ -224,7 +224,7 @@ public partial class World
     public SynView ViewFor(Player p)
     {
         var v = new SynView(); var y = SynOf(p.Id);
-        foreach (var x in Syndicates) if (x.Asked.Contains(p.Id)) v.Asks.Add(new() { Id = x.Id, Name = x.Name, By = Who(x.Owner)?.Name ?? "" });
+        foreach (var x in Syndicates) if (x.Asked.Contains(p.Id)) v.Asks.Add(new() { Id = x.Id, Name = x.Name, By = Who(x.Owner)?.Name ?? "", Members = x.Members.Count, Founded = x.Founded, Emblem = Emblems.Copy(x.Emblem) });
         if (y != null) { v.Syn = y; foreach (var m in y.Members.OrderByDescending(m => TierOf(y, m.Id)).ThenBy(m => m.Since)) v.Mates.Add(MateOf(m, p)); v.Bases = SynBases(y); }
         if (Mine(p) is { } s) v.Convoy = ConvoyOf(s); foreach (var c in Convoys) if (c.Asked.Contains(p.Id)) v.ConvoyAsks.Add(new() { Id = c.Id, Name = Who(c.Lead)?.Name ?? "", By = Ship_(c.Ships.FirstOrDefault() ?? "")?.Name ?? "" });
         v.Starts = Starts(p); return v;

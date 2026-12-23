@@ -189,5 +189,6 @@ Mockups HubSynEmblem and HubComms. Code in `sim/Emblems.cs` and `sim/Comms.cs`; 
 
 ### What the screens need
 - **Emblem editor (HubSynEmblem):** the library `Emblems.Shapes` (id, name, base or not) and `Emblems.Palette`; the syndicate's `Syn.Emblem.Layers`; whether the viewer may edit: the `Mate.Perms` of their own entry has `Perm.Emblem` (`World.Can`). Layers count "N of 12". Save sends `CSyn("emblem", "", Emblems.Text(edited))`; `Emblems.Check(edited)` gives the reason before sending.
-- **Emblems elsewhere** (overview, the player list, Comms): `World.SynCards()` / `SynCardOf(playerId)`.
+- **Emblems elsewhere** (overview, the player list, Comms): `World.SynCards()` / `SynCardOf(playerId)`. An invitation (`SynAsk`) carries its syndicate's member count, founding time and emblem (protocol 30).
+- **Built 23 December:** the Syndicate tab (`client/src/HubSyn*.cs`) and the Fleet tab (`client/src/HubFleet.cs`); emblem shapes drawn in `client/src/EmblemArt.cs`.
 - **Comms:** Syndicate tab: `chat` events with V 2 (sent) and -1 (heard); Global: V 1 and 0; Direct: `dm` events, grouped by the first line (the other player's id); the player list on the right from the roster (`Replica.Roster.L`, online players only: no direct-message button for anybody offline). Messages carry no time from the sim: the screen stamps the in-game time it heard them.

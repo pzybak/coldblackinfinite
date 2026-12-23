@@ -103,7 +103,7 @@ public static partial class Ux
     public static Button IconBtn(Container? p, string icon, string tip, Action a, Kind k = Kind.Secondary, float size = 34, bool on = true)
     {
         var b = new Button { TooltipText = tip, Disabled = !on, CustomMinimumSize = new(size, size), FocusMode = Focusing() ? Control.FocusModeEnum.All : Control.FocusModeEnum.None, MouseDefaultCursorShape = Control.CursorShape.PointingHand, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
-        Style(b, k, Vector2.Zero); var g = new GlyphRect { Glyph = icon, Col = k == Kind.Danger ? Bad : Body, CustomMinimumSize = new(size / 2, size / 2) }; b.AddChild(g); g.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center); g.Position = new Vector2(size / 4, size / 4); g.Size = new(size / 2, size / 2);
+        Style(b, k, Vector2.Zero); var g = new GlyphRect { Glyph = icon, Col = k == Kind.Danger ? Bad : Body, CustomMinimumSize = new(size / 2, size / 2) }; b.AddChild(g); g.Position = new Vector2(size / 4, size / 4); g.Size = new(size / 2, size / 2);
         b.Pressed += () => { Clicked?.Invoke(); a(); }; return Add(p, b);
     }
 

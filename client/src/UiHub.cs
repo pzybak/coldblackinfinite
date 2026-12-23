@@ -86,9 +86,6 @@ public partial class Ui
     }
 
     // ---- tabs still showing their old pages, inside the new frame
-    /// <summary>Fleet: the convoy and the crew's shares, as they were on the syndicate page.</summary>
-    public void Fleet() => Show("fleet", "Fleet", 0, 0, () => { ConvoyPart(Syn); SharesPart(); HubKeys((Binds.Label("followauto"), "follow the leader"), (Binds.Label("jumpauto"), "jump autopilot")); },
-        () => { var v = Syn; return $"{v.Convoy?.Ships.Count}{v.Convoy?.Held}{v.Convoy?.Count:0}{v.ConvoyAsks.Count}|{(int)(W.Now / 60)}|{string.Join(",", W.Mine(P)?.Hands ?? new())}{string.Join(",", W.Mine(P)?.Shares.Select(x => x.Key + x.Value) ?? Array.Empty<string>())}"; });
     /// <summary>Comms: what has been said, and lines to say something to everybody or to the syndicate.</summary>
     public void Comms() => Show("comms", "Comms", 0, 0, () =>
     {
