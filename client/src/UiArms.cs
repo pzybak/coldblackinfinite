@@ -18,6 +18,6 @@ public partial class Ui
         Para(_body, "Fixed guns fire along the sight from the pilot seat; turrets work from the sensor station or, less well, by the ship computer. Guns plug into the BRIDGE circuit; the shield generator into DRIVE. Cannon shells and rockets are sold at markets and fed from the hold.", Dim, 12);
     }
     /// <summary>At the sensor station, the gunnery station too: lock a ship on the contacts list for the turrets and the pilot's sight.</summary>
-    void Gunnery(HBoxContainer r, Ship s, Contact c, bool may) { if (c.Kind is not ("ship" or "distress" or "hostile" or "police")) return; bool locked = s.Lock == c.Id; B(r, locked ? "Let go" : "Lock", () => M.Send(new CGun("lock", locked ? "" : c.Id)), may, 90); }
+    void Gunnery(HBoxContainer r, Ship s, Contact c, bool may) { if (c.Kind is not ("ship" or "distress" or "hostile" or "police" or "wanted")) return; bool locked = s.Lock == c.Id; B(r, locked ? "Let go" : "Lock", () => M.Send(new CGun("lock", locked ? "" : c.Id)), may, 90); }
     void GunneryFoot(Ship s) { var r = Row(); L(r, s.Lock != "" && W.Ship_(s.Lock) is { } t ? $"Guns locked on {t.Name}. Turrets {(s.Turret == 0 ? "holding fire" : "firing")}." : "Guns: no lock.", Amber, 15, true); B(r, s.Turret == 0 ? "Turrets: fire" : "Turrets: hold", () => M.Send(new CGun("turret", "", s.Turret == 0 ? 1 : 0)), true, 150); }
 }

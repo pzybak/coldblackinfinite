@@ -17,7 +17,7 @@ public partial class Ui
     /// <summary>What the chart knows of pirates at a star: reports met there, and whether busy routes funnel through it for fuel.</summary>
     string PirateLine(Star s)
     {
-        var t = W.Piracy.TryGetValue(s.Id, out var x) && W.Now - x.At < World.PirateFor ? $"{(x.Kind == "pirate" ? "Pirates" : "Scavengers")} met here {(x.Seen == 1 ? "once" : $"{x.Seen} times")}, last {Ago(W.Now - x.At)} ago." : "";
+        var t = W.Piracy.TryGetValue(s.Id, out var x) && W.Now - x.At < World.PirateFor ? $"{(x.Kind == "pirate" ? "Pirates" : "Scavengers")} met here {(x.Seen == 1 ? "once" : $"{x.Seen} times")}{(x.Players > 0 ? $", {(x.Players == x.Seen ? "all" : x.Players.ToString())} of them players' ships" : "")}, last {Ago(W.Now - x.At)} ago." : "";
         if (W.Choke(s)) t += (t == "" ? "" : " ") + "A fuel stop busy routes funnel through: crews lie in wait at stars like this.";
         return t;
     }
