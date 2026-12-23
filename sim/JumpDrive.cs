@@ -19,7 +19,13 @@ public partial class Ship
 public partial class World
 {
     /// <summary>The jumps from where a ship is to her course's end, worked out for her mass now; null when there is no course or no way.</summary>
-    public List<JumpDrive.Leg>? RouteOf(Ship s) => s.JumpDest == "" ? null : ConvoyOf(s) is { } cv ? ConvoyRoute(cv, s) : JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest, s.Drive, s.FuelMax, s.Fuel, s.JumpBurn);
+    /// A long course is planned only as far as its next waypoint (<see cref="NextStop"/>): the legs are that stretch's.
+    public List<JumpDrive.Leg>? RouteOf(Ship s)
+    {
+        if (s.JumpDest == "") return null; if (ConvoyOf(s) is { } cv) return ConvoyRoute(cv, s); var to = NextStop(s);
+        if (Stars.Get(s.SysId) is { } a && Stars.Get(to) is { } b && a.To(b) > RoutePlan.SimMost) return null;   /* never a search across the galaxy in a tick */
+        return JumpDrive.Route(Stars, s.SysId, to, JumpDrive.Mass(s), s.JumpFewest, s.Drive, s.FuelMax, s.Fuel, s.JumpBurn);
+    }
     /// <summary>The planet or moon pulling hardest on her, if that pull is over <see cref="JumpDrive.Well"/>: she is still in its gravity well. Needs her system entered.</summary>
     public (string name, double pull, int body)? InWell(Ship s, D3[]? at = null)
     {
@@ -31,7 +37,7 @@ public partial class World
     {
         if (s.JumpDest == "") return "No course laid in. Choose a star on the galaxy chart"; if (s.JumpDest == s.SysId) return "Already in that system";
         var legs = RouteOf(s); string there = Stars.Get(s.JumpDest)?.Name ?? "That star";
-        if (legs == null || legs.Count == 0) return JumpDrive.Route(Stars, s.SysId, s.JumpDest, JumpDrive.Mass(s), s.JumpFewest, s.Drive) is { Count: > 0 } ? $"No way to {there} on the fuel aboard and what is sold on the way" : $"{there} is beyond reach at {JumpDrive.Mass(s):0} t";
+        if (legs == null || legs.Count == 0) return Stars.Get(s.SysId) is { } h && Stars.Get(NextStop(s)) is { } nx && h.To(nx) <= RoutePlan.SimMost && JumpDrive.Route(Stars, s.SysId, nx.Id, JumpDrive.Mass(s), s.JumpFewest, s.Drive) is { Count: > 0 } ? $"No way to {there} on the fuel aboard and what is sold on the way" : $"{there} is beyond reach at {JumpDrive.Mass(s):0} t";
         if (legs[0].Refuel && s.Fuel < s.FuelMax - JumpDrive.FuelStep) return $"Fill the tanks here first: the stars ahead sell no fuel for {legs.TakeWhile((l, i) => i == 0 || !l.Refuel).Sum(l => l.Ly):0} ly";
         if (s.Dock != DockState.Free) return "Not while docked"; if (s.Landed) return "Not on the ground"; if (!s.D("drive").Powered) return "The drive has no power";
         if (s.Fuel < legs[0].Fuel + 0.5) return $"Not enough fuel: {legs[0].Fuel:0} needed for {legs[0].Ly:0.0} ly";
@@ -54,7 +60,7 @@ public partial class World
             Leap(s, 0); return true;
         }
         if (s.JumpT < JumpDrive.Transit) return true;
-        s.Jumping = 0; s.JumpT = 0; Event("jump", s.Id, 0); Say(s, $"Arrived in the {Sys.Name} system. {(s.JumpDest == s.SysId ? "Course complete" : $"{RouteOf(s)?.Count ?? 0} jumps to go")}"); _arrived.Add(s);   /* only a real jump: the console's star does not roll for finds (sim/Finds.cs, at the end of the tick) */ if (s.JumpDest == s.SysId) { s.JumpDest = ""; CourseOn(s); } return false;
+        s.Jumping = 0; s.JumpT = 0; Event("jump", s.Id, 0); Say(s, $"Arrived in the {Sys.Name} system. {(s.JumpDest == s.SysId ? "Course complete" : JumpsLeft(s) is var (jl, ab) ? $"{(ab ? "About " : "")}{jl} jump{(jl == 1 ? "" : "s")} to go" : "")}"); _arrived.Add(s);   /* only a real jump: the console's star does not roll for finds (sim/Finds.cs, at the end of the tick) */ if (s.JumpDest == s.SysId) { s.SetJump(""); CourseOn(s); } return false;
     }
     /// <summary>The moment of the jump, the drive charged: the fuel burned and the ship gone to the next star, in her place in a convoy's formation.</summary>
     void Leap(Ship s, int slot, JumpDrive.Leg? leg = null)
@@ -76,7 +82,7 @@ public partial class World
     {
         void Turn(Quat to) { var e = (s.Rot.Inv() * to).ToVec() * 1.5; s.Rates = new(Math.Clamp(e.X / 0.9, -1, 1), Math.Clamp(e.Y / 0.55, -1, 1), Math.Clamp(e.Z / 1.5, -1, 1)); }
         void Stop(string why) { s.Autopilot = 0; s.Throttle = 0; s.ApNote = ""; Say(s, "Autopilot: " + why); }
-        if (s.Jumping == 2) { s.ApNote = "Between the stars"; return; } if (ConvoyOf(s) is { } cv && LeadOf(cv) is { } lead && lead != s) s.JumpDest = lead.JumpDest;   /* the convoy's course is the leader's */
+        if (s.Jumping == 2) { s.ApNote = "Between the stars"; return; } if (ConvoyOf(s) is { } cv && LeadOf(cv) is { } lead && lead != s) s.SetJump(lead.JumpDest);   /* the convoy's course is the leader's */
         if (s.JumpDest == "" || s.JumpDest == s.SysId) { Stop(s.JumpDest == "" && s.Jumping == 0 ? "course complete" : "already there"); return; }
         var legs = RouteOf(s); if (legs == null || legs.Count == 0) { Stop(CantJump(s) ?? $"{Stars.Get(s.JumpDest)?.Name ?? "that star"} is beyond reach"); return; }
         if (FillFirst(s, legs)) return;

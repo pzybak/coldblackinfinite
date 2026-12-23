@@ -8,7 +8,7 @@ public partial class MapView : Control
     public Ui U = null!; static double _px; static D3 _c; static World? _for; static string _forSys = ""; static bool _moved; static readonly Dictionary<int, D3[]> Orbits = new(); static readonly Color Ink = new("e9e1cf"), Dim = new(0.91f, 0.88f, 0.81f, 0.5f), Amber = new("ffae3d"), Cyan = new("6fdcf0"), Green = new("6fe39a"), Red = new("ff5a3c"); World W => U.M.W!; bool _drag; Vector2 _press; readonly Dictionary<string, Vector2> _at = new(); string _hover = "";
     Ship? S => W.RoomOf(U.M.P).ship ?? W.Mine(U.M.P);
     public override void _Ready() { ClipContents = true; Resized += () => { if (_for != W || _forSys != W.SysHere || !_moved) Fit(); }; }
-    public override void _Process(double d) => QueueRedraw();
+    public override void _Process(double d) { long t0 = MapCost.Start(); QueueRedraw(); MapCost.Add(t0); }
     void Fit() { if (Size.X < 10) return; _for = W; _forSys = W.SysHere; _moved = false; Orbits.Clear(); _out = W.Sys.Bodies.Where(b => b.Parent == 0).Max(b => b.Sma); _rings = W.Sys.Bodies.Where(b => b.Parent == 0).Select(b => b.Sma).Append(0).Order().ToArray(); double r = W.Sys.Sites.Max(s => Warp(W.SiteNow[s.Id].pos).Length); _c = D3.Zero; _px = Math.Min(Size.X, Size.Y) * 0.43 / r; }
     static D3 Flat(D3 p) => new(p.X, 0, p.Z); static double _out = 1; static double[] _rings = { 0, 1 }; static D3 Warp(D3 p) { p = Flat(p); double l = p.Length; if (l < 1) return p; int k = 1; while (k < _rings.Length - 1 && l > _rings[k]) k++; double f = k - 1 + (l - _rings[k - 1]) / (_rings[k] - _rings[k - 1]); return p * (_out * f / (_rings.Length - 1) / l); }
     /// <summary>Place on the chart of something that belongs to a planet, or to none.</summary>
@@ -16,7 +16,8 @@ public partial class MapView : Control
     Vector2 Scr(D3 p) => new((float)Math.Clamp(Size.X / 2 + (p.X - _c.X) * _px, -1e6, 1e6), (float)Math.Clamp(Size.Y / 2 + (p.Z - _c.Z) * _px, -1e6, 1e6));
     public void Focus(D3 p, double range) { _c = On(p, TopNear(p)); _px = Math.Min(Size.X, Size.Y) * 0.4 / range; _moved = true; }
     public void Whole() => Fit();
-    public override void _GuiInput(InputEvent e)
+    public override void _GuiInput(InputEvent e) { long t0 = MapCost.Start(); Take(e); MapCost.Add(t0); }
+    void Take(InputEvent e)
     {
         if (e is InputEventMouseButton b)
         {
@@ -29,6 +30,18 @@ public partial class MapView : Control
     int Top(int b) { while (b != 0 && W.Sys.Bodies[b].Parent > 0) b = W.Sys.Bodies[b].Parent; return b; }
     static Color Col(BodyKind k) => k.ToString() switch { "Star" => new("ffe2a0"), "Gas" => new("d8a56a"), "IceGiant" => new("7fb8d8"), "Ocean" => new("4f8fd0"), "Lava" => new("d8552f"), "Ice" => new("c8dde8"), _ => new("9a8f82") };
     void T(Font f, string s, float x, float y, int z, Color c, int a = -1) { float w = Pen.Len(f, s, z); if (a > 0) x -= w; if (a == 0) x -= w / 2; DrawString(f, new(x + 1, y + 1), s, HorizontalAlignment.Left, -1, z, new Color(0, 0, 0, 0.8f)); DrawString(f, new(x, y), s, HorizontalAlignment.Left, -1, z, c); }
+    MultiMesh? _sky; (ulong, Vector2) _skyFor; static Texture2D? _disc;
+    /// <summary>The faint stars behind the system, made from its seed: one multimesh, built when the system or the size changes, drawn in one call (they were 260 calls a frame).</summary>
+    void Backdrop(ulong seed)
+    {
+        if (_sky == null || _skyFor != (seed, Size))
+        {
+            if (_disc == null) { var im = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8); for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) { float d = new Vector2(x - 7.5f, y - 7.5f).Length(); im.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp(8 - d, 0, 1))); } _disc = ImageTexture.CreateFromImage(im); }
+            _sky ??= new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseColors = true, Mesh = new QuadMesh { Size = Vector2.One }, InstanceCount = 260 }; _skyFor = (seed, Size);
+            for (int i = 0; i < 260; i++) { var h = Rng.Hash(seed, (ulong)i); float r = 0.6f + (h >> 40) % 10 / 12f; _sky.SetInstanceTransform2D(i, new Transform2D(0, new Vector2(r * 2, r * 2), 0, new Vector2(h % 10007 / 10007f * Size.X, (h >> 20) % 10007 / 10007f * Size.Y))); _sky.SetInstanceColor(i, new Color(1, 1, 1, 0.08f + (h >> 50) % 10 / 60f)); }
+        }
+        DrawMultimesh(_sky, _disc);
+    }
     readonly List<Rect2> _taken = new();
     /// <summary>Two-line label in the first free spot beside its marker.</summary>
     void Label(string a, string b, Vector2 q, float r, Color ca, Color cb)
@@ -37,20 +50,24 @@ public partial class MapView : Control
         foreach (var (p, x) in new[] { (new Vector2(r + 7, -h / 2), -1), (new(-r - 7 - w, -h / 2), 1), (new(-w / 2, r + 5), 0), (new(-w / 2, -r - 5 - h), 0), (new(r + 2, r - 2), -1), (new(-r - 2 - w, r - 2), 1), (new(r + 2, -r - h + 2), -1), (new(-r - 2 - w, -r - h + 2), 1), (new(r + 30, 14), -1), (new(-r - 30 - w, 14), 1), (new(-w / 2, r + 34), 0) }) { var k = new Rect2(q + p, new(w, h)); float o = _taken.Sum(t => t.Intersects(k) ? t.Intersection(k).Area : 0) + (k.Position.X < 4 || k.End.X > Size.X - 4 ? 9999 : 0); if (o < bad) { bad = o; best = k; al = x; } if (o <= 0) break; }
         _taken.Add(best); float tx = al < 0 ? best.Position.X : al > 0 ? best.End.X : best.GetCenter().X; T(Type.Bold, a, tx, best.Position.Y + 15, 18, ca, al); if (b != "") T(Type.Text, b, tx, best.Position.Y + 31, 16, cb, al);
     }
-    public override void _Draw()
+    public override void _Draw() { long t0 = MapCost.Start(); Paint(); MapCost.Add(t0); MapCost.Drawn(MapCost.Of(_c.X, _c.Z, _px, U.Sel)); }
+    void Paint()
     {
-        if (U.M.W == null) return; if (_for != W || _forSys != W.SysHere) Fit(); if (_for != W) return; var sys = W.Sys; DrawRect(new(Vector2.Zero, Size), new("06090c")); var sun = Scr(D3.Zero);
-        for (int i = 0; i < 260; i++) { var h = Rng.Hash(sys.Seed, (ulong)i); DrawCircle(new(h % 10007 / 10007f * Size.X, (h >> 20) % 10007 / 10007f * Size.Y), 0.6f + (h >> 40) % 10 / 12f, new Color(1, 1, 1, 0.08f + (h >> 50) % 10 / 60f)); }
+        if (U.M.W == null) return; if (_for != W || _forSys != W.SysHere) Fit(); if (_for != W) return; long pt = MapCost.Start(); var sys = W.Sys; DrawRect(new(Vector2.Zero, Size), new("06090c")); var sun = Scr(D3.Zero);
+        Backdrop(sys.Seed);
+        pt = MapCost.Part("background", pt);
         // orbits
         foreach (var b in sys.Bodies) if (b.Parent >= 0)
             {
                 if (b.Parent > 0 && b.Sma * _px < 14 || b.Parent == 0 && _px * _out > 2e5 || b.Sma * _px > 4e5) continue; if (!Orbits.TryGetValue(b.Id, out var o)) { double per = Math.Tau * Math.Sqrt(b.Sma * b.Sma * b.Sma / sys.Bodies[b.Parent].Mu); o = new D3[161]; for (int i = 0; i <= 160; i++) { double t = W.Now + per * i / 160; o[i] = sys.BodyPos(b.Id, t) - sys.BodyPos(b.Parent, t); } Orbits[b.Id] = o; }
                 int tp = Top(b.Parent); DrawPolyline(o.Select(x => Scr(b.Parent == 0 ? Warp(x) : On(W.BodyNow[b.Parent] + x, tp))).ToArray(), new Color(Col(b.Kind), 0.28f), 1.2f, true);
             }
+        pt = MapCost.Part("orbits", pt);
         _at.Clear(); _taken.Clear(); var names = new List<(string n, Vector2 q, float r)>(); foreach (var b in sys.Bodies.OrderByDescending(b => b.R))
         {
             bool moon = b.Parent > 0; if (moon && b.Sma * _px < 14) continue; var q = Scr(On(W.BodyNow[b.Id], moon ? Top(b.Id) : -1)); float r = Math.Max((float)(b.R * _px), b.Id == 0 ? 11 : moon ? 3.5f : 6.5f); if (q.X < -r || q.Y < -r || q.X > Size.X + r || q.Y > Size.Y + r) continue; var c = Col(b.Kind); if (b.Id == 0) for (int i = 5; i > 0; i--) DrawCircle(q, r + i * 7, new Color(c, 0.05f)); DrawCircle(q, r, c, true, -1, true); if (b.Id != 0) { var d = (sun - q).Normalized(); DrawArc(q, r * 0.96f, d.Angle() + Mathf.Pi / 2, d.Angle() + Mathf.Pi * 1.5f, 24, new Color(0, 0, 0, 0.35f), Math.Max(1, r * 0.5f)); } if (b.Rings) DrawArc(q, r * 1.8f, 0, Mathf.Tau, 48, new Color(c, 0.5f), 1.5f, true); _at[sys.Ref(b)] = q; names.Add((b.Name.ToUpper(), q, r));
         }
+        pt = MapCost.Part("bodies", pt);
         // sites, spread around their planet while it is too small on screen to tell them apart
         const float fan = 44; foreach (var g in sys.Sites.GroupBy(s => Top(s.Body)))
         {
@@ -68,9 +85,10 @@ public partial class MapView : Control
             Label(s.Name.Replace("Derelict: ", ""), sub, q, r, mute ? new Color(Ink, 0.3f) : Ink, mute ? new Color(Ink, 0.25f) : sc);
             int job = Local.Of(W).Jobs.Count(a => a.To == s.Id || a.Site == s.Id); if (job > 0) { var j = q + new Vector2(0, -r - 11); DrawCircle(j, 9, Amber, true, -1, true); DrawTextureRect(Art.Glyph("board"), new(j - new Vector2(6, 6), new(12, 12)), false, new("06090c")); }
         }
-        if (ship != null) { var f = ship.Rot * D3.Forward; float a = Mathf.Atan2((float)f.Z, (float)f.X); if (ship.Dock == DockState.Docked) DrawArc(sp, 21, 0, Mathf.Tau, 40, Cyan, 2, true); else DrawColoredPolygon(new[] { sp + Vector2.FromAngle(a) * 13, sp + Vector2.FromAngle(a + 2.5f) * 10, sp + Vector2.FromAngle(a - 2.5f) * 10 }, Cyan); Label(ship.Name.ToUpper() + (ship.Dock == DockState.Docked ? ", docked" : ""), "", sp, 15, Cyan, Cyan); }
+        if (ship != null) { var f = ship.Rot * D3.Forward; float a = Mathf.Atan2((float)f.Z, (float)f.X); if (ship.Dock == DockState.Docked) DrawArc(sp, 21, 0, Mathf.Tau, 40, Cyan, 2, true); else if (Math.Abs(sp.X) < 1e5 && Math.Abs(sp.Y) < 1e5) DrawColoredPolygon(new[] { sp + Vector2.FromAngle(a) * 13, sp + Vector2.FromAngle(a + 2.5f) * 10, sp + Vector2.FromAngle(a - 2.5f) * 10 }, Cyan); Label(ship.Name.ToUpper() + (ship.Dock == DockState.Docked ? ", docked" : ""), "", sp, 15, Cyan, Cyan); }
+        pt = MapCost.Part("places", pt);
         foreach (var (n, q, r) in names) { var b = new Rect2(q.X - Pen.Len(Type.Bold, n, 15) / 2, q.Y + r + 5, Pen.Len(Type.Bold, n, 15), 16); if (_taken.Any(t => t.Intersects(b))) continue; _taken.Add(b); T(Type.Bold, n, q.X, q.Y + r + 18, 15, new Color(Ink, 0.55f), 0); }
-        SynMarks();
+        SynMarks(); pt = MapCost.Part("names", pt);
         // scale bar
         if (130 / _px < 4e9) { double want = 130 / _px, unit = Math.Pow(10, Math.Floor(Math.Log10(want))); foreach (var k in new[] { 5.0, 2 }) if (unit * k <= want) { unit *= k; break; } float bw = (float)(unit * _px); DrawLine(new(20, Size.Y - 20), new(20 + bw, Size.Y - 20), Dim, 2); T(Type.Text, Ui.Far(unit), 20, Size.Y - 28, 16, Dim); } else T(Type.Text, "Orbits are drawn evenly spaced. Distances are in the list", 20, Size.Y - 16, 16, Dim); T(Type.Text, "Wheel zoom   Drag pan   Click select   Double-click set course", Size.X - 16, Size.Y - 16, 16, Dim, 1);
     }

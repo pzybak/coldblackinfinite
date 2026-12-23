@@ -1715,6 +1715,7 @@ CivTests.Run(T, Is);
 Console.WriteLine("galaxy"); GalaxyTests.All(T, Is);
 Console.WriteLine("galaxy at scale"); GalaxyScaleTests.All(T, Is);
 Console.WriteLine("fuel stops"); RouteFuelTests.All(T, Is);
+Console.WriteLine("routes across the galaxy"); RoutePlanTests.All(T, Is);
 Console.WriteLine("exploration"); ChartsTests.All(T, Is);
 Console.WriteLine("the black hole at the middle"); HoleTests.All(T, Is);
 Console.WriteLine("abroad"); AbroadTests.All(T, Is);

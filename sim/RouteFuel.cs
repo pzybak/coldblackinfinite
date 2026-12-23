@@ -32,26 +32,26 @@ public sealed partial class Galaxy
 {
     sealed class Label { public Star S = null!; public double G, F; public Label? Prev; }
     /// <summary>The search of <see cref="Search"/> with the fuel left carried along (labels rather than one node a star): costs and estimates as there; a label is dropped when another at the same star costs no more and has no less fuel.</summary>
-    Star[]? Fueled(Star a, Star b, double reach, bool fewest, int most, double more, double tank, double fuel, double perLy, out bool gaveUp)
+    Star[]? Fueled(Star a, Star b, double reach, bool fewest, int most, double more, double tank, double fuel, double perLy, out bool gaveUp, CancellationToken ct = default)
     {
         gaveUp = false;
         double eps = 1e-4 / reach, D = (a.Ly - b.Ly).Length, w = D <= JumpDrive.ExactLy ? 1 : (D <= JumpDrive.FarLy ? JumpDrive.Greedy : JumpDrive.Greedier) * more;
         double H(D3 p) { double d = (p - b.Ly).Length; return fewest ? (w > 1 ? d / reach : Math.Ceiling(d / reach - 1e-9)) + eps * d : d; }
         double Cost(double ly) => fewest ? 1 + eps * ly : ly + 1e-6;
-        var done = new Dictionary<string, double>(); var open = new Dictionary<string, (double g, double f)>(); var q = new PriorityQueue<Label, (double, double, long)>(); long seq = 0; Searched = 0;
+        var done = new Dictionary<string, double>(); var open = new Dictionary<string, (double g, double f)>(); var q = new PriorityQueue<Label, (double, double, long)>(); long seq = 0; int seen = 0;
         q.Enqueue(new Label { S = a, F = Fuelled(a) ? tank : fuel }, (w * H(a.Ly), H(a.Ly), seq++)); Label? end = null;
         while (q.TryDequeue(out var n, out _))
         {
             if (done.TryGetValue(n.S.Id, out var bf) && n.F <= bf + 1e-9) continue; done[n.S.Id] = n.F;   /* labels come off in order of cost: one with more fuel than the last is still worth going on from */
-            if (n.S.Id == b.Id) { end = n; break; } if (++Searched > most) { gaveUp = true; return null; }
+            if (n.S.Id == b.Id) { end = n; break; } if (++seen > most) { gaveUp = true; Searched = seen; return null; } if ((seen & 255) == 0) ct.ThrowIfCancellationRequested();
             double f = Fuelled(n.S) ? tank : n.F;
-            foreach (var s in Within(n.S.Ly, reach))
+            foreach (var s in Jumps(n.S.Ly, reach, b))
             {
                 if (s.Id == n.S.Id) continue; double ly = (s.Ly - n.S.Ly).Length, left = f - perLy * ly; if (left < -1e-9) continue; double g = n.G + Cost(ly);
                 if (done.TryGetValue(s.Id, out var df) && left <= df + 1e-9) continue; if (open.TryGetValue(s.Id, out var o) && o.g <= g && o.f >= left - 1e-9) continue;
                 if (!open.TryGetValue(s.Id, out o) || g < o.g) open[s.Id] = (g, left); q.Enqueue(new Label { S = s, G = g, F = left, Prev = n }, (g + w * H(s.Ly), H(s.Ly), seq++));
             }
         }
-        if (end == null) return null; var l = new List<Star>(); for (var x = end; x != null; x = x.Prev) l.Add(x.S); l.Reverse(); return l.ToArray();
+        Searched = seen; if (end == null) return null; var l = new List<Star>(); for (var x = end; x != null; x = x.Prev) l.Add(x.S); l.Reverse(); return l.ToArray();
     }
 }

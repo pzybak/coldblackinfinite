@@ -153,7 +153,7 @@ public partial class World
     bool CourseFor(Ship? ship, string go, string sid)
     {
         if (ship == null || go == "") return false; var sys = StarSystem.SystemOf(go);
-        if (sys != "" && sys != ship.SysId) { if (Stars.Get(sys) == null) return false; ship.JumpDest = sys; return true; }
+        if (sys != "" && sys != ship.SysId) { if (Stars.Get(sys) == null) return false; ship.SetJump(sys); return true; }
         if (ship.Target != "" && ship.Target != sid) return false; ship.Target = go; ship.Cleared = false; return true;
     }
     /// <summary>At the end of a jump course: with a job to a station in this system, the course is laid for it.</summary>
