@@ -6,6 +6,7 @@ Approved 23 Dec 2026. Every new menu, window and terminal page is built from the
 - `Ux.cs`: colours, type, sizes, and how dates, spans, distances and credits are written.
 - `UxDraw.cs`: `CutBox` (the cut-corner `StyleBox`), the big panel, scan lines, the line icons, the credit sign, the body figure.
 - `UxParts.cs`: ready-made controls. Each takes the parent container first, adds itself and returns itself.
+- `UiTerm.cs`, `TermBits.cs`: the station terminals' frame and parts (below).
 - `UiHub.cs`: the hub frame (Tab). `HubPack.cs`, `HubContracts.cs`: its first two redesigned tabs. `HubSyn.cs` (Overview, and before joining), `HubSynMoney.cs` (Treasury), `HubSynSettings.cs`, `HubSynEmblem.cs` (the emblem editor): the Syndicate tab. `HubFleet.cs`: the Fleet tab. `HubBits.cs`: small parts those share (section label, small and rimmed buttons, the online dot, a drop-down, a pop-up menu, a split page, a list that scrolls or fades out). `EmblemArt.cs`: how each emblem shape is drawn, and emblems as textures.
 
 ## Colours (`Ux.`)
@@ -63,3 +64,14 @@ Tab opens it (`Ui.Pack()`, or `Contracts()`, `Syndicate()`... for each tab): a 1
 - Codex (`HubCodex.cs`, `HubCodexHome.cs`): a small web browser over the reference. Tabs, bookmarks and recently viewed are kept in `user://codex.json` (`CodexState.cs`), not in the save. Pages for every good, hull, module, weapon, shield, faction and kind of station are made from the game's data (`CodexData.cs`); topic pages are written in `client/codex/*.txt` (embedded in the build), where `= Title` starts a page, `== ` a section, `- ` a list item, `[[Page|words]]` a link, `**bold**`, `{name}` a number from `CodexData.Vals`, and `@area` lines the home page's six areas. A written page with the title of a made one adds its sections to it.
 
 Screenshots: `tools/shots.sh OUT hub-` (in `client/src/TesterHub.cs`).
+
+## Station terminals
+Every station terminal (market, shipyard, berths; next the credit office, the guild and the contracts board) sits in one frame, `client/src/UiTerm.cs`, built from the Term* mockups: the 1260x700 cut-corner panel over the blurred game, its corner marks in the station's accent, and a header with the faction's mark in a 48 px tile, the station's name (Michroma 10, accent) over the terminal's title (Michroma 22), the tabs, and the credits at the top right. The page gets the room under the header's line: `Ui.TermInner`, 1180x567.
+
+- `Term(id, title, fill, sig, tabs, top, brand, accent)` opens one. Like `Show`, `fill` builds the page into `_body` and runs again when `sig` changes; each tab is its own window id. `tabs` is a list of `TermTab(name, on, open, apart)` (the shown one `on`; `apart` puts a small gap before it, as OTHER SYSTEMS has). `top` adds things to the header before the credits (the market's hold gauge). `brand` and `accent` replace the station's faction's mark and tint (the guild's desk: `brand: World.GuildName`).
+- The accent is the station's faction's tint, `Ui.TermTints` (Concord gold, Halcyon blue, Hollow green, Vanguard red, Drift slate); the mark is the faction's own (`Art.Mark`), drawn in that tint by `TermLogo`.
+- Q and E (a controller's triggers) step through the tabs; Esc closes, as every window. No key hints are drawn on a terminal: it is an in-world screen.
+- `TermBits.cs`: `Card(p, Look.Plain / Lit / Faint / Picked, pick)` (a row or tile in a cut box), `Pay(p, text, price, kind, action, on, tip)` (a Michroma button with "· ₵ price" on it, flat and dim when greyed, `tip` saying why), `Stat` (a number in a card under its label), `Gauge` (name, percentage, bar), `Hull` (a ship's outline from above), `Trim`, `Short` (a part's description on one line). Pages split in two with `HubBits.Split(_body, leftWidth, 32, ...)`, label sections with `HubBits.Head`, and put buttons at the foot after `HubBits.Fill`.
+- Pages: `TermMarket.cs` (Hold, Pack, Other systems), `TermYard.cs` (Service), `TermYardFit.cs` (Fitting: slots, stored parts here and elsewhere, parts for sale), `TermYardHulls.cs` (Hulls, with the real financing offer), `TermBerths.cs`.
+
+Screenshots: `tools/shots.sh OUT term-` (in `client/src/TesterTerm.cs`).
