@@ -11,7 +11,7 @@ public partial class Tester
     {
         for (int i = 0; i < FallAt.Length; i++) { int k = i; await FallRun($"fall-{k:00}", new[] { FallAt[k] }); }
         if (Only == "fall-film") await FallRun("fall-film", Enumerable.Range(0, (int)(Fall.Len * 24) + 1).Select(i => i / 24f).ToArray(), true);
-        await FallOutside();
+        await FallOutside(false); await FallOutside(true);
     }
     /// <summary>A Kestrel at the Anchor just past its point of no return, 2.99 rs out and falling straight in, her nose on the hole and a little above the disc; the pilot in the seat.</summary>
     static void FallSet(World w, Player p, Ship s)
@@ -33,13 +33,20 @@ public partial class Tester
         }
         M.Falling.Hold = null; M.Falling.On = false; M.Ui.Current = ""; M.Ui.Close();
     }
-    /// <summary>A Kestrel lost to the Anchor seen from a second ship 40 m off: she reddens, dims and slows to a stop toward the horizon.</summary>
-    async Task FallOutside()
+    /// <summary>A Kestrel with a distress beacon flashing on her back, lost to the Anchor as seen from a second ship 40 m off: she falls away toward the shadow, slows and creeps up to its edge, reddening and dimming, her beacon slowing, until she is gone.
+    /// <c>fall-outside-0</c> to <c>-5</c> at 0, 1, 2.5, 5, 8 and 12 s; <c>fall-outside-film</c> (asked for by name only) every 1/24 s for 14 s, as JPEGs.</summary>
+    async Task FallOutside(bool film)
     {
-        if (Only != "" && !"fall-outside".Contains(Only)) return; var w = World.Create(7, "Tester", false); var s = w.Ships[0]; foreach (var f in s.Faults.ToList()) s.Repair(f); for (int i = 0; i < 400; i++) w.Tick(); var p = w.Players[0]; FallSet(w, p, s);
-        var o = Ship.New("ship90", "Watcher", "kestrel"); o.Owner = ""; o.SysId = s.SysId; o.Rot = s.Rot; o.Pos = s.Pos + s.Rot * new D3(-26, 6, 34); o.Vel = o.RefVel = s.Vel; w.Ships.Add(o); w.Moved(o);
+        string name = film ? "fall-outside-film" : "fall-outside"; if (Only != "" && !(film ? Only == name : name.Contains(Only) && Only != "fall-outside-film")) return;
+        var w = World.Create(7, "Tester", false); var s = w.Ships[0]; foreach (var f in s.Faults.ToList()) s.Repair(f); for (int i = 0; i < 400; i++) w.Tick(); var p = w.Players[0]; FallSet(w, p, s);
+        var h = (w.BodyNow[0] - s.Pos).Norm(); var up = w.Sys.Spin - h * w.Sys.Spin.Dot(h); up = up.Norm(); double psi = Main.LostShadow((float)((w.BodyNow[0] - s.Pos).Length / Hole.Rs)), a0 = psi + 0.3;   /* she is seen 17 degrees above the shadow's top edge */
+        var u = h * Math.Cos(a0) + up * Math.Sin(a0); var o = Ship.New("ship90", "Watcher", "kestrel"); o.Owner = ""; o.SysId = s.SysId; o.Pos = s.Pos - u * 46; o.Rot = s.Rot; o.Vel = o.RefVel = s.Vel; w.Ships.Add(o); w.Moved(o);
         o.Owner = p.Id; p.Frame = o.Id; p.Walking = true; p.Seated = true; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; p.Pitch = 0; p.Flies = o.Id; M.Start(w, ""); await Frames(40);
-        foreach (var x in w.Ships) x.Vel = x.RefVel = D3.Zero; var look = (s.Pos - o.Pos).Norm(); o.Rot = Quat.Look(look, w.Sys.Spin); o.AngVel = D3.Zero; await Frames(20); Save("fall-outside-0");
-        s.Owner = ""; for (int i = 0; i < 20 && !s.Destroyed; i++) await Frames(1); Check(s.Destroyed, "fall-outside: the other ship is lost"); foreach (var (f, name) in new[] { (90, "fall-outside-1"), (180, "fall-outside-2"), (360, "fall-outside-3") }) { await Frames(f - (name.EndsWith("1") ? 1 : 0)); Save(name); }
+        foreach (var x in w.Ships) x.Vel = x.RefVel = D3.Zero; double am = psi - 0.02; var fwd = h * Math.Cos(am) + up * Math.Sin(am); o.Rot = Quat.Look(fwd, up * Math.Cos(am) - h * Math.Sin(am));   /* looking at the edge, the shadow below */ o.AngVel = D3.Zero; await Frames(20);
+        if (M.ShipViewOf(s.Id) is { } sv) { var e = s.Def.Envelope; sv.AddChild(new Blinker { Col = "ff3018", Period = 1.6f, Flash = 0.12f, Twice = true, Energy = 6, Range = 22, Glow = 0.07f, Position = new(0, (float)e.Max.Y + 0.07f, (float)e.Center.Z) }); }   /* her distress beacon, as a ship in trouble shows */ s.Owner = ""; M.Hud.Visible = false; await Frames(10); Save(film ? $"{name}-start" : "fall-outside-0");
+        for (int i = 0; i < 20 && !s.Destroyed; i++) await Frames(1); Check(s.Destroyed, "fall-outside: the other ship is lost");
+        if (film) { for (int i = 0; i < 24 * 14; i++) { await Frames(i % 2 == 0 ? 3 : 2); var img = GetViewport().GetTexture().GetImage(); img.Resize(1280, 720, Image.Interpolation.Bilinear); img.SaveJpg($"{Dir}/{name}-{i:0000}.jpg", 0.92f); } }
+        else { int at = 0; foreach (var (t, n) in new[] { (1f, "fall-outside-1"), (2.5f, "fall-outside-2"), (5f, "fall-outside-3"), (8f, "fall-outside-4"), (12f, "fall-outside-5") }) { int f = (int)(t * 60) - at; await Frames(f); at += f; Save(n); } }
+        M.Hud.Visible = true;
     }
 }

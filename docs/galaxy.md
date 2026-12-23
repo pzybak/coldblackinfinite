@@ -339,7 +339,13 @@ At 4 million suns the trip from the horizon to the middle takes about 26 s of th
   - The heat, glow and gas code is shared with `hole.gdshader` (`holefn.gdshaderinc`).
   - The cabin's lights follow the disc and then the cold circle, and the ship's lights and screens fade with its power (`ShipViewFall.cs`).
 - **Sound** (`SfxFall.cs`, synthesised): the low rumble swells and climbs. The hull groans and cracks at each creak. A cold chord rises from 9 s, a rushing noise toward the tide, then silence at 19.6 s and one 196 Hz tone dying.
-- **From outside** (`FellOutside`): a ship watched falling in leaves its last picture. A copy of the hull slides 14 m toward the hole, slowing as it goes, reddens over 3 s and dims away by 11.5 s, as light climbing out of the well would.
+- **From outside** (`client/src/MainFallOutside.cs`, drawing only): a watcher sees what light climbing out of the well would show. The lost ship's own view is kept, lit as it was.
+  - She falls away toward the shadow, quickly at first, then seems to slow and creep up to its edge without ever crossing it. The edge is found by the same steps the lens shader takes (`LostShadow`), so she meets the edge it draws.
+  - Her light reddens and dims together. The hole's rs/c, about 40 s, is pressed into 13.5 s: the whole lit hull is multiplied toward orange, then deep red, then black (an overlay, so her lighting and detail stay).
+  - Any blinking light on her (a distress beacon) blinks slower and slower until it stops.
+  - Near the edge the lens flattens her along the rim and a soft red glow smears there. A faint second picture shows on the opposite side of the ring.
+  - She ends as a frozen red smudge pressed onto the shadow's edge, and is gone.
+  - The disc, bent all round the sky this close, lights her watcher's side through a light of her own (render layer 12).
 - **Tests** (`tests/Fall.cs`, "falling into the black hole"): the fall is deterministic (two identical worlds lose the ship on the same tick, with the same save); a circular orbit inside 3 rs is not lost; supercruise in warns and is caught at its floor; nobody survives, suited inside, suited outside, or in the seat; insured and uninsured losses; and a save made after the loss.
-- **Shots** (`client/src/TesterFall.cs`): `fall-00` to `fall-12` (0.4 to 23.4 s), `fall-outside-0` to `-3`, and `fall-film` (24 frames a second of the whole sequence, 1280×720 JPEGs; asked for by name only). GPU time a frame on an RTX 2070 Super under xvfb (`CBI_COST=1`): see `docs/status.md`.
+- **Shots** (`client/src/TesterFall.cs`): `fall-00` to `fall-12` (0.4 to 23.4 s), `fall-outside-0` to `-5` (0 to 12 s), `fall-outside-film` (14 s at 24 frames a second, by name only), and `fall-film` (24 frames a second of the whole sequence, 1280×720 JPEGs; asked for by name only). GPU time a frame on an RTX 2070 Super under xvfb (`CBI_COST=1`): see `docs/status.md`.
 
