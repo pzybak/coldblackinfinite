@@ -59,7 +59,7 @@ public partial class Main : Node3D
         if (P.AtTerminal) { if (k != null) { TermKey(k); GetViewport().SetInputAsHandled(); } return; }
         if (k is { Echo: true } || pad && Ui.Open) return; var c = P.Seated ? Binds.Ctx.Seat : Binds.Ctx.Foot; var hits = Binds.Hits(e, c); var key = k == null ? Key.None : k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode; if (FallKey(key, e)) return;
         if (hits.Contains("note") && !Ui.Is("jot") && !Ui.Is("chat")) { Ui.TakeNote(); return; } if (P.Asleep && !Ui.Open && hits.Contains("use")) { Send(new CItem("wake")); _fUsed = true; return; }
-        if (Ui.Open) { if (k != null && Ui.SlotKey(key)) return; if (key == Key.Escape || hits.Contains("pack") || hits.Any(h => h is "map" or "map_s") && Ui.Current is "nav" or "plan" || hits.Contains("contracts") && Ui.Current == "contracts" || hits.Contains("stars") && Ui.Current == "stars" || hits.Contains("trades") && Ui.Current == "trades") Ui.Close(); return; } if (P.Dead) return;
+        if (Ui.Open) { if (k != null && Ui.HubKey(key)) return; if (k != null && Ui.SlotKey(key)) return; if (Ui.HubHit(hits)) return; if (key == Key.Escape || hits.Contains("pack") || hits.Any(h => h is "map" or "map_s") && Ui.Current is "nav" or "plan" || hits.Contains("contracts") && Ui.Current == "contracts" || hits.Contains("stars") && Ui.Current == "stars" || hits.Contains("trades") && Ui.Current == "trades") Ui.Close(); return; } if (P.Dead) return;
         if (key == Key.Escape) { Ui.Pause(); return; } if (key is Key.Quoteleft or Key.F1 && W.Debug) { Ui.Console(); return; }
         foreach (var h in hits) Do(h, pad);
     }

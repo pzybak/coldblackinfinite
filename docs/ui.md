@@ -1,0 +1,62 @@
+# The menus' look ("Hub A")
+
+Approved 23 Dec 2026. Every new menu, window and terminal page is built from the small kit in `client/src/Ux*.cs`, so they all look alike. The mockups (1600x900, the same size as the game's canvas, so pixel sizes carry straight over) are the reference; build what they show and nothing more.
+
+## Files
+- `Ux.cs`: colours, type, sizes, and how dates, spans, distances and credits are written.
+- `UxDraw.cs`: `CutBox` (the cut-corner `StyleBox`), the big panel, scan lines, the line icons, the credit sign, the body figure.
+- `UxParts.cs`: ready-made controls. Each takes the parent container first, adds itself and returns itself.
+- `UiHub.cs`: the hub frame (Tab). `HubPack.cs`, `HubContracts.cs`: its first two redesigned tabs.
+
+## Colours (`Ux.`)
+`Page` behind everything; the big panel runs `Top` to `Bottom` with an `Edge` rim; dividers `Line` and `Soft`. Text from `Strong`, `Body`, `Body2`, `Sub`, `Muted` to `Faint`. Accent `Amber`, lit text `Light`, hurt-orange `Hot`. Primary button `BtnTop`/`BtnBottom` with `BtnInk` (or flat `Amber` with `Ink`). `Good`, `Bad` (+ `BadEdge` for a danger button's rim), `Info` (blue: kinds of thing, treasurer chips). Fills: `Well` (secondary button, empty bar), `Inset` (logo tile, text field), `Seg` (unchosen segment), `Pop` (menus, tooltips). `Ux.A(c, a)` gives a colour at an opacity.
+
+## Type
+- `Ux.Wide(size, track)`: Michroma, letter-spaced by `track` ems (0.14 for tabs and buttons, 0.16 for section labels). Always upper case; `Ux.Caps` and `Ux.Btn` upper-case for you.
+- `Ux.Reg`, `Ux.Semi`, `Ux.Bold` (or `Ux.Weight(400|600|700)`): Titillium Web for all other text and every number.
+- Sizes in `Ux.Sz`: tabs 12, section labels 11, buttons 10, chips 9, small print 14, notes 15, list text 16, rows 17, names 18, a page title 30, the credits at the top 26.
+
+## Words and numbers
+- `Ux.Cr(12480)` gives "12,480". The credit sign is never typed: put `Ux.Money(...)` (sign + number) or draw `Ux.Credit(...)`.
+- `Ux.Date(now)` gives "GS 412.073 · 06:42" for absolute times (a new game starts on day 73 of 412; the clock agrees with the stations' screens). `Ux.Day(at)` just the day.
+- `Ux.Span(s)` for times left ("40 min", "17h 40m", "6 d"); `Ux.Ago(s)` for times past ("8 min ago", "2 days ago"); `Ux.Dist(m)` for distances in space.
+
+## Shapes
+- `new CutBox { Fill, Fill2, Grad, Across, Edge, EdgeW, Diag, CutTL, CutBR, Glow, GlowR, Under, UnderW, Scan }` is a `StyleBox`: use it for any panel, button or row. Corners cut top-left and bottom-right: `Ux.BigCut` (28) for the big panel, `Ux.ItemCut` (10) for everything else. The rim runs along the four straight sides only (as an outline clipped by the cut does in the mockups); `Diag` rims the cuts too (the big panel). `Grad` fills from `Fill` (top, or left with `Across`) to `Fill2`. `Glow` is the soft amber light round a chosen thing. `Under` is a line along the bottom (the lit tab).
+- `Ux.Panel(canvasItem, rect)` draws the big panel: rim, gradient, scan lines, amber corner marks.
+- `Ux.Box(rid, rect, cutBox)` and `Ux.Cut(canvasItem, rect, fill, edge)` draw a cut box straight onto a control.
+- Icons: `Ux.Icons` holds the mockups' SVG paths (credit, bulk, charge, clock, cargo, standing, arrow, suit, course, more, pin, trash, chat, ship, station, base, lock, target, search, plus, minus); add new ones there. `Ux.Glyph(parent, name, size, colour, stroke)` as a control, `Ux.Icon(canvasItem, name, rect, colour)` to draw.
+
+## Controls (`UxParts.cs`)
+| Call | What |
+|---|---|
+| `Ux.Text(p, s, size, colour, weight)`, `Ux.Para(...)` | Titillium label; wrapping paragraph |
+| `Ux.Caps(p, s, size, colour, track)` | Michroma section label or heading |
+| `Ux.Btn(p, text, Ux.Kind.Primary / Grad / Secondary / Danger / Ghost, action, on, size, pad)` | buttons |
+| `Ux.IconBtn(p, icon, tip, action, kind)` | 34 px square icon button |
+| `Ux.Chip(p, "OWNER", colour)` | rank or kind in a thin box |
+| `Ux.KeyCap(p, "Q")`, `Ux.Keys(p, [(key, what)])` | the faint key strip |
+| `Ux.Money(p, v, size, colour)`, `Ux.IconText(p, icon, s, size, colour)` | credit sums; icon + words |
+| `Ux.Pair(p, name, value, colour)` | a row with a value at the right |
+| `Ux.Item(p, chosen, pick, tint)` | a list row in a cut box, lit amber when chosen; fill the returned panel |
+| `Ux.Tile(p, size)` | the sunken square for a logo or emblem |
+| `Ux.SubTabs(p, [(name, badge)], chosen, pick, boxed)` | boxed tabs inside a page |
+| `Ux.Segments(p, options, chosen, pick, width)` | LOW MEDIUM HIGH |
+| `Ux.Toggle(p, text, on, set, big)` | the square switch |
+| `Ux.Slider(p, lo, hi, v, set, say)` | settings slider with its value at the right |
+| `Ux.Field(p, hint, text, changed, "Send", send)` | text field in a sunken cut box, with a button inside |
+| `Ux.Bar(p, () => fraction, height)` | progress bar with a glow |
+| `Ux.Row`, `Ux.Col`, `Ux.Spring`, `Ux.Rule` | layout helpers with the mockups' gaps |
+| `Ux.Rise(control)` | the open transition: rises 10 px and fades in over 160 ms |
+| `Ux.Theme` | a Godot `Theme` for plain controls inside the new frames |
+
+Clicks play the window's click sound through `Ux.Clicked`; buttons take the keyboard focus when a controller is in use (`Ux.Focusing`).
+
+## The hub
+Tab opens it (`Ui.Pack()`, or `Contracts()`, `Syndicate()`... for each tab): a 1260x700 panel centred over the blurred game (`shaders/hub_back.gdshader`). Each tab is an ordinary window (`Show(id, ...)` with an id from `Ui.HubTabs`); `Show` notices the id and puts the window's page into the hub instead of its own panel, so `Refill` and the change signature work as everywhere else. Inside a tab's fill:
+- `HubSplit(leftWidth, leftGap, rightGap)` gives the usual two columns with the 1 px divider between.
+- `HubKeys((key, what), ...)` fills the faint strip at the bottom; a tab without keys gets its room (Contracts).
+- No title, no Close button: Esc, Tab and the tab's own key close it; Q and E (a controller's triggers) step through the tabs.
+- Syndicate, Fleet, Comms, Factions and Codex still show their old pages inside the frame until each is rebuilt from its mockup.
+
+Screenshots: `tools/shots.sh OUT hub-` (in `client/src/TesterHub.cs`).

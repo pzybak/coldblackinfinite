@@ -35,7 +35,7 @@ public partial class Ui
             if (rank >= Rank.Officer) { var others = Seats().Where(s => s.Id != P.Id && y.Members.All(m => m.Id != s.Id)).ToList(); if (others.Count > 0) { Head("Invite"); var r = Row(); foreach (var s in others.Take(8)) B(r, y.Asked.Contains(s.Id) ? $"{s.Name}: asked" : s.Name, () => M.Send(new CSyn("invite", s.Id)), !y.Asked.Contains(s.Id)); } }
             Head("Sharing"); Tick(_body, "Members may come aboard and use my ships, rovers and machines, and build at my bases", P.SynCrew, on => M.Send(new CSyn("share", "", "", on ? 1 : 0)));
         }
-        ConvoyPart(v); SharesPart(); Space(6);
+        Space(6);
         if (y != null) B((Container)_foot, "Leave the syndicate", () => Confirm("Leave the syndicate?", rank == Rank.Founder && y.Members.Count > 1 ? "The longest-standing officer becomes the founder." : "You can be invited back.", () => M.Send(new CSyn("leave")), Syndicate), true, 200);
         Done(); Keys_("Mark a place for the syndicate from the map or the star chart");
     }, () => { var v = Syn; return $"{v.Syn?.Name}|{string.Join(",", v.Mates.Select(m => $"{m.Id}{m.Rank}{m.Online}{m.State}{m.Place}{m.Lets}"))}|{v.Asks.Count}{v.Starts.Count}{v.Syn?.Pings.Count}{v.Syn?.Asked.Count}|{v.Convoy?.Ships.Count}{v.Convoy?.Held}{v.ConvoyAsks.Count}|{P.SynCrew}|{(int)(W.Now / 60)}|{string.Join(",", W.Mine(P)?.Hands ?? new())}{string.Join(",", W.Mine(P)?.Shares.Select(x => x.Key + x.Value) ?? Array.Empty<string>())}"; });
