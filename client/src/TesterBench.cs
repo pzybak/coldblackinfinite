@@ -37,6 +37,8 @@ public partial class Tester
         return p;
     }
     ulong _pushed;
+    /// <summary>Opens and closes a map ten times: the frame each opening lands in, and the maps' own time in it (building the screen included).</summary>
+    async Task<Phase> Opening(Action open) => await Measure(20, async i => { if (i % 2 == 0) { M.Ui.Close(); await Frames(1); open(); } return null; });
     /// <summary>Feeds an event in as the window would: Godot takes it at the start of the next frame, so drawn on that frame is one frame after the push, the soonest there is.</summary>
     void Push(InputEvent e) { Godot.Input.ParseInputEvent(e); _pushed = Engine.GetProcessFrames(); }
     static InputEventMouseMotion Motion(Vector2 at, Vector2 rel, bool held) => new() { Position = at, GlobalPosition = at, Relative = rel, ButtonMask = held ? MouseButtonMask.Left : 0 };
@@ -55,6 +57,7 @@ public partial class Tester
         M.Ui.Stars(); await Frames(30); var view = All(GetTree().Root).OfType<StarMapView>().First(); var rect = view.GetGlobalRect(); var mid = rect.GetCenter();
         GD.Print($"{name}: {s.H.Name} at {JumpDrive.Mass(s):0} t, reach {JumpDrive.Range(s):0.00} ly; {plan}");
         long K() => MapCost.Of(M.Ui.MapAt.X, M.Ui.MapAt.Z, M.Ui.MapLy, M.Ui.StarSel);
+        GD.Print(Sum("open", await Opening(() => M.Ui.Stars()))); M.Ui.Stars(); await Frames(10);
         var idle = await Measure(90, i => Task.FromResult<long?>(null)); GD.Print(Sum("idle", idle));
         Push(Motion(mid, Vector2.Zero, false)); Push(Button(mid, MouseButton.Left, true)); await Frames(2); var at = mid;
         var pan = await Measure(150, i => { var d = new Vector2(i % 60 < 30 ? 7 : -7, i % 40 < 20 ? 3 : -3); at += d; Push(Motion(at, d, true)); return Task.FromResult<long?>(null); });
@@ -76,6 +79,7 @@ public partial class Tester
         if (Only != "" && !name.Contains(Only)) return; var w = World.Create(7, "Tester", false); var s = w.Ships[0]; foreach (var f in s.Faults.ToList()) s.Repair(f); s.D("heater").Circuit = 1; foreach (var b in s.Breakers) b.Closed = true; foreach (var r in s.Rooms) { r.Valve = 1; r.Temp = 16; }
         for (int i = 0; i < 400; i++) w.Tick(); In = default; Seat(w.Players[0]); for (int i = 0; i < 20; i++) w.Tick(); M.Start(w, ""); await Frames(30); M.Ui.Nav(); await Frames(30);
         var view = All(GetTree().Root).OfType<MapView>().First(); var rect = view.GetGlobalRect(); var mid = rect.GetCenter(); GD.Print($"{name}: the {w.Sys.Name} system, {w.Sys.Sites.Count} places");
+        GD.Print(Sum("open", await Opening(() => M.Ui.Nav()))); M.Ui.Nav(); await Frames(10); view = All(GetTree().Root).OfType<MapView>().First(); rect = view.GetGlobalRect(); mid = rect.GetCenter();
         var idle = await Measure(90, i => Task.FromResult<long?>(null)); GD.Print(Sum("idle", idle));
         Push(Motion(mid, Vector2.Zero, false)); Push(Button(mid, MouseButton.Left, true)); await Frames(2); var at = mid;
         var pan = await Measure(150, i => { var d = new Vector2(i % 60 < 30 ? 7 : -7, i % 40 < 20 ? 3 : -3); at += d; Push(Motion(at, d, true)); return Task.FromResult<long?>(null); });

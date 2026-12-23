@@ -225,24 +225,24 @@ public partial class GroundView : Node3D
         return c;
     }
     /// <summary>The far sphere's maps: colour (sRGB) and the ground's normal in the body's axes, one texel per step of longitude and latitude, from heights at the texel's own scale.</summary>
-    static (Image a, Image n) Bake(Body b)
+    internal static (Image a, Image n) Bake(Body b, int mw = MapW, int mh = MapH)
     {
-        var t = b.Land; double texel = b.R * Math.PI / MapH; var h = new double[MapW * MapH]; var sp = new Terrain.Spot[MapW * MapH]; var tone = new double[MapW * MapH];
-        static D3 At(int x, int y) => At2(x, y);
-        static D3 At2(double x, double y) { double th = (y + 0.5) / MapH * Math.PI, ph = ((x + 0.5) / MapW - 0.5) * 2 * Math.PI; return new(DMath.Sin(th) * DMath.Sin(ph), DMath.Cos(th), DMath.Sin(th) * DMath.Cos(ph)); }
-        System.Threading.Tasks.Parallel.For(0, MapH, y => { for (int x = 0; x < MapW; x++) { var d = At(x, y); var s = t.At(d, texel * 2.5); sp[y * MapW + x] = s; h[y * MapW + x] = Math.Max(s.H, t.Sea); tone[y * MapW + x] = t.Tone(d, texel); } });
-        var ca = new byte[MapW * MapH * 4]; var cn = new byte[MapW * MapH * 4];
-        System.Threading.Tasks.Parallel.For(0, MapH, y =>
+        var t = b.Land; double texel = b.R * Math.PI / mh; var h = new double[mw * mh]; var sp = new Terrain.Spot[mw * mh]; var tone = new double[mw * mh];
+        D3 At(int x, int y) => At2(x, y);
+        D3 At2(double x, double y) { double th = (y + 0.5) / mh * Math.PI, ph = ((x + 0.5) / mw - 0.5) * 2 * Math.PI; return new(DMath.Sin(th) * DMath.Sin(ph), DMath.Cos(th), DMath.Sin(th) * DMath.Cos(ph)); }
+        System.Threading.Tasks.Parallel.For(0, mh, y => { for (int x = 0; x < mw; x++) { var d = At(x, y); var s = t.At(d, texel * 2.5); sp[y * mw + x] = s; h[y * mw + x] = Math.Max(s.H, t.Sea); tone[y * mw + x] = t.Tone(d, texel); } });
+        var ca = new byte[mw * mh * 4]; var cn = new byte[mw * mh * 4];
+        System.Threading.Tasks.Parallel.For(0, mh, y =>
         {
-            for (int x = 0; x < MapW; x++)
+            for (int x = 0; x < mw; x++)
             {
-                D3 P(int i, int k) { k = Math.Clamp(k, 0, MapH - 1); i = (i + MapW) % MapW; return At(i, k) * (b.R + h[k * MapW + i]); }
+                D3 P(int i, int k) { k = Math.Clamp(k, 0, mh - 1); i = (i + mw) % mw; return At(i, k) * (b.R + h[k * mw + i]); }
                 var d = At(x, y); var nn = (P(x + 1, y) - P(x - 1, y)).Cross(P(x, y + 1) - P(x, y - 1)).Norm(); if (nn.Dot(d) < 0) nn = -nn; if (!nn.Finite || nn.Length < 0.5) nn = d;
-                var c = Paint(sp[y * MapW + x], 1 - nn.Dot(d), tone[y * MapW + x], t, d); int q = (y * MapW + x) * 4, qa = q; double ub = 0; if (t.Cities.Count > 0) foreach (var (du, dv) in new[] { (0.0, 0.0), (0.35, 0.0), (-0.35, 0.0), (0.0, 0.35), (0.0, -0.35) }) ub = Math.Max(ub, t.Urban(At2(x + du, y + dv))); cn[q + 3] = (byte)Math.Clamp(Math.Sqrt(ub) * 255, 0, 255);
+                var c = Paint(sp[y * mw + x], 1 - nn.Dot(d), tone[y * mw + x], t, d); int q = (y * mw + x) * 4, qa = q; double ub = 0; if (t.Cities.Count > 0) foreach (var (du, dv) in new[] { (0.0, 0.0), (0.35, 0.0), (-0.35, 0.0), (0.0, 0.35), (0.0, -0.35) }) ub = Math.Max(ub, t.Urban(At2(x + du, y + dv))); cn[q + 3] = (byte)Math.Clamp(Math.Sqrt(ub) * 255, 0, 255);
                 ca[qa + 3] = (byte)Math.Clamp(c.A * 255 + 0.5, 0, 255); ca[qa] = (byte)Math.Clamp(c.R * 255 + 0.5, 0, 255); ca[qa + 1] = (byte)Math.Clamp(c.G * 255 + 0.5, 0, 255); ca[qa + 2] = (byte)Math.Clamp(c.B * 255 + 0.5, 0, 255);
                 cn[q] = (byte)Math.Clamp((nn.X * 0.5 + 0.5) * 255 + 0.5, 0, 255); cn[q + 1] = (byte)Math.Clamp((nn.Y * 0.5 + 0.5) * 255 + 0.5, 0, 255); cn[q + 2] = (byte)Math.Clamp((nn.Z * 0.5 + 0.5) * 255 + 0.5, 0, 255);
             }
         });
-        var ia = Image.CreateFromData(MapW, MapH, false, Image.Format.Rgba8, ca); var inn = Image.CreateFromData(MapW, MapH, false, Image.Format.Rgba8, cn); ia.GenerateMipmaps(); inn.GenerateMipmaps(); return (ia, inn);
+        var ia = Image.CreateFromData(mw, mh, false, Image.Format.Rgba8, ca); var inn = Image.CreateFromData(mw, mh, false, Image.Format.Rgba8, cn); ia.GenerateMipmaps(); inn.GenerateMipmaps(); return (ia, inn);
     }
 }

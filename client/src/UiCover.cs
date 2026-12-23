@@ -44,6 +44,6 @@ public partial class StarMapView
     void WreckStars()
     {
         var box = new Rect2(-20, -20, Size.X + 40, Size.Y + 40);
-        foreach (var l in U.M.P.Losses) if (l.Find != "" && W.Now < l.Until && G.Get(l.Sys) is { } s && box.HasPoint(Scr(s.Ly))) { var q = Scr(s.Ly); DrawLine(q + new Vector2(-7, -7), q + new Vector2(7, 7), WreckC, 2, true); DrawLine(q + new Vector2(-7, 7), q + new Vector2(7, -7), WreckC, 2, true); if (U.MapLy < 400) T(Type.Text, $"wreck of {l.Name}", q.X + 14, q.Y - 14, 11, WreckC); }
+        foreach (var l in U.M.P.Losses) if (l.Find != "" && W.Now < l.Until && G.Get(l.Sys) is { } s && box.HasPoint(Scr(s.Ly))) { var q = Scr(s.Ly); DrawLine(q + new Vector2(-7, -7), q + new Vector2(7, 7), WreckC, 2, true); DrawLine(q + new Vector2(-7, 7), q + new Vector2(7, -7), WreckC, 2, true); if (U.MapLy < 400) MapLook.Say(this, MapLook.Text, l.Name, q.X + 12, q.Y - 10, 12, WreckC); }
     }
 }
