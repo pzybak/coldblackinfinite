@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 namespace ColdBlack.Sim;
 
 /// <summary>The exponential side of <see cref="DMath"/>: e^x, logarithms, powers, cube roots and tanh, ported from musl 1.1.19 (fdlibm). See licences/musl-fdlibm.txt.</summary>
@@ -6,7 +7,7 @@ public static partial class DMath
     const double Ln2Hi = 6.93147180369123816490e-01, Ln2Lo = 1.90821492927058770002e-10, InvLn2 = 1.44269504088896338700e+00,
         P1 = 1.66666666666666019037e-01, P2 = -2.77777777770155933842e-03, P3 = 6.61375632143793436117e-05, P4 = -1.65339022054652515390e-06, P5 = 4.13813679705723846039e-08;
     /// <summary>e to the x (musl exp, fdlibm).</summary>
-    public static double Exp(double x)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] public static double Exp(double x)
     {
         uint hx = Hi(x); int sign = (int)(hx >> 31), k; hx &= 0x7fffffff; double hi, lo;
         if (hx >= 0x4086232b)
@@ -28,7 +29,7 @@ public static partial class DMath
 
     const double Lg1 = 6.666666666666735130e-01, Lg2 = 3.999999999940941908e-01, Lg3 = 2.857142874366239149e-01, Lg4 = 2.222219843214978396e-01, Lg5 = 1.818357216161805012e-01, Lg6 = 1.531383769920937332e-01, Lg7 = 1.479819860511658591e-01;
     /// <summary>Splits x into k and f with x = 2^k (1 + f), 1 + f in [√2/2, √2]; false with the answer in <paramref name="special"/> for zero, negatives, infinity, NaN and one.</summary>
-    static bool LogSplit(double x, out int k, out double f, out double special)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] static bool LogSplit(double x, out int k, out double f, out double special)
     {
         ulong u = Bits(x); uint hx = (uint)(u >> 32); k = 0; f = 0; special = 0;
         if (hx < 0x00100000 || hx >> 31 != 0)
@@ -43,7 +44,7 @@ public static partial class DMath
         f = Dbl((ulong)hx << 32 | (u & 0xffffffff)) - 1.0; return true;
     }
     /// <summary>Natural logarithm (musl log, fdlibm).</summary>
-    public static double Log(double x)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] public static double Log(double x)
     {
         if (!LogSplit(x, out int k, out double f, out double sp)) return sp;
         double hfsq = 0.5 * f * f, s = f / (2.0 + f), z = s * s, w = z * z, t1 = w * (Lg2 + w * (Lg4 + w * Lg6)), t2 = z * (Lg1 + w * (Lg3 + w * (Lg5 + w * Lg7))), R = t2 + t1, dk = k;
@@ -51,7 +52,7 @@ public static partial class DMath
     }
     const double IvLn10Hi = 4.34294481878168880939e-01, IvLn10Lo = 2.50829467116452752298e-11, Log10_2Hi = 3.01029995663611771306e-01, Log10_2Lo = 3.69423907715893078616e-13;
     /// <summary>Base-ten logarithm (musl log10, fdlibm).</summary>
-    public static double Log10(double x)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] public static double Log10(double x)
     {
         if (!LogSplit(x, out int k, out double f, out double sp)) return sp;
         double hfsq = 0.5 * f * f, s = f / (2.0 + f), z = s * s, w = z * z, t1 = w * (Lg2 + w * (Lg4 + w * Lg6)), t2 = z * (Lg1 + w * (Lg3 + w * (Lg5 + w * Lg7))), R = t2 + t1;
@@ -65,7 +66,7 @@ public static partial class DMath
         Cp = 9.61796693925975554329e-01, CpH = 9.61796700954437255859e-01, CpL = -7.02846165095275826516e-09, IvLn2 = 1.44269504088896338700e+00, IvLn2H = 1.44269502162933349609e+00, IvLn2L = 1.92596299112661746887e-08;
     static readonly double[] Bp = { 1.0, 1.5 }, DpH = { 0.0, 5.84962487220764160156e-01 }, DpL = { 0.0, 1.35003920212974897128e-08 };
     /// <summary>x to the power y (musl pow, fdlibm).</summary>
-    public static double Pow(double x, double y)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] public static double Pow(double x, double y)
     {
         int hx = (int)Hi(x), hy = (int)Hi(y); uint lx = Lo(x), ly = Lo(y); int ix = hx & 0x7fffffff, iy = hy & 0x7fffffff, i, j, k, n, yisint = 0;
         double z, ax, zH, zL, pH, pL, y1, t1, t2, r, s, t, u, v, w;
@@ -146,7 +147,7 @@ public static partial class DMath
     const uint B1 = 715094163, B2 = 696219795;
     const double CP0 = 1.87595182427177009643, CP1 = -1.88497979543377169875, CP2 = 1.621429720105354466140, CP3 = -0.758397934778766047437, CP4 = 0.145996192886612446982;
     /// <summary>Cube root (musl cbrt).</summary>
-    public static double Cbrt(double x)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] public static double Cbrt(double x)
     {
         ulong u = Bits(x); uint hx = (uint)(u >> 32) & 0x7fffffff;
         if (hx >= 0x7ff00000) return x + x;
@@ -160,7 +161,7 @@ public static partial class DMath
 
     const double OThreshold = 7.09782712893383973096e+02, Q1 = -3.33333333333331316428e-02, Q2 = 1.58730158725481460165e-03, Q3 = -7.93650757867487942473e-05, Q4 = 4.00821782732936239552e-06, Q5 = -2.01099218183624371326e-07;
     /// <summary>e^x - 1, accurate near zero (musl expm1).</summary>
-    public static double Expm1(double x)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] public static double Expm1(double x)
     {
         ulong u = Bits(x); uint hx = (uint)(u >> 32) & 0x7fffffff; bool sign = u >> 63 != 0; int k; double hi, lo, c = 0, t, y;
         if (hx >= 0x4043687A) { if (double.IsNaN(x)) return x; if (sign) return -1; if (x > OThreshold) return double.PositiveInfinity; }
@@ -183,7 +184,7 @@ public static partial class DMath
         return k < 20 ? (x - e + (1 - tk)) * twopk : (x - (e + tk) + 1) * twopk;
     }
     /// <summary>Hyperbolic tangent (musl tanh).</summary>
-    public static double Tanh(double x)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] public static double Tanh(double x)
     {
         ulong u = Bits(x); bool sign = u >> 63 != 0; u &= ulong.MaxValue / 2; x = Dbl(u); uint w = (uint)(u >> 32); double t;
         if (w > 0x3fe193ea) { if (w > 0x40340000) t = double.IsNaN(x) ? x : 1; else { t = Expm1(2 * x); t = 1 - 2 / (t + 2); } }
