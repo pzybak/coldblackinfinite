@@ -7,7 +7,7 @@ public partial class ShipView : Node3D
     /// <summary>How hard her engines and thrusters are pushing, 0..1, as seen from outside: what other people hear of her.</summary>
     public float Burn;
     public Ship S = null!; StructureDef D = StructureDef.Kestrel; ShipLook L = ShipLook.Kestrel; bool _kestrel = true; readonly List<(OmniLight3D l, int room, float e)> _lights = new(); readonly List<(MeshInstance3D m, int room)> _strips = new(); readonly List<StandardMaterial3D> _stripMats = new();
-    readonly List<Node3D> _doors = new(); readonly List<float> _doorT = new(); readonly Node3D[] _levers = new Node3D[6]; readonly MeshInstance3D[] _leds = new MeshInstance3D[6]; Node3D[] _valves = new Node3D[8]; readonly MeshInstance3D?[] _cables = new MeshInstance3D?[14]; readonly int[] _cableFor = new int[14];
+    readonly List<Node3D> _doors = new(); readonly List<float> _doorT = new(); readonly Node3D[] _levers = new Node3D[6]; readonly MeshInstance3D[] _leds = new MeshInstance3D[6]; Node3D[] _valves = new Node3D[8]; readonly MeshInstance3D?[] _cables = new MeshInstance3D?[StructureDef.ShipDevices.Length]; readonly int[] _cableFor = new int[StructureDef.ShipDevices.Length];
     readonly List<MeshInstance3D> _doorLeds = new(); readonly Dictionary<int, Node3D> _faults = new(); readonly Dictionary<int, Node3D> _fires = new(); OmniLight3D _core = null!, _siren = null!; Node3D _ring = null!; public TermDraw Term = null!, Mfd = null!; ShaderMaterial _termMat = null!, _mfdMat = null!; Node3D _exhaust = null!; StandardMaterial3D _flame = null!; readonly Node3D[] _mods = new Node3D[2]; readonly string[] _modName = { "?", "?" }; OmniLight3D[] _engineLights = new OmniLight3D[2]; float _t; Node3D _gear = null!;
     /// <summary>The engineer's console's two screens and each module's own, with what each last drew.</summary>
     readonly Live[] _eng = new Live[2]; readonly string[] _engSig = { "", "" }; readonly Live?[] _modLive = new Live?[2]; readonly string[] _modSig = { "", "" };
@@ -152,7 +152,7 @@ public partial class ShipView : Node3D
         if (_named != "" && _named != S.Name) Art.Forget("shipname" + _named); var name = _named = S.Name; foreach (var n in _names) n.QueueFree(); _names.Clear();
         foreach (var s in new[] { 1f, -1f }) _names.Add(Art.Put(this, Art.Bake("shipname" + name, 1600, 420, p => { p.T(Type.Wide, name.ToUpper(), 20, 230, Pen.Fit(Type.Wide, name.ToUpper(), 1560, 230), new Color("23282a")); p.R(20, 268, 1560, 14, new("c8391b")); p.T(Type.Bold, "TSW-4471   TESSARACT SHIPWORKS   YARD 3", 22, 380, 84, new Color("23282a", 0.85f), -1, 4); }), new(s * L.NameX, L.NameY, s > 0 ? L.NameZs : L.NameZp), s * Mathf.Pi / 2, L.NameW, L.NameW * 0.2624f, name == "Kestrel" ? 0.7f : 0.12f));  // a name of one's own is fresh paint
     }
-    static Vector3 PlugPos(int i) => new(-2.35f, 0.95f - (i / 7) * 0.3f, 3.5f + (6 - i % 7) * 0.4f);
+    static Vector3 PlugPos(int i) => new(-2.35f, 1.03f - (i / 7) * 0.235f, 3.5f + (6 - i % 7) * 0.4f);
 
     /// <summary>The cockpit seen from outside on a ship nobody here can enter: dark glass in its frame.</summary>
     public static void Canopy(Node3D n)
@@ -194,7 +194,7 @@ public partial class ShipView : Node3D
     static void Turn(Node3D n, Vector3 r) { if ((n.Basis.Inverse() * Basis.FromEuler(r)).GetEuler().LengthSquared() > 1e-7f) n.Rotation = r; }
     public void Sync(World w, float dt, string carried)
     { if (S.Name != _named) Christen();
-        Cargo(w); Look();
+        Cargo(w); Look(); Hardpoints(w);
         _t += dt; bool lit = S.D("lights").Powered; float lvl = lit ? S.LightLevel / 100f : 0; bool alarm = (S.AlarmBits & 3) != 0 || S.Buzzer; float emer = lit ? 0 : 0.55f; bool cockpit = S.Dock == DockState.Free;
         float brown = S.Battery < 100 && lit ? 0.75f + 0.25f * Mathf.Sin(_t * 31) * Mathf.Sin(_t * 17) : 1;
         for (int i = 0; i < _lights.Count; i++) { var (l, room, e) = _lights[i]; l.LightColor = lit ? CabinTint : new("ff3b1e"); l.LightEnergy = e * (lit ? lvl * brown * (room == 0 && cockpit ? 0.3f : 1) : emer); l.Visible = l.LightEnergy > 0.01f; _stripMats[i].Emission = l.LightColor; _stripMats[i].EmissionEnergyMultiplier = lit ? 5 * lvl * brown : 0.6f; }

@@ -37,7 +37,7 @@ public partial class ShipBus(World w, Ship s, Computer_ c) : IBus
     static ushort S(double v) => (ushort)(short)Math.Clamp(v, -32768, 32767);
     static ushort U(double v) => (ushort)Math.Clamp(v, 0, 65535);
     static double N(ushort v) => Math.Clamp((short)v / 1000.0, -1, 1);
-    string Dv(int port) => port < c.Wiring.Length ? c.Wiring[port] : "";
+    string Dv(int port) { if (port >= c.Wiring.Length) return ""; var d = c.Wiring[port]; foreach (var f in s.Faults) if (f.Kind == "data" && f.Target == d) return ""; return d; }   /* a data line cut by a hit is no line at all */
 
     public ushort In(int port, int r)
     {

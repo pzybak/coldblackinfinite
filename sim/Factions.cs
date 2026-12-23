@@ -52,6 +52,10 @@ public static class Civ
     public const int AssaultFine = 1500; public const double AssaultRep = -20;
     /// <summary>Striking a station faster than this (m/s): a base fine and so much per m/s.</summary>
     public const double RamSpeed = 6, RamRep = -5; public const int RamFine = 200, RamPerMs = 50;
+    /// <summary>Firing on another player's ship in a faction's space (one fine for each two minutes of it), and destroying her there.</summary>
+    public const int ShipFireFine = 2500, ShipKillFine = 15000; public const double ShipFireRep = -25, ShipKillRep = -60;
+    /// <summary>Destroying a player's ship where no faction keeps law: the word gets round every lawful power.</summary>
+    public const double WildKillRep = -6;
     /// <summary>A fine unpaid this long (s) becomes a warrant.</summary>
     public const double Grace = 86400;
     /// <summary>What fuel and yard repairs cost at a faction's stations, by your standing with it (Hostile to Honoured).</summary>

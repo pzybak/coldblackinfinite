@@ -41,7 +41,8 @@ public static class Items
         new("helium3", "Helium-3", 3, 170, "", "Fusion fuel skimmed from a giant's air. Refined only over gas and ice giants, in mining and industrial systems."),
         new("iridium", "Iridium ingots", 3, 440, "", "A rare metal from rich seams, smelted only in mining systems."),
         new("vintage", "Orbital vintage", 3, 260, "", "Wine from the farm rings of agricultural systems. Sold where people have money to spend."),
-        new("relics", "Salvaged relics", 3, 520, "", "Fittings, keepsakes and old-world things stripped from wrecks, sold by the scavengers of dead systems. Collectors in the core pay well.")
+        new("relics", "Salvaged relics", 3, 520, "", "Fittings, keepsakes and old-world things stripped from wrecks, sold by the scavengers of dead systems. Collectors in the core pay well."),
+        new("shells", "Cannon shells", 0.02, 2, "", "20 mm rounds for ship cannons and turrets, fed to the guns from the hold."), new("rockets", "Rockets", 0.6, 70, "", "Unguided rockets for a ship's rocket pod, fed from the hold.")
     };
     static readonly Dictionary<string, Item> Map = List.ToDictionary(i => i.Id);
     public static Item Get(string id) => Map[id];
@@ -132,6 +133,8 @@ public partial class Economy
 
     /// <summary>The fewest a market keeps of things sold by the handful, where eight would be no use: rounds go a magazine at a time.</summary>
     static readonly Dictionary<string, double> Least = new() { ["rounds"] = 160, ["bandage"] = 16, ["ration"] = 24, ["water"] = 24 };
+    /// <summary>Ship ammunition, where it is kept and how much: the foundries make it, the hubs and the outposts on the edge sell it.</summary>
+    static readonly Dictionary<string, (string g, double n)[]> Armoury = new() { ["Foundry"] = new[] { ("shells", 900.0), ("rockets", 40) }, ["Trade hub"] = new[] { ("shells", 500.0), ("rockets", 16) }, ["Outpost"] = new[] { ("shells", 300.0), ("rockets", 8) } };
     /// <summary>What each kind of station deals in besides: extractors, and machinery out of wrecks.</summary>
     static readonly string[] Parts = { "pump", "avionics", "capacitor", "thruster" };
     static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump", "rover", "bike", "kit_core", "kit_battery", "kit_solar", "kit_charger", "kit_hab", "kit_tanks", "kit_icedrill", "kit_melter", "kit_electrolyser", "kit_silo", "kit_greenhouse", "kit_drone", "kit_computer", "fuelrod" }, ["City"] = new[] { "rover", "bike", "hauler", "pump", "avionics", "capacitor", "kit_core", "kit_battery", "kit_solar", "kit_charger", "kit_hab", "kit_tanks", "kit_icedrill", "kit_melter", "kit_electrolyser", "kit_reactor", "kit_silo", "kit_greenhouse", "kit_refinery", "kit_pad", "kit_drone", "kit_computer", "fuelrod" } };
@@ -160,6 +163,7 @@ public partial class Economy
                 double flow = Math.Max(st.Made.GetValueOrDefault(g), st.Used.GetValueOrDefault(g)); st.Target[g] = Math.Max(Least.GetValueOrDefault(g, 8), Math.Round(flow * 12));
                 st.Stock[g] = Math.Round(st.Target[g] * (st.Made.ContainsKey(g) ? R.Int(120, 240) : R.Int(35, 90)) / 100.0);
             }
+            if (Armoury.TryGetValue(type, out var arms)) foreach (var (g, n) in arms) if (!st.Target.ContainsKey(g)) { var r = new Rng(Rng.Hash(7, st.Id + g)); st.Target[g] = n; st.Stock[g] = Math.Round(n * r.Int(50, 120) / 100.0); }   /* their own dice, so the rest of the market comes out as it did before there were guns */
     }
     public StationState St(string id) => Stations.First(s => s.Id == id);
 
