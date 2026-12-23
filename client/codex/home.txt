@@ -1,0 +1,7 @@
+# The Codex's home page: its six topic areas, each with an icon (an SVG path in a 24 unit square) and its top entries.
+@area flying | FLYING | M12 3l3 7 6 2-6 2-3 7-3-7-6-2 6-2z | Supercruise, Docking, Landing
+@area travel | TRAVEL | M3 12h14M13 6l6 6-6 6 | Jump drive, Star chart, Fuel stops
+@area trade | TRADE | M6 8h12l2 12H4zM9 8a3 3 0 0 1 6 0 | Markets, Contracts, Cargo under seal
+@area bases | BASES | M4 20V10l8-6 8 6v10M9 20v-6h6v6 | Base core, Extractors, Refineries
+@area law | COMBAT AND LAW | M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z | Standing, Fines and warrants, Insurance
+@area exploration | EXPLORATION | M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M15 9l-2 4-4 2 2-4z | Charting systems, The Anchor, Cartographers' guild

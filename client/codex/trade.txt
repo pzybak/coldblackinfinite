@@ -1,0 +1,47 @@
+# Trade: markets, contracts and the cargo they move.
+
+= Markets
+area: trade
+also: market, prices, price boards, trading
+pic: icon:credit
+info: Buying | 4% over the mid price
+info: Selling | 6% under it
+info: Prices | set by each station's stock
+
+Every station keeps a **market**. There is no price list for the galaxy: each station sets its own from what it holds against what it wants to hold. Scarcity raises a price, up to 3.2 times the list price; a glut lowers it, down to 0.4 times.
+
+== Selling a load
+Each unit sold fills the shelf a little, so the next fetches less. A hold full of one good sells for less than its first unit's price times the load. A station buys only what it trades in.
+
+== What stations make
+The kind of station decides what it makes and what it uses: see [[Stations]]. A [[Foundry]] sells machine parts cheap and pays well for steel; a [[Refinery station]] sells steel and wants ore.
+
+== Price broadcasts
+Stations broadcast their prices every hour. A price heard from afar is as old as the broadcast, and the market may have moved since.
+
+= Contracts
+area: trade
+also: contract, jobs, board, contracts board, work
+pic: icon:cargo
+info: Held at once | 5
+info: Faction jobs | 2 a board
+
+Every station keeps a **contracts board**: hauls, supply runs, salvage of a part it does not sell, recorders from crash sites, ground work, and jobs to other systems. Up to five are held at once.
+
+== Faction jobs
+Beside the ordinary work each board carries two of its faction's own jobs. They pay a little more and earn [[standing]] with the faction; some are open only to trusted pilots, and none to the wanted. Ordinary contracts are the companies' work and earn none.
+
+== Abandoning
+A contract given up costs a fee, and the client takes back any cargo of theirs. A faction job left undone also costs {quitrep} standing with its faction.
+
+== Rush jobs
+Some hauls run on a clock from pickup and must be delivered within it.
+
+= Cargo under seal
+area: trade
+also: sealed cargo, under seal, sealed
+pic: icon:lock
+
+A client's **cargo under seal** stands in the hold as sealed crates. It may not be sold or opened, only delivered. [[Customs]] pass it without a scan.
+
+Given up, the client either takes it back for a fee, or charges its worth and leaves it with the hauler.

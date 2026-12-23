@@ -109,7 +109,7 @@ public partial class Economy
 {
     public List<StationState> Stations = new(); public List<Trader> Traders = new(); public Rng R; public double NextTick; public int NextContract = 1;
     // what each kind of station makes and uses per hour: (inputs) -> outputs, plus what its people consume
-    static readonly Dictionary<string, (string g, double perHour)[]> Make = new()
+    public static readonly Dictionary<string, (string g, double perHour)[]> Make = new()
     {
         ["Trade hub"] = new[] { ("polymer", 9.0), ("spirits", 2.2), ("o2can", 4), ("cell", 3), ("scrap", 6), ("ferrite", 12), ("cuprite", 8), ("rareearth", 2) },
         ["Refinery"] = new[] { ("steel", 20.0), ("wire", 13), ("chem", 14), ("rareearth", 3), ("ferrite", 18), ("cuprite", 12) },
@@ -119,7 +119,7 @@ public partial class Economy
         ["Outpost"] = new[] { ("ferrite", 16.0), ("cuprite", 10), ("rareearth", 2.5), ("water", 10), ("scrap", 2) },
         ["City"] = new[] { ("organics", 12.0), ("ration", 3), ("textile", 8), ("feast", 5), ("polymer", 5), ("spirits", 3), ("electronics", 2), ("parts", 4), ("medkit", 1.5), ("bandage", 4), ("water", 12) },
     };
-    static readonly Dictionary<string, (string g, double perHour)[]> Use = new()
+    public static readonly Dictionary<string, (string g, double perHour)[]> Use = new()
     {
         ["Trade hub"] = new[] { ("ration", 11.0), ("water", 14), ("textile", 4), ("electronics", 1.3), ("machine", 1.2), ("medkit", 0.7), ("spirits", 0.6), ("arms", 0.9), ("organics", 5), ("chem", 3), ("parts", 2.5), ("patch", 2), ("cable", 2), ("sealant", 2), ("steel", 2), ("wire", 1) },
         ["Refinery"] = new[] { ("ferrite", 26.0), ("cuprite", 17), ("ration", 7), ("water", 9), ("machine", 1.6), ("parts", 2), ("spirits", 0.4), ("medkit", 0.5), ("scrap", 3), ("polymer", 1) },
@@ -137,7 +137,7 @@ public partial class Economy
     static readonly Dictionary<string, (string g, double n)[]> Armoury = new() { ["Foundry"] = new[] { ("shells", 900.0), ("rockets", 40) }, ["Trade hub"] = new[] { ("shells", 500.0), ("rockets", 16) }, ["Outpost"] = new[] { ("shells", 300.0), ("rockets", 8) } };
     /// <summary>What each kind of station deals in besides: extractors, and machinery out of wrecks.</summary>
     static readonly string[] Parts = { "pump", "avionics", "capacitor", "thruster" };
-    static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump", "rover", "bike", "kit_core", "kit_battery", "kit_solar", "kit_charger", "kit_hab", "kit_tanks", "kit_icedrill", "kit_melter", "kit_electrolyser", "kit_silo", "kit_greenhouse", "kit_drone", "kit_computer", "fuelrod" }, ["City"] = new[] { "rover", "bike", "hauler", "pump", "avionics", "capacitor", "kit_core", "kit_battery", "kit_solar", "kit_charger", "kit_hab", "kit_tanks", "kit_icedrill", "kit_melter", "kit_electrolyser", "kit_reactor", "kit_silo", "kit_greenhouse", "kit_refinery", "kit_pad", "kit_drone", "kit_computer", "fuelrod" } };
+    public static readonly Dictionary<string, string[]> Deals = new() { ["Trade hub"] = new[] { "extractor", "avionics", "capacitor", "pump" }, ["Refinery"] = new[] { "extractor", "pump", "capacitor" }, ["Agri-ring"] = new[] { "pump" }, ["Foundry"] = new[] { "thruster", "avionics", "pump", "capacitor" }, ["Habitat"] = new[] { "pump", "capacitor", "avionics" }, ["Outpost"] = new[] { "extractor", "pump", "rover", "bike", "kit_core", "kit_battery", "kit_solar", "kit_charger", "kit_hab", "kit_tanks", "kit_icedrill", "kit_melter", "kit_electrolyser", "kit_silo", "kit_greenhouse", "kit_drone", "kit_computer", "fuelrod" }, ["City"] = new[] { "rover", "bike", "hauler", "pump", "avionics", "capacitor", "kit_core", "kit_battery", "kit_solar", "kit_charger", "kit_hab", "kit_tanks", "kit_icedrill", "kit_melter", "kit_electrolyser", "kit_reactor", "kit_silo", "kit_greenhouse", "kit_refinery", "kit_pad", "kit_drone", "kit_computer", "fuelrod" } };
 
     public static Economy Create(StarSystem sys)
     {

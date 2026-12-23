@@ -1,0 +1,85 @@
+# Flying: in a system, about stations and worlds.
+
+= Supercruise
+area: flying
+also: frame shift, cruise
+pic: icon:course
+info: Charge | 5 s
+info: Speed at start | 3,000 m/s
+info: Drops out | 12 km short of the target
+info: Interdiction | never
+
+**Supercruise** carries a ship between the worlds and stations of one system, far faster than her thrusters can. The drive charges for five seconds, then she is away at 3,000 m/s and gathering speed.
+
+== Limits
+It will not start within 5 km of a station, and ignores the station it started beside until 15 km out. It ends 12 km short of the target, where [[Docking|docking]] can be asked for. Over an airless world it goes down to 25 km above the ground and slows with height.
+
+It is never broken by anybody else: no pirate, patrol or player can pull a ship out of supercruise. A crew may follow a ship once and come out a few kilometres from where she drops out.
+
+== Leaving a system
+Supercruise is also how a ship climbs out of a world's [[gravity well]] before her [[Jump drive|jump drive]] will charge.
+
+= Gravity well
+area: travel
+also: wells, mass lock
+pic: icon:target
+info: Limit | {well} m/s²
+info: The star | does not count
+
+A world's **gravity well** is the space round it where its pull is stronger than {well} m/s². The [[Jump drive|jump drive]] will not charge while any planet or moon pulls a ship harder than that. The star's own pull does not count, so a ship arriving at a star can jump again at once.
+
+Ships climb out in [[supercruise]], away from the world pulling hardest. The jump autopilot does this by itself on every leg of a course.
+
+= Docking
+area: flying
+also: dock, clearance, bays
+pic: icon:station
+info: Clearance | within 15 km
+info: Safe speed | under {ramspeed} m/s
+
+A ship asks a station's traffic control for **clearance** within 15 km. Cleared, she is given a bay; a lift takes her down into it and the bay is brought up to pressure before its door to the concourse opens. Stations that cannot fill their bays run a docking tube to the ship's airlock instead.
+
+The docking autopilot flies in from any range and asks for clearance by itself.
+
+== Refused
+A station refuses clearance to a transponder its faction counts hostile, and, where its law says so, to one with a [[Fines and warrants|warrant]] on it. Striking a station faster than {ramspeed} m/s is a crime: {ramfine} cr and {rampers} cr for every m/s, and {ramrep} [[standing]].
+
+== In port
+Docked, the ship's tanks can be filled at the shipyard desk, her hold sold at the [[Markets|market]], and the station's [[Customs|customs]] scan her hold.
+
+= Landing
+area: flying
+also: set down, landing gear
+pic: icon:base
+info: Kestrel | airless worlds only
+info: Merlin | about a fifth of air worlds
+info: Pelican | every world with ground
+
+Every hull has landing gear. A gentle, square touchdown on the feet lands her; too fast, sliding or on a steep slope is a collision. The set-down autopilot picks the flattest ground within 300 m and puts her on it.
+
+== Which worlds
+Her belly thrusters must hold her up against the world's pull with a margin to spare: see each hull's page. Worlds with air add drag, wind, entry heat and pressure. A [[Kestrel]] is too weak for every one of them, a [[Merlin]] manages about a fifth and a [[Pelican]] all of them. [[Worlds|Gas and ice giants]] have no ground at all.
+
+== On the ground
+Outside, the suit is the only air. The ground is as hot as the sun's height makes it, so the suit's battery drains faster at noon and at night. Goods go on and off a world only in bulk lifts between ground camps and stations in orbit.
+
+= Shipyard
+area: flying
+also: shipyards, yard, shipyard desk
+pic: icon:ship
+
+The **shipyard desk** of a station fills tanks, mends hulls and fits parts. Fuel and repairs cost {rate4}% to {rate0}% of the list price by your [[standing]] with the station's faction.
+
+== Hulls
+New hulls are sold once nothing is owed, or [[Financing|financed]]. A pilot may own four [[Ships|ships]]; those not in use wait in storage where they were left, and the berth desk swaps them.
+
+== Fitting
+A hull has two module bays and its hardpoints. Fitting a part over another sells the old one back for half its price, unless it is stored first. Parts taken off stay in the stores of the station where they were left and can be fitted there to any of your ships. Forty parts may be stored, all stations together.
+
+== Send here
+The berth desk pays a ferry pilot to bring one of your ships from another station: the fuel the trip burns, and 600 cr and 300 cr a jump. She flies herself, jumps and fuel stops included. Attacked and below 35% hull, the pilot puts in at the nearest station that will have her.
+
+= Ships
+pic: icon:ship
+
+Every hull is built round the same modules: a flight deck, life support, an airlock, a workshop and an engine room, each room with its own air and temperature.
