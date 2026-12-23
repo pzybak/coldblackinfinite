@@ -1561,6 +1561,7 @@ T("playtests: each one starts where it says, and nobody dies of it", () =>
             case "combat": Is(p.Seated && s.Armed && s.ShieldGen != "" && s.Cargo.GetValueOrDefault("shells") > 100 && w.Ships.Any(x => World.IsNpc(x) && (x.Pos - s.Pos).Length is > 1000 and < 1500), "combat: no drone ahead or no guns"); break;
             case "hire": Is(w.StationOf(p) is { } hs && w.HiresRovers(hs) && p.Credits >= World.HireDeposit && !w.Refused(p), "hire: at " + w.StationOf(p)); break; case "fight": Is(p.InHand == "pistol" && p.Mag == 8 && w.Raiders.Count(r => r.Site == p.Frame && !r.B.Dead) >= 2 && w.Raiders.All(r => r.Mood == Mood.Idle), "fight: " + string.Join(",", w.Raiders.Where(r => r.Site == p.Frame).Select(r => r.Mood))); break;
         }
+        if (t.Id == "lost") { Is(p.Seated && p.SuitOn && s.Hull < 13 && World.PolicyOn(p, s.Id) is { } lp && w.Covers(lp) && w.Wings.Any(g => g.Mark == s.Id && g.Stage == Wing.Fight), "lost: not insured, suited and under fire"); Run(w, 30); Is(!p.Dead && s.Destroyed && p.Adrift >= 0 && World.PolicyOn(p, s.Id)!.Lost >= 0, $"lost, seed {seed}: destroyed {s.Destroyed}, dead {p.Dead}, adrift {p.Adrift}"); _ = World.Load(w.Save()); continue; }
         Run(w, 15); Is(!p.Dead && !b.Dead && !s.Destroyed && p.Torso > 99, $"{t.Id}, seed {seed}: hurt"); _ = World.Load(w.Save());
     }
 });
