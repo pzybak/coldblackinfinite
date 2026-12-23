@@ -1,19 +1,18 @@
 using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>The map's own look: its fonts, colours, icons and the chamfered shapes its panels and buttons are drawn with. Kept in one place so it can be switched to the shared theme (client/src/Theme*.cs) when that lands.</summary>
+/// <summary>What only the map needs on top of the shared look (Ux*.cs, docs/ui.md): names for the theme's colours as the map uses them, a few map-only colours and icons, halo text for labels over the map, and a chamfer drawn with a gradient for the map's small boxes.</summary>
 public static class MapLook
 {
     // ---- colours, from the approved mockups
-    public static readonly Color Page = new("05070a"), PanelTop = new(0.067f, 0.090f, 0.122f, 0.94f), PanelBot = new(0.031f, 0.043f, 0.059f, 0.96f), Edge = new("3b4859"), Rule = new("263242"), RuleSoft = new("1f2935"),
-        Strong = new("eef2f6"), Body = new("d6dde6"), Body2 = new("c9d3de"), Value = new("e1e7ee"), Muted = new("8f9cad"), Faint = new("6f7c8d"), Off = new("5a6878"), Gone = new("4a5563"), GoneHead = new("3f4a58"),
-        Amber = new("f0a640"), AmberLight = new("ffc477"), BtnTop = new("f6b45a"), BtnBot = new("d98b25"), BtnInk = new("1a1206"), Good = new("7fd1a8"), Bad = new("ff8a7a"), Info = new("7fb8e0"), Chip = new("1a222c"), Dark = new("141b24"), Orbit = new("2c3a4b"), Lead = new("3b4859"), Moon = new("24503f");
+    public static readonly Color Page = Ux.Page, PanelTop = Ux.Top, PanelBot = Ux.Bottom, Edge = Ux.Edge, Rule = Ux.Line, RuleSoft = Ux.Soft,
+        Strong = Ux.Strong, Body = Ux.Body, Body2 = Ux.Body2, Value = new("e1e7ee"), Muted = Ux.Muted, Faint = Ux.Faint, Off = new("5a6878"), Gone = new("4a5563"), GoneHead = new("3f4a58"),
+        Amber = Ux.Amber, AmberLight = Ux.Light, BtnTop = Ux.BtnTop, BtnBot = Ux.BtnBottom, BtnInk = Ux.BtnInk, Good = Ux.Good, Bad = Ux.Bad, Info = Ux.Info, Chip = Ux.Well, Dark = Ux.Seg, Orbit = new("2c3a4b"), Lead = new("3b4859"), Moon = new("24503f");
 
-    // ---- fonts: Michroma for headings, labels and buttons (upper case, tracked), Titillium Web for the rest
+    // ---- fonts: the theme's Titillium Web and Michroma
     static readonly Dictionary<string, Font> Fonts = new();
-    static Font Load(string n) { if (Fonts.TryGetValue(n, out var f)) return f; return Fonts[n] = new FontFile { Data = GD.Load<FontFile>($"res://fonts/{n}.ttf").Data, Antialiasing = TextServer.FontAntialiasing.Gray, GenerateMipmaps = true }; }
-    public static Font Text => Load("TitilliumWeb-Regular"); public static Font Semi => Load("TitilliumWeb-SemiBold"); public static Font Bold => Load("TitilliumWeb-Bold"); public static Font WideBase => Load("Michroma-Regular");
-    /// <summary>Michroma with letters spaced by <paramref name="track"/> pixels.</summary>
+    public static Font Text => Ux.Reg; public static Font Semi => Ux.Semi; public static Font Bold => Ux.Bold; public static Font WideBase => Type.Wide;
+    /// <summary>Michroma with letters spaced by <paramref name="track"/> pixels (the map's labels sit at many sizes, so tracking is in pixels here, not ems as in <see cref="Ux.Wide"/>).</summary>
     public static Font Wide(float track) { var k = "wide" + track; if (Fonts.TryGetValue(k, out var f)) return f; return Fonts[k] = new FontVariation { BaseFont = WideBase, SpacingGlyph = (int)Math.Round(track) }; }
     /// <summary>Width of a string in a font at a size.</summary>
     public static float Len(Font f, string s, int size) => f.GetStringSize(s, HorizontalAlignment.Left, -1, size).X;
@@ -38,7 +37,7 @@ public static class MapLook
     /// <summary>An icon as a white texture to tint, drawn from its SVG path at four times its size for clean scaling.</summary>
     public static Texture2D Icon(string n, float stroke = 1.8f)
     {
-        var k = n + stroke; if (Icons.TryGetValue(k, out var t)) return t; var img = new Image();
+        if (Ux.Icons.ContainsKey(n) && !Paths.ContainsKey(n)) return Ux.Glyph(n, stroke); var k = n + stroke; if (Icons.TryGetValue(k, out var t)) return t; var img = new Image();
         img.LoadSvgFromString($"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24' fill='none' stroke='#fff' stroke-width='{stroke.ToString(System.Globalization.CultureInfo.InvariantCulture)}' stroke-linecap='round' stroke-linejoin='round'><path d='{Paths[n]}'/></svg>", 4); img.GenerateMipmaps(); return Icons[k] = ImageTexture.CreateFromImage(img);
     }
     /// <summary>The game's credit sign, filled in, for prices.</summary>
@@ -64,10 +63,10 @@ public static class MapLook
     }
 
     // ---- words
-    /// <summary>The in-universe calendar, Galactic Standard: year.day and the clock.</summary>
-    public static string Date(double now) { long s = (long)now; long day = s / 86400; return $"GS {412 + day / 365}.{day % 365 + 1:000} · {s / 3600 % 24:00}:{s / 60 % 60:00}"; }
+    /// <summary>The calendar, as everywhere: "GS 412.073 · 06:42".</summary>
+    public static string Date(double now) => Ux.Date(now);
     /// <summary>How long ago, in words: "12 min ago", "3 h ago", "2 days ago".</summary>
-    public static string Ago(double sec) => sec < 90 ? "just now" : sec < 5400 ? $"{sec / 60:0} min ago" : sec < 172800 ? $"{sec / 3600:0} h ago" : $"{sec / 86400:0} days ago";
+    public static string Ago(double sec) => Ux.Ago(sec);
     /// <summary>A distance in the map's units: m, km, AU.</summary>
     public static string Far(double m) => m < 2000 ? $"{m:#,0} m" : m < 0.05 * StarSystem.AU ? $"{m / 1000:#,0} km" : $"{m / StarSystem.AU:0.0#} AU";
 }

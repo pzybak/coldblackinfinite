@@ -22,7 +22,7 @@ public partial class MapSide : Control
     }
     public override void _Draw()
     {
-        var r = new Rect2(Vector2.Zero, Size); MapLook.Panel(this, r, 18, MapLook.PanelTop, MapLook.PanelBot, MapLook.Edge); MapLook.Scan(this, r.Grow(-1)); MapLook.Corner(this, Vector2.Zero);
+        var r = new Rect2(Vector2.Zero, Size); Ux.Panel(this, r);
     }
 
     // ---- the parts

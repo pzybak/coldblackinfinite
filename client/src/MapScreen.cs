@@ -24,7 +24,7 @@ public partial class MapScreen : Control
     public void Open(int level)
     {
         bool was = Visible; Visible = true; Go(level, !was); if (was) return;
-        PivotOffset = Size / 2; Modulate = new Color(1, 1, 1, 0); Scale = new Vector2(1.03f, 1.03f); var t = CreateTween().SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out); t.TweenProperty(this, "modulate:a", 1f, 0.18f); t.TweenProperty(this, "scale", Vector2.One, 0.18f);
+        if (Ux.Instant) { Modulate = Colors.White; Scale = Vector2.One; } else { PivotOffset = Size / 2; Modulate = new Color(1, 1, 1, 0); Scale = new Vector2(1.03f, 1.03f); var t = CreateTween().SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out); t.TweenProperty(this, "modulate:a", 1f, Ux.OpenTime); t.TweenProperty(this, "scale", Vector2.One, Ux.OpenTime); }
     }
     /// <summary>Whether a level can be shown now: the station only aboard or docked at one with a deck plan.</summary>
     public bool Can(int l) => l switch { 1 => U.StationHere() != null, 2 => Orbit.Planet != null || W.Sys.Bodies.Count > 1, _ => true };
