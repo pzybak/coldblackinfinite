@@ -28,10 +28,11 @@ public partial class Ui
         foreach (var c in near)
         {
             var r = Row(); L(r, c.Name, c.Kind == "distress" ? Red : c.Kind == "find" ? Amber : Ink, 15, true); L(r, KindName(c.Kind), Dim, 14, false, 130); Num(r, Dist(c.Dist), 130, Ink, 15); Num(r, Math.Abs(c.Closing) < 1 || c.Dist > 1e8 ? "" : c.Closing > 0 ? $"closing {c.Closing:0} m/s" : $"opening {-c.Closing:0} m/s", 190, Dim, 13);
-            string id = c.Kind == "distress" ? W.Finds.FirstOrDefault(f => f.Ship == c.Id)?.Id ?? "" : c.Id; bool on = may && targets.Contains(id); B(r, s.Target == id && id != "" ? "Targeted" : "Target", () => M.Send(new CShip("target", 0, id)), on && s.Target != id, 110);
+            string id = c.Kind == "distress" ? W.Finds.FirstOrDefault(f => f.Ship == c.Id)?.Id ?? "" : c.Id; bool on = may && targets.Contains(id); B(r, s.Target == id && id != "" ? "Targeted" : "Target", () => M.Send(new CShip("target", 0, id)), on && s.Target != id, 110); if (s.Armed) Gunnery(r, s, c, may);   /* client/src/UiArms.cs */
         }
+        if (s.Armed && may) GunneryFoot(s);
         B((Container)_foot, "Trade planning", Trades, true, 180); B((Container)_foot, "Leave the station", Close, true, 190);
-    }, () => { var s = Aboard; return s == null ? "-" : $"{(int)W.Now}|{W.ScanOf(s)}|{s.Target}|{s.ScanBody}"; });
+    }, () => { var s = Aboard; return s == null ? "-" : $"{(int)W.Now}|{W.ScanOf(s)}|{s.Target}|{s.ScanBody}|{s.Lock}|{s.Turret}"; });
     Player? OwnerOf(Ship s) => W.Who(s.Owner);
     static string KindName(string k) => k switch { "distress" => "distress call", "find" => "signal", "ship" => "ship", "station" => "station", "wreck" => "wreck", "field" => "rock field", _ => k };
     static string Dist(double d) => d < 10000 ? $"{d:0} m" : d < 1e7 ? $"{d / 1000:0.0} km" : d < 2e9 ? $"{d / 1e6:0.0} thousand km" : $"{d / StarSystem.AU:0.00} AU";

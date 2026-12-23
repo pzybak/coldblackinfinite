@@ -131,6 +131,7 @@ public partial class World
     /// <summary>The target drone: locks the nearest crewed ship that comes within reach and lets its turret work.</summary>
     void Drone(Ship s)
     {
+        if (s.Lock != "" && Ship_(s.Lock) is { } t) { var to = (t.Pos - s.Pos).Norm(); var f = s.Rot * D3.Forward; f -= to * f.Dot(to); if (f.Length > 1e-6) s.Rot = Quat.Slerp(s.Rot, Quat.Look(f.Norm(), to), 0.01); }   /* rolls its back, and the turret on it, towards what it has locked */
         if (_scan % 30 != 11) return; Ship? best = null; double bd = DroneReach;
         foreach (var o in Ships) if (o != s && !IsNpc(o) && Hittable(o) && o.SysId == s.SysId && (o.Pos - s.Pos).Length is var d && d < bd) { bd = d; best = o; }
         s.Lock = best?.Id ?? ""; s.Turret = 1;
@@ -256,7 +257,7 @@ public partial class World
     /// The hooks for what comes later: insurance pays out from here, and salvage of the hull itself.</summary>
     void Sink(Ship t, string cause, string by, Ship? from)
     {
-        if (t.Destroyed || t.Safe) return; Wreckage(t); Crime(by, from, t, true); Destroy(t, cause); t.Sunk = Now; t.Lock = ""; t.Shield = 0;
+        if (t.Destroyed || t.Safe) return; Wreckage(t); Crime(by, from, t, true); Destroy(t, "was destroyed by " + char.ToLowerInvariant(cause[0]) + cause[1..]); t.Sunk = Now; t.Lock = ""; t.Shield = 0;
         if (Who(by) is { } k && k.Id != t.Owner) Tell(k, $"{t.Name} destroyed");
     }
     /// <summary>The hold of a ship lost in flight, spread in crates round where she was, as a find on an orbit through that point round whatever she was nearest. Some of it burns with her.</summary>
@@ -339,5 +340,14 @@ public partial class World
         var d = Ship.New($"ship{_nextShip++}", "Target drone", "kestrel"); foreach (var x in d.Faults.ToList()) d.Repair(x); foreach (var b in d.Breakers) b.Closed = true; d.Owner = Npc + "drone"; d.SysId = near.SysId;
         d.Pos = near.Pos + near.Rot * new D3(0, 0, -dist); d.Rot = (near.Rot * Quat.Axis(D3.Up, 2.4)).Norm(); d.Vel = d.RefVel = near.Vel; d.Ref = near.Ref; d.Assist = false; d.Rearm(); d.Guns[2] = "turret"; d.ShieldGen = "shield"; d.Shield = Weaponry.Shield("shield")!.Max;
         d.Cargo["shells"] = 300; d.Cargo["machine"] = 3; d.Cargo["electronics"] = 4; d.Grid.Fix(d.Cargo, HoldSlots); Ships.Add(d); return d;
+    }
+    /// <summary>The console's "arm": a weapon on a hardpoint, or with none named the playtest's set: cannon and rockets forward, a turret if there is a mount for it, a light shield, and ammunition in the hold.</summary>
+    string ArmCheat(Ship s, string id, int mount)
+    {
+        s.Rearm(); var ms = s.Mounts;
+        if (id != "") { var w = Weaponry.Weapon(id); if (w == null) return "Weapons: " + string.Join(", ", Weaponry.Weapons.Select(x => x.Id)); int k = mount >= 0 ? mount : Array.FindIndex(ms, m => Weaponry.Fits(w, m)); if (k < 0 || k >= ms.Length || !Weaponry.Fits(w, ms[k])) return $"{w.Name} does not fit there"; s.Guns[k] = w.Id; return $"{w.Name} on the {ms[k].Name.ToLower()}"; }
+        for (int i = 0; i < ms.Length; i++) s.Guns[i] = ms[i].Size == "M" ? "turret" : i % 2 == 0 ? "autocannon" : "rocketpod"; s.ShieldGen = "shield"; s.ShieldQuiet = 99;
+        s.Cargo["shells"] = Math.Max(s.Cargo.GetValueOrDefault("shells"), 1200); s.Cargo["rockets"] = Math.Max(s.Cargo.GetValueOrDefault("rockets"), 12); s.Grid.Fix(s.Cargo, HoldSlots);
+        return $"Armed: {string.Join(", ", ms.Select((m, i) => $"{Weaponry.Weapon(s.Guns[i])?.Name ?? "nothing"} on the {m.Name.ToLower()}"))}; a light shield; shells and rockets in the hold";
     }
 }
