@@ -8,8 +8,18 @@ public static class SaveUpgrade
     {
         if (JsonNode.Parse(json) is not JsonObject d) throw new InvalidDataException("empty save"); int v = (int?)d["Version"] ?? 0;
         if (v < 1 || v > SaveData.Current) throw new InvalidDataException($"save version {v} is not supported");
-        if (v < 2) Addresses(d); if (v < 3) Ledgers(d); if (v < 4) Owners(d); if (v < 5) Records(d); d["Version"] = SaveData.Current;
+        if (v < 2) Addresses(d); if (v < 3) Ledgers(d); if (v < 4) Owners(d); if (v < 5) Records(d); if (v < 6) Badges(d); d["Version"] = SaveData.Current;
         return d.Deserialize<SaveData>(World.Json) ?? throw new InvalidDataException("empty save");
+    }
+
+    /// <summary>5 to 6: syndicates have an emblem, and the owner's settings say who may change it. An old syndicate gets the emblem a new one of its name would (<see cref="Emblems.Default"/>), changed by the owner only.
+    /// Players' stored parts and ships' ferries are new and start empty.</summary>
+    static void Badges(JsonObject d)
+    {
+        foreach (var y in (d["Syndicates"] as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>())
+        {
+            y["Emblem"] = JsonSerializer.SerializeToNode(Emblems.Default((string?)y["Name"] ?? ""), World.Json); if (y["Levels"] is JsonObject l && l["emblem"] == null) l["emblem"] = Level.Owner;
+        }
     }
 
     /// <summary>4 to 5: players have a credit record and loans count their own missed payments. A starter loan already paid off counts as one loan paid off cleanly (how it was paid is not kept); payments behind now count as missed on the loan and on the record.</summary>

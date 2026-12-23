@@ -159,7 +159,7 @@ public partial class World
     /// <summary>At the end of a jump course: with a job to a station in this system, the course is laid for it.</summary>
     void CourseOn(Ship s)
     {
-        if (s.JumpDest != "" || Who(s.Owner) is not { } p) return; var c = p.Jobs.Where(c => StarSystem.SystemOf(c.To) == s.SysId && Site(c.To) != null).MinBy(c => c.Expires); if (c == null) return;
+        if (s.JumpDest != "" || s.Ferry != null || Who(s.Owner) is not { } p) return; var c = p.Jobs.Where(c => StarSystem.SystemOf(c.To) == s.SysId && Site(c.To) != null).MinBy(c => c.Expires); if (c == null) return;
         s.Target = c.To; s.Cleared = false; Say(s, $"Course laid for {NameOf(c.To)}: {c.Title}");
     }
 

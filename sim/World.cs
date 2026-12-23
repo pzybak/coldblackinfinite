@@ -4,7 +4,7 @@ namespace ColdBlack.Sim;
 
 public partial class SaveData
 {
-    public const int Current = 5; public int Version = Current;
+    public const int Current = 6; public int Version = Current;
     /// <summary>Which floor plans the save was made with. Older ones have their people and ships moved to the same place in the new plan.</summary>
     public const int Plan = 1; public int Layout;
     public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); [System.Text.Json.Serialization.JsonConverter(typeof(ShipsAtOnce))] public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new();
@@ -31,7 +31,7 @@ public partial class World
     public void Submit(string player, Cmd c) { if (_in.Count < 4096) _in.Enqueue((player, c)); }
     void Event(string k, string who, double v, string t = "") { if (!Mirror && Events.Count < 4000) Events.Add(new(k, who, v, t)); }
     public void Tell(Player p, string t) => Event("msg", p.Id, 0, t);
-    void Say(Ship s, string t) { if (Mirror) return; s.Note(Now, t); foreach (var p in People) if (p.Frame == s.Id || p.Frame == s.DockedAt || p.Id == s.Owner) Event("msg", p.Id, 1, t); }
+    void Say(Ship s, string t) { if (Mirror) return; s.Note(Now, t); foreach (var p in People) if (p.Frame == s.Id || p.Frame == s.DockedAt || p.Id == s.Owner && s.Ferry == null) Event("msg", p.Id, 1, t); }   /* a ferry's pilot keeps her chatter to himself: sim/Ferry.cs tells her owner what matters */
 
     public static World Create(ulong seed, string playerName, bool permadeath, bool debug = false) { var w = Empty(seed, permadeath, debug); w.Join(playerName).Online = true; return w; }
     /// <summary>A world nobody has come to yet.</summary>
@@ -74,7 +74,7 @@ public partial class World
         foreach (var x in Running.ToList()) { if (x.Id == StarSystem.Home) continue; _here = x; Hooks(); while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); } }   /* every other system with somebody in it */
         Enter(StarSystem.Home); if (!Ticking(StarSystem.Home)) { if (_scan % 3600 == 0) { if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); } }   /* home asleep: only what is everybody's runs, once a minute */
         else { Hooks(); while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); } }
-        if (_scan % 30 == 0) Inspect(); if (_scan % 60 == 0) Brief(); if (_scan % 60 == 29) Cover(); if (_scan % 60 == 17) { Civics(); Trespasses(); FactionWork(); Hunts(); Runs(); }
+        if (_scan % 30 == 0) Inspect(); if (_scan % 60 == 0) Brief(); if (_scan % 60 == 29) Cover(); if (_scan % 60 == 17) { Civics(); Trespasses(); FactionWork(); Hunts(); Runs(); } if (_scan % 60 == 41) Ferries();
         foreach (var p in People)
         {
             var d = p.Loan; if (d.Debt <= 0) d.NextDue = Math.Max(d.NextDue, Now + Loan.Period);  // a debt taken on later starts with a full day to pay
@@ -122,7 +122,7 @@ public partial class World
         if (t.What == "quit") { if (p.Jobs.FirstOrDefault(x => x.Id == t.Id) is { } qc) Quit(p, qc, ""); return; }
         if (t.What is "finance" or "supervised" && StationOf(p) == null) { Tell(p, t.What == "finance" ? "Hulls are financed at a station's shipyard" : "The lender's credit office is in a station"); return; }
         var sid = StationOf(p); if (sid == null) return; var st = Econ.St(sid); var ship = ShipAt(p); int n = Math.Clamp(t.N, 1, 999);
-        if (Refused(p) && t.What is not ("recall" or "handin" or "fly" or "pay" or "fine" or "heal" or "rescue" or "newship" or "deliver" or "quit" or "name" or "claim" or "bounties" or "sell" or "supervised")) { Tell(p, $"Service refused. {p.Loan.Lender} has flagged this account"); return; }
+        if (Refused(p) && t.What is not ("recall" or "handin" or "fly" or "pay" or "fine" or "heal" or "rescue" or "newship" or "deliver" or "quit" or "name" or "claim" or "bounties" or "sell" or "supervised" or "unsend")) { Tell(p, $"Service refused. {p.Loan.Lender} has flagged this account"); return; }
         bool Pay(int c) { if (p.Credits < c) { Tell(p, $"Not enough credits ({c} needed)"); return false; } p.Credits -= c; Event("cash", p.Id, 1); return true; }
         switch (t.What)
         {
@@ -177,6 +177,8 @@ public partial class World
             case "recall": CallUp(p, sid, t.Id); break;
             case "buyship": BuyShip(p, sid, t.Id, Pay); break;
             case "finance": Finance(p, t.Id, Pay); break; case "supervised": StartRun(p); break;   /* sim/Financing.cs */
+            case "store": StorePart(p, ship, t.Id); break; case "fitpart": FitPart(p, ship, t.Id, t.N); break; case "sellpart": SellPart(p, t.N); break;   /* sim/Parts.cs */
+            case "send": SendHere(p, t.Id); break; case "unsend": CallOff(p, t.Id); break;   /* sim/Ferry.cs */
             case "fly": TakeOut(p, sid, t.Id); break;
             case "name": Rename(p, t.Id); break;
             case "rescue": { var s = Mine(p) is { Dock: DockState.Free } m ? m : Ships.FirstOrDefault(x => x.Owner == p.Id && !x.Destroyed && x.Dock == DockState.Free); if (s == null) return; p.Loan.Debt += RescueFee; Moor(s, sid); Tell(p, $"Ansel Freight towed your ship in. {RescueFee} cr added to your debt"); break; }
@@ -198,7 +200,7 @@ public partial class World
     public Computer_? TermOf(Player p) => !p.AtTerminal ? null : TermModule(p) is { } bm ? CompOf(bm) : Wrecks.FirstOrDefault(w => w.Id == p.TermAt)?.Computer ?? Ship_(p.TermAt)?.Computers[p.TermIdx];
     void Handle(Player p, Cmd cmd)
     {
-        if (cmd is CRespawn) { Respawn(p); return; } if (cmd is CCheat ch) { Cheat(p, ch.Line); return; }
+        if (cmd is CRespawn) { Respawn(p); return; } if (cmd is CCheat ch) { Cheat(p, ch.Line); return; } if (cmd is CTell dm) { Direct(p, dm.To, dm.Text); return; }   /* sim/Comms.cs */
         if (cmd is CInput ci) { var m = ci.In; static double F(double v, double l) => double.IsFinite(v) ? Math.Clamp(v, -l, l) : 0; p.In = m with { X = F(m.X, 1), Y = F(m.Y, 1), Z = F(m.Z, 1), Roll = F(m.Roll, 1), LookX = F(m.LookX, 1.5), LookY = F(m.LookY, 1.5) }; return; }
         if (p.Dead || p.Asleep) { if (cmd is CSay cs) Chat(p, cs.Text); else if (cmd is CItem { What: "wake" }) p.Asleep = false; return; } var ship = RoomOf(p).ship; if (cmd is CShip { What: "target" or "course" }) ship ??= ShipAt(p) ?? Mine(p);
         switch (cmd)

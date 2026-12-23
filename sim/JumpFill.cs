@@ -28,8 +28,8 @@ public partial class World
             if (s.JumpFill == 1 && s.Dock == DockState.Docked && !s.Venting)
             {
                 var p = Who(s.Owner); var sid = s.DockedAt; if (p == null || Site(sid) == null) { s.JumpFill = 0; continue; }
-                int fp = FuelAt(p, sid), u = Math.Min((int)Math.Ceiling(s.FuelMax - s.Fuel), p.Credits / Math.Max(1, fp));
-                if (u > 0) { p.Credits -= u * fp; Event("cash", p.Id, 1); s.Fuel = Math.Min(s.FuelMax, s.Fuel + u); } s.Air = s.AirMax; s.Water = s.WaterMax;
+                int fp = FuelAt(p, sid), u = Math.Min((int)Math.Ceiling(s.FuelMax - s.Fuel), s.Ferry != null ? int.MaxValue : p.Credits / Math.Max(1, fp));   /* a ferry's fuel was paid for when she was sent for */
+                if (u > 0) { if (s.Ferry == null) { p.Credits -= u * fp; Event("cash", p.Id, 1); } s.Fuel = Math.Min(s.FuelMax, s.Fuel + u); } s.Air = s.AirMax; s.Water = s.WaterMax;
                 if (s.Fuel < s.FuelMax - JumpDrive.FuelStep) { s.JumpFill = 0; s.Autopilot = 0; Say(s, $"Autopilot: not enough credits to fill the tanks at {Site(sid)!.Name}. The course is held"); continue; }
                 Say(s, $"Autopilot: {u} fuel bought at {Site(sid)!.Name} for {u * fp:#,0} cr. Launching"); s.JumpFill = 2; Launch(s); continue;
             }

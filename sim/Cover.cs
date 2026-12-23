@@ -1,7 +1,7 @@
 using ColdBlack.Sim.Computer;
 namespace ColdBlack.Sim;
 
-/// <summary>Ship insurance from Pell &amp; Okafor: one policy on one ship, bought or renewed at a credit office, a week of cover paid up front.
+/// <summary>Ship insurance from Pell &amp; Okafor: one policy on one ship, wherever she is, bought or renewed at any credit office, a week of cover paid up front.
 /// It covers the hull and what is fitted to her (modules, guns, shield, computer) as they were when the policy was bought, never the cargo, and never for more than was paid for her and her parts.</summary>
 public class Policy
 {
@@ -72,11 +72,19 @@ public partial class World
     /// <summary>Adds to what the owner has paid into her, when that is known.</summary>
     static void Spent(Ship s, int cr) { if (s.Paid >= 0) s.Paid = Math.Max(0, s.Paid + cr); }
 
-    /// <summary>Buys a week of cover on one of the player's ships at this station, or renews it: the term runs on from its end (or from now, if it has lapsed), and what is covered, the value and the station are taken afresh.</summary>
+    /// <summary>How long after a ship was last hit Pell &amp; Okafor will write cover on her again, s.</summary>
+    public const double CoverQuiet = 300;
+    /// <summary>Why a player cannot insure this ship of theirs now, or null. She can be anywhere: Pell &amp; Okafor go by her papers, with no surveyor's visit; never while she is under fire.</summary>
+    public string? CantInsure(Player p, Ship? s)
+    {
+        if (s == null || s.Owner != p.Id || s.Destroyed) return "No such ship of yours"; if (s.HitBy != "" && Now - s.HitAt < CoverQuiet) return $"Pell & Okafor write no cover on a ship under fire. Ask again when {s.Name} has been quiet {CoverQuiet / 60:0} minutes";
+        return Insurable(s) <= 0 || PremiumOf(s) <= 0 ? $"{s.Name} has no value to insure" : null;
+    }
+    /// <summary>Buys a week of cover on one of the player's ships, wherever she is, at this station's credit office, or renews it: the term runs on from its end (or from now, if it has lapsed), and what is covered, the value and the station are taken afresh. The station is where she is rebuilt after a loss.</summary>
     void Insure(Player p, string sid, string ship, Func<int, bool> pay)
     {
-        var s = Fleet(p).FirstOrDefault(x => x.Id == ship && x.DockedAt == sid && x.Dock != DockState.Free); if (s == null) { Tell(p, "Pell & Okafor insure a ship only where their surveyor can see her: dock her here first"); return; }
-        int value = Insurable(s), cost = PremiumOf(s); if (value <= 0 || cost <= 0 || !pay(cost)) return; s.Rearm();
+        var s = Fleet(p).FirstOrDefault(x => x.Id == ship); if (CantInsure(p, s) is { } no) { Tell(p, no); return; }
+        int value = Insurable(s!), cost = PremiumOf(s!); if (!pay(cost)) return; s!.Rearm();
         var x = PolicyOn(p, s.Id); bool renew = x != null && x.Lost < 0; if (x == null || x.Lost >= 0) { p.Policies.RemoveAll(o => o.Ship == s.Id); x = new Policy { Ship = s.Id, From = Now }; p.Policies.Add(x); }
         x.Name = s.Name; x.Model = s.Model; x.Station = sid; x.Value = value; x.Premium = cost; x.Until = Math.Max(Now, renew ? x.Until : Now) + CoverTerm; x.Guns = (string[])s.Guns.Clone(); x.ShieldGen = s.ShieldGen; x.Tier = s.Computers[0].Cpu.TierName; x.Modules = s.Slots.Select(o => o.Module).ToArray();
         s.Note(Now, $"Insured by Pell & Okafor for {value:#,0} cr until day {(int)(x.Until / 86400) + 1}"); Tell(p, $"{s.Name} is insured for {value:#,0} cr until day {(int)(x.Until / 86400) + 1}. If she is lost, she is rebuilt here for an excess of {x.Excess:#,0} cr");
