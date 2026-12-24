@@ -63,7 +63,7 @@ public partial class Ui
     {
         bool on = InHub, was = _hub.Visible; _hub.Visible = on; if (on) HubLast = Current; if (!on) { _panel.RemoveThemeStyleboxOverride("panel"); _body.SizeFlagsVertical = SizeFlags.Fill; return; }
         if (_panel.GetParent() != _hubContent) _panel.Reparent(_hubContent, false); _panel.AddThemeStyleboxOverride("panel", new StyleBoxEmpty()); _panel.Theme = Ux.Theme; _body.SizeFlagsVertical = SizeFlags.ExpandFill; M.Hud.Visible = false; HubNav(); HubTop();
-        _hubFrame.Position = (Size - Ux.HubSize) / 2; if (!was) { Ux.Rise(_hubFrame); if (Ux.Instant) _hubMat.SetShaderParameter("fade", 1f); else { _hubMat.SetShaderParameter("fade", 0f); var t = CreateTween(); t.TweenMethod(Callable.From<float>(f => _hubMat.SetShaderParameter("fade", f)), 0f, 1f, Ux.OpenTime); } }
+        _hubFrame.Position = (Size - Ux.HubSize) / 2; if (!was) { Ux.Rise(_hubFrame); if (Ux.Instant) _hubMat.SetShaderParameter("fade", 1f); else { _hubMat.SetShaderParameter("fade", 0f); var t = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process); t.TweenMethod(Callable.From<float>(f => _hubMat.SetShaderParameter("fade", f)), 0f, 1f, Ux.OpenTime); } }
     }
     /// <summary>After Show has sized the panel: the hub decides its size, and the title is not shown.</summary>
     void HubFit() { ((Control)_title.GetParent()).Visible = !InHub; if (!InHub) return; _title.Visible = false; _logo.Visible = false; }

@@ -201,7 +201,7 @@ public static partial class Ux
     public static void Rise(Control c)
     {
         if (Instant) { c.Modulate = Colors.White; c.Scale = Vector2.One; return; } var at = c.Position; c.PivotOffset = c.Size / 2; c.Modulate = new(1, 1, 1, 0); c.Scale = new(0.985f, 0.985f); c.Position = at + new Vector2(0, 10);
-        var t = c.CreateTween().SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out); t.SetProcessMode(Tween.TweenProcessMode.Idle); t.SetPauseMode(Tween.TweenPauseMode.Process);
+        var t = c.CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process).SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out); t.SetProcessMode(Tween.TweenProcessMode.Idle); t.SetPauseMode(Tween.TweenPauseMode.Process);
         t.TweenProperty(c, "modulate:a", 1f, OpenTime); t.TweenProperty(c, "scale", Vector2.One, OpenTime); t.TweenProperty(c, "position", at, OpenTime);
     }
 

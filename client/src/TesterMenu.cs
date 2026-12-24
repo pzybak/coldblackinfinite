@@ -27,6 +27,18 @@ public partial class Tester
         await Shot("menu-pause", Aboard, 20, 7, () => M.Ui.Pause());
         await Shot("menu-pause-pad", Aboard, 20, 7, () => { Pad.On = true; M.Ui.Pause(); });   /* the focus ring a controller sees */
         Pad.On = false;
+        if (Want("menu-pad-"))
+        {   /* Settings and Controls reached from the pause menu with a controller, as on a Steam Deck */
+            async Task Btn(JoyButton b) { Godot.Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = b, Pressed = true }); await Frames(4); Godot.Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = b, Pressed = false }); await Frames(12); }
+            Ux.Instant = false;   /* with the transitions, which once froze at their first frame under the pause's time scale of 0 */
+            foreach (var (item, n) in new[] { ("SETTINGS", "menu-pad-settings"), ("CONTROLS", "menu-pad-controls") })
+            {
+                await Shot(n + "-start", Aboard, 20, 7, () => { }); M.Ui.Close(); await Frames(5); await Btn(JoyButton.Start); await Frames(20);
+                for (int i = 0; i < 8 && (GetViewport().GuiGetFocusOwner() as Button)?.Text != item; i++) await Btn(JoyButton.DpadDown);
+                GD.Print($"focus on {(GetViewport().GuiGetFocusOwner() as Button)?.Text}"); await Btn(JoyButton.A); await Frames(40); Save(n); Check(Engine.TimeScale == 0 && M.Ui.Current is "options" or "help" && M.Ui.PagePanel.Modulate.A > 0.95f, $"{item} opens from the paused menu with a controller and its page shows");
+            }
+            Pad.On = false; Ux.Instant = true;
+        }
         for (int i = 0; i < 4; i++) { int k = i; await Shot("menu-settings-" + new[] { "graphics", "audio", "controls", "gameplay" }[i], Aboard, 20, 7, () => { M.Ui.Pause(); M.Ui.MenuGo("settings" + k); }); }
         await Shot("menu-controls", Aboard, 20, 7, () => { M.Ui.Pause(); M.Ui.MenuGo("help"); });
         await Shot("menu-host", Aboard, 20, 7, () => { M.Ui.Pause(); M.Ui.MenuGo("host"); });

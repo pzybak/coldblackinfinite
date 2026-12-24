@@ -47,7 +47,7 @@ public partial class Ui
         bool on = InTerm, was = _term.Visible; _term.Visible = on; if (!on) return;
         if (_panel.GetParent() != _termContent) _panel.Reparent(_termContent, false); _panel.AddThemeStyleboxOverride("panel", new StyleBoxEmpty()); _panel.Theme = Ux.Theme; _body.SizeFlagsVertical = SizeFlags.ExpandFill; M.Hud.Visible = false;
         ((Control)_title.GetParent()).Visible = false; TermHead(); _termFrame.QueueRedraw(); _termFrame.Position = (Size - Ux.HubSize) / 2;
-        if (!was) { Ux.Rise(_termFrame); if (Ux.Instant) _termMat.SetShaderParameter("fade", 1f); else { _termMat.SetShaderParameter("fade", 0f); var t = CreateTween(); t.TweenMethod(Callable.From<float>(f => _termMat.SetShaderParameter("fade", f)), 0f, 1f, Ux.OpenTime); } }
+        if (!was) { Ux.Rise(_termFrame); if (Ux.Instant) _termMat.SetShaderParameter("fade", 1f); else { _termMat.SetShaderParameter("fade", 0f); var t = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process); t.TweenMethod(Callable.From<float>(f => _termMat.SetShaderParameter("fade", f)), 0f, 1f, Ux.OpenTime); } }
     }
     /// <summary>The header: the logo in its tile, the station's name over the title, the tabs, whatever the page adds, and the credits.</summary>
     void TermHead()
