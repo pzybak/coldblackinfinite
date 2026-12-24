@@ -51,7 +51,7 @@ public partial class World
             case "fix":
                 {
                     if (NoShip()) break; var s = ship!; foreach (var f in s.Faults.ToList()) s.Repair(f); s.Hull = s.Reactor = 100; for (int i = 0; i < s.Devs.Length; i++) { var d = s.Devs[i]; d.Health = 100; d.Cable = d.On = true; d.Circuit = StructureDef.ShipDevices[i].Circuit; }
-                    for (int i = 0; i < s.Rooms.Length; i++) { var r = s.Rooms[i]; r.Fire = 0; r.Valve = 1; r.Temp = 21; if (i != s.Def.Airlock || !s.DoorOpen[s.Def.LockOut] || s.Dock == DockState.Docked) r.Gas = s.Def.Rooms[i].Box.Volume; } s.Battery = Math.Max(s.Battery, s.BatteryMax / 2); foreach (var b in s.Breakers) { b.Closed = true; b.Bypass = false; b.Heat = 0; } s.PatchTaken = false; Out("Ship repaired"); break;
+                    for (int i = 0; i < s.Rooms.Length; i++) { var r = s.Rooms[i]; r.Fire = 0; r.Valve = 1; r.Temp = 21; if (i != s.Def.Airlock || !s.DoorOpen[s.Def.LockOut] || s.Dock == DockState.Docked) r.Gas = s.Def.Rooms[i].Box.Volume; } s.Battery = Math.Max(s.Battery, s.BatteryMax / 2); foreach (var b in s.Breakers) { b.Closed = true; b.Bypass = false; b.Heat = 0; } Out("Ship repaired"); break;
                 }
             case "arm": if (NoShip()) break; Out(ArmCheat(ship!, a.Length > 1 ? a[1] : "", Num(2, out var mi) ? mi : -1)); break;
             case "drone": { if (NoShip()) break; if (ship!.Dock != DockState.Free || ship.Super != Sc.Off) { Out("Out in flight first"); break; } double dd = Num(1, out var dn) ? Math.Clamp(dn, 100, 20000) : 1200; var d = Drone(ship, dd); Out($"{d.Name} {dd:0} m ahead"); break; }

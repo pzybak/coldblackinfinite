@@ -233,6 +233,7 @@ static partial class Career
                 if (!P.SuitOn && !P.Has("suit")) Bad($"no suit from the locker: look {W.Look(P)?.Key} '{W.Look(P)?.Use}' | {Said()}");
             }
             if (!P.SuitOn && P.Has("suit")) foreach (var x in Say(new CItem("suit"))) yield return x;
+            if (!P.Has("drill") && S.Cargo.GetValueOrDefault("drill") > 0) { var s = S; var p = P; var hr = s.Def.Rooms[s.Def.HoldRoom].Box; p.Seated = false; p.Walking = true; p.Up = D3.Up; p.Vel = D3.Zero; p.Frame = s.Id; p.Pos = new D3(hr.Center.X, hr.Min.Y + 0.05, hr.Center.Z); foreach (var x in Wait(0.3)) yield return x; foreach (var x in Say(new CItem("take", "drill"))) yield return x; }   /* the drill is kept in the hold */
             if (!P.SuitOn) yield break; P.Boots = false;
         }
         IEnumerable<bool> Stock() { var st = St(Here); foreach (var (g, n) in new[] { ("o2can", 3), ("cell", 3), ("water", 6), ("ration", 4) }) if (P.Bag.GetValueOrDefault(g) < n && st.Stock.GetValueOrDefault(g) >= 1) foreach (var x in Say(new CTrade("buy", g, n - P.Bag.GetValueOrDefault(g), false))) yield return x; }   /* hours out there: water above all */
@@ -302,7 +303,7 @@ static partial class Career
             if (kind == "" && !NoBuy && P.Credits > Items.Get("rover").Price * 2 + 6000 && st.Stock.GetValueOrDefault("rover") >= 1 && Room("rover") >= 1) { long c0 = P.Credits; foreach (var x in Say(new CTrade("buy", "rover", 1, true))) yield return x; if (S.Cargo.GetValueOrDefault("rover") > 0) { kind = "rover"; Log($"bought a rover at {camp} for {c0 - P.Credits}"); } }
             bool own = kind != ""; double reach = own ? Math.Min(15, VehicleDef.Of(kind).Range * 0.4 / 1000) : 12;   /* an hour or two out, not a day */
             if (!own && (P.Credits < World.HireDeposit + 1500 || W.HiredBy(P) != null)) yield break;
-            bool drill = P.Has("drill") || !S.DrillTaken;
+            bool drill = P.Has("drill") || S.Cargo.GetValueOrDefault("drill") > 0;
             var job = st.Board.Where(c => (c.Kind == "stake" || c.Kind == "assay" && drill && kind != "bike") && W.PlaceOf(c.Site) is { } pl && Km(camp, pl) < reach).OrderBy(c => W.PlaceOf(c.Site) is { } pl ? Km(camp, pl) : 1e9).FirstOrDefault();
             if (job == null || P.Jobs.Count >= 5) { Log($"no camp work in reach at {camp}: {string.Join(", ", st.Board.Select(c => $"{c.Kind} {(W.PlaceOf(c.Site) is { } pl ? Km(camp, pl) : -1):0} km"))}"); yield break; }
             foreach (var x in Say(new CTrade("accept", job.Id))) yield return x; if (!P.Jobs.Contains(job)) { Bad($"could not take {job.Title} | {Said()}"); yield break; }

@@ -43,7 +43,11 @@ public partial class MapView : Control
     /// <summary>How far the view has come down from above the ecliptic toward the side of the globe it is closing on: 0 far out, 1 at the globe.</summary>
     public double Near_ { get { if (Focus is not { } b) return 0; double k = b.R / Mpp; return Math.Clamp(Math.Log(k / 15) / Math.Log(10), 0, 1) is var t ? t * t * (3 - 2 * t) : 0; } }
     /// <summary>The level this view counts as: the planet, or the system.</summary>
-    public int Level => Focus is { } b && b.R / Mpp > 40 ? 2 : 3;
+    public int Level => Focus is { } b && (b.R / Mpp > 40 || Mpp * Math.Min(Size.X - MapScreen.Side, Size.Y) < Span(b) * 3) ? 2 : 3;
+    /// <summary>How far a planet's own system reaches from it: its moons and the stations round it (for a moon, its planet's), or ten of its radii if it has none.</summary>
+    double Span(Body b) { var p = b.Parent > 0 ? Sys.Bodies[b.Parent] : b; double far = p.R * 1.25; foreach (var m in Sys.Bodies) if (m.Parent == p.Id) far = Math.Max(far, (W.BodyNow[m.Id] - W.BodyNow[p.Id]).Length + m.R); foreach (var x in Sys.Sites) if (x.Body == p.Id && x.Ground == "") far = Math.Max(far, (W.SiteNow[x.Id].pos - W.BodyNow[p.Id]).Length); return far; }
+    /// <summary>The view of a moon's planet with all that goes round it, the moon picked out.</summary>
+    void Round(Body moon) { var p = Sys.Bodies[moon.Parent]; Follow = Sys.Ref(p); Off = D3.Zero; Mpp = _goMpp = Span(moon) * 1.1 / (Math.Min(Size.X - MapScreen.Side, Size.Y) * 0.5); U.Sel = Sys.Ref(moon); }
     /// <summary>The planet the level bar names: the one in view, or the one nearest the ship.</summary>
     public Body? Planet => Focus ?? (Ship_() is { } s ? Nearest(s.Pos) : null);
     internal Body? Nearest(D3 p) { Body? best = null; double d = double.MaxValue; foreach (var b in Sys.Bodies) if (b.Kind != BodyKind.Star && (W.BodyNow[b.Id] - p).Length - b.R is var l && l < d && l < Math.Max(b.R * 60, b.Parent == 0 ? 0.08 * StarSystem.AU : 0)) { d = l; best = b; } return best; }
@@ -73,7 +77,8 @@ public partial class MapView : Control
     public void Start(int level)
     {
         if (_for != W || _forSys != W.SysHere) Fit(); Basis();
-        if (level == 2 && (Planet ?? Sys.Bodies.FirstOrDefault(b => b.Parent == 0)) is { } b) { Follow = Sys.Ref(b); Off = D3.Zero; Mpp = _goMpp = b.R / (Math.Min(Size.X - MapScreen.Side, Size.Y) * 0.4); }
+        if (level == 2 && (Planet ?? Sys.Bodies.FirstOrDefault(b => b.Parent == 0)) is { Parent: > 0 } moon) Round(moon);   /* by a moon: its planet and everything round it, so the stations and the other moons are in view */
+        else if (level == 2 && (Planet ?? Sys.Bodies.FirstOrDefault(b => b.Parent == 0)) is { } b) { Follow = Sys.Ref(b); Off = D3.Zero; Mpp = _goMpp = b.R / (Math.Min(Size.X - MapScreen.Side, Size.Y) * 0.4); }
         else if (level == 3 && Mpp < Whole / 20) { var near = Ship_() is { } s ? Nearest(s.Pos) : null; if (near != null) { Follow = Sys.Ref(near); Off = D3.Zero; Mpp = _goMpp = Math.Max(near.R / 20, Mpp); } }
         Basis(); _dirty = true;
     }

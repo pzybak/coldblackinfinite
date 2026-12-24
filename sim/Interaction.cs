@@ -67,7 +67,7 @@ public partial class World
         if (key.StartsWith("drop")) { var d = Drops.First(x => "drop" + x.Id == key); return new(key, NameOf(d), d.Big == "" ? "take" : d.Big == Canister ? "empty into your pack" : "pick up"); }
         if (key.StartsWith("fire")) return new(key, "Fire", "fight with extinguisher", 2.5);
         var ship = Ship_(frame);
-        if (key.StartsWith("fault")) { var f = ship!.Faults.First(x => x.Id.ToString() == key[5..]); bool has = p.InHand == f.Need; return new(key, f.Label, has ? "repair" : "", has ? 3 / p.Arms : 0, has ? "" : Want(p, f.Need) + (f.Need == "patch" && !p.Has("patch") && !ship.PatchTaken ? "; there is one in the airlock locker" : ""), Tool: true); }
+        if (key.StartsWith("fault")) { var f = ship!.Faults.First(x => x.Id.ToString() == key[5..]); bool has = p.InHand == f.Need; return new(key, f.Label, has ? "repair" : "", has ? 3 / p.Arms : 0, has ? "" : Want(p, f.Need) + (f.Need is "patch" or "cable" or "parts" && !p.Has(f.Need) && ship.Cargo.GetValueOrDefault(f.Need) > 0 ? "; there are spares in the hold" : ""), Tool: true); }
         var x = FrameDef(frame).Fix(key); var name = x.Name;
         switch (x.Kind)
         {
@@ -84,7 +84,7 @@ public partial class World
             case Fx.PilotSeat: return new(key, name, "sit");
             case Fx.Sensors: return SensorAim(p, key, ship, name);
             case Fx.Galley: return new(key, $"{name}  water {ship!.Water / ship.WaterMax * 100:0}%", "drink", 0, "{key:alt} heat a ration from the hold");
-            case Fx.Locker: return new(key, name, ship == null ? "" : (p.SuitOn || p.Has("suit")) && Taken(ship) ? "hang up suit" : !Taken(ship) ? (ship.DrillTaken ? "take suit" : "take suit and drill") : "", 0.8, ship == null ? "" : ship.PatchTaken ? "hull patch taken; replaced when you dock" : "{key:alt} take the emergency hull patch");
+            case Fx.Locker: return new(key, name, ship == null ? "" : (p.SuitOn || p.Has("suit")) && Taken(ship) ? "hang up suit" : !Taken(ship) ? "take suit" : "", 0.8);   /* only the suit: tools and spares are in the hold */
             case Fx.Charger: return new(key, $"{name}  battery {p.SuitBattery:0}%  oxygen {p.SuitO2:0}%", "", 0, p.SuitOn ? ship!.D("charger").Powered ? "charging while you stand here" : "no power" : "wear the suit to charge it");
             case Fx.Reactor: return new(key, $"{name}  {ship!.Breakers.Sum(b => b.Load):0.0}/{ship.ReactorMax * ship.Reactor / 100:0} kW  fuel {ship.Fuel / ship.FuelMax * 100:0}%", "");
             case Fx.Battery: return new(key, $"{name}  {ship!.Battery / ship.BatteryMax * 100:0}%", "");
@@ -139,7 +139,6 @@ public partial class World
         if (key.StartsWith("rover")) { if (RoverKey(key) is { } rv) { if (LiftFrom(p, rv) is { } ls) LiftLoad(p, rv, ls); else if (rv.Tray.Count > 0) OffTray(p, rv); else LoadRover(p, rv); } return; }
         if (Ship_(frame) is not { } s) return; if (key.StartsWith("brk")) { var b = s.Breakers[int.Parse(key[3..])]; b.Bypass = !b.Bypass; Event("clunk", p.Id, 1); s.Note(Now, $"{p.Name} {(b.Bypass ? "bypassed" : "restored")} breaker {key[3..] switch { var n => int.Parse(n) + 1 }}"); }
         else if (key.StartsWith("plug")) { var d = s.Devs[int.Parse(key[4..])]; d.On = !d.On; Event("switch", p.Id, 1); }
-        else if (key == "locker") { if (s.PatchTaken) return; if (!p.Fits("patch")) { Tell(p, "Your pack is full"); return; } s.PatchTaken = true; p.Give("patch"); Event("pick", p.Id, 1); }
         else if (key == "galley") { if (s.Cargo.GetValueOrDefault("ration") < 1) { Tell(p, "No rations in the hold"); return; } if (p.Food > 96) { Tell(p, "Not hungry"); return; } AddCargo(s, "ration", -1); p.Food = Math.Min(100, p.Food + 55); Event("use", p.Id, 1); }
     }
     static readonly string[] Talk0 = { "Pad one's yours. Try not to scorch it.", "That hull's older than I am. Keep the breakers honest and she'll fly.", "Last crew bypassed a breaker to save ten minutes. We scraped them out of Engineering." };
@@ -169,16 +168,16 @@ public partial class World
             case Fx.Galley: if (s!.Water < 1) { Tell(p, "The tank is dry"); break; } s.Water -= 1; p.Water = Math.Min(100, p.Water + 35); Event("use", p.Id, 1); break;
             case Fx.Locker:
                 if (s == null) break;
-                if ((p.SuitOn || p.Has("suit")) && Taken(s)) { if (p.SuitOn) { p.SuitOn = p.Boots = false; Event("suit", p.Id, 0.6); } else p.Give("suit", -1); s.LockerEmpty = false; s.DrillTaken = true; Tell(p, "Suit hung up in the locker"); break; }   // back on its hook, not into the pack
+                if ((p.SuitOn || p.Has("suit")) && Taken(s)) { if (p.SuitOn) { p.SuitOn = p.Boots = false; Event("suit", p.Id, 0.6); } else p.Give("suit", -1); s.LockerEmpty = false; Tell(p, "Suit hung up in the locker"); break; }   // back on its hook, not into the pack
                 if (p.SuitOn) { Tell(p, "There is a suit on the hook already"); break; }
-                if (!Taken(s)) { bool drill = !s.DrillTaken; if (!p.Fits("suit") || drill && !p.Fits("drill")) { Tell(p, "Your pack is full"); break; } s.LockerEmpty = true; p.Give("suit"); if (drill) { p.Give("drill"); s.DrillTaken = true; } ToggleSuit(p); Tell(p, "Work suit on. {key:boots} toggles magnetic boots, {key:suit} takes the suit off."); } break;
+                if (!Taken(s)) { if (!p.Fits("suit")) { Tell(p, "Your pack is full"); break; } s.LockerEmpty = true; p.Give("suit"); ToggleSuit(p); Tell(p, "Work suit on. {key:boots} toggles magnetic boots, {key:suit} takes the suit off."); } break;
             case Fx.Drive: if (p.InHand == "parts" && s!.DriveWear >= 1 && !s.DriveFault) { p.Give("parts", -1); s.Service(0, Now); Event("repair", p.Id, 1); } break;
             case Fx.Engineer: Event("ui", p.Id, 0, "engineer"); break;
             case Fx.Slot when s!.Slots[i] is { Module: not ("" or "medbay") } ms: if (ms.Jam) { s.ClearJam(i, true, Now); Event("clunk", p.Id, 1); } else if (p.InHand == "parts" && ms.Wear >= 1) { p.Give("parts", -1); s.Service(i + 1, Now); Event("repair", p.Id, 1); } else Event("ui", p.Id, i, "machine"); break;
             case Fx.Slot: { var sl = s!.Slots[i]; if (sl.Module == "medbay") { if (!s.D("slot" + i).Powered) { Tell(p, "No power"); break; } p.Head = p.Torso = p.ArmL = p.ArmR = p.LegL = p.LegR = 100; Event("use", p.Id, 1); } else if (sl.Module != "") Event("ui", p.Id, i, "machine"); break; }
             case Fx.Hold: Event("ui", p.Id, 0, "hold"); break;
             case Fx.Container: Event("ui", p.Id, i, "loot"); break;
-            case Fx.Recorder: { var w = WreckAt(frame)!; if (!p.Fits("recorder")) { Tell(p, "Your pack is full"); break; } w.RecorderTaken = true; p.Give("recorder"); Tell(p, "Flight recorder recovered"); Event("pick", p.Id, 1); break; }
+            case Fx.Recorder: { var w = WreckAt(frame)!; if (!p.Fits("recorder")) { Tell(p, "Your pack is full"); break; } w.RecorderTaken = true; p.Give("recorder"); var job = p.Jobs.FirstOrDefault(c => c.Kind == "salvage" && c.Site == frame) ?? p.Jobs.FirstOrDefault(c => c.Kind == "salvage"); Tell(p, job != null && job.To != "" ? $"Flight recorder recovered. Hand it in at {NameOf(job.To)}" : "Flight recorder recovered"); Event("pick", p.Id, 1); break; }
             case Fx.Log: Event("log", p.Id, i, LogText(frame, i)); break;
             case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: DoSalvage(p, frame, fx); break;
             case Fx.Seal: if (p.InHand == "torch" && WreckAt(frame) is { VentedAt: 0 } wk && HasDen(frame)) { wk.VentedAt = Math.Max(Now, 1e-3); Event("vented", frame, 1); Heard(frame, fx.Box.Center, fx.Box.Center, p); } break;

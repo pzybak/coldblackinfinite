@@ -9,7 +9,7 @@ public record TermTab(string Name, bool On, Action Open, bool Apart = false);
 public partial class Ui
 {
     /// <summary>What the open terminal shows in its header.</summary>
-    sealed class TermSpec { public string Id = "", Title = "", Brand = ""; public Color Accent; public IList<TermTab> Tabs = Array.Empty<TermTab>(); public Action<HBoxContainer>? Top; }
+    sealed class TermSpec { public string Id = "", Title = "", Brand = ""; public Color Accent; public IList<TermTab> Tabs = Array.Empty<TermTab>(); public Action<HBoxContainer>? Top; public bool Money = true; public string? Sub; }
     TermSpec? _termSpec; Control _term = null!; Drawn _termFrame = null!; Control _termContent = null!; ShaderMaterial _termMat = null!; HBoxContainer _termHead = null!; Label? _termCr;
     /// <summary>Whether the window open now is a station terminal.</summary>
     public bool InTerm => _termSpec != null && _termSpec.Id == Current && Current != "";
@@ -36,9 +36,9 @@ public partial class Ui
 
     /// <summary>Opens a station terminal. id is the window's id (one per page: a tab is its own window); title the terminal's name ("Market", "Shipyard"); fill builds the page into <c>_body</c>; sig is the change signature that refills it;
     /// tabs are the terminal's pages, the shown one On; top adds things to the header before the credits (the market's hold gauge); brand and accent set the logo and its tint when they are not the station's faction's (the guild's desk).</summary>
-    void Term(string id, string title, Action fill, Func<string>? sig = null, IList<TermTab>? tabs = null, Action<HBoxContainer>? top = null, string? brand = null, Color? accent = null)
+    void Term(string id, string title, Action fill, Func<string>? sig = null, IList<TermTab>? tabs = null, Action<HBoxContainer>? top = null, string? brand = null, Color? accent = null, bool money = true, string? sub = null)
     {
-        var fac = brand ?? (M.W != null ? W.FactionAt(Sid) : ""); _termSpec = new TermSpec { Id = id, Title = title, Brand = fac, Accent = accent ?? TermTints.GetValueOrDefault(fac, Ux.Muted), Tabs = tabs ?? Array.Empty<TermTab>(), Top = top };
+        var fac = brand ?? (M.W != null ? W.FactionAt(Sid) : ""); _termSpec = new TermSpec { Id = id, Title = title, Brand = fac, Accent = accent ?? TermTints.GetValueOrDefault(fac, Ux.Muted), Tabs = tabs ?? Array.Empty<TermTab>(), Top = top, Money = money, Sub = sub };
         Show(id, title, 0, 0, () => { HubBits.Shut(); fill(); }, sig);
     }
     /// <summary>After Place: puts the window's panel into the terminal's frame (or takes it out), and opens the frame with its transition.</summary>
@@ -54,13 +54,14 @@ public partial class Ui
     {
         var sp = _termSpec!; foreach (var c in _termHead.GetChildren()) { _termHead.RemoveChild(c); c.QueueFree(); }
         TermLogo(_termHead, sp.Brand, sp.Accent, 48, 30);
-        var names = Ux.Col(_termHead, 2); names.SizeFlagsVertical = SizeFlags.ShrinkCenter; Ux.Caps(names, M.W != null ? W.Site(Sid)?.Name ?? "" : "", 10, sp.Accent, 0.16f); Ux.Caps(names, sp.Title, 22, Ux.Strong, 0.08f);
+        var names = Ux.Col(_termHead, 2); names.SizeFlagsVertical = SizeFlags.ShrinkCenter; Ux.Caps(names, sp.Sub ?? (M.W != null ? W.Site(Sid)?.Name ?? "" : ""), 10, sp.Accent, 0.16f); Ux.Caps(names, sp.Title, 22, Ux.Strong, 0.08f);
         if (sp.Tabs.Count > 0)
         {   /* 30 px after the title, as the mockups have it: the row's 16 and 14 more */
             _termHead.AddChild(new Control { CustomMinimumSize = new(14, 0), MouseFilter = MouseFilterEnum.Ignore }); var tabs = Ux.Row(_termHead, 4); tabs.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             foreach (var t in sp.Tabs) { if (t.Apart) tabs.AddChild(new Control { CustomMinimumSize = new(4, 0), MouseFilter = MouseFilterEnum.Ignore }); TermTabBtn(tabs, t); }
         }
         Ux.Spring(_termHead); var right = Ux.Row(_termHead, 18); right.SizeFlagsVertical = SizeFlags.ShrinkCenter; sp.Top?.Invoke(right);
+        if (!sp.Money) { _termCr = null; return; }   /* a ship's own station (the sensors) shows no account */
         var cr = Ux.Money(right, M.W != null ? P.Credits : 0, Ux.Sz.Money, Ux.Amber, 600, "", 22, 8); _termCr = (Label)cr.GetChild(1); ((GlyphRect)cr.GetChild(0)).Stroke = 1.8f;
         _termCr.AddThemeColorOverride("font_shadow_color", Ux.A(Ux.Amber, 0.16f)); _termCr.AddThemeConstantOverride("shadow_outline_size", 7); _termCr.AddThemeConstantOverride("shadow_offset_x", 0); _termCr.AddThemeConstantOverride("shadow_offset_y", 0);
     }

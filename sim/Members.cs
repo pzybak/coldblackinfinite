@@ -16,7 +16,7 @@ public partial class World
         ship.D("heater").Circuit = 2; ship.Breakers[2].Closed = false; ship.Rooms[ship.Def.HoldRoom].Valve = 0; ship.Rooms[ship.Def.HoldRoom].Gas *= 0.8; foreach (var r in ship.Rooms) r.Temp = 5;
         ship.Note(Now - 2400, "Tow released"); ship.Note(Now - 600, "Breaker 3 HAB tripped: 12.5 kW on a 10 kW breaker"); ship.Note(Now - 600, "HEATER was put on the HAB circuit at the yard for the tow");
         ship.AddFault("breach", "", ship.Def.HoldRoom, new(2.4, 1.2, 10.4), 0.07, "struck by debris under tow", Now);
-        foreach (var (good, n) in new[] { ("patch", 2), ("cable", 1), ("parts", 1), ("ration", 4), ("water", 6), ("scrap", 2) }) ship.Cargo[good] = n; Ships.Add(ship);
+        foreach (var (good, n) in new[] { ("drill", 1), ("patch", 3), ("cable", 1), ("parts", 1), ("ration", 4), ("water", 6), ("scrap", 2) }) ship.Cargo[good] = n; Ships.Add(ship);
         var p = new Player { Id = id, Name = Clean(name), Key = key, Joined = Now, Online = false, Frame = ship.Id, Pos = new(-1.7, 0.95, -4.9), Rot = Quat.Axis(D3.Up, -Math.PI / 2), Pitch = 0.9 };   /* just off the bunk they slept in, face to the ceiling */ p.Give("patch"); p.Give("bandage", 2); p.Give("ration", 2); p.Give("water", 2);
         p.Loan.Lender = home.Companies[0]; p.Loan.Station = home.Id; p.Loan.NextDue = Now + Loan.Period; if (Debug) p.Loan.Debt = 0; p.Fresh = Debug ? 0 : Math.Max(0, Rules.Fresh) * 3600;   /* a new pilot is spared other players for a while: sim/Bounties.cs */ Players.Add(p); Charted.Add(home.Id); Tidy(); News(); _here = was; return p;
     }

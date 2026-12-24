@@ -17,7 +17,7 @@ public partial class World
         new("pay", "Make a payment", "Pay at the credit office of any station."),
         new("trade", "Trade between stations", "Buy goods at one station's market and sell them at another. {key:map} shows what every station pays."),
         new("make", "Make something", "TAB lists what you can make by hand, and from what. Markets sell the materials."),
-        new("mine", "Mine ore", "The airlock locker has a suit and a hand drill. At a rock cluster, float out with the drill in hand and hold {key:fire} on a seam."),
+        new("mine", "Mine ore", "The airlock locker has a suit, and the hold a hand drill. At a rock cluster, float out with the drill in hand and hold {key:fire} on a seam."),
         new("salvage", "Salvage a derelict", "Markets sell a cutting torch. Take it to a derelict and cut away plating, cable or boards."),
     };
 

@@ -139,10 +139,10 @@ T("mass lock says how far is left and stays out of the log", () =>
 {
     var w = New(); Quiet(w); var s = w.Ships[0]; var k = w.Lock(s); Is(k is { left: > 0 and < 5000 }, "lock " + k); int n = s.Log.Count; w.Events.Clear(); for (int i = 0; i < 5; i++) w.ToggleSuper(s); Is(s.Log.Count == n && s.Super == Sc.Off, "log"); Is(w.Events.Any(e => e.Text.StartsWith("Too close for supercruise. Get 5 km clear")), string.Join("|", w.Events.Select(e => e.Text)));
 });
-T("the airlock locker holds one hull patch, replaced at a dock", () =>
+T("the airlock locker holds only the suit; the drill and the spare patches are in the hold", () =>
 {
-    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.Bag.Clear(); p.Walking = true; p.Up = D3.Up; p.Pos = new(1.4, 0.05, 0.5); var f = s.Def.Fix("locker"); FaceTo(w, p, f.Box.Center); Is(w.Look(p)?.Key == "locker", "aim " + w.Look(p));
-    for (int i = 0; i < 2; i++) { w.Submit("p1", new CInput(new() { Alt = true })); Run(w, 0.1); w.Submit("p1", new CInput(default)); Run(w, 0.1); } Is(p.Bag.GetValueOrDefault("patch") == 1 && s.PatchTaken, "one patch, got " + p.Bag.GetValueOrDefault("patch")); w.SetAutopilot(s, 2); for (int i = 0; i < 60 * 300 && !(s.Dock == DockState.Docked && s.BayP >= 1); i++) w.Tick(); Is(!s.PatchTaken, "replaced");
+    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.Bag.Clear(); p.Walking = true; p.Up = D3.Up; p.Pos = new(1.4, 0.05, 0.5); var f = s.Def.Fix("locker"); FaceTo(w, p, f.Box.Center); Is(w.Look(p)?.Key == "locker", "aim " + w.Look(p)); Is(w.Look(p)!.Alt == "", "an alt use: " + w.Look(p)!.Alt);
+    for (int i = 0; i < 2; i++) { w.Submit("p1", new CInput(new() { Alt = true })); Run(w, 0.1); w.Submit("p1", new CInput(default)); Run(w, 0.1); } Is(!p.Has("patch"), "a patch from the locker"); Is(s.Cargo.GetValueOrDefault("drill") == 1 && s.Cargo.GetValueOrDefault("patch") == 3, $"hold: {s.Cargo.GetValueOrDefault("drill")} drill, {s.Cargo.GetValueOrDefault("patch")} patches");
 });
 T("cheat commands do nothing outside debug mode", () => { var w = New(); var p = w.Players[0]; int c = p.Credits; foreach (var l in new[] { "money 5000", "god", "debt 0", "dock" }) w.Submit("p1", new CCheat(l)); w.Tick(); Is(p.Credits == c && !p.God && w.Players[0].Loan.Debt == 48000 && w.Ships[0].Dock == DockState.Free, "changed"); });
 T("debug mode: no debt, and every command works", () =>
@@ -268,6 +268,20 @@ T("the autopilot never loops in and out of supercruise, between any two places",
     }
     Console.WriteLine($"        {sites.Count * (sites.Count - 1)} trips, at most {most} supercruise engagements ({worst})");
 });
+T("the autopilot to a crash site on a moon goes into supercruise once and comes down over it", () =>
+{
+    var w = World.Create(3, "T", false, true); void Do(string l) { w.Submit("p1", new CCheat(l)); w.Tick(); } Do("god"); Do("fix"); var s = w.Ships[0]; Do("dock " + w.Econ.Stations[0].Id); Do("fill"); Run(w, 0.5); w.Launch(s); for (int i = 0; i < 60 * 120 && s.Dock != DockState.Free; i++) w.Tick(); Run(w, 5);
+    var moons = w.Sys.Bodies.Where(b => b.Parent > 0 && b.Landable).ToList(); Is(moons.Count > 0, "no landable moon"); int trips = 0;
+    foreach (var m in moons.Take(2))
+    {
+        var rot = w.BodyRot(m.Id, w.BodyAt); Place? pl = null; foreach (var d in new[] { D3.Up, D3.Right, D3.Forward, -D3.Up, -D3.Right, -D3.Forward }) { pl = w.PlacesNear(m.Id, d, m.R * 1.5).FirstOrDefault(x => x.Kind == "crash"); if (pl != null) break; } if (pl == null) continue; trips++;
+        s.Fuel = 100; s.Hull = 100; var (c, v) = w.SiteNow[w.Econ.Stations[0].Id]; s.Pos = c + new D3(0, 2500, 0); s.Vel = s.RefVel = v; s.Super = Sc.Off; s.Target = pl.Id; w.SetAutopilot(s, 1);
+        int engaged = 0; var was = s.Super; string note = ""; var log = new List<string>(); double t0 = w.Now;
+        for (int i = 0; i < 60 * 1800 && s.Autopilot == 1; i++) { w.Tick(); if (s.Super == Sc.On && was != Sc.On) engaged++; was = s.Super; if (s.ApNote != note) { note = s.ApNote; if (log.Count < 30) log.Add($"{w.Now - t0:0}s {note} {(w.TargetPos(s) - s.Pos).Length / 1000:0} km"); } }
+        Console.WriteLine($"        {pl.Name}: {engaged} engagement, {w.Now - t0:0} s, held {(w.TargetPos(s) - s.Pos).Length:0} m from it"); Is(engaged <= 1 && s.Autopilot == 3 && (w.TargetPos(s) - s.Pos).Length < 3000, $"to {pl.Name} on {m.Name}: supercruise engaged {engaged} times, autopilot {s.Autopilot}, {(w.TargetPos(s) - s.Pos).Length:0} m out, site {(w.Site(pl.Id) == null ? "none" : "found")}:\n            " + string.Join("\n            ", log));
+    }
+    Is(trips > 0, "no crash site on a moon");
+});
 T("supercruise does not cut out beside the station it started from", () =>
 {
     foreach (var ang in new[] { 0.0, 60, 90, 120, 180 }) foreach (var mine in new[] { true, false })
@@ -298,12 +312,12 @@ T("the airlock has no weight once it is pumped down", () =>
     var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.SuitOn = true; p.Walking = true; p.Up = D3.Up; p.Pos = new(1.7, 0.05, 0.1); p.Vel = D3.Zero; Run(w, 0.5); Is(p.Walking && s.Heavy(4), "standing in a full airlock");
     s.Rooms[4].Gas = 0; s.Rooms[4].Valve = 0; Run(w, 1); Is(!p.Walking && !s.Heavy(4), "still weighed down in an empty airlock"); p.Boots = true; Run(w, 1.5); Is(p.Walking, "boots took hold");
 });
-T("the suit hangs back up in the locker, and the drill comes with it only once", () =>
+T("the suit hangs back up in the locker", () =>
 {
     var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.Bag.Clear(); p.Grid.S.Clear(); p.Walking = true; p.Up = D3.Up; p.Pos = new(1.4, 0.05, 0.5); FaceTo(w, p, s.Def.Fix("locker").Box.Center);
     void Press() { w.Submit("p1", new CInput(new() { Use = true })); Run(w, 1.2); w.Submit("p1", new CInput(default)); Run(w, 0.2); }
-    Press(); Is(p.SuitOn && p.Bag.GetValueOrDefault("drill") == 1 && s.LockerEmpty, "took suit and drill"); Press(); Is(!p.SuitOn && !p.Has("suit") && !s.LockerEmpty, $"hung up: on {p.SuitOn}, carried {p.Bag.GetValueOrDefault("suit")}");
-    Press(); Is(p.SuitOn && p.Bag.GetValueOrDefault("drill") == 1, "took it again, drills " + p.Bag.GetValueOrDefault("drill")); w.ToggleSuit(p); Is(p.Has("suit"), "off into the pack"); Press(); Is(!p.Has("suit") && !s.LockerEmpty, "hung up from the pack");
+    Press(); Is(p.SuitOn && !p.Has("drill") && s.LockerEmpty, "took the suit, and only the suit"); Press(); Is(!p.SuitOn && !p.Has("suit") && !s.LockerEmpty, $"hung up: on {p.SuitOn}, carried {p.Bag.GetValueOrDefault("suit")}");
+    Press(); Is(p.SuitOn, "took it again"); w.ToggleSuit(p); Is(p.Has("suit"), "off into the pack"); Press(); Is(!p.Has("suit") && !s.LockerEmpty, "hung up from the pack");
 });
 T("salvage contracts ask for parts their station does not sell", () =>
 {

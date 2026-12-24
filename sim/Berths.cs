@@ -153,7 +153,7 @@ public partial class World
         if (p.Loan.Debt > 0) { Tell(p, $"Tessaract Shipworks sells new hulls only to clear accounts. Settle with {p.Loan.Lender} first"); return; }
         if (Fleet(p).Count() >= FleetMax) { Tell(p, $"The registry allows one captain {FleetMax} hulls. Sell or scrap one first"); return; }
         if (!pay(h.Price)) return;
-        var s = Ship.New($"ship{_nextShip++}", h.Name, h.Id); s.Paid = h.Price; s.Owner = p.Id; s.Target = sid; Ships.Add(s); Leave_(p, sid); Moor(s, sid); p.Flies = s.Id; s.Note(Now, $"Bought new from Tessaract Shipworks at {Site(sid)!.Name}");
+        var s = Ship.New($"ship{_nextShip++}", h.Name, h.Id); s.Paid = h.Price; s.Owner = p.Id; s.Target = sid; s.Cargo["drill"] = 1; s.Cargo["patch"] = 1; Ships.Add(s); Leave_(p, sid); Moor(s, sid); p.Flies = s.Id; s.Note(Now, $"Bought new from Tessaract Shipworks at {Site(sid)!.Name}");
         Tell(p, s.Dock == DockState.Docked ? $"Your {h.Name} is in {BayOf(s).Name.ToLower()}" : $"Your {h.Name} is in storage below. Ask for it at the berth desk");
     }
     /// <summary>Switches to another of your ships kept at this station. The one you were using goes below if it is in a bay here with nobody aboard.</summary>

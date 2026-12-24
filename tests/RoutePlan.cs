@@ -68,7 +68,7 @@ static class RoutePlanTests
         });
         T("route planner: the jump autopilot flies a long planned course a stretch at a time, filling up at a waypoint and going on to the next", () =>
         {
-            var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; Fix(w.Ships[0]); Run(w, 3); Sit(w, p); Is(p.Seated, "could not sit down"); var s = w.Mine(p)!; p.Credits = 50000;
+            var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; Fix(w.Ships[0]); Run(w, 3); Sit(w, p); Is(p.Seated, "could not sit down"); var s = w.Mine(p)!; p.Credits = 50000; s.Cargo.Remove("drill"); s.Cargo["patch"] = 2;   /* the load this course was laid for: a heavier ship stops for fuel before the first leg, then with full tanks jumps past the first waypoint */
             var far = w.Stars.Near(new D3(-420, 0, 380), 12)[0].s; var c = RoutePlan.Plan(w.Stars, RouteAsk.Of(s, far.Id)); Is(c.Legs != null && c.Via.Count >= 2, $"no long course: {c.Why} {c.Via.Count}");
             int k = c.Legs!.FindIndex(l => l.To.Id == c.Via[0]); var before = c.Legs[k].From; w.Submit(p.Id, new CCheat("star " + before.Id)); Run(w, 0.2); Is(s.SysId == before.Id, "the console did not move her");
             w.Submit(p.Id, new CShip("course", 0, far.Id + "|" + string.Join(",", c.Via))); Run(w, 0.1); Is(s.JumpDest == far.Id && s.JumpVia.SequenceEqual(c.Via), $"the course came without its waypoints: {s.JumpVia.Count}");

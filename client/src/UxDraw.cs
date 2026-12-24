@@ -83,6 +83,9 @@ public static partial class Ux
         ["target"] = "<circle cx='12' cy='12' r='8'/><circle cx='12' cy='12' r='2'/><path d='M12 2v4M12 18v4M2 12h4M18 12h4'/>",
         ["search"] = "<circle cx='11' cy='11' r='6'/><path d='M16 16l5 5'/>",
         ["plus"] = "<path d='M12 5v14M5 12h14'/>", ["minus"] = "<path d='M5 12h14'/>",
+        ["oxygen"] = "<circle cx='12' cy='12' r='8.5'/><path d='M8 13a4 4 0 0 1 8 0'/>", ["water"] = "<path d='M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z'/>", ["food"] = "<path d='M5 10h14l-2 10H7zM8 10a4 4 0 0 1 8 0'/>",
+        ["warmth"] = "<path d='M12 3v10M9 17a3 3 0 1 0 6 0c0-1.5-1-2.5-1-3V5a2 2 0 0 0-4 0v9c0 .5-1 1.5-1 3z'/>", ["stamina"] = "<path d='M4 12h4l2-5 4 10 2-5h4'/>", ["tank"] = "<path d='M9 6h6v15H9zM10.5 3h3v3M9 11h6'/>",
+        ["cell"] = "<path d='M6 7h11v10H6zM17 10h2v4h-2M9 10l-1 2h3l-1 2'/>", ["seal"] = "<path d='M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z'/>", ["radio"] = "<path d='M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 13v8'/>", ["contract"] = "<path d='M6 3h12v18H6zM9 8h6M9 12h6M9 16h3'/>",
     };
     static readonly Dictionary<string, Texture2D> Glyphs = new();
     /// <summary>An icon as a white texture (tint it when drawing), at a stroke width in icon units.</summary>

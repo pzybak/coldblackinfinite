@@ -112,7 +112,7 @@ public partial class Ship
         var s = new Ship { Id = id, Name = name, Model = model }; var d = s.Def; if (model != "kestrel") { s.Fuel = s.FuelMax; s.Air = s.AirMax; s.Water = s.WaterMax; s.Battery = s.BatteryMax; }
         s.Rooms = d.Rooms.Select(r => new RoomState { Gas = r.Box.Volume }).ToArray(); s.DoorOpen = new bool[d.Doors.Count]; s.Breakers = Ratings.Select(r => new Breaker { Rating = r }).ToArray(); s.Devs = d.Devices.Select(x => new Dev { Circuit = x.Circuit }).ToArray();
         s.Computers = new[] { new Computer_ { Name = "Ship computer", Device = "computer", Cpu = new(Tier.Basic), Wiring = new[] { "terminal", "power", "life", "doors", "nav", "flight", "alarms", "mfd" } }, new Computer_ { Name = "Door interlock", Device = "plc", Cpu = new(Tier.Plc), Wiring = new[] { "doors", "life", "", "" } } };
-        FlashStock(s.Computers[0], "latticeos.asm"); FlashStock(s.Computers[1], "interlock.lc"); s.Rearm(); return s;
+        FlashStock(s.Computers[0], "latticeos.asm"); FlashStock(s.Computers[1], "interlock.lc"); s.Rearm(); s.DrillTaken = s.PatchTaken = true; return s;   /* the locker holds only the suit */
     }
     public static string Asset(string n) { using var st = typeof(Ship).Assembly.GetManifestResourceStream(n)!; return new StreamReader(st).ReadToEnd(); }
     static readonly Dictionary<string, Image> StockCache = new();

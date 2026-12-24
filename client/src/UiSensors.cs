@@ -5,35 +5,46 @@ namespace ColdBlack.Client;
 public partial class Ui
 {
     Ship? Aboard => W.RoomOf(P).ship;
-    static string ModeWord(ScanMode m) => m switch { ScanMode.Crew => "Active scan", ScanMode.Hand => "Active scan, by hand", ScanMode.Passive => "Passive scan by the ship computer", ScanMode.Bare => "No ship computer to run them", _ => "No power to the sensors" };
-    public void Sensors() => Show("sensors", "Sensor station", 1060, 760, () =>
+    static string ModeWord(ScanMode m) => m switch { ScanMode.Crew => "Active scan", ScanMode.Hand => "Active scan, by hand", ScanMode.Passive => "Passive scan", ScanMode.Bare => "No computer", _ => "No power" };
+    /// <summary>The sensor station seated (mockup Sensors), in the terminals' frame: the plot of what is near at the left, as the console's own screen draws it (<see cref="SensorPlot"/>), with its key under it and Trade planning;
+    /// at the right an open hail, the contacts nearest first with their distance and a button to target each (and the guns' and a demand's beside it), and at the foot the survey of this system and a detail scan under way. How the sensors are worked and their gain head the frame.</summary>
+    public void Sensors() => Term("sensors", "Sensors", () =>
     {
-        var s = Aboard; if (s == null) { Para(_body, "Not aboard a ship.", Ink, 16); return; } var m = W.ScanOf(s);
-        var top = Row(); L(top, ModeWord(m), World.Active(m) ? Green : m == ScanMode.Passive ? Ink : Red, 22, true); L(top, $"gain {World.Gain(m):0.00}", Amber, 20);
-        Para(_body, m switch
-        {
-            ScanMode.Crew => $"Somebody else aboard flies while the sensors are worked here: about half as many things again are picked up at each stop, and further out. Where nobody has charted, worlds are scanned from {World.OperatorReach:0.#} times as far, a detail scan is taken of each, and lost probes are picked out from {World.CacheFar / 1000:0} km.",
-            ScanMode.Hand => $"Worked by hand with the ship stopped: a little less than with somebody else aboard to fly. Where nobody has charted, worlds are scanned from {World.HandReach:0.#} times as far, detail scans take half again as long, and lost probes are picked out from {World.CacheFar / 1000:0} km.",
-            ScanMode.Passive => "Nobody works the station while she is under way, so the ship computer listens alone. Worked from here, by hand with the ship stopped or while somebody else flies, the sensors find more.",
-            _ => "The sensors pick up only what a bare set does."
-        }, Dim, 14);
-        if (OwnerOf(s) is { } owner && owner.Surveys.FirstOrDefault(x => x.Star == s.SysId) is { } v)
-        {
-            Head("Survey of this system"); var r = Row(); L(r, $"{v.Seen.Count} world{(v.Seen.Count == 1 ? "" : "s")} scanned, {v.Detail.Count} in detail, {v.Landed.Count} surveyed on the ground, {v.Caches} probe cache{(v.Caches == 1 ? "" : "s")} read", Ink, 15, true); L(r, Cr(W.SurveyValue(v)), Amber, 16);
-            if (s.ScanBody >= 0 && s.ScanBody < W.Sys.Bodies.Count) { float t = (float)Math.Clamp(s.ScanT / (World.DetailTime * (m == ScanMode.Crew ? 1 : 1.5)), 0, 1); Draw_(_body, 700, 26, x => { x.T(Type.Text, $"Detail scan of {W.Sys.Bodies[s.ScanBody].Name}", 0, 18, 18, Green); x.R(360, 9, 300, 8, new("1c2022")); x.R(360, 9, 300 * t, 8, Green); }); }
-            else if (World.Active(m)) Para(_body, "No world scanned is near enough for a detail scan.", Dim, 13);
-        }
-        Hails(s);   /* an open hail and the answers to it: client/src/UiHails.cs */
-        Head("Contacts"); var near = m == ScanMode.Dark ? new List<Contact>() : W.Contacts(s); if (near.Count == 0) Para(_body, "Nothing in range.", Dim, 14);
-        bool may = W.May(P, s.Owner); var targets = W.Targets().Select(t => t.id).ToHashSet();
+        var s = Aboard; if (s == null) { Ux.Text(_body, "Not aboard a ship.", 16, Ux.Muted); return; } var m = W.ScanOf(s); var near = m == ScanMode.Dark ? new List<Contact>() : W.Contacts(s); bool may = W.May(P, s.Owner); var targets = W.Targets().Select(t => t.id).ToHashSet();
+        string Id(Contact c) => c.Kind == "distress" ? W.Finds.FirstOrDefault(f => f.Ship == c.Id)?.Id ?? "" : c.Id;
+        var (a, b) = HubBits.Split(_body, 500, 28, 10, 8);
+        a.AddChild(new Drawn { CustomMinimumSize = new(500, 470), Live = true, D = d => { var q = Aboard; if (q == null) return; SensorPlot.Plot(d, W, q, W.ScanOf(q), near, new Vector2(250, 240), 225, Ux.Reg, 14, true, Godot.Time.GetTicksMsec() / 1000.0, q.Target); } });
+        var key = Ux.Row(a, 18); key.Alignment = BoxContainer.AlignmentMode.Center; foreach (var (k, w) in new[] { ("ship", "ship"), ("find", "signal"), ("station", "station"), ("field", "rocks, wrecks"), ("distress", "distress") })
+        { var r = Ux.Row(key, 6); r.AddChild(new Drawn { CustomMinimumSize = new(10, 10), SizeFlagsVertical = SizeFlags.ShrinkCenter, D = d => SensorPlot.Mark(d, new(5, 5), k, SensorPlot.Of(k), 9) }); Ux.Text(r, w, 13, Ux.Muted); }
+        HubBits.Fill(a); var tp = Ux.Btn(a, "Trade planning", Ux.Kind.Secondary, Trades, true, 11, new(18, 11)); tp.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        var keep = _body; _body = b; try { Hails(s); } finally { _body = keep; }   /* an open hail: client/src/UiHails.cs */
+        var hd = Cols(b, 6); Fix(Ux.Caps(hd, "", 9, Ux.Faint, 0.14f), 18); Ux.Caps(hd, "Contacts", 9, Ux.Faint, 0.14f).SizeFlagsHorizontal = SizeFlags.ExpandFill; Fix(Ux.Caps(hd, "Distance", 9, Ux.Faint, 0.14f), 150); hd.AddChild(new Control { CustomMinimumSize = new(118, 0) });
+        var list = HubBits.Scroll(b, 6, true); if (near.Count == 0) Ux.Text(list, m == ScanMode.Dark ? "The sensors have no power." : "Nothing in range.", 16, Ux.Muted);
         foreach (var c in near)
         {
-            var r = Row(); L(r, c.Name, c.Kind is "distress" or "hostile" ? Red : c.Kind is "find" or "wanted" ? Amber : c.Kind == "police" ? Violet : Ink, 15, true); L(r, KindName(c.Kind), Dim, 14, false, 130); Num(r, Dist(c.Dist), 130, Ink, 15); Num(r, Math.Abs(c.Closing) < 1 || c.Dist > 1e8 ? "" : c.Closing > 0 ? $"closing {c.Closing:0} m/s" : $"opening {-c.Closing:0} m/s", 190, Dim, 13);
-            string id = c.Kind == "distress" ? W.Finds.FirstOrDefault(f => f.Ship == c.Id)?.Id ?? "" : c.Id; bool on = may && targets.Contains(id); B(r, s.Target == id && id != "" ? "Targeted" : "Target", () => M.Send(new CShip("target", 0, id)), on && s.Target != id, 110); if (s.Armed) Gunnery(r, s, c, may);   /* client/src/UiArms.cs */ DemandButton(r, s, c, may);   /* client/src/UiHails.cs */
+            string id = Id(c); bool on = s.Target == id && id != ""; var col = SensorPlot.Of(c.Kind); var card = TermBits.Card(list, on ? TermBits.Look.Picked : TermBits.Look.Faint, null, new(14, 9)); var r = Ux.Row(card, 12);
+            var k = c.Kind; r.AddChild(new Drawn { CustomMinimumSize = new(12, 12), SizeFlagsVertical = SizeFlags.ShrinkCenter, D = d => SensorPlot.Mark(d, new(6, 6), k, col, 10) });
+            var nv = Ux.Col(r, 0); nv.SizeFlagsHorizontal = SizeFlags.ExpandFill; Ux.Text(nv, c.Name, 17, k is "station" ? Ux.Strong : k is "field" or "wreck" ? Ux.Sub : col, 600);
+            Ux.Text(nv, KindName(k) + (Math.Abs(c.Closing) < 1 || c.Dist > 1e8 ? "" : c.Closing > 0 ? $", closing {c.Closing:0} m/s" : $", opening {-c.Closing:0} m/s"), 13, Ux.Muted);
+            var dl = Ux.Text(r, Dist(c.Dist), 17, Ux.Body); dl.HorizontalAlignment = HorizontalAlignment.Right; dl.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            var bt = Ux.Btn(r, on ? "Targeted" : "Target", on ? Ux.Kind.Ghost : Ux.Kind.Secondary, () => M.Send(new CShip("target", 0, id)), may && targets.Contains(id) && !on, 10, new(14, 8)); bt.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            if (s.Armed) Gunnery(r, s, c, may); DemandButton(r, s, c, may);   /* client/src/UiArms.cs, client/src/UiHails.cs */
         }
-        if (s.Armed && may) GunneryFoot(s);
-        B((Container)_foot, "Trade planning", Trades, true, 180); B((Container)_foot, "Leave the station", Close, true, 190);
-    }, () => { var s = Aboard; return s == null ? "-" : $"{(int)W.Now}|{W.ScanOf(s)}|{s.Target}|{s.ScanBody}|{s.Lock}|{s.Turret}|{ShipView.HailOn(W, s)?.Id}|{s.Stance}|{s.Due > 0}|{W.Bounties.Count}"; });
+        if (s.Armed && may) { _body = b; try { GunneryFoot(s); } finally { _body = keep; } }
+        if (OwnerOf(s) is { } owner && owner.Surveys.FirstOrDefault(x => x.Star == s.SysId) is { } v)
+        {
+            var card = TermBits.Card(b, TermBits.Look.Faint, null, new(16, 12)); var col = Ux.Col(card, 8); var r = Ux.Row(col, 14); Ux.Caps(r, "Survey of this system", 9, Ux.Muted, 0.16f).SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            static string N(int n, string w) => $"{n} {w}{(n == 1 ? "" : "s")}"; Ux.Text(r, $"{N(v.Seen.Count, "world")} scanned · {v.Detail.Count} in detail · {v.Landed.Count} landed · {N(v.Caches, "cache")}", 14, Ux.Body).SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            Ux.Text(r, Cr(W.SurveyValue(v)), 16, Ux.Amber, 600);
+            if (s.ScanBody >= 0 && s.ScanBody < W.Sys.Bodies.Count)
+            {
+                var sr = Ux.Row(col, 14); Ux.Caps(sr, "Detail scan · " + W.Sys.Bodies[s.ScanBody].Name, 9, SensorPlot.Green, 0.16f).SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                sr.AddChild(new Drawn { CustomMinimumSize = new(0, 10), SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ShrinkCenter, Live = true, D = d => { var q = Aboard; if (q == null) return; float t = (float)Math.Clamp(q.ScanT / (World.DetailTime * (W.ScanOf(q) == ScanMode.Crew ? 1 : 1.5)), 0, 1); d.DrawRect(new(0, 0, d.Size.X - 48, 6), new("1c2430")); d.DrawRect(new(0, 0, (d.Size.X - 48) * t, 6), SensorPlot.Green); d.DrawString(Ux.Reg, new(d.Size.X - 40, 8), $"{t * 100:0}%", HorizontalAlignment.Left, -1, 14, SensorPlot.Green); } });
+            }
+            else if (World.Active(m)) Ux.Text(col, "No world scanned is near enough for a detail scan.", 13, Ux.Faint);
+        }
+    }, () => { var s = Aboard; return s == null ? "-" : $"{(int)(W.Now / 2)}|{W.ScanOf(s)}|{s.Target}|{s.ScanBody}|{s.Lock}|{s.Turret}|{ShipView.HailOn(W, s)?.Id}|{s.Stance}|{s.Due > 0}|{W.Bounties.Count}|{(Aboard is { } q ? string.Join(",", W.Contacts(q).Select(c => c.Id)) : "")}"; },
+    top: h => { var s = Aboard; var m = s == null ? ScanMode.Dark : W.ScanOf(s); Ux.Caps(h, ModeWord(m), 20, World.Active(m) ? SensorPlot.Green : m == ScanMode.Passive ? SensorPlot.Cyan : Ux.Bad, 0.1f); Ux.Caps(h, $"Gain {World.Gain(m):0.00}", 16, Ux.Strong, 0.1f); }, brand: "", money: false, sub: Aboard?.Name ?? "");
     Player? OwnerOf(Ship s) => W.Who(s.Owner);
     static string KindName(string k) => k switch { "distress" => "distress call", "find" => "signal", "ship" => "ship", "hostile" => "hostile ship", "wanted" => "wanted ship", "police" => "patrol", "station" => "station", "wreck" => "wreck", "field" => "rock field", _ => k };
     static string Dist(double d) => d < 10000 ? $"{d:0} m" : d < 1e7 ? $"{d / 1000:0.0} km" : d < 2e9 ? $"{d / 1e6:0.0} thousand km" : $"{d / StarSystem.AU:0.00} AU";

@@ -17,7 +17,7 @@ public partial class Pistol : Node3D
     Node3D _m = null!, _slide = null!, _mag = null!, _left = null!; Vector3 _magAt, _leftAt; Label3D _count = null!; OmniLight3D? _light; MeshInstance3D _flash = null!;
     /// <summary>A damped spring, stepped in pieces of at most 1/240 s so a long frame cannot throw it off.</summary>
     public struct Spring { public Vector3 X, V; public void Step(Vector3 to, float k, float damp, float dt) { dt = Mathf.Min(dt, 0.1f); float c = 2 * damp * Mathf.Sqrt(k); while (dt > 0) { float h = Mathf.Min(dt, 1 / 240f); V += ((to - X) * k - V * c) * h; X += V * h; dt -= h; } } }
-    Spring _pos, _rot; float _up, _t, _flashT = 9, _slideT = 9, _rt = -1; int _shown = -1; bool _air, _grav; float _clear = 9; Basis _last = Basis.Identity; Vector3 _down = Vector3.Down;
+    Spring _pos, _rot; float _up, _t, _step, _flashT = 9, _slideT = 9, _rt = -1; int _shown = -1; bool _air, _grav; float _clear = 9; Basis _last = Basis.Identity; Vector3 _down = Vector3.Down;
     readonly List<(Node3D n, Vector3 v, Vector3 w, float t)> _cases = new(); readonly List<(string cue, float t)> _later = new(); readonly HashSet<string> _done = new();
     static StandardMaterial3D? _brass, _star;
     public override void _Ready()
@@ -55,7 +55,7 @@ public partial class Pistol : Node3D
         // the head turns, the gun follows a moment later
         var cam = GetParent<Node3D>().GlobalBasis.Orthonormalized(); var d = (_last.Inverse() * cam).GetEuler(); _last = cam; var turn = dt > 0 ? new Vector3(d.X, d.Y, 0) / dt : Vector3.Zero;
         var lag = new Vector3(Mathf.Clamp(-turn.X * 0.012f, -0.09f, 0.09f), Mathf.Clamp(-turn.Y * 0.014f, -0.11f, 0.11f), Mathf.Clamp(-turn.Y * 0.01f, -0.08f, 0.08f));
-        float sp = (float)p.Vel.Length, walk = p.Walking ? Mathf.Min(1, sp / 2.2f) : 0, b = _t * (5.5f + sp * 0.8f);
+        float sp = (float)p.Vel.Length, walk = p.Walking ? Mathf.Min(1, sp / 2.2f) : 0; _step = Mathf.PosMod(_step + dt * (5.5f + sp * 0.8f), Mathf.Tau * 2); float b = _step;   /* the stride's phase gathered a frame at a time: time since starting times the speed would leap with every change of speed */
         var bob = new Vector3(Mathf.Sin(b) * 0.009f, -Mathf.Abs(Mathf.Cos(b)) * 0.007f, 0) * walk + new Vector3(Mathf.Sin(_t * 0.9f) * 0.002f, Mathf.Sin(_t * 1.6f) * 0.0018f, 0) + (p.Walking ? Vector3.Zero : new Vector3(Mathf.Sin(_t * 0.43f), Mathf.Sin(_t * 0.31f + 1), 0) * 0.006f);
         Reload(dt, p, out var rp, out var rr);
         _pos.Step(new Vector3(-lag.Y * 0.06f, lag.X * 0.05f, 0) + rp, 380, 0.55f, dt); _rot.Step(lag + rr, 190, 0.6f, dt);

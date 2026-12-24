@@ -6,11 +6,13 @@ public partial class Ui
 {
     /// <summary>The contract shown in detail: its id, or "loan".</summary>
     string _pick = "";
+    /// <summary>The contract the HUD shows in short, picked with Track on HUD; empty for none.</summary>
+    public string HudJob = "";
     const string Teal = "6fd0c0";
     /// <summary>A kind of job, as one word over its title.</summary>
     static string KindWord(Contract c) => c.Kind switch { "salvage" => "Recovery", "haul" or "freight" => "Haul", "supply" => "Supply", "survey" => "Survey", "explore" => "Exploration", "patrol" => "Patrol", "clear" => "Bounty", "assay" => "Assay", "stake" => "Claim", "courier" => "Courier", "pickup" => "Pickup", "passage" => "Passage", "return" => "Return", "rover" => "Rover hire", _ => c.Kind.Length > 0 ? char.ToUpper(c.Kind[0]) + c.Kind[1..] : "Contract" };
     /// <summary>A contract's title without where it goes (that is said once, under it) and without its client (whose logo is beside it): "Haul 14 spirits".</summary>
-    string ShortTitle(Contract c)
+    public string ShortTitle(Contract c)
     {
         var t = c.Title; int colon = t.IndexOf(": "); if (colon > 0 && t.StartsWith("For ")) { t = t[(colon + 2)..]; t = char.ToUpper(t[0]) + t[1..]; colon = t.IndexOf(": "); }
         int from = colon > 0 ? colon + 2 : 0, cut = t.Length; foreach (var w in new[] { " to ", " from ", " at ", " in ", ", ", " down to ", " up to " }) { int k = t.IndexOf(w, from, StringComparison.Ordinal); if (k > 0 && k < cut) cut = k; }
@@ -62,6 +64,7 @@ public partial class Ui
         var way = Ux.Col(b, 8); var line = Ux.Row(way, 12); Ux.Text(line, here != null ? W.NameOf(here) : ship != null && W.RoomOf(P).ship == ship && ship.Dock == DockState.Docked ? W.NameOf(ship.DockedAt) : W.StarOf(W.SysHere).Name, 16, Ux.Strong, 600);
         int dots = far?.n ?? 0; line.AddChild(new Drawn { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new(40, 12), SizeFlagsVertical = SizeFlags.ShrinkCenter, D = d => { float w = d.Size.X, y = d.Size.Y / 2; d.DrawLine(new(0, y), new(w, y), Ux.Amber, 1); for (int i = 1; i <= dots; i++) { float x = w * i / (dots + 1); var q = new[] { new Vector2(x, y - 7), new(x + 7, y), new(x, y + 7), new(x - 7, y), new(x, y - 7) }; d.DrawColoredPolygon(q[..4], Ux.Seg); d.DrawPolyline(q, Ux.Amber, 2, true); } } });
         Ux.Text(line, W.NameOf(next), 16, Ux.Strong, 600);
+        if (next != c.To && c.To != "") Ux.Text(way, $"Then hand in at {W.NameOf(c.To)}", 15, Ux.Info);   /* the second leg, so where the job came from is never lost */
         Ux.Text(way, far is { } f ? (f.n > 0 ? $"{f.n} jump{(f.n == 1 ? "" : "s")} · {f.ly:0.0} ly · {f.fuel:0} fuel" : $"{W.StarOf(c.FarSys).Name} · {f.ly:0.0} ly · beyond your ship's reach") : ship == null ? "this system" : $"this system · {Ux.Dist((W.PosOf(next) - ship.Pos).Length)}", 15, Ux.Muted);
         var tb = Ux.Col(b, 12); var tiles = new GridContainer { Columns = 4 }; tiles.AddThemeConstantOverride("h_separation", 10); tb.AddChild(tiles); double left = c.Expires - W.Now;
         string cargo = c.Kind == "salvage" ? "1 unit" : c.Good != "" && c.Qty > 0 && c.Kind is not ("assay" or "survey") ? $"{c.Qty} unit{(c.Qty == 1 ? "" : "s")}" : c.Kind == "passage" ? $"{c.Qty} aboard" : "—";
@@ -70,7 +73,7 @@ public partial class Ui
         Ux.Bar(tb, () => M.W == null || !P.Jobs.Contains(c) ? 0 : (float)Progress(c), 4); b.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
         var acts = Ux.Row(b, 12); bool farGo = far != null; bool set = farGo ? ship?.JumpDest == c.FarSys : ship?.Target == next; var pad = new Vector2(24, 16);
         var go = Ux.Btn(acts, set ? "Course set" : "Set course", Ux.Kind.Primary, () => M.Send(farGo ? new CShip("course", 0, c.FarSys) : new CShip("target", 0, next)), reach && !set && here != next && (farGo || c.Kind != "explore"), 12, pad); go.CustomMinimumSize = new(0, 50);
-        bool tracked = c.Good != "" && P.Tracked.Contains(c.Good); var tr = Ux.Btn(acts, "Track on HUD", Ux.Kind.Secondary, () => M.Send(new CItem("track", c.Good)), c.Good != "" && Items.Has(c.Good), 12, pad); tr.CustomMinimumSize = new(0, 50); if (tracked) foreach (var s in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" }) tr.AddThemeColorOverride(s, Ux.Light);
+        bool tracked = HudJob == c.Id; var tr = Ux.Btn(acts, tracked ? "On HUD" : "Track on HUD", Ux.Kind.Secondary, () => { HudJob = tracked ? "" : c.Id; Contracts(); }, true, 12, pad);   /* one contract shown on the HUD, in short (client/src/HudLook.cs) */ tr.CustomMinimumSize = new(0, 50); if (tracked) foreach (var s in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color" }) tr.AddThemeColorOverride(s, Ux.Light);
         Ux.Spring(acts); var (cost, back) = W.QuitCost(P, c);
         Ux.Btn(acts, "Abandon", Ux.Kind.Danger, () => Confirm("Abandon this contract?", back ? $"The cargo goes back to {c.Client}. They charge {Cr(cost)}." : c.Kind == "haul" ? $"You pay {Cr(cost)} for the cargo and keep it. Back at {W.FarName(c.From)} they would take it back for a small fee." : $"{c.Client} charges {Cr(cost)}.", () => { M.Send(new CTrade("quit", c.Id)); Contracts(); }, Contracts), true, 12, pad).CustomMinimumSize = new(0, 50);
     }
