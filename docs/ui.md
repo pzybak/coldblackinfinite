@@ -51,7 +51,7 @@ Approved 23 Dec 2026. Every new menu, window and terminal page is built from the
 | `Ux.Rise(control)` | the open transition: rises 10 px and fades in over 160 ms |
 | `Ux.Theme` | a Godot `Theme` for plain controls inside the new frames |
 
-Clicks play the window's click sound through `Ux.Clicked`; buttons take the keyboard focus when a controller is in use (`Ux.Focusing`).
+Clicks play the window's click sound through `Ux.Clicked`; buttons take the keyboard focus when a controller is in use (`Ux.Focusing`). While a controller is in use, `FocusRing.cs` draws an amber cut-corner rim round whatever has the focus, everywhere, sliding as it moves. `HubBits.Scroll(p, gap, fade: true)` lists show a thin scroll mark at the right and fade at the foot only while more lies below, and scroll to the focused row.
 
 ## The hub
 Tab opens it (`Ui.Pack()`, or `Contracts()`, `Syndicate()`... for each tab): a 1260x700 panel centred over the blurred game (`shaders/hub_back.gdshader`). Each tab is an ordinary window (`Show(id, ...)` with an id from `Ui.HubTabs`); `Show` notices the id and puts the window's page into the hub instead of its own panel, so `Refill` and the change signature work as everywhere else. Inside a tab's fill:

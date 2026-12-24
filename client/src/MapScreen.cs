@@ -17,8 +17,8 @@ public partial class MapScreen : Control
         _chrome = new MapChrome { S = this }; AddChild(_chrome); _chrome.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         Panel = new MapSide { U = U }; AddChild(Panel); Panel.AnchorLeft = Panel.AnchorRight = 1; Panel.AnchorTop = 0; Panel.AnchorBottom = 1; Panel.OffsetLeft = -Side; Panel.OffsetRight = -24; Panel.OffsetTop = 96; Panel.OffsetBottom = -56;
         _findBox = new Control { Position = new(690, 30), Size = new(300, 38), MouseFilter = MouseFilterEnum.Ignore }; AddChild(_findBox);
-        Find = new LineEdit { PlaceholderText = "Find a star", Position = new(34, 0), Size = new(260, 38) }; foreach (var s in new[] { "normal", "focus", "read_only" }) Find.AddThemeStyleboxOverride(s, new StyleBoxEmpty()); Find.AddThemeFontOverride("font", MapLook.Text); Find.AddThemeFontSizeOverride("font_size", 15); Find.AddThemeColorOverride("font_color", MapLook.Strong); Find.AddThemeColorOverride("font_placeholder_color", MapLook.Faint); Find.AddThemeColorOverride("caret_color", MapLook.Amber);
-        _findBox.AddChild(Find); Find.TextSubmitted += t => { U.MapFind(t); Find.ReleaseFocus(); }; _findBox.Draw += () => { MapLook.Panel(_findBox, new Rect2(Vector2.Zero, _findBox.Size), 10, new(0.043f, 0.063f, 0.086f, 0.9f), new(0.043f, 0.063f, 0.086f, 0.9f), MapLook.Edge); MapLook.Draw(_findBox, "search", new(19, 19), 15, MapLook.Muted, 2); };
+        Find = new LineEdit { PlaceholderText = "Find a place or star", Position = new(34, 0), Size = new(196, 38) }; foreach (var s in new[] { "normal", "focus", "read_only" }) Find.AddThemeStyleboxOverride(s, new StyleBoxEmpty()); Find.AddThemeFontOverride("font", MapLook.Text); Find.AddThemeFontSizeOverride("font_size", 15); Find.AddThemeColorOverride("font_color", MapLook.Strong); Find.AddThemeColorOverride("font_placeholder_color", MapLook.Faint); Find.AddThemeColorOverride("caret_color", MapLook.Amber);
+        _findBox.AddChild(Find); Find.TextSubmitted += t => { U.MapFind(t); _findBox.QueueRedraw(); }; Find.TextChanged += _ => { U.FindNote = ""; _findBox.QueueRedraw(); };   /* Enter again goes to the next match; Esc or a click away leaves the box */ _findBox.Draw += () => { MapLook.Panel(_findBox, new Rect2(Vector2.Zero, _findBox.Size), 10, new(0.043f, 0.063f, 0.086f, 0.9f), new(0.043f, 0.063f, 0.086f, 0.9f), MapLook.Edge); MapLook.Draw(_findBox, "search", new(19, 19), 15, MapLook.Muted, 2); if (U.FindNote != "") _findBox.DrawString(MapLook.Text, new(_findBox.Size.X - 74, 25), U.FindNote, HorizontalAlignment.Right, 62, 13, MapLook.Muted); };
     }
     /// <summary>Opens the map at a level (1 station, 2 planet, 3 system, 4 galaxy), with the short rise the menus open with.</summary>
     public void Open(int level)
@@ -32,7 +32,7 @@ public partial class MapScreen : Control
     public void Go(int level, bool fresh = false)
     {
         if (!Can(level)) return; int from = Level; Level = level; U.Current = level == 4 ? "stars" : level == 1 ? "plan" : "nav";
-        Orbit.Visible = level is 2 or 3; Stars.Visible = level == 4; Deck.Visible = level == 1; _findBox.Visible = level == 4;
+        Orbit.Visible = level is 2 or 3; Stars.Visible = level == 4; Deck.Visible = level == 1; _findBox.Visible = level >= 2;
         if (level is 2 or 3) { if (fresh || from is 1 or 4) Orbit.Start(level); else if (level == 2 && Orbit.Planet is { } b) Orbit.Planet_(b); else if (level == 3) Orbit.System_(); }
         if (level == 1) Deck.Start(); if (level == 4) U.StarsOpen();
         Panel.Dirty(); _chrome.QueueRedraw();
@@ -65,6 +65,7 @@ public partial class MapScreen : Control
         int l = key switch { Key.Key1 or Key.Kp1 => 1, Key.Key2 or Key.Kp2 => 2, Key.Key3 or Key.Kp3 => 3, Key.Key4 or Key.Kp4 => 4, _ => 0 };
         if (l > 0) { Go(l); GetViewport().SetInputAsHandled(); return; }
         if (key == Key.F) { if (Level == 4) Find.GrabFocus(); else if (Level is 2 or 3) U.MapFindYou(); GetViewport().SetInputAsHandled(); return; }
+        if (key == Key.Slash && Level >= 2) { Find.GrabFocus(); GetViewport().SetInputAsHandled(); return; }
         if (key is Key.Pageup or Key.Pagedown && Level == 1) { Deck.Floor(key == Key.Pageup ? 1 : -1); GetViewport().SetInputAsHandled(); }
     }
     public override void _Input(InputEvent e)

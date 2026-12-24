@@ -15,6 +15,8 @@ public partial class Tester
         await Perf("perf-map-settled-pan", (w, p, s) => Seat(p), () => Chart(800, M.W!.Stars.Home.Ly), i => M.Ui.MapAt += new D3(3, 0, 1.5));
         await Perf("perf-map-near-pan", (w, p, s) => Seat(p), () => Chart(60, M.W!.Stars.Home.Ly), i => M.Ui.MapAt += new D3(0.4, 0, 0.2));
         await Perf("perf-sky", (w, p, s) => { Seat(p); Out(w, s); }, null, i => { var s = M.W!.Ships[0]; s.Rot = Quat.Axis(D3.Up, 0.01) * s.Rot; });
+        await Perf("perf-flight", (w, p, s) => { Seat(p); Out(w, s); s.Throttle = 1; s.Vel = s.Rot * D3.Forward * 200; }, null, null);   /* steady flight at speed, to set against supercruise */
+        await Perf("perf-cruise", (w, p, s) => { Seat(p); var b = w.Sys.Bodies[w.Site("home/st2")!.Body]; s.Pos = w.BodyNow[b.Id] + new D3(b.R * 60, 0, 0); s.Target = "home/st2"; s.Rot = Quat.Look(w.TargetPos(s) - s.Pos, D3.Up); s.Super = Sc.On; s.ScSpeed = 4e7; s.Autopilot = 1; s.ScCharge = 1; }, null, null);
         await Perf("perf-arrive", (w, p, s) => { Seat(p); Out(w, s); s.Fuel = s.FuelMax; s.JumpDest = "s1"; w.Tick(); w.ToggleJump(s); for (int i = 0; i < 60 * (JumpDrive.Charge + JumpDrive.Transit - 1.5); i++) w.Tick(); }, null, null, 420);
     }
 

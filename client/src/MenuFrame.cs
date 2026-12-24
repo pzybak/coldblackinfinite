@@ -35,7 +35,7 @@ public partial class Ui
     Action? _esc; string _lit = "", _placed = "", _colKey = "", _colMode = ""; bool _confirmFront; double _savedAt;
     /// <summary>The pages drawn in the frame.</summary>
     static readonly HashSet<string> MenuPages = new() { "main", "pause", "options", "binds", "help", "death", "host", "hosting", "players", "playtest", "rejoining", "new", "load", "multi", "joining", "lost", "error" };
-    bool Front => M.W == null || MenuPages.Contains(Current) || Current == "confirm" && _confirmFront; bool InGame => M.W != null;
+    public bool Front => M.W == null || MenuPages.Contains(Current) || Current == "confirm" && _confirmFront; bool InGame => M.W != null;
     /// <summary>Which column shows: the title screen's, the pause menu's, the settings' categories, or the death screen.</summary>
     string Mode => Current == "confirm" && _colMode != "" ? _colMode : Current is "options" or "binds" ? "settings" : Current == "death" ? "death" : InGame ? "pause" : "title";
     /// <summary>Where the open page goes, on the 1600x900 canvas (from the mockups).</summary>

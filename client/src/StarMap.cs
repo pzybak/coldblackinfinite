@@ -19,7 +19,6 @@ public partial class Ui
     /// <summary>On coming to the galaxy level: the chart starts on the star here the first time in a system.</summary>
     public void StarsOpen() { if (MapFor != W.SysHere) { MapFor = W.SysHere; MapAt = W.StarOf(W.SysHere).Ly; MapLy = 60; } }
     /// <summary>The search box: the stars found are marked, the chart goes to the first and chooses it.</summary>
-    public void MapFind(string t) { _starFind = t; Found = t.Trim() == "" ? new() : W.Stars.Find(t, MapAt, 8); if (Found.Count > 0) { Look(Found[0], Math.Min(MapLy, 80)); StarSel = Found[0].Id; } else if (t.Trim() != "") M.Hud.Msg($"No star called \"{t}\" on the chart"); Chart().Moved(); MapS.Panel.Dirty(); }
 
     string StarsSig() { var sh = W.Mine(P); return StarSel + "|" + sh?.JumpDest + (int)(sh?.Fuel ?? 0) + W.SysHere + (int)(sh is { } s ? JumpDrive.Mass(s) : 0) + sh?.JumpFewest + Plans.Version + _setOnPlan + (Plans.Busy ? "busy" : ""); }
     /// <summary>A date on the calendar, for first surveys.</summary>

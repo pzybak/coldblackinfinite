@@ -7,5 +7,5 @@ public partial class RadioOver : Control
     public Main M = null!;
     public override void _Ready() { SetAnchorsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; }
     public override void _Process(double dt) { Position = Vector2.Zero; Size = GetViewportRect().Size; QueueRedraw(); }
-    public override void _Draw() { if (M.W != null && M.Ui.Open && !M.Ui.MapOpen && M.Hud.RadioShown) M.Hud.RadioBox(this, Size.X, Size.Y - 14); }
+    public override void _Draw() { if (M.W != null && M.Ui.Open && !M.Ui.MapOpen && !M.Ui.Front && M.Hud.RadioShown) M.Hud.RadioBox(this, Size.X, Size.Y - 14); }
 }

@@ -42,7 +42,7 @@ public partial class ShipView
 
     void SyncCockpit(World w, float dt)
     {
-        _w = w; bool on = S.D("flight").Powered, sens = S.D("sensors").Powered; _screens[0].Power(sens ? 1 : 0); _screens[1].Power(S.BusUp ? 1 : 0); _screens[2].Power(on ? 1 : 0); _screens[3].Power(sens ? 1 : 0); _glass.Power(on && S.Dock == DockState.Free && Manned ? 1 : 0);   /* a collimated display: it lines up only from the seat, so it shows only to whoever sits there */ _lampsRow.Power(S.BusUp ? 1 : 0.15f);
+        _w = w; bool on = S.D("flight").Powered, sens = S.D("sensors").Powered; _screens[0].Power(sens ? 1 : 0); _screens[1].Power(S.BusUp ? 1 : 0); _screens[2].Power(on ? 1 : 0); _screens[3].Power(sens ? 1 : 0); _glass.Power(on && S.Dock == DockState.Free ? 1 : 0);   /* lined up for the seat, but shown to everyone in the cabin (asked for in the 23 December playtest) */ _lampsRow.Power(S.BusUp ? 1 : 0.15f);
         bool near = Manned || GetViewport().GetCamera3D() is { } c && (K(0).GlobalTransform * PilotEye - c.GlobalPosition).Length() < 9; if (!near) return; _frame++; _glass.Refresh(); int q = _frame % 5; if (q < 4) _screens[q].Refresh(); else if (q == 4) _lampsRow.Refresh(); SyncSensors(q);
         double th = S.Autopilot > 0 ? Math.Min(1, (S.Vel - S.RefVel).Length / S.H.Cap) : S.Throttle; Turn(_leverN, new(Mathf.LerpAngle(_leverN.Rotation.X, (float)(0.5 - th * 1.1), Mathf.Min(1, dt * 10)), 0, 0)); Turn(_stickN, new(Stick.Y * 0.3f, 0, -Stick.X * 0.3f));
     }

@@ -25,6 +25,8 @@ public partial class Tester
         }
         static void Aboard(World w, Player p, Ship s) { Docked(w, s, p); Stand(p, 42.2, -10.3); }
         await Shot("menu-pause", Aboard, 20, 7, () => M.Ui.Pause());
+        await Shot("menu-pause-pad", Aboard, 20, 7, () => { Pad.On = true; M.Ui.Pause(); });   /* the focus ring a controller sees */
+        Pad.On = false;
         for (int i = 0; i < 4; i++) { int k = i; await Shot("menu-settings-" + new[] { "graphics", "audio", "controls", "gameplay" }[i], Aboard, 20, 7, () => { M.Ui.Pause(); M.Ui.MenuGo("settings" + k); }); }
         await Shot("menu-controls", Aboard, 20, 7, () => { M.Ui.Pause(); M.Ui.MenuGo("help"); });
         await Shot("menu-host", Aboard, 20, 7, () => { M.Ui.Pause(); M.Ui.MenuGo("host"); });

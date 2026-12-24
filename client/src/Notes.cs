@@ -32,11 +32,18 @@ public partial class Ui
     });
     /// <summary>Puts the player into a scenario, its task on the screen.</summary>
     void Try(World.Playtest t) { Current = ""; _panel.Visible = false; Close(); Trying = t.Id; M.Send(new CCheat("test " + t.Id)); if (t.Id is "drill" or "extractor" or "harvest" or "salvage") M.Lamp(true); M.Hud.Task(t.Title, t.Look); }
+    /// <summary>What the last frame cost: GPU and CPU time, draw calls, triangles, the picture settings and the window's size, for a note about a slow frame.</summary>
+    string Cost()
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture; var vp = GetViewport(); var r = vp.GetViewportRid(); var st = M.Set;
+        return string.Format(c, "GPU {0:0.0} ms, CPU {1:0.0} ms, {2} draw calls, {3:0.0}k triangles, detail {4}, 3D scale {5:0.00}, {6}x{7}", RenderingServer.ViewportGetMeasuredRenderTimeGpu(r), RenderingServer.ViewportGetMeasuredRenderTimeCpu(r) + RenderingServer.GetFrameSetupTimeCpu(),
+            RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame), RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame) / 1000.0, st.Detail, st.Scale, DisplayServer.WindowGetSize().X, DisplayServer.WindowGetSize().Y);
+    }
     /// <summary>Takes the picture first, then asks what is the matter.</summary>
     public void TakeNote()
     {
         _pic = GetViewport().GetTexture().GetImage(); var (s, room) = W.RoomOf(P); var at = W.Site(P.Frame)?.Name ?? s?.Name ?? P.Frame; var c = System.Globalization.CultureInfo.InvariantCulture; string N(D3 v) => string.Format(c, "{0:0.00}, {1:0.00}, {2:0.00}", v.X, v.Y, v.Z);
-        _facts = $"{at}{(s != null && room >= 0 ? $", {s.Def.Rooms[room].Name}" : "")}. Frame {P.Frame}, position {N(P.Pos)}, looking {N(P.View * D3.Forward)}. Seed {W.Seed}, time {W.Now.ToString("0", c)} s, {Engine.GetFramesPerSecond():0} frames per second{(Trying != "" ? $", test {Trying}" : "")}{(M.Join?.R is { } r ? $", {r.Ping} ms, {r.Corrections} corrections in {r.Poses}" : "")}{(M.Shared ? $", {W.People.Count()} players" : "")}";
+        _facts = $"{at}{(s != null && room >= 0 ? $", {s.Def.Rooms[room].Name}" : "")}. Frame {P.Frame}, position {N(P.Pos)}, looking {N(P.View * D3.Forward)}. Seed {W.Seed}, time {W.Now.ToString("0", c)} s, {Engine.GetFramesPerSecond():0} frames per second ({Cost()}){(Trying != "" ? $", test {Trying}" : "")}{(M.Join?.R is { } r ? $", {r.Ping} ms, {r.Corrections} corrections in {r.Poses}" : "")}{(M.Shared ? $", {W.People.Count()} players" : "")}";
         _noteText = ""; M.Paused = true; Show("jot", "Note", 760, 330, () =>
         {
             Ux.Text(_body, at + ". The picture is already taken.", Ux.Sz.Note, Ux.Muted); Ux.Space(_body, 4);

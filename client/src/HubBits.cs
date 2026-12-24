@@ -74,8 +74,11 @@ public static class HubBits
         Container at = p; if (fade) { at = new MarginContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; p.AddChild(at); }
         var sc = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled }; at.AddChild(sc);
         var v = Ux.Col(sc, gap); v.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; if (!fade) return v;
-        sc.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever;   /* a long list fades out at its foot instead of showing a bar; the wheel scrolls it */
-        at.AddChild(new Drawn { MouseFilter = Control.MouseFilterEnum.Ignore, D = d => { if (v.Size.Y <= sc.Size.Y + 1) return; float h = Mathf.Min(80, d.Size.Y * 0.25f); for (int i = 0; i < 16; i++) d.DrawRect(new(0, d.Size.Y - h + h * i / 16f, d.Size.X, h / 16f + 0.5f), Ux.A(Ux.Bottom, 0.9f * (i + 1) / 16f)); }, Live = true });
+        sc.VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever; sc.FollowFocus = true;   /* a long list shows a thin mark at its right and fades only while more lies below; the wheel, or the focus, scrolls it */
+        at.AddChild(new Drawn { MouseFilter = Control.MouseFilterEnum.Ignore, D = d => { float over = v.Size.Y - sc.Size.Y; if (over <= 1) return; float y = sc.ScrollVertical, left = over - y, H = d.Size.Y;
+            float th = Mathf.Max(24, H * H / v.Size.Y); d.DrawRect(new(d.Size.X - 2, 0, 2, H), Ux.A(Ux.Line, 0.6f)); d.DrawRect(new(d.Size.X - 2, (H - th) * Mathf.Clamp(y / over, 0, 1), 2, th), Ux.A(Ux.Amber, 0.7f));
+            if (left > 1) { float h = Mathf.Min(28, left); for (int i = 0; i < 8; i++) d.DrawRect(new(0, H - h + h * i / 8f, d.Size.X - 6, h / 8f + 0.5f), Ux.A(Ux.Bottom, 0.75f * (i + 1) / 8f)); }
+            if (y > 1) { float h = Mathf.Min(16, y); for (int i = 0; i < 6; i++) d.DrawRect(new(0, h * i / 6f, d.Size.X - 6, h / 6f + 0.5f), Ux.A(Ux.Bottom, 0.6f * (6 - i) / 6f)); } }, Live = true });
         return v;
     }
     /// <summary>Room that pushes what follows to the bottom.</summary>

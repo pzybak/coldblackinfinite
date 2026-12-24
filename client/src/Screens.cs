@@ -9,7 +9,7 @@ public partial class TermDraw : Control
     public override void _Draw()
     {
         DrawRect(new Rect2(Vector2.Zero, Size), new Color(0, 0, 0)); if (T == null) return; var cells = Front ? T.Front : T.Cells;
-        for (int y = 0; y < Terminal.H; y++) for (int x = 0; x < Terminal.W; x++) { var c = cells[y * Terminal.W + x]; int ch = c & 255; if (ch <= 32 || ch > 126) continue; DrawString(Mono, new(x * CW, y * CH + 15), ((char)ch).ToString(), HorizontalAlignment.Left, -1, 16, Pal[c >> 8 & 7]); }
+        for (int y = 0; y < Terminal.H; y++) for (int x = 0; x < Terminal.W; x++) { var c = cells[y * Terminal.W + x]; int ch = c & 255; if (ch <= 32 || ch > 126) continue; DrawString(Mono, new(x * CW, y * CH + 15), ((char)ch).ToString(), HorizontalAlignment.Left, -1, 18, Pal[c >> 8 & 7]); }
         if (Cursor && !Front) DrawRect(new Rect2(T.X * CW, T.Y * CH + 3, CW, CH - 4), new Color(Pal[0], 0.7f));
     }
     /// <summary>Draws this terminal from now on (null: a dark screen), redrawn at once if it is another.</summary>

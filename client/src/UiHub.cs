@@ -41,6 +41,8 @@ public partial class Ui
         }
         _hubNav.AddChild(new Control { CustomMinimumSize = new(8, 0) }); Cap(Pad.On ? Pad.Trig(true) : "E");
     }
+    /// <summary>The tab the hub was last open on, which Tab opens again.</summary>
+    public string HubLast = "pack";
     /// <summary>Opens a tab of the hub.</summary>
     public void HubGo(string id)
     {
@@ -59,7 +61,7 @@ public partial class Ui
     /// <summary>Puts the window's panel into the hub (or takes it back out), and opens the hub with its transition.</summary>
     void HubPlace()
     {
-        bool on = InHub, was = _hub.Visible; _hub.Visible = on; if (!on) { _panel.RemoveThemeStyleboxOverride("panel"); _body.SizeFlagsVertical = SizeFlags.Fill; return; }
+        bool on = InHub, was = _hub.Visible; _hub.Visible = on; if (on) HubLast = Current; if (!on) { _panel.RemoveThemeStyleboxOverride("panel"); _body.SizeFlagsVertical = SizeFlags.Fill; return; }
         if (_panel.GetParent() != _hubContent) _panel.Reparent(_hubContent, false); _panel.AddThemeStyleboxOverride("panel", new StyleBoxEmpty()); _panel.Theme = Ux.Theme; _body.SizeFlagsVertical = SizeFlags.ExpandFill; M.Hud.Visible = false; HubNav(); HubTop();
         _hubFrame.Position = (Size - Ux.HubSize) / 2; if (!was) { Ux.Rise(_hubFrame); if (Ux.Instant) _hubMat.SetShaderParameter("fade", 1f); else { _hubMat.SetShaderParameter("fade", 0f); var t = CreateTween(); t.TweenMethod(Callable.From<float>(f => _hubMat.SetShaderParameter("fade", f)), 0f, 1f, Ux.OpenTime); } }
     }

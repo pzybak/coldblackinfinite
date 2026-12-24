@@ -56,6 +56,7 @@ public partial class Tester
         // the contracts terminal
         static void Board_(World w, Ship s, Player p) { Docked(w, s, p); Stand(p, 42.2, -10.3); p.Credits = 12480; w.Rules.Protect = Protection.PvP; }
         await Shot("term-work", (w, p, s) => { Board_(w, s, p); s.Cargo.Clear(); foreach (var c in w.Econ.St("home/st0").Board.Where(c => c.Kind != "haul").Take(2).ToList()) w.Submit(p.Id, new CTrade("accept", c.Id)); }, 20, 7, () => { M.Ui._work = ""; M.Ui.Service("board", 0); });
+        await Shot("term-work-pad", (w, p, s) => { Board_(w, s, p); }, 20, 7, () => { Pad.On = true; M.Ui._work = ""; M.Ui.Service("board", 0); }); Pad.On = false;
         await Shot("term-work-handin", (w, p, s) => { Board_(w, s, p); s.Cargo.Clear(); p.Jobs.Add(new Contract { Id = "home/cx1", Kind = "supply", Client = w.Site("home/st0")!.Companies.First(), From = "home/st0", To = "home/st0", Good = "steel", Qty = 20, Pay = 1250, Expires = w.Now + 8 * 3600, Title = "Deliver 20 steel" }); s.Cargo["steel"] = 20; }, 20, 7, () => M.Ui.Service("board", 0));
         static void Wanted(World w, Player p)
         {   // a warrant seen at a star nearby, a private bounty, a warrant not seen lately; two kills to collect

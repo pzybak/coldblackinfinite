@@ -24,7 +24,7 @@ void fragment() {
 	} else if (use_map) {
 		float u1 = atan(p.x, p.z) / 6.2831853 + 0.5, u2 = fract(u1 + 0.5) - 0.5; vec2 uv = vec2(u1, acos(clamp(p.y, -1.0, 1.0)) / 3.14159265); vec2 gx = vec2(abs(dFdx(u1)) < abs(dFdx(u2)) ? dFdx(u1) : dFdx(u2), dFdx(uv.y)), gy = vec2(abs(dFdy(u1)) < abs(dFdy(u2)) ? dFdy(u1) : dFdy(u2), dFdy(uv.y));   /* the smaller of the two longitudes' steps, so the seam does not pick the smallest mip */
 		vec4 mt = textureGrad(albedo_map, uv, gx, gy); col = mt.rgb; if (kind == 3) { spec = smoothstep(0.502, 0.495, mt.a); col = mix(col, mix(col * 0.5, vec3(0.010, 0.040, 0.062), 1.0 - exp(-max(0.5 - mt.a, 0.0) * 70.0)), spec); } n = normalize(transpose(spin) * (textureGrad(normal_map, uv, gx, gy).rgb * 2.0 - 1.0));
-		if (cover > 0.0) { float cv = cl_cover(p, seed, cover, hours, radius, length(fwidth(p)) * radius * 0.7) * (1.0 - air_drawn); col = mix(col, vec3(0.3), cv * 0.9); n = normalize(mix(n, normalize(wn), cv)); spec *= 1.0 - cv; }
+		if (cover > 0.0) { float cv = cl_cover(p, seed, cover, hours, radius, length(fwidth(p)) * radius * 0.7) * (1.0 - air_drawn); col = mix(col, vec3(0.62), cv * 0.9);   /* nearer the drawn air's white clouds, which take over from 40 radii */ n = normalize(mix(n, normalize(wn), cv)); spec *= 1.0 - cv; }
 	} else {
 		float h = terrain(p); const float e = 0.012; vec3 tx = normalize(cross(p, vec3(0.1, 1.0, 0.2))), ty = cross(p, tx); vec3 g = tx * (terrain(p + tx * e) - h) + ty * (terrain(p + ty * e) - h);
 		float crater = 0.0; if (atmo < 0.1) { vec3 q = p * 9.0 + seed; vec3 i = floor(q); float dd = length(fract(q) - 0.5 - (vec3(h31(i), h31(i + 5.0), h31(i + 9.0)) - 0.5) * 0.3); crater = smoothstep(0.34, 0.3, dd) * 0.25 - smoothstep(0.05, 0.0, abs(dd - 0.33)) * 0.3; }

@@ -8,7 +8,7 @@ public partial class Ui
     /// <summary>The survey chosen, and the boxes the player has ticked or cleared (a survey nobody has charted starts ticked, one charted by somebody else clear).</summary>
     internal string _survey = ""; internal readonly Dictionary<string, bool> _sell = new();
 
-    public void GuildDesk() => Term("guild", "Cartographers' guild", () =>
+    public void GuildDesk() => Term("guild", "Contracts", () =>   /* the contracts terminal's title on every tab, so the tabs never move */
     {
         var vs = P.Surveys.Where(v => W.Stars.Get(v.Star) != null).OrderByDescending(W.SurveyValue).ToList(); if (vs.All(v => v.Star != _survey)) _survey = vs.FirstOrDefault()?.Star ?? "";
         bool Taken(Survey v) => W.Discovered.ContainsKey(v.Star); bool Ticked(Survey v) => _sell.TryGetValue(v.Star, out var t) ? t : !Taken(v);
