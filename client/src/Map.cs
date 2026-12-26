@@ -42,14 +42,18 @@ public partial class MapView : Control
     public Body? Focus { get { if (Sys.BodyAt(Follow) is { Kind: not BodyKind.Star } b) return b; if (W.Site(Follow) is { Body: > 0 } s) return Sys.Bodies[s.Body]; if (W.PlaceOf(Follow) is { } pl) return Sys.Bodies[pl.Body]; return null; } }
     /// <summary>How far the view has come down from above the ecliptic toward the side of the globe it is closing on: 0 far out, 1 at the globe.</summary>
     public double Near_ { get { if (Focus is not { } b) return 0; double k = b.R / Mpp; return Math.Clamp(Math.Log(k / 15) / Math.Log(10), 0, 1) is var t ? t * t * (3 - 2 * t) : 0; } }
-    /// <summary>The level this view counts as: the planet, or the system.</summary>
-    public int Level => Focus is { } b && (b.R / Mpp > 40 || Mpp * Math.Min(Size.X - MapScreen.Side, Size.Y) < Span(b) * 3) ? 2 : 3;
+    /// <summary>The level this view counts as: a moon (5) when the view is on one and its globe is large, else the planet (2), or the system (3).</summary>
+    public int Level => Focus is { Parent: > 0 } m && m.R / Mpp > 20 ? 5 : Focus is { } b && (b.R / Mpp > 40 || Mpp * Math.Min(Size.X - MapScreen.Side, Size.Y) < Span(b) * 3) ? 2 : 3;
     /// <summary>How far a planet's own system reaches from it: its moons and the stations round it (for a moon, its planet's), or ten of its radii if it has none.</summary>
     double Span(Body b) { var p = b.Parent > 0 ? Sys.Bodies[b.Parent] : b; double far = p.R * 1.25; foreach (var m in Sys.Bodies) if (m.Parent == p.Id) far = Math.Max(far, (W.BodyNow[m.Id] - W.BodyNow[p.Id]).Length + m.R); foreach (var x in Sys.Sites) if (x.Body == p.Id && x.Ground == "") far = Math.Max(far, (W.SiteNow[x.Id].pos - W.BodyNow[p.Id]).Length); return far; }
-    /// <summary>The view of a moon's planet with all that goes round it, the moon picked out.</summary>
-    void Round(Body moon) { var p = Sys.Bodies[moon.Parent]; Follow = Sys.Ref(p); Off = D3.Zero; Mpp = _goMpp = Span(moon) * 1.1 / (Math.Min(Size.X - MapScreen.Side, Size.Y) * 0.5); U.Sel = Sys.Ref(moon); }
-    /// <summary>The planet the level bar names: the one in view, or the one nearest the ship.</summary>
-    public Body? Planet => Focus ?? (Ship_() is { } s ? Nearest(s.Pos) : null);
+    /// <summary>The world in view, or else the one nearest the ship.</summary>
+    Body? Here => Focus ?? (Ship_() is { } s ? Nearest(s.Pos) : null);
+    /// <summary>The planet the level bar names: the one in view or nearest the ship, or the planet of the moon that is.</summary>
+    public Body? Planet => Here is { Parent: > 0 } m ? Sys.Bodies[m.Parent] : Here;
+    /// <summary>The moon the level bar's MOON names: the one in view, else the one the ship is by; null when neither is a moon, and the bar has no MOON then.</summary>
+    public Body? Moon => Focus is { Parent: > 0 } f ? f : Focus is null or { Parent: 0 } && Ship_() is { } s && Nearest(s.Pos) is { Parent: > 0 } n && (Focus == null || Focus.Id == n.Parent) ? n : null;
+    /// <summary>The moon level: its globe filling most of the view, centred on it, its ground places marked, turned by dragging.</summary>
+    public void Moon_(Body m) => Planet_(m);
     internal Body? Nearest(D3 p) { Body? best = null; double d = double.MaxValue; foreach (var b in Sys.Bodies) if (b.Kind != BodyKind.Star && (W.BodyNow[b.Id] - p).Length - b.R is var l && l < d && l < Math.Max(b.R * 60, b.Parent == 0 ? 0.08 * StarSystem.AU : 0)) { d = l; best = b; } return best; }
 
     // ---- the camera
@@ -77,7 +81,7 @@ public partial class MapView : Control
     public void Start(int level)
     {
         if (_for != W || _forSys != W.SysHere) Fit(); Basis();
-        if (level == 2 && (Planet ?? Sys.Bodies.FirstOrDefault(b => b.Parent == 0)) is { Parent: > 0 } moon) Round(moon);   /* by a moon: its planet and everything round it, so the stations and the other moons are in view */
+        if (level == 5 && Moon is { } moon) { Follow = Sys.Ref(moon); Off = D3.Zero; Mpp = _goMpp = moon.R / (Math.Min(Size.X - MapScreen.Side, Size.Y) * 0.4); }
         else if (level == 2 && (Planet ?? Sys.Bodies.FirstOrDefault(b => b.Parent == 0)) is { } b) { Follow = Sys.Ref(b); Off = D3.Zero; Mpp = _goMpp = b.R / (Math.Min(Size.X - MapScreen.Side, Size.Y) * 0.4); }
         else if (level == 3 && Mpp < Whole / 20) { var near = Ship_() is { } s ? Nearest(s.Pos) : null; if (near != null) { Follow = Sys.Ref(near); Off = D3.Zero; Mpp = _goMpp = Math.Max(near.R / 20, Mpp); } }
         Basis(); _dirty = true;

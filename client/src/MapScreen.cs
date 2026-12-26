@@ -27,13 +27,17 @@ public partial class MapScreen : Control
         if (Ux.Instant) { Modulate = Colors.White; Scale = Vector2.One; } else { PivotOffset = Size / 2; Modulate = new Color(1, 1, 1, 0); Scale = new Vector2(1.03f, 1.03f); var t = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process).SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out); t.TweenProperty(this, "modulate:a", 1f, Ux.OpenTime); t.TweenProperty(this, "scale", Vector2.One, Ux.OpenTime); }
     }
     /// <summary>Whether a level can be shown now: the station only aboard or docked at one with a deck plan.</summary>
-    public bool Can(int l) => l switch { 1 => U.StationHere() != null, 2 => Orbit.Planet != null || W.Sys.Bodies.Count > 1, _ => true };
+    public bool Can(int l) => l switch { 1 => U.StationHere() != null, 2 => Orbit.Planet != null || W.Sys.Bodies.Count > 1, 5 => Orbit.Moon != null, _ => true };
+    /// <summary>The levels in the bar's order: by a moon, MOON (5) comes between the station and its planet, and the number keys follow the bar.</summary>
+    public int[] Order => Can(5) ? new[] { 1, 5, 2, 3, 4 } : new[] { 1, 2, 3, 4 };
     /// <summary>Goes to a level, as the bar's buttons and the 1 to 4 keys do.</summary>
     public void Go(int level, bool fresh = false)
     {
-        if (!Can(level)) return; int from = Level; Level = level; U.Current = level == 4 ? "stars" : level == 1 ? "plan" : "nav";
+        if (fresh && level == 2 && Can(5)) level = 5;   /* opened by a moon: the moon's own level */
+        if (!Can(level)) return; int from = Level; bool moon = level == 5; if (moon) level = 2; Level = level; U.Current = level == 4 ? "stars" : level == 1 ? "plan" : "nav";
         Orbit.Visible = level is 2 or 3; Stars.Visible = level == 4; Deck.Visible = level == 1; _findBox.Visible = level >= 2;
-        if (level is 2 or 3) { if (fresh || from is 1 or 4) Orbit.Start(level); else if (level == 2 && Orbit.Planet is { } b) Orbit.Planet_(b); else if (level == 3) Orbit.System_(); }
+        if (moon) { if (fresh || from is 1 or 4) Orbit.Start(5); else Orbit.Moon_(Orbit.Moon!); }
+        else if (level is 2 or 3) { if (fresh || from is 1 or 4) Orbit.Start(level); else if (level == 2 && Orbit.Planet is { } b) Orbit.Planet_(b); else if (level == 3) Orbit.System_(); }
         if (level == 1) Deck.Start(); if (level == 4) U.StarsOpen();
         Panel.Dirty(); _chrome.QueueRedraw();
     }
@@ -45,7 +49,7 @@ public partial class MapScreen : Control
     public override void _Process(double d)
     {
         if (!Visible) return; if (U.M.W == null || U.Current is not ("nav" or "plan" or "stars")) { Visible = false; Find.ReleaseFocus(); return; } if (U.M.Hud is { } hud && hud.Modulate.A > 0) hud.Modulate = Colors.Transparent;
-        if (Level is 2 or 3 && Orbit.Level != Level) { Level = Orbit.Level; _chrome.QueueRedraw(); Panel.Dirty(); }
+        if (Level is 2 or 3 && (Orbit.Level == 3 ? 3 : 2) != Level) { Level = Orbit.Level == 3 ? 3 : 2; _chrome.QueueRedraw(); Panel.Dirty(); }
         if (Pad.On && !Find.HasFocus()) Stick((float)d);
         _chrome.Tick();
     }
@@ -62,8 +66,8 @@ public partial class MapScreen : Control
     public override void _UnhandledKeyInput(InputEvent e)
     {
         if (!Visible || e is not InputEventKey { Pressed: true, Echo: false } k) return; var key = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
-        int l = key switch { Key.Key1 or Key.Kp1 => 1, Key.Key2 or Key.Kp2 => 2, Key.Key3 or Key.Kp3 => 3, Key.Key4 or Key.Kp4 => 4, _ => 0 };
-        if (l > 0) { Go(l); GetViewport().SetInputAsHandled(); return; }
+        int l = key switch { Key.Key1 or Key.Kp1 => 1, Key.Key2 or Key.Kp2 => 2, Key.Key3 or Key.Kp3 => 3, Key.Key4 or Key.Kp4 => 4, Key.Key5 or Key.Kp5 => 5, _ => 0 }; var order = Order;
+        if (l > 0 && l <= order.Length) { Go(order[l - 1]); GetViewport().SetInputAsHandled(); return; }
         if (key == Key.F) { if (Level == 4) Find.GrabFocus(); else if (Level is 2 or 3) U.MapFindYou(); GetViewport().SetInputAsHandled(); return; }
         if (key == Key.Slash && Level >= 2) { Find.GrabFocus(); GetViewport().SetInputAsHandled(); return; }
         if (key is Key.Pageup or Key.Pagedown && Level == 1) { Deck.Floor(key == Key.Pageup ? 1 : -1); GetViewport().SetInputAsHandled(); }
@@ -71,7 +75,7 @@ public partial class MapScreen : Control
     public override void _Input(InputEvent e)
     {
         if (!Visible || !Pad.On || e is not InputEventJoypadButton { Pressed: true } jb) return;
-        if (jb.ButtonIndex is JoyButton.LeftShoulder or JoyButton.RightShoulder) { int to = Level + (jb.ButtonIndex == JoyButton.RightShoulder ? 1 : -1); while (to is >= 1 and <= 4 && !Can(to)) to += jb.ButtonIndex == JoyButton.RightShoulder ? 1 : -1; if (to is >= 1 and <= 4) Go(to); GetViewport().SetInputAsHandled(); }
+        if (jb.ButtonIndex is JoyButton.LeftShoulder or JoyButton.RightShoulder) { var order = Order; int step = jb.ButtonIndex == JoyButton.RightShoulder ? 1 : -1, i = Array.IndexOf(order, Shown) + step; while (i >= 0 && i < order.Length && !Can(order[i])) i += step; if (i >= 0 && i < order.Length) Go(order[i]); GetViewport().SetInputAsHandled(); }
     }
 }
 
@@ -85,7 +89,7 @@ public partial class MapChrome : Control
     public override string _GetTooltip(Vector2 p) => _ly.FirstOrDefault(x => x.r.HasPoint(p)).tip ?? "";
     /// <summary>Redraws when what it shows changes: the clock's minute, the credits, the names on the bar.</summary>
     public void Tick() { var s = $"{(int)(W.Now / 60)}|{U.M.P.Credits}|{S.Shown}|{Names()}"; if (s != _sig) { _sig = s; QueueRedraw(); } }
-    string Names() => string.Join("|", Enumerable.Range(1, 4).Select(Name));
+    string Names() => string.Join("|", S.Order.Select(Name));
     /// <summary>The real name under each level: the station, the planet, the system, the space it lies in.</summary>
     string Name(int l)
     {
@@ -93,11 +97,12 @@ public partial class MapChrome : Control
         {
             case 1: return U.StationHere()?.Name ?? "Not docked";
             case 2: return S.Orbit.Planet?.Name ?? "None near";
+            case 5: return S.Orbit.Moon?.Name ?? "";
             case 3: return W.Sys.Name;
             default: var c = W.StarOf(W.SysHere).Claim; return c.IsWild ? "Unclaimed space" : c.Lawless ? "The Drift" : Civ.Of(c.Owners.First()).Short.Replace("the ", "") is var n && n.Length > 0 ? char.ToUpper(n[0]) + n[1..] + " space" : "Settled space";
         }
     }
-    static readonly string[] Heads = { "STATION", "PLANET", "SYSTEM", "GALAXY" };
+    static string Head(int l) => l switch { 1 => "STATION", 2 => "PLANET", 3 => "SYSTEM", 5 => "MOON", _ => "GALAXY" };
     static readonly (string layer, string icon, string tip)[][] Layers =
     {
         new[] { ("counters", "counter", "Counters"), ("people", "person", "People"), ("berths", "berth", "Berths"), ("doors", "doors", "Air and doors") },
@@ -119,24 +124,24 @@ public partial class MapChrome : Control
     {
         if (U.M.W == null) return; _lv.Clear(); _ly.Clear(); int shown = S.Shown;
         // the level bar
-        float x = 24, y = 20, h = 53; var names = Enumerable.Range(1, 4).Select(Name).ToArray(); var ws = new float[4]; for (int i = 0; i < 4; i++) ws[i] = Math.Max(120, Math.Max(MapLook.Len(MapLook.Semi, names[i], 15), MapLook.Len(MapLook.Wide(1.4f), Heads[i], 9) + 24) + 32);
-        float total = ws.Sum() + 3 * 12; var bar = new Rect2(x, y, total, h); MapLook.Panel(this, bar, 18, new(0.039f, 0.055f, 0.078f, 0.88f), new(0.039f, 0.055f, 0.078f, 0.88f), MapLook.Edge);
-        float cx = x; for (int i = 0; i < 4; i++)
+        float x = 24, y = 20, h = 53; var order = S.Order; int n = order.Length; var names = order.Select(Name).ToArray(); var ws = new float[n]; for (int i = 0; i < n; i++) ws[i] = Math.Max(n > 4 ? 104 : 120, Math.Max(MapLook.Len(MapLook.Semi, names[i], 15), MapLook.Len(MapLook.Wide(1.4f), Head(order[i]), 9) + 24) + 32);
+        float total = ws.Sum() + (n - 1) * 12; var bar = new Rect2(x, y, total, h); MapLook.Panel(this, bar, 18, new(0.039f, 0.055f, 0.078f, 0.88f), new(0.039f, 0.055f, 0.078f, 0.88f), MapLook.Edge);
+        float cx = x; for (int i = 0; i < n; i++)
         {
-            int l = i + 1; var r = new Rect2(cx, y + 1, ws[i], h - 2); bool on = shown == l, can = S.Can(l), hov = _hoverLv == l && can && !on; _lv.Add((r, l));
+            int l = order[i]; var r = new Rect2(cx, y + 1, ws[i], h - 2); bool on = shown == l, can = S.Can(l), hov = _hoverLv == l && can && !on; _lv.Add((r, l));
             if (on) { var p = MapLook.Cut(r, i == 0 ? 17 : 0); var cols = p.Select(q => new Color(MapLook.Amber, 0.04f).Lerp(new Color(MapLook.Amber, 0.2f), (q.Y - r.Position.Y) / r.Size.Y)).ToArray(); DrawPolygon(i == 0 ? p : new[] { r.Position, new(r.End.X, r.Position.Y), r.End, new(r.Position.X, r.End.Y) }, i == 0 ? cols : new[] { cols[0], cols[0], cols[2], cols[2] }); DrawLine(new(r.Position.X, r.End.Y - 1), new(r.End.X, r.End.Y - 1), MapLook.Amber, 2); }
             else if (hov) DrawRect(r, new Color(1, 1, 1, 0.03f));
-            float kx = cx + 16; float kw = MapLook.Key(this, l.ToString(), kx, y + 19, 10, 4, 13); var hc = on ? MapLook.Amber : can ? MapLook.Faint : MapLook.GoneHead; DrawString(MapLook.Wide(1.4f), new(kx + kw + 6, y + 19), Heads[i], HorizontalAlignment.Left, -1, 9, hc);
+            float kx = cx + 16; float kw = MapLook.Key(this, (i + 1).ToString(), kx, y + 19, 10, 4, 13); var hc = on ? MapLook.Amber : can ? MapLook.Faint : MapLook.GoneHead; DrawString(MapLook.Wide(1.4f), new(kx + kw + 6, y + 19), Head(l), HorizontalAlignment.Left, -1, 9, hc);
             var nc = on ? MapLook.AmberLight : can ? MapLook.Body2 : MapLook.Gone; DrawString(MapLook.Semi, new(kx, y + 41), names[i], HorizontalAlignment.Left, -1, 15, nc);
-            cx += ws[i]; if (i < 3) { DrawString(MapLook.Text, new(cx + 2, y + 32), "›", HorizontalAlignment.Left, -1, 14, MapLook.Edge); cx += 12; }
+            cx += ws[i]; if (i < n - 1) { DrawString(MapLook.Text, new(cx + 2, y + 32), "›", HorizontalAlignment.Left, -1, 14, MapLook.Edge); cx += 12; }
         }
         // the layer toggles
-        var lays = Layers[shown - 1]; float ly = 110, lh = lays.Length * 40 + 10; MapLook.Panel(this, new Rect2(24, ly, 50, lh), 10, new(0.039f, 0.055f, 0.078f, 0.8f), new(0.039f, 0.055f, 0.078f, 0.8f), MapLook.Rule);
+        var lays = Layers[(shown == 5 ? 2 : shown) - 1]; float ly = 110, lh = lays.Length * 40 + 10; MapLook.Panel(this, new Rect2(24, ly, 50, lh), 10, new(0.039f, 0.055f, 0.078f, 0.8f), new(0.039f, 0.055f, 0.078f, 0.8f), MapLook.Rule);
         for (int i = 0; i < lays.Length; i++) { var (l, ic, tip) = lays[i]; var r = new Rect2(30, ly + 6 + i * 40, 38, 38); bool on = !MapMarks.Hide.Contains(l); _ly.Add((r, l, tip)); if (on) DrawRect(r, new Color(MapLook.Amber, 0.1f)); else if (_hoverLy == l) DrawRect(r, new Color(1, 1, 1, 0.04f)); MapLook.Draw(this, ic, r.GetCenter(), 19, on ? MapLook.Amber : _hoverLy == l ? MapLook.Muted : MapLook.Off); }
         // the date and credits
         var cr = $"{U.M.P.Credits:#,0}"; float cw = MapLook.Len(MapLook.Semi, cr, 24), rx = Size.X - 28 - cw; DrawString(MapLook.Semi, new(rx, 58), cr, HorizontalAlignment.Left, -1, 24, MapLook.Amber); MapLook.Draw(this, "credit", new(rx - 18, 49), 20, MapLook.Amber); var date = MapLook.Date(W.Now); DrawString(MapLook.Text, new(rx - 36 - MapLook.Len(MapLook.Text, date, 15), 54), date, HorizontalAlignment.Left, -1, 15, MapLook.Muted);
         // the key strip
-        var keys = shown switch { 1 => new[] { ("Wheel", "zoom"), ("1–4", "level"), ("Drag", "pan"), ("PgUp PgDn", "deck"), (Binds.Label("map"), "close") }, 2 => new[] { ("Wheel", "zoom"), ("1–4", "level"), ("Drag", "turn"), ("F", "find"), (Binds.Label("map"), "close") }, _ => new[] { ("Wheel", "zoom"), ("1–4", "level"), ("Drag", "pan"), ("F", "find"), (Binds.Label("map"), "close") } };
+        var keys = (shown == 5 ? 2 : shown) switch { 1 => new[] { ("Wheel", "zoom"), ($"1–{order.Length}", "level"), ("Drag", "pan"), ("PgUp PgDn", "deck"), (Binds.Label("map"), "close") }, 2 => new[] { ("Wheel", "zoom"), ($"1–{order.Length}", "level"), ("Drag", "turn"), ("F", "find"), (Binds.Label("map"), "close") }, _ => new[] { ("Wheel", "zoom"), ($"1–{order.Length}", "level"), ("Drag", "pan"), ("F", "find"), (Binds.Label("map"), "close") } };
         if (Pad.On) keys = new[] { ("R", "pan"), (Pad.Trig(true) + " " + Pad.Trig(false), "zoom"), ("LB RB", "level"), (Pad.Name(JoyButton.B), "close") };
         float tw = keys.Sum(k => MapLook.Len(MapLook.Bold, k.Item1, 12) + 12 + 7 + MapLook.Len(MapLook.Text, k.Item2, 13)) + 26 * (keys.Length - 1), kx2 = (Size.X - tw) / 2, ky = Size.Y - 21; var fade = new Color(1, 1, 1, 0.85f);
         foreach (var (k, what) in keys) { kx2 += MapLook.Key(this, k, kx2, ky, 12) + 7; DrawString(MapLook.Text, new(kx2, ky), what, HorizontalAlignment.Left, -1, 13, MapLook.Faint * fade); kx2 += MapLook.Len(MapLook.Text, what, 13) + 26; }

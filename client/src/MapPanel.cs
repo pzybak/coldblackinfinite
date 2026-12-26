@@ -96,7 +96,7 @@ public partial class Ui
         if (here.Count > 0 || outc + wr > 0) s.Section("HERE");
         foreach (var x in here.Take(5)) { bool ground = x.Ground != ""; var city = ground ? sys.Cities.FirstOrDefault(c => c.Id == x.Id) : null; string sub = city != null ? $"City · {city.People.Replace(" people", "")}" : x.Type + (W.Prices.TryGetValue(x.Id, out var bl) ? $" · prices {MapLook.Ago(W.Now - bl.At).Replace(" ago", " old")}" : ""); s.Item(city != null ? "city" : "station", city != null ? MapLook.Info : MapLook.Good, city?.Name ?? x.Name, sub, () => MapPick(x.Id)); }
         if (outc + wr > 0) s.Item("rock", MapLook.Body2, string.Join(", ", new[] { outc > 0 ? $"{outc} outcrop{(outc == 1 ? "" : "s")}" : "", wr > 0 ? $"{wr} wreck{(wr == 1 ? "" : "s")}" : "" }.Where(t => t != "")), "charted on the ground", () => MapS.Orbit.Planet_(b));
-        Buttons(s, sys.Ref(b), alt: MapS.Shown == 3 ? "OPEN PLANET" : "", altDo: () => { MapS.Orbit.Planet_(b); Sel = sys.Ref(b); });
+        Buttons(s, sys.Ref(b), alt: b.Parent > 0 && MapS.Shown != 5 ? "OPEN MOON" : MapS.Shown == 3 ? "OPEN PLANET" : "", altDo: () => { MapS.Orbit.Planet_(b); Sel = sys.Ref(b); });
     }
     void SiteFill(MapSide s, SiteDef st, Ship? ship)
     {
