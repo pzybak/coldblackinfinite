@@ -9,7 +9,7 @@ public record TermTab(string Name, bool On, Action Open, bool Apart = false);
 public partial class Ui
 {
     /// <summary>What the open terminal shows in its header.</summary>
-    sealed class TermSpec { public string Id = "", Title = "", Brand = ""; public Color Accent; public IList<TermTab> Tabs = Array.Empty<TermTab>(); public Action<HBoxContainer>? Top; public bool Money = true; public string? Sub; }
+    sealed class TermSpec { public string Id = "", Title = "", Brand = ""; public Color Accent; public IList<TermTab> Tabs = Array.Empty<TermTab>(); public Action<HBoxContainer>? Top; public bool Money = true; public string? Sub; public string Glyph = ""; }
     TermSpec? _termSpec; Control _term = null!; Drawn _termFrame = null!; Control _termContent = null!; ShaderMaterial _termMat = null!; HBoxContainer _termHead = null!; Label? _termCr;
     /// <summary>Whether the window open now is a station terminal.</summary>
     public bool InTerm => _termSpec != null && _termSpec.Id == Current && Current != "";
@@ -36,9 +36,9 @@ public partial class Ui
 
     /// <summary>Opens a station terminal. id is the window's id (one per page: a tab is its own window); title the terminal's name ("Market", "Shipyard"); fill builds the page into <c>_body</c>; sig is the change signature that refills it;
     /// tabs are the terminal's pages, the shown one On; top adds things to the header before the credits (the market's hold gauge); brand and accent set the logo and its tint when they are not the station's faction's (the guild's desk).</summary>
-    void Term(string id, string title, Action fill, Func<string>? sig = null, IList<TermTab>? tabs = null, Action<HBoxContainer>? top = null, string? brand = null, Color? accent = null, bool money = true, string? sub = null)
+    void Term(string id, string title, Action fill, Func<string>? sig = null, IList<TermTab>? tabs = null, Action<HBoxContainer>? top = null, string? brand = null, Color? accent = null, bool money = true, string? sub = null, string glyph = "")
     {
-        var fac = brand ?? (M.W != null ? W.FactionAt(Sid) : ""); _termSpec = new TermSpec { Id = id, Title = title, Brand = fac, Accent = accent ?? TermTints.GetValueOrDefault(fac, Ux.Muted), Tabs = tabs ?? Array.Empty<TermTab>(), Top = top, Money = money, Sub = sub };
+        var fac = brand ?? (M.W != null ? W.FactionAt(Sid) : ""); _termSpec = new TermSpec { Id = id, Title = title, Brand = fac, Accent = accent ?? TermTints.GetValueOrDefault(fac, Ux.Muted), Tabs = tabs ?? Array.Empty<TermTab>(), Top = top, Money = money, Sub = sub, Glyph = glyph };
         Show(id, title, 0, 0, () => { HubBits.Shut(); fill(); }, sig);
     }
     /// <summary>After Place: puts the window's panel into the terminal's frame (or takes it out), and opens the frame with its transition.</summary>
@@ -53,7 +53,7 @@ public partial class Ui
     void TermHead()
     {
         var sp = _termSpec!; foreach (var c in _termHead.GetChildren()) { _termHead.RemoveChild(c); c.QueueFree(); }
-        TermLogo(_termHead, sp.Brand, sp.Accent, 48, 30);
+        if (sp.Glyph != "") { var gt = Ux.Tile(_termHead, 48); var g = Ux.Glyph(gt, sp.Glyph, 28, sp.Accent, 1.6f); g.SizeFlagsHorizontal = SizeFlags.ShrinkCenter; } else TermLogo(_termHead, sp.Brand, sp.Accent, 48, 30);   /* a machine of the ship's own (the hold, the workbench) shows what it is, not a faction */
         var names = Ux.Col(_termHead, 2); names.SizeFlagsVertical = SizeFlags.ShrinkCenter; Ux.Caps(names, sp.Sub ?? (M.W != null ? W.Site(Sid)?.Name ?? "" : ""), 10, sp.Accent, 0.16f); Ux.Caps(names, sp.Title, 22, Ux.Strong, 0.08f);
         if (sp.Tabs.Count > 0)
         {   /* 30 px after the title, as the mockups have it: the row's 16 and 14 more */
@@ -86,7 +86,8 @@ public partial class Ui
     }
     void TermProcess() { if (!_term.Visible || !InTerm || M.W == null) return; _termFrame.Position = (Size - Ux.HubSize) / 2; var c = Ux.Cr(P.Credits); if (_termCr != null && IsInstanceValid(_termCr) && _termCr.Text != c) _termCr.Text = c; }
     /// <summary>Q and E (a controller's triggers) step through a terminal's tabs. Returns false when no terminal is open or for another key.</summary>
-    public bool TermKey(Key k) { if (!InTerm) return false; if (k == Key.Q) TermStep(-1); else if (k == Key.E) TermStep(1); else return TermPageKey(k); return true; }
+    public bool TermKey(Key k) { if (!InTerm) return false; bool tabs = _termSpec!.Tabs.Count > 1;   /* without tabs Q is the hold's drop */
+        if (k == Key.Q && tabs) TermStep(-1); else if (k == Key.E && tabs) TermStep(1); else return TermPageKey(k); return true; }
     /// <summary>The tab to the left (-1) or right (+1) of the one shown, round the ends.</summary>
     public void TermStep(int d)
     {

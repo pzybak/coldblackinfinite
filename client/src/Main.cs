@@ -97,7 +97,7 @@ public partial class Main : Node3D
     public void Auto(int m) { Throttle = 0; Stick = default; Send(new CShip("auto", m)); Snd.Play("click"); }
     void TermKey(InputEventKey k)
     {
-        if (Ui.Open) { if (k.Keycode == Key.F2 || k.Keycode == Key.Escape) Ui.Close(); return; } if (k.Keycode == Key.Escape) { Send(new CLeaveTerminal()); return; } if (k.Keycode == Key.F2) { if (P.TermAt.StartsWith("ship") || P.TermAt.StartsWith(World.ModuleTerm)) Ui.Workbench(); else Hud.Msg("No service port on this one. Use what it gives you"); return; }
+        if (Ui.Open) { if (k.Keycode == Key.F2 || k.Keycode == Key.Escape) Ui.Close(); else Ui.BenchKey(k); return; } if (k.Keycode == Key.Escape) { Send(new CLeaveTerminal()); return; } if (k.Keycode == Key.F2) { if (P.TermAt.StartsWith("ship") || P.TermAt.StartsWith(World.ModuleTerm)) Ui.Workbench(); else Hud.Msg("No service port on this one. Use what it gives you"); return; }
         ushort c = k.Keycode is Key.Enter or Key.KpEnter ? (ushort)10 : k.Keycode == Key.Backspace ? (ushort)8 : k.Unicode is >= 32 and < 127 ? (ushort)k.Unicode : (ushort)0; if (c != 0) { Send(new CKey(c)); Snd.Play("key", 0.5f); }
     }
 

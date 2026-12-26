@@ -237,7 +237,7 @@ public partial class World
     public static bool Bare(CFlash f, Computer_ c) => f.Computer != 0 || c.Device == "base";
     void Install(Player p, Computer_ c, CLoad l)
     {
-        var f = l.Flash; if (f.Lang == "stock") { Ship.FlashStock(c, c.Device == "base" ? "basecore.lc" : f.Computer == 0 ? "latticeos.asm" : "interlock.lc"); c.Term.Put(12); Event("build", p.Id, 1, "Stock firmware restored"); return; }
+        var f = l.Flash; if (f.Lang == "stock") { Ship.FlashStock(c, c.Device == "base" ? "basecore.lc" : f.Computer == 0 ? "latticeos.asm" : "interlock.lc"); c.Source = ""; c.Lang = "asm"; c.Term.Put(12); Event("build", p.Id, 1, "Stock firmware restored"); return; }
         if (l.Image is not { } img) { Event("build", p.Id, 0, l.Error); return; } if (img.Origin + img.Words.Length > c.Cpu.Mem.Length) { Event("build", p.Id, 0, "This program is too large for the computer"); return; } c.Source = f.Source; c.Lang = f.Lang; c.Cpu.Breaks.Clear();
         if (img.Origin == 0) { Array.Clear(c.Cpu.Mem); c.Cpu.RomTop = 0; c.Cpu.Load(img.Words); c.Cpu.Reset(); Event("build", p.Id, 1, $"Flashed {img.Words.Length} words over the whole machine"); }
         else { c.Cpu.Write(Compiler.OsHook, 0); Array.Clear(c.Cpu.Mem, Compiler.OsProgramOrigin, Math.Min(0x2000, c.Cpu.Mem.Length - Compiler.OsProgramOrigin - 256)); c.Cpu.Load(img.Words, img.Origin); Event("build", p.Id, 1, $"Loaded {img.Words.Length} words at 0x{img.Origin:X4}. Type run at the prompt"); }
