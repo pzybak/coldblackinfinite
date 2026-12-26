@@ -36,7 +36,7 @@ public partial class Ui
     /// <summary>The pack's keys along the bottom: the mouse's, or the controller's.</summary>
     void PackKeys()
     {
-        if (Pad.On) HubKeys((Pad.Name(JoyButton.A), "take, put"), (Pad.Name(JoyButton.X), "half"), (Pad.Name(JoyButton.Y), "move across"), (Pad.Name(JoyButton.RightShoulder), "use"), (Pad.Name(JoyButton.LeftShoulder), "drop"), (Pad.Name(JoyButton.RightStick), "track price"));
-        else HubKeys(("F", "use"), ("R-CLICK", "half"), ("SHIFT", "move across"), ("1\u20139", "quick slot"), ("T", "track price"));
+        if (Pad.On) HubKeys((Pad.Name(JoyButton.A), "take, put"), (Pad.Name(JoyButton.X), "half"), (Pad.Name(JoyButton.Y), "move across"), (Pad.Name(JoyButton.RightShoulder), "use"), (Pad.Name(JoyButton.LeftShoulder), "drop"));
+        else HubKeys(("F", "use"), ("R-CLICK", "half"), ("SHIFT", "move across"), ("1\u20139", "quick slot"));
     }
 }

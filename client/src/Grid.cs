@@ -88,7 +88,7 @@ public partial class Ui
     public bool SlotKey(Key k)
     {
         var v = Views.FirstOrDefault(v => v.Hover >= 0); if (v == null || Grid(v.Store) is not { } g || v.Hover >= g.S.Count || g.S[v.Hover] is not { } s) return false;
-        if (k is >= Key.Key1 and <= Key.Key9) M.Send(new CSlot(v.Store, v.Hover, "pack", (int)(k - Key.Key1))); else if (k == Key.Q) M.Send(new CSlot(v.Store, v.Hover, "ground")); else if (k == Key.T) M.Send(new CItem("track", s.Id)); else if (k == Key.F && v.Store == "pack" && Items.Get(s.Id).Use != "") M.Send(new CItem("use", s.Id)); else return false; return true;
+        if (k is >= Key.Key1 and <= Key.Key9) M.Send(new CSlot(v.Store, v.Hover, "pack", (int)(k - Key.Key1))); else if (k == Key.Q) M.Send(new CSlot(v.Store, v.Hover, "ground")); else if (k == Key.F && v.Store == "pack" && Items.Get(s.Id).Use != "") M.Send(new CItem("use", s.Id)); else return false; return true;
     }
     // ---- the controller's cursor: it lives in whichever squares have the focus, and leaves them for the screen's buttons at their edge
     public bool Moving; Vector2 _focusAt;
@@ -118,7 +118,6 @@ public partial class Ui
             case JoyButton.Y: if (Held == null) SlotDown(v, v.Hover, false, true); return true;
             case JoyButton.RightShoulder: SlotKey(Key.F); return true;
             case JoyButton.LeftShoulder: if (Held != null) DropHeld(); else SlotKey(Key.Q); return true;
-            case JoyButton.RightStick: SlotKey(Key.T); return true;
             case JoyButton.B: if (Held == null) return false; Held = null; return true;   // puts it back; with nothing held, B closes as anywhere
         }
         return false;
@@ -127,7 +126,7 @@ public partial class Ui
     Vector2 Pointer(Pen p) => Pad.On && Cur is { Hover: >= 0 } v ? v.GlobalPosition + v.At(v.Hover).End - p.GlobalPosition - new Vector2(14, 14) : p.GetLocalMousePosition();
     void PadKeys(Pen p)
     {
-        if (!Pad.On || !InGrid || InHub || InTerm) return; var t = $"{Pad.Name(JoyButton.A)} take, put   {Pad.Name(JoyButton.X)} half, one   {Pad.Name(JoyButton.Y)} send across   {Pad.Name(JoyButton.RightShoulder)} use   {Pad.Name(JoyButton.LeftShoulder)} drop   {Pad.Name(JoyButton.RightStick)} track price   {Pad.Name(JoyButton.B)} {(Held != null ? "put back" : "close")}";
+        if (!Pad.On || !InGrid || InHub || InTerm) return; var t = $"{Pad.Name(JoyButton.A)} take, put   {Pad.Name(JoyButton.X)} half, one   {Pad.Name(JoyButton.Y)} send across   {Pad.Name(JoyButton.RightShoulder)} use   {Pad.Name(JoyButton.LeftShoulder)} drop   {Pad.Name(JoyButton.B)} {(Held != null ? "put back" : "close")}";
         var r = _panel.GetGlobalRect(); var at = r.Position - p.GlobalPosition; p.R(at.X, at.Y + r.Size.Y + 6, r.Size.X, 30, new Color("0b0e10") with { A = 0.9f }); p.T(Type.Text, t, at.X + r.Size.X / 2, at.Y + r.Size.Y + 27, 16, new("d8d2bf"), 0);
     }
     void CheckHeld() { _over.QueueRedraw(); if (Held is not { } h) return; var s = Grid(h.from) is { } g && h.i < g.S.Count ? g.S[h.i] : null; if (!Open || s == null || s.Id != h.id) Held = null; else if (s.N < h.n) Held = h with { n = s.N }; }
@@ -157,7 +156,7 @@ public partial class Ui
         var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", 6); p.AddChild(v); var r = Row(v); L(r, title, Amber, 18, true); if (all) B(r, "Take everything", () => { int n = Grid(store)?.S.Count ?? 0; for (int i = 0; i < n; i++) M.Send(new CSlot(store, i, "pack")); }); B(r, "Sort", () => M.Send(new CSlot(store, 0, "sort")));
         if (store[0] != 'b') Draw_(v, 554, 22, x => { if (M.W == null || W.Store(P, store) is not { } c) return; float f = (float)Math.Min(1, c.Used() / c.Max); x.R(0, 8, x.W - 110, 8, new("1c2022")); x.R(0, 8, (x.W - 110) * f, 8, f > 0.95f ? Red : Amber); x.T(Type.Text, $"{c.Used():0.#} / {c.Max:0}", x.W, 18, 18, Dim, 1); }); v.AddChild(new SlotView { U = this, Store = store }); return v;
     }
-    void Keys_(string s) { if (InHub) { _keys.Add(("", s)); return; } var l = L((Container)_foot, s, Dim, 14, true); l.HorizontalAlignment = HorizontalAlignment.Right; l.SizeFlagsVertical = SizeFlags.ShrinkCenter; } const string SlotHelp = "Right-click half   Shift-click move across   1-9 quick slot   Q drop   T track price";
+    void Keys_(string s) { if (InHub) { _keys.Add(("", s)); return; } var l = L((Container)_foot, s, Dim, 14, true); l.HorizontalAlignment = HorizontalAlignment.Right; l.SizeFlagsVertical = SizeFlags.ShrinkCenter; } const string SlotHelp = "Right-click half   Shift-click move across   1-9 quick slot   Q drop";
     void Recipe_(Container p, Recipe rc, Func<string, int> have, Action<Container> buttons, bool known = true) { var r = Row(p); r.CustomMinimumSize = new(0, 50); bool f = true; foreach (var (id, n) in rc.In) { if (!f) L(r, "+", Dim, 18).SizeFlagsVertical = SizeFlags.ShrinkCenter; f = false; Icon(r, id, n, 44, have(id) < n); } var a = new TextureRect { Texture = Art.Glyph("right"), CustomMinimumSize = new(22, 22), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, Modulate = Dim }; r.AddChild(a); Icon(r, rc.Out, rc.Count, 50, !known); L(r, known ? Name(rc.Out) : Name(rc.Out) + " (blueprint needed)", known ? Ink : Dim, 15, true).SizeFlagsVertical = SizeFlags.ShrinkCenter; buttons(r); }
 
     // ---- windows ----

@@ -87,7 +87,7 @@ public partial class Ui
     void TermProcess() { if (!_term.Visible || !InTerm || M.W == null) return; _termFrame.Position = (Size - Ux.HubSize) / 2; var c = Ux.Cr(P.Credits); if (_termCr != null && IsInstanceValid(_termCr) && _termCr.Text != c) _termCr.Text = c; }
     /// <summary>Q and E (a controller's triggers) step through a terminal's tabs. Returns false when no terminal is open or for another key.</summary>
     public bool TermKey(Key k) { if (!InTerm) return false; bool tabs = _termSpec!.Tabs.Count > 1;   /* without tabs Q is the hold's drop */
-        if (k == Key.Q && tabs) TermStep(-1); else if (k == Key.E && tabs) TermStep(1); else return TermPageKey(k); return true; }
+        if (k == Key.Q && tabs) TermStep(-1); else if (k == Key.E && tabs) TermStep(1); else return false; return true; }
     /// <summary>The tab to the left (-1) or right (+1) of the one shown, round the ends.</summary>
     public void TermStep(int d)
     {
@@ -101,6 +101,4 @@ public partial class Ui
         bar.Changed += () => { if (done) return; if (!had) { if (bar.MaxValue <= bar.Page + 1) return; done = true; if (show?.Invoke() is { } c && IsInstanceValid(c)) Callable.From(() => { if (IsInstanceValid(c) && IsInstanceValid(sc)) sc.ScrollVertical = (int)Math.Max(0, c.Position.Y - (sc.Size.Y - c.Size.Y) / 2); }).CallDeferred();   /* the chosen row in the middle, clear of the fade at the foot */ return; } if (bar.MaxValue - bar.Page >= want - 1) { sc.ScrollVertical = want; done = true; } };
         bar.ValueChanged += v => { if (done) _termScroll[key] = (int)v; }; return list;
     }
-    /// <summary>A key for the page itself: T tracks the market's chosen good.</summary>
-    bool TermPageKey(Key k) { if (k == Key.T && Current == "market" && _good != "") { M.Send(new CItem("track", _good)); return true; } return false; }
 }

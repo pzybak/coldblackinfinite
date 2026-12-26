@@ -2,7 +2,7 @@ using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
 /// <summary>The market terminal (mockup TermMarket): the goods on the left with what you have, the prices and the stock; the chosen good on the right with its prices, the best price heard from another station in this system and how old it is, and a quantity to buy or sell.
-/// HOLD and PACK say what you trade from; OTHER SYSTEMS is the price lists heard from other stars. T tracks the chosen good's price.</summary>
+/// HOLD and PACK say what you trade from; OTHER SYSTEMS is the price lists heard from other stars.</summary>
 public partial class Ui
 {
     /// <summary>The good chosen on the market, and how many to buy or sell.</summary>
