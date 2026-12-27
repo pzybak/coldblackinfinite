@@ -83,6 +83,7 @@ public partial class World
         void Turn(Quat to) { var e = (s.Rot.Inv() * to).ToVec() * 1.5; s.Rates = new(Math.Clamp(e.X / 0.9, -1, 1), Math.Clamp(e.Y / 0.55, -1, 1), Math.Clamp(e.Z / 1.5, -1, 1)); }
         void Stop(string why) { s.Autopilot = 0; s.Throttle = 0; s.ApNote = ""; Say(s, "Autopilot: " + why); }
         if (s.Jumping == 2) { s.ApNote = "Between the stars"; return; } if (ConvoyOf(s) is { } cv && LeadOf(cv) is { } lead && lead != s) s.SetJump(lead.JumpDest);   /* the convoy's course is the leader's */
+        if (s.JumpDest == "" && s.Jumping == 0 && s.Target != "" && ConvoyOf(s) == null) { SetAutopilot(s, Site(s.Target)?.Def == "station" ? 2 : 1); return; }   /* the last jump made, with somewhere to go in this system (CourseOn): on to it, and in to dock */
         if (s.JumpDest == "" || s.JumpDest == s.SysId) { Stop(s.JumpDest == "" && s.Jumping == 0 ? "course complete" : "already there"); return; }
         var legs = RouteOf(s); if (legs == null || legs.Count == 0) { Stop(CantJump(s) ?? $"{Stars.Get(s.JumpDest)?.Name ?? "that star"} is beyond reach"); return; }
         if (FillFirst(s, legs)) return;

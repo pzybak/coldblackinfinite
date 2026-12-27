@@ -234,7 +234,7 @@ public partial class Main : Node3D
     {
         var f = e.Text.Split(' '); if (f.Length < 7) return; float F(int i) => float.Parse(f[i], System.Globalization.CultureInfo.InvariantCulture); var o = new Vector3(F(1), F(2), F(3)); var end = new Vector3(F(4), F(5), F(6)); bool mine = f[0] == Me; int kind = (int)e.V;
         Node3D? at = _ships.TryGetValue(e.Who, out var s) ? s : _sites.TryGetValue(e.Who, out var v) ? v : null; if (at == null || W == null) { if (_unheard.Count < 16) _unheard.Add((e, 0.5f)); return; } var (fp, _, fr, _) = W.FramePose(e.Who); var (mp, _, mr, _) = W.FramePose(P.Frame); var me = (fr.Inv() * (mp + mr * P.Eye - fp)).V(); Gunfire.Show(at, o, end, kind, mine, me);
-        float d = me.DistanceTo(o), di = me.DistanceTo(end); if (!mine) Snd.Gun(false, d, P.Env < 0.3); if (!mine && kind != 2 && Gunfire.Past(o, end, me) < 1.3f) Snd.Play("snap", 0.8f);
+        float d = me.DistanceTo(o), di = me.DistanceTo(end); if (mine && kind == 2) Hud.Struck(f.Length > 8 ? 2 : f[7] == "head" ? 1 : 0); if (!mine) Snd.Gun(false, d, P.Env < 0.3); if (!mine && kind != 2 && Gunfire.Past(o, end, me) < 1.3f) Snd.Play("snap", 0.8f);
         if (kind is 1 or 3) Snd.Play("ping", Mathf.Clamp(0.8f / (1 + di * 0.3f), 0.01f, 0.6f)); else if (kind == 2 && f.Length > 7 && di > 0.6f) Snd.Play("thud", Mathf.Clamp(0.8f / (1 + di * 0.3f), 0.01f, 0.6f));
     }
     readonly Dictionary<int, Node3D> _drops = new();

@@ -133,6 +133,16 @@ public partial class World
     }
 
     // ------------------------------------------------------------------ the set-down autopilot (mode 4)
+    /// <summary>The body whose ground the ship's target is: a world that can be landed on, or a place on one (an outcrop, a wreck) that is not a station with pads. -1 for anything else.</summary>
+    public int GroundTarget(Ship s) => s.Target == "" || Site(s.Target) != null ? -1 : PlaceOf(s.Target) is { } pl ? pl.Body : Sys.BodyAt(s.Target) is { Landable: true } b ? b.Id : -1;
+    /// <summary>Asked to land on the target: which autopilot takes it from here. 4 once she is low over it (near it, for a place), 2 to be flown there first and then set down, 0 with the reason told if she cannot.</summary>
+    int LandOn(Ship s, int i)
+    {
+        var b = Sys.Bodies[i]; var pl = PlaceOf(s.Target); string n = pl?.Name ?? b.Name; if (s.Landed && Over(s.Pos) == i && (pl == null || (BodyRot(i, Now) * pl.N - (s.Pos - BodyNow[i]).Norm()).Length * b.R < 2000)) { Say(s, $"Autopilot: already down {(pl == null ? "on" : "by")} {n}"); return 0; }
+        if (b.SurfaceG > s.H.Lifts) { Say(s, $"Autopilot: {b.Name} pulls {b.SurfaceG:0.0} m/s². Her belly thrusters hold {s.H.Lifts:0.0}"); return 0; }
+        if (s.Super == Sc.Off && Over(s.Pos) == i && (pl == null || (BodyRot(i, Now) * pl.N - (s.Pos - BodyNow[i]).Norm()).Length * b.R < SetDownTo)) return 4;
+        Say(s, $"Autopilot: flying to {n}, then setting her down"); return 2;
+    }
     /// <summary>Starts the set-down: picks the flattest ground within SetDownLook of the point below and lowers the gear.</summary>
     void StartSetDown(Ship s)
     {
@@ -140,7 +150,7 @@ public partial class World
         if (i < 0) { s.Autopilot = 0; Say(s, $"Set-down: no ground below. Come within about {GroundFrame / 1000:0} km of a body you can land on"); return; }
         var b = Sys.Bodies[i]; if (b.SurfaceG > s.H.Lifts) { s.Autopilot = 0; Say(s, $"Set-down: {b.Name} pulls {b.SurfaceG:0.0} m/s². Her belly thrusters hold {s.H.Lifts:0.0}"); return; }
         var to = PlaceOf(s.Target) is { } tp && tp.Body == i && (BodyRot(i, Now) * tp.N - (s.Pos - BodyNow[i]).Norm()).Length * b.R < SetDownTo ? tp : null; var (aim, slope) = to != null ? FlatSpot(i, FramePose(to.Id).pos, 160) : FlatSpot(i, s.Pos); if (b.Land.Wet(aim)) { s.Autopilot = 0; Say(s, $"Set-down: nothing but water within {SetDownLook:0} m"); return; } s.LandAim = aim; s.Gear = true; var c = BodyNow[i]; var below = (s.Pos - c).Norm(); double far = (BodyRot(i, Now) * aim - below).Length * b.R;
-        Say(s, to != null ? $"Set-down: ground picked beside {to.Name}, {far / 1000:0.0} km off, {slope:0}° slope" : $"Set-down: ground picked {far:0} m off, {slope:0}° slope");
+        var drift = s.Vel - s.RefVel; drift -= below * drift.Dot(below); Say(s, to == null && drift.Length > 30 ? $"Set-down: slowing from {drift.Length:#,0} m/s first, then down onto flat ground. Hands off till she is down" : to != null ? $"Set-down: ground picked beside {to.Name}, {far / 1000:0.0} km off, {slope:0}° slope" : $"Set-down: ground picked {far:0} m off, {slope:0}° slope");
     }
     /// <summary>The flattest ground near the point under a position: six rings out to look, the slope at the scale of a hull and of a foot, with a little against distance. A direction in the body's axes, and its slope in degrees.</summary>
     /// <summary>How far from any building a ship sets down in a city, m.</summary>
@@ -169,14 +179,14 @@ public partial class World
         int i = Over(s.Pos); if (i < 0 || s.H.Feet.Length == 0) { s.Autopilot = 0; Say(s, "Set-down: lost the ground"); return; } if (s.Super == Sc.On) { ToggleSuper(s); return; } s.Super = Sc.Off;
         s.Gear = true; var b = Sys.Bodies[i]; var c = BodyNow[i]; var rot = BodyRot(i, Now); var up = (s.Pos - c).Norm(); var aim = rot * s.LandAim; double r = (s.Pos - c).Length;
         var spot = c + aim * (b.R + b.Land.Height(s.LandAim)); var off = spot - s.Pos; var flat = off - up * off.Dot(up); double d = flat.Length;
-        var slide = s.Vel - s.RefVel; slide -= up * slide.Dot(up); if (d > SetDownLook * 2 && slide.Length < 30 && !(PlaceOf(s.Target) is { } tp && tp.Body == i && (tp.N - s.LandAim).Length * b.R < SetDownLook * 2)) { (s.LandAim, _) = FlatSpot(i, s.Pos); if (b.Land.Wet(s.LandAim)) { s.Autopilot = 0; Say(s, "Set-down: nothing but water below. Holding"); s.Autopilot = 3; return; } aim = rot * s.LandAim; spot = c + aim * (b.R + b.Land.Height(s.LandAim)); off = spot - s.Pos; flat = off - up * off.Dot(up); d = flat.Length; }   /* from orbit she overshoots the first pick while she sheds speed: choose again under her once she has stopped sliding */
+        var slide = s.Vel - s.RefVel; slide -= up * slide.Dot(up); if (d > SetDownLook * 2 && slide.Length < 30 && !(PlaceOf(s.Target) is { } tp && tp.Body == i && (tp.N - s.LandAim).Length * b.R < SetDownLook * 2)) { (s.LandAim, var sl) = FlatSpot(i, s.Pos); if (b.Land.Wet(s.LandAim)) { s.Autopilot = 0; Say(s, "Set-down: nothing but water below. Holding"); s.Autopilot = 3; return; } aim = rot * s.LandAim; spot = c + aim * (b.R + b.Land.Height(s.LandAim)); off = spot - s.Pos; flat = off - up * off.Dot(up); d = flat.Length; Say(s, $"Set-down: slowed. Landing spot picked {d:0} m off, {sl:0}° slope"); }   /* from orbit she overshoots the first pick while she sheds speed: choose again under her once she has stopped sliding */
         double floor = b.R + b.Land.Surf(rot.Inv() * up, 2); if (b.Land.Cities.Count > 0 && d > 15) foreach (var ahead in new[] { 0.0, 150, 300 }) { var q = (s.Pos + flat / d * Math.Min(ahead, d) - c).Norm(); floor = Math.Max(floor, b.R + b.Land.BuildingAt(rot.Inv() * q, 90)); }   /* over a city: over the roofs on the way, not between them */
         double alt = r - Math.Max(floor, (spot - c).Length) + s.H.Feet[0].Y;
         double Down(double h) => h <= 20 ? SetDownSlow : Math.Max(SetDownSlow, Math.Min(Math.Min(h * SetDownRate, Math.Sqrt(6 * h)), b.SurfaceP > 0 ? SetDownAir : SetDownFast));
         double hold = Math.Clamp(d * 0.06, 60, 500); /* a long way across goes higher and faster */ double vs = d > 15 ? alt > hold ? -Down(alt - hold) : (hold - alt) * 0.5 : -Down(alt); double vh = d < 0.3 ? 0 : Math.Min(Math.Max(25, Math.Min(SetDownAcross, d * 0.05)), Math.Sqrt(2 * 1.0 * d));
         _apVel = (d < 0.3 ? D3.Zero : flat / d * vh) + up * vs;
         var fwd = s.Rot * D3.Forward; fwd -= up * fwd.Dot(up); if (fwd.Length < 0.1) fwd = up.Perp(); var e = (s.Rot.Inv() * Quat.Look(fwd, up)).ToVec() * 1.5; s.Rates = new(Math.Clamp(e.X / 0.9, -1, 1), Math.Clamp(e.Y / 0.55, -1, 1), Math.Clamp(e.Z / 1.5, -1, 1));
-        s.ApNote = d > 15 ? $"Landing spot {d:0} m off" : alt > 20 ? "Setting down" : "Touching down";
+        s.ApNote = slide.Length > 30 && d > SetDownLook * 2 && PlaceOf(s.Target) is null ? $"Slowing down, {slide.Length:#,0} m/s" : d > 15 ? $"To the landing spot, {(d < 2000 ? $"{d:0} m" : $"{d / 1000:0.0} km")}" : alt > 20 ? $"Going down, {(alt < 2000 ? $"{alt:0} m" : $"{alt / 1000:0.0} km")}" : "Touching down";
     }
 }
 

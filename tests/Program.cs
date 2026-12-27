@@ -486,6 +486,21 @@ T("landing: from the moon playtest's orbit, assist does not lift her, and the se
     w.Submit(p.Id, new CShip("auto", 4)); double t = 0; while (!s.Landed && !s.Destroyed && t < 1500) { Run(w, 5); t += 5; }
     Console.WriteLine($"        down from orbit in {t:0} s"); Is(s.Landed && s.Hull == 100, $"landed {s.Landed} after {t} s at {Above(w, s, b):0} m, hull {s.Hull}, {s.ApNote}");
 });
+T("landing: with a moon chosen, either landing key flies her there from far out and sets her down", () =>
+{
+    foreach (var mode in new[] { 2, 4 })
+    {
+        var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; w.Submit(p.Id, new CCheat("test moon")); w.Tick(); var s = w.Ships.First(x => x.Owner == p.Id); var b = w.FirstLanding()!; Quiet(w); var c = w.BodyNow[b.Id];
+        s.Pos = c + (s.Pos - c).Norm() * b.R * 12; w.Moved(s); s.Target = w.Sys.Ref(b); w.Submit(p.Id, new CShip("auto", mode)); Run(w, 0.1); Is(s.Autopilot == 2, $"key {mode}: autopilot {s.Autopilot}: {string.Join(" / ", s.Log.TakeLast(2))}");
+        double t = 0; while (!s.Landed && !s.Destroyed && s.Autopilot != 0 && t < 1500) { Run(w, 5); t += 5; } Console.WriteLine($"        key {mode}: from 12 radii out in {t:0} s"); Is(s.Landed && s.Hull == 100, $"key {mode}: landed {s.Landed} after {t} s at {Above(w, s, b):0} m, hull {s.Hull}, {s.ApNote}, {string.Join(" / ", s.Log.TakeLast(3))}");
+        w.SetAutopilot(s, 2); Run(w, 1); Is(s.Landed, "asked to land where she stands, she lifted off");
+    }
+});
+T("opening: the leak is not sealed till the hold has air, and the task says so", () =>
+{
+    var w = World.Create(7, "Tester", false, false); var p = w.Players[0]; var s = w.Mine(p)!; s.D("heater").Circuit = 1; foreach (var k in s.Breakers) k.Closed = true; Run(w, 2); foreach (var f in s.Faults.ToList()) s.Repair(f); double debt = p.Loan.Debt; Run(w, 3);
+    Is(!p.Loan.Shown.Contains("hull") && w.Objective(p).Contains("wheel"), $"patched only: {w.Objective(p)}"); s.Rooms[s.Def.HoldRoom].Valve = 1; Run(w, 3); Is(p.Loan.Shown.Contains("hull") && p.Loan.Debt < debt && !w.Objective(p).Contains("wheel"), $"valve open: {w.Objective(p)}");
+});
 T("landing: the set-down autopilot finds flat ground and lands her; thrust up lifts her off", () =>
 {
     var w = Moon(out var s, out var b, 400, 0, true); var p = w.Players[0]; Quiet(w); w.Submit(p.Id, new CShip("auto", 4)); Run(w, 0.1); Is(s.Autopilot == 4 && s.Gear, $"autopilot {s.Autopilot} {s.ApNote} {string.Join(" / ", s.Log.TakeLast(3))}"); double t = 0; while (!s.Landed && t < 240) { Run(w, 1); t++; }

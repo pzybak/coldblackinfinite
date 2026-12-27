@@ -33,6 +33,8 @@ public partial class GroundView : Node3D
     D3 _relA, _relB; Quat _rotA, _rotB; double _tick = -1; string _frameId = ""; D3 _sunL;
     /// <summary>Chunks waiting to be built or being built, for pictures that wait until the ground has settled.</summary>
     public static int Busy; public static double BuildMs, LastBuildMs; public static int Built, Shown;
+    /// <summary>For the check in TesterNotes.cs: every chunk redrawn all the time as if the sun raced, and the times one that should be in view was hidden as the frame was drawn.</summary>
+    public static bool Watch; public static int Holes, Redrawn;
 
     sealed class Patch { public int Face, Level; public long X, Y; public Patch[]? Kids; public D3 Mid; public double Size; public Chunk? Mesh; public Job? Job; public ulong Seen, Wanted, Split; public D3 Sun; public D3 Origin; }
     /// <summary>A render layer only the ground is on, for decals that mark the ground and nothing standing on it (the scar behind a crashed ship).</summary>
@@ -73,6 +75,7 @@ public partial class GroundView : Node3D
         _rocks.Sync(body, camL, _sunL, rel, rot); _city.Sync(body, camL, rel, rot); { _traffic.Parked.Clear(); var key = new System.Text.StringBuilder(); foreach (var sh in _w.Ships) if (sh.Landed && !sh.Destroyed && _w.Spot(sh.LandedAt) is { } sg && sg.Body == body.Id) { var e = sh.Def.Envelope; double r = Math.Max(Math.Max(-e.Min.X, e.Max.X), Math.Max(-e.Min.Z, e.Max.Z)); _traffic.Parked.Add(((sg.Origin + sg.Rot * sh.LandPos).Norm(), r)); key.Append(sh.Id).Append((int)sh.LandPos.X).Append(','); } _traffic.ParkedKey = key.ToString(); }
         _traffic.Sync(body, camL, rel, rot, _w.Now); _people.Sync(body, camL, rel, rot, _w.Now); _signs.Sync(body, camL, rel, rot); _street.Sync(body, camL, rel, rot); _front.Sync(body, camL, rel, rot); _roof.Sync(body, camL, rel, rot); _domes.Sync(body, camL, rel, rot); _city.Front(_front.GlobalPosition, _front.Live ? (float)FrontView.Reach : 0); { float nt = (float)Math.Clamp((0.1 - camL.Norm().Dot(_sunL)) / 0.2, 0, 1); _city.Light(_sky, nt); _traffic.Light(_sky, nt); _people.Light(_sky, nt); _street.Light(nt); _front.Light(nt); } Busy = _want.Count + _running + _rocks.Busy + _city.Busy;
         for (int k = 0; k < ApplyPerFrame && _done.TryDequeue(out var j); k++) Apply(j);
+        if (Watch) Holes += Missing();
         // scale: the far ground is pulled in toward the eye so that it ends inside the depth range, and everything else in the sky is pushed out behind it
         double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, DMath.Pow(body.R + _t.Relief, 2) - rin * rin)); double squeeze = far > FarFit ? (FarFit - Near) / (far - Near) : 1; Squeeze = squeeze;
         _space.Behind = ready ? (float)Behind : 0; var cpd = new D3(cp.X, cp.Y, cp.Z); Shown = 0; _mat.SetShaderParameter(Sn.Of("near"), (float)Near); _mat.SetShaderParameter(Sn.Of("squeeze"), (float)squeeze); _mat.SetShaderParameter(Sn.Of("eye_sun"), SpaceView.EyeSun); _mat.SetShaderParameter(Sn.Of("night"), (float)Math.Clamp((0.1 - camL.Norm().Dot(_sunL)) / 0.2, 0, 1)); if (_seas.TryGetValue(_body, out var sea)) { sea.SetShaderParameter(Sn.Of("near"), (float)Near); sea.SetShaderParameter(Sn.Of("squeeze"), (float)squeeze); sea.SetShaderParameter(Sn.Of("eye_sun"), SpaceView.EyeSun); }
@@ -104,8 +107,9 @@ public partial class GroundView : Node3D
             p.Kids ??= new[] { NewPatch(p.Face, p.Level + 1, p.X * 2, p.Y * 2), NewPatch(p.Face, p.Level + 1, p.X * 2 + 1, p.Y * 2), NewPatch(p.Face, p.Level + 1, p.X * 2, p.Y * 2 + 1), NewPatch(p.Face, p.Level + 1, p.X * 2 + 1, p.Y * 2 + 1) };
             p.Split = _frame; bool kids = p.Kids.All(k => k.Mesh != null); Show(p, show && !kids); foreach (var k in p.Kids) Walk(k, cam, show && kids);
         }
-        else { Show(p, show); if (show && p.Mesh != null && (p.Sun - _sunL).Length > SunDrift) Need(p); if (p.Kids != null) { foreach (var k in p.Kids) Hide(k); if (_frame - p.Split > 240) { foreach (var k in p.Kids) Drop(k); p.Kids = null; } } }
+        else { Show(p, show); if (show && p.Mesh != null && (Watch || (p.Sun - _sunL).Length > SunDrift)) Need(p); if (p.Kids != null) { foreach (var k in p.Kids) Hide(k); if (_frame - p.Split > 240) { foreach (var k in p.Kids) Drop(k); p.Kids = null; } } }
     }
+    int Missing() { int n = 0; bool Leaf(Patch p) { if (p.Mesh is { M.Visible: true }) return true; if (p.Kids == null || p.Kids.Any(k => k.Mesh == null)) return false; foreach (var k in p.Kids) if (!Leaf(k)) n++; return true; } foreach (var r in _roots) if (!Leaf(r)) n++; return n; }
     void Hide(Patch p) { Show(p, false); if (p.Kids != null) foreach (var k in p.Kids) Hide(k); }
     void Show(Patch p, bool on) { if (p.Mesh != null && p.Mesh.M.Visible != on) p.Mesh.M.Visible = on; }
     void Need(Patch p) { if (p.Job == null && p.Wanted != _frame) { p.Wanted = _frame; _want.Add(p); } }
@@ -119,10 +123,10 @@ public partial class GroundView : Node3D
     }
     void Apply(Job j)
     {
-        _running--; var p = j.P; if (p.Job != j) return; p.Job = null; if (j.Cancel || j.V == null) return; BuildMs += j.Ms; LastBuildMs = j.Ms; Built++;
+        _running--; var p = j.P; if (p.Job != j) return; p.Job = null; if (j.Cancel || j.V == null) return; BuildMs += j.Ms; LastBuildMs = j.Ms; Built++; if (Watch && p.Mesh != null) Redrawn++;
         var c = p.Mesh ?? (_pool.Count > 0 ? _pool.Pop() : null); if (c == null) { c = new Chunk { A = new ArrayMesh() }; c.M = new MeshInstance3D { Mesh = c.A, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, Layers = 1 | Layer }; AddChild(c.M); }
         c.A.ClearSurfaces(); var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = j.V; arr[(int)Mesh.ArrayType.Normal] = j.N; arr[(int)Mesh.ArrayType.Color] = j.C; arr[(int)Mesh.ArrayType.TexUV] = j.Uv; arr[(int)Mesh.ArrayType.TexUV2] = j.Uv2; arr[(int)Mesh.ArrayType.Custom0] = j.L; arr[(int)Mesh.ArrayType.Custom1] = j.Pl; arr[(int)Mesh.ArrayType.Index] = Index;
-        c.A.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift | (long)Mesh.ArrayCustomFormat.RgFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift)); c.A.SurfaceSetMaterial(0, _mat); AddSea(c, j); c.M.Visible = false; if (p.Mesh == null) _live.Add(p); p.Mesh = c; p.Sun = j.Sun; p.Origin = j.Origin; static float M(double q) => (float)(q - Math.Floor(q / 64) * 64); c.M.SetInstanceShaderParameter("base", new Vector3(M(j.Origin.X), M(j.Origin.Y), M(j.Origin.Z)));
+        c.A.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr, null, null, (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift | (long)Mesh.ArrayCustomFormat.RgFloat << (int)Mesh.ArrayFormat.FormatCustom1Shift)); c.A.SurfaceSetMaterial(0, _mat); AddSea(c, j); if (p.Mesh == null) { c.M.Visible = false; _live.Add(p); }   /* one redrawn for the sun having moved stays in view: hidden, it left a black hole in the ground for a frame */ p.Mesh = c; p.Sun = j.Sun; p.Origin = j.Origin; static float M(double q) => (float)(q - Math.Floor(q / 64) * 64); c.M.SetInstanceShaderParameter("base", new Vector3(M(j.Origin.X), M(j.Origin.Y), M(j.Origin.Z)));
     }
 
     // ------------------------------------------------------------------ building a chunk, on a worker thread

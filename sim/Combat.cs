@@ -77,7 +77,7 @@ public partial class World
             else { Hurt(hit, part, Wound(part), "a gunshot"); Assaulted(who, hit, frame); if (hit.SuitOn) { hit.SuitHull = Math.Max(0, hit.SuitHull - 15); if (hit.SuitHull <= 0) { kind = "suit"; Tell(hit, "Your suit is holed and losing air. The jets still work: get inside."); } } Startle(hit, who, o); }
         }
         else if (kind == "wall" && pierce >= HullStops && Puncture(frame, end, d)) kind = "hull";
-        Event("shot", frame, kind switch { "flesh" or "suit" => 2, "hull" => 3, "wall" => 1, _ => 0 }, FormattableString.Invariant($"{who.Id} {o.X:0.###} {o.Y:0.###} {o.Z:0.###} {end.X:0.###} {end.Y:0.###} {end.Z:0.###} {part}"));
+        Event("shot", frame, kind switch { "flesh" or "suit" => 2, "hull" => 3, "wall" => 1, _ => 0 }, FormattableString.Invariant($"{who.Id} {o.X:0.###} {o.Y:0.###} {o.Z:0.###} {end.X:0.###} {end.Y:0.###} {end.Z:0.###} {part}{(hit is { Dead: true } ? " down" : "")}"));
         Heard(frame, o, end, who);
     }
     readonly HashSet<string> _toldShield = new();

@@ -61,7 +61,7 @@ public partial class Main
     /// <summary>Where a round or rocket struck: the shield lights up round the point, or sparks and a flash come off the plating. Aboard the ship struck, it is heard and felt through the frame.</summary>
     void StruckFx(GameEvent e)
     {
-        var f = e.Text.Split(' '); if (f.Length < 6) return; Drop((int)Fl(f, 5)); if (!_ships.TryGetValue(e.Who, out var v) || !IsInstanceValid(v)) return; var at = new Vector3(Fl(f, 0), Fl(f, 1), Fl(f, 2)); string where = f[3], kind = f[4]; bool aboard = AboardOf(e.Who), big = kind == "rocket";
+        var f = e.Text.Split(' '); if (f.Length < 6) return; Drop((int)Fl(f, 5)); if (f.Length > 6 && f[6] == Me && e.Who != W!.RoomOf(P).ship?.Id) Hud.Struck(f[3] == "shield" ? 0 : 1, f[3] == "shield"); if (!_ships.TryGetValue(e.Who, out var v) || !IsInstanceValid(v)) return; var at = new Vector3(Fl(f, 0), Fl(f, 1), Fl(f, 2)); string where = f[3], kind = f[4]; bool aboard = AboardOf(e.Who), big = kind == "rocket";
         if (where is "shield" or "broke") Shimmer(v, at, where == "broke" ? 1.6f : big ? 1.3f : 0.8f);
         if (where is "hull" or "broke")
         {

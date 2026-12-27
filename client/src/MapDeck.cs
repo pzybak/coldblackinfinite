@@ -1,7 +1,7 @@
 using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>The station level: the decks of the station the player is in (or docked at), from above, one deck at a time (PgUp and PgDn, or the deck list at the left). Rooms with their counters marked, the doors between them, the people about, you, and the way to a chosen counter through the doors.
+/// <summary>The station level: the decks of the station the player is in (or docked at), from above, one deck at a time (PgUp and PgDn, or the deck list at the left). Each counter is marked where it stands with its icon and what it is for (market, contracts, credit office, shipyard, medical bay, berth desk), the rooms named round them, the doors between them, the people about, you, and the way to a chosen counter through the doors.
 /// Other decks' rooms show as faint dashed outlines. Wheel zooms, drag pans; zooming out past the whole deck goes up to the system.</summary>
 public partial class MapDeck : Control
 {
@@ -10,7 +10,9 @@ public partial class MapDeck : Control
     public static readonly Color Room = new("0f1720"), Wall = new("2a3646"), Lit = new("231c10"), Bar = new("4f9a7c");
     /// <summary>The deck shown (0 the lowest), the zoom over the fitted view, and the pan, in pixels.</summary>
     public int Deck_; float _zoom = 1; Vector2 _pan; bool _drag; Vector2 _press; readonly List<(Rect2 r, int deck)> _decks = new();
-    string _for = "";
+    string _for = ""; readonly List<(Rect2 r, string id)> _marks = new();
+    /// <summary>What a counter is for, in a word or two, and its icon: a hall's own name (the Grain hall) does not say that the contracts are in it.</summary>
+    public static (string name, string icon) Job(Fixture f) => f.Kind switch { Fx.Market => ("Market", "cargo"), Fx.Board => ("Contracts", "contract"), Fx.Finance => ("Credit office", "credit"), Fx.Shipyard => (f.Name.StartsWith("Fuel") ? "Fuel & repairs" : "Shipyard & fuel", "fuel"), Fx.Clinic => ("Medical bay", "plus"), _ => ("Berth desk", "ship") };
     // this frame's mapping from the station's floor to the screen
     float _px; double _cx, _cz; bool _turn; Vector2 _mid;
     public override void _Ready() { ClipContents = true; MouseFilter = MouseFilterEnum.Stop; }
@@ -46,6 +48,7 @@ public partial class MapDeck : Control
     /// <summary>The counter of the room under a point, as the panel's way list names it ("deck:" and the fixture), or nothing.</summary>
     string HitRoom(Vector2 p)
     {
+        foreach (var (r, id) in _marks) if (r.HasPoint(p)) return id;
         var d = Def; if (d == null) return ""; for (int i = 0; i < d.Rooms.Count; i++) if (On(d.Rooms[i].Box, Deck_) && R(d.Rooms[i].Box).HasPoint(p)) { var f = d.Fixtures.FirstOrDefault(x => x.Room == i && Counters.Contains(x.Kind)); if (f != null) return "deck:" + f.Id; if (W.Mine(P) is { } sh && sh.DockedAt == Site!.Id && W.BayOf(sh).Room == i) return "deck:bay"; }
         return "";
     }
@@ -79,17 +82,24 @@ public partial class MapDeck : Control
         foreach (var o in d.Doors) if (On(o.Box, Deck_)) { var r = R(o.Box).Grow(1); DrawRect(r, Room); if (L("doors")) DrawRect(r, new Color(MapLook.Info, 0.25f)); }
         for (int i = 0; i < d.Rooms.Count; i++) if (i == selRoom && On(d.Rooms[i].Box, Deck_)) DrawRect(R(d.Rooms[i].Box).Grow(-0.5f), MapLook.Amber, false, 1.5f);
         // counters, the ship's bay, the people
-        if (L("counters")) for (int i = 0; i < d.Rooms.Count; i++) if (On(d.Rooms[i].Box, Deck_) && d.Fixtures.Any(f => f.Room == i && Counters.Contains(f.Kind))) { var r = R(d.Rooms[i].Box); var q = r.GetCenter() + new Vector2(0, Math.Min(r.Size.Y * 0.2f, 16)); float w = Math.Min(44, r.Size.X * 0.4f); DrawRect(new Rect2(q.X - w / 2, q.Y - 3.5f, w, 7), Bar); }   /* a counter's mark sits under the room's name */
         if (L("berths") && bay >= 0 && On(d.Rooms[bay].Box, Deck_)) { var r = R(d.Rooms[bay].Box); MapLook.Draw(this, "berth", r.Position + new Vector2(18, 18), 18, MapLook.AmberLight); }
         if (L("people")) { foreach (var f in d.Fixtures) if (f.Kind == Fx.Npc && On(f.Box, Deck_)) DrawCircle(S(f.Box.Center.X, f.Box.Center.Z), 4.5f, new("8f9cad"), true, -1, true); foreach (var o in W.People) if (o != P && o.Frame == site.Id && !o.Dead && FloorOf(o.Pos.Y) == Deck_) { var q = S(o.Pos.X, o.Pos.Z); DrawCircle(q, 5, MapLook.Info, true, -1, true); MapLook.Say(this, MapLook.Text, o.Name, q.X + 10, q.Y - 6, 12, MapLook.Info); } }
         // the way to the chosen counter
         if (selAt is { } to && inside) { var (pts, _) = Way(me, to); var line = new List<Vector2>(); foreach (var p in pts) line.Add(S(p.X, p.Z)); for (int i = 1; i < line.Count; i++) { var a = line[i - 1]; var b = line[i]; var mid = new Vector2(b.X, a.Y); DrawDashedLine(a, mid, MapLook.Amber, 1.6f, 6, true, true); DrawDashedLine(mid, b, MapLook.Amber, 1.6f, 6, true, true); } }
-        // room names
+        // the counters where they stand, each by what it is for; then the rooms' names where they still fit
+        _marks.Clear(); var taken = new List<Rect2>(); if (inside && FloorOf(me.Y) == Deck_) { var q = S(me.X, me.Z); taken.Add(new Rect2(q - new Vector2(46, 9), new(58, 18))); }
+        if (L("counters")) foreach (var f in d.Fixtures) if (Counters.Contains(f.Kind) && On(f.Box, Deck_)) { var q = S(f.Box.Center.X, f.Box.Center.Z); var tile = new Rect2(q - new Vector2(12, 12), new(24, 24)); taken.Add(tile); _marks.Add((tile.Grow(3), "deck:" + f.Id)); }
+        if (L("counters")) foreach (var f in d.Fixtures) if (Counters.Contains(f.Kind) && On(f.Box, Deck_))
+        {
+            var q = S(f.Box.Center.X, f.Box.Center.Z); bool lit = sel == "deck:" + f.Id; var (n, ic) = Job(f); var c = lit ? MapLook.AmberLight : MapLook.Good; var tile = new Rect2(q - new Vector2(12, 12), new(24, 24));
+            DrawRect(tile, MapLook.Page); DrawRect(tile, new Color(c, 0.16f)); DrawRect(tile, c, false, 1.3f); MapLook.Draw(this, ic, q, 16, c);
+            float w = MapLook.Len(MapLook.Semi, n, 13); foreach (var at in new[] { new Vector2(q.X - w / 2, q.Y + 27), new(q.X - w / 2, q.Y - 18), new(q.X + 18, q.Y + 5), new(q.X - 18 - w, q.Y + 5), new(q.X - w / 2, q.Y + 43), new(q.X - w / 2, q.Y - 34) })
+            { var r = new Rect2(at.X - 3, at.Y - 12, w + 6, 16); if (taken.Any(t => t.Intersects(r))) continue; taken.Add(r); _marks.Add((r, "deck:" + f.Id)); DrawRect(r, new Color(MapLook.Page, 0.75f)); DrawString(MapLook.Semi, at, n, HorizontalAlignment.Left, -1, 13, lit ? MapLook.AmberLight : MapLook.Strong); break; }
+        }
         for (int i = 0; i < d.Rooms.Count; i++) if (On(d.Rooms[i].Box, Deck_))
         {
-            var r = R(d.Rooms[i].Box); string n = d.Rooms[i].Name; bool counter = d.Fixtures.Any(f => f.Room == i && Counters.Contains(f.Kind)); bool lit = i == selRoom;
-            if (counter) { int z = 13; if (MapLook.Len(MapLook.Semi, n, z) > r.Size.X - 8 || r.Size.Y < 18) continue; var at = r.GetCenter() - new Vector2(0, Math.Min(r.Size.Y * 0.18f, 14)); DrawString(MapLook.Semi, new(at.X - MapLook.Len(MapLook.Semi, n, z) / 2, at.Y), n, HorizontalAlignment.Left, -1, z, lit ? MapLook.AmberLight : MapLook.Strong); }
-            else { var f = MapLook.Wide(3); var t = n.ToUpperInvariant(); int z = 12; if (MapLook.Len(f, t, z) > r.Size.X - 8 || r.Size.Y < 18) continue; DrawString(f, new(r.GetCenter().X - MapLook.Len(f, t, z) / 2, r.GetCenter().Y + 5), t, HorizontalAlignment.Left, -1, z, i == bay ? MapLook.AmberLight : new Color(MapLook.Muted, 0.8f)); }
+            var r = R(d.Rooms[i].Box); var f = MapLook.Wide(3); var t = d.Rooms[i].Name.ToUpperInvariant(); int z = 12; float w = MapLook.Len(f, t, z); if (w > r.Size.X - 8) { f = MapLook.Wide(1); z = 10; w = MapLook.Len(f, t, z); } if (w > r.Size.X - 8 || r.Size.Y < 18) continue;
+            foreach (var dy in new[] { 0f, -20, 20, -40, 40, -60, 60 }) { var at = r.GetCenter() + new Vector2(-w / 2, 5 + dy); var q = new Rect2(at.X - 3, at.Y - 12, w + 6, 16); if (q.Position.Y < r.Position.Y || q.End.Y > r.End.Y || taken.Any(k => k.Intersects(q))) continue; taken.Add(q); DrawString(f, at, t, HorizontalAlignment.Left, -1, z, i == bay || i == selRoom ? MapLook.AmberLight : new Color(MapLook.Muted, 0.8f)); break; }
         }
         // you
         if (inside && FloorOf(me.Y) == Deck_) { var q = S(me.X, me.Z); var fw = P.Rot * D3.Forward; var fs = S(me.X + fw.X, me.Z + fw.Z) - q; float a = fs.Angle(); DrawColoredPolygon(new[] { q + Vector2.FromAngle(a) * 9, q + Vector2.FromAngle(a + 2.5f) * 7, q - Vector2.FromAngle(a) * 2, q + Vector2.FromAngle(a - 2.5f) * 7 }, MapLook.AmberLight); var t = "YOU"; var f = MapLook.Wide(1.5f); DrawString(f, new(q.X - 14 - MapLook.Len(f, t, 10), q.Y + 4), t, HorizontalAlignment.Left, -1, 10, MapLook.AmberLight); }
@@ -113,7 +123,7 @@ public partial class Ui
         if (site.Faction != "") s.Row("Standing", W.StandingOf(P, site.Faction).ToString());
         s.Row("People aboard", $"{d.Fixtures.Count(f => f.Kind == Fx.Npc) + W.People.Count(o => o.Frame == site.Id && !o.Dead)}");
         var ways = new List<(string id, string icon, string name, int deck, double m)>();
-        foreach (var f in d.Fixtures.Where(f => f.Kind is Fx.Market or Fx.Board or Fx.Finance or Fx.Shipyard or Fx.Clinic or Fx.Berths)) { var n = f.Room >= 0 ? d.Rooms[f.Room].Name : f.Name; if (ways.Any(w => w.name == n)) continue; ways.Add(("deck:" + f.Id, "counter", n, dk.FloorOf(f.Box.Center.Y), inside ? dk.Way(me, f.Box.Center).len : -1)); }
+        foreach (var f in d.Fixtures.Where(f => f.Kind is Fx.Market or Fx.Board or Fx.Finance or Fx.Shipyard or Fx.Clinic or Fx.Berths)) { var (n, ic) = MapDeck.Job(f); if (ways.Any(w => w.name == n)) continue; ways.Add(("deck:" + f.Id, ic, n, dk.FloorOf(f.Box.Center.Y), inside ? dk.Way(me, f.Box.Center).len : -1)); }
         if (docked) { var bay = W.BayOf(mine!); ways.Add(("deck:bay", "berth", "Your ship", dk.FloorOf(bay.At.Y), inside ? dk.Way(me, bay.At).len : -1)); }
         if (ways.Count > 0) { s.Section("SHOW THE WAY"); foreach (var w in ways.OrderBy(w => w.icon == "berth" ? 1 : 0).ThenBy(w => w.m).Take(7)) s.Item(w.icon, w.icon == "berth" ? MapLook.AmberLight : MapLook.Good, w.name, w.m >= 0 ? $"deck {w.deck + 1} · {w.m:0} m" : $"deck {w.deck + 1}", () => { MapPick(w.id); MapS.Deck.Deck_ = w.deck; }, Sel == w.id); }
         s.Fill(); var tid = Sel.StartsWith("deck:") ? "deck:" + site.Id + "|" + Sel[5..] : ""; s.Button(tid != "" && Tracking == tid ? "TRACKED ON HUD" : "TRACK ON HUD", "track", false, tid != "", () => Track(tid));

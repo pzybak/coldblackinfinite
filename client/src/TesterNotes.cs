@@ -16,6 +16,21 @@ public partial class Tester
         // nt-low-STATION-N: coming down into a bay, as from the flight deck on 27 December: a hole in the shaft's wall, a wall drawn black until the ship was down
         // nt-snap-NAME: the world of a playtest note, seen as it was left (`CBI_SNAPS=DIR` holds the notes' JSON files)
         if (System.Environment.GetEnvironmentVariable("CBI_SNAPS") is { Length: > 0 } dir) foreach (var f in System.IO.Directory.GetFiles(dir, "*.json").Order()) await Shot("nt-snap-" + System.IO.Path.GetFileNameWithoutExtension(f), (w, p, s) => { }, 60, 7, () => { M.Ui.HudJob = ""; var sw = World.Load(System.IO.File.ReadAllText(f)); M.Start(sw, ""); if (sw.Players[0].Jobs.Count > 0) M.Ui.HudJob = sw.Players[0].Jobs[0].Id; });
+        // nt-4-*: what the later 27 December notes raised. Decks with their counters, the title, the hit mark, coming down on a moon with its landing spot, and the ground redrawn for a moving sun with no hole in it
+        foreach (var st in new[] { "st0", "st1", "st2", "st3", "st4" }) await Shot("nt-4-deck-" + st, (w, p, s) => { p.Frame = "home/" + st; p.Walking = true; p.Up = D3.Up; var f = w.DefOf(w.Site("home/" + st)!).Fixtures.First(x => x.Kind == Fx.Board); p.Pos = f.Box.Center with { Y = f.Box.Min.Y } + f.Face * 2; }, 40, 7, () => M.Ui.Plan());
+        await Shot("nt-4-title", (w, p, s) => { p.Loan.Debt = 0; p.Loan.Released = w.Now; }, 30, 7, () => M.Ui.Title());
+        foreach (int kind in new[] { 0, 2 }) await Shot("nt-4-hit-" + kind, (w, p, s) => { p.Frame = s.Id; Stand(p, 0.3, -1.9); }, 30, 7, () => { M.Hud.Struck(kind); M.Hud.SetProcess(false); });
+        M.Hud.SetProcess(true); await Shot("nt-4-spot", (w, p, s) => { var b = w.FirstLanding()!; var c = w.BodyNow[b.Id]; var sun = (w.BodyNow[0] - c).Norm(); var up = (sun.Perp() + sun * 0.3).Norm(); Pilot_(p, s); s.Pos = c + up * (b.R + 2500); w.Moved(s); s.Assist = true; s.Vel = s.RefVel = w.SurfaceVel(b.Id, s.Pos, w.Now); s.Rot = Quat.Look(up.Perp() - up * 0.9, up); w.SetAutopilot(s, 4); p.Pitch = -0.35; }, 200);
+        await Shot("nt-4-sun", (w, p, s) => { var b = w.FirstLanding()!; var c = w.BodyNow[b.Id]; var sun = (w.BodyNow[0] - c).Norm(); var up = (sun.Perp() + sun * 0.3).Norm(); Pilot_(p, s); s.Pos = c + up * (b.R + 1500); w.Moved(s); s.Assist = true; s.Vel = s.RefVel = w.SurfaceVel(b.Id, s.Pos, w.Now); p.Pitch = -0.15; }, 200, 7, () => { GroundView.Holes = GroundView.Redrawn = 0; GroundView.Watch = true; });
+        if (GroundView.Watch) { GroundView.Watch = false; GD.Print($"nt-4-sun {(GroundView.Holes == 0 && GroundView.Redrawn > 50 ? "ok" : "FAILED")}: {GroundView.Holes} holes in {GroundView.Redrawn} chunks redrawn"); }
+        // nt-4-bay-N: the lamp over the door out of each station's bay, seen from inside the bay
+        foreach (var st in new[] { "st0", "st1", "st2", "st3", "st4" }) await Shot("nt-4-bay-" + st, (w, p, s) => { s.Dock = DockState.Docked; s.DockedAt = "home/" + st; s.Bay = Free1(w, "home/" + st); s.Pos = w.SiteNow["home/" + st].pos + w.BayOf(s).Ship; s.Rot = w.BayOf(s).Rot; p.Frame = "home/" + st; InBay(w, s, p, 10.5, 1.5, new D3(16.2, 3.6, 0)); });
+        // nt-fall: down to a moon by the set-down autopilot in one go, a small picture every quarter second, for ground that blinks or goes dark on the way
+        if ("nt-fall".Contains(Only) && Only.Length > 3)
+        {
+            _falling = true; await Shot("nt-fall", (w, p, s) => { var b = w.FirstLanding()!; var c = w.BodyNow[b.Id]; var sun = (w.BodyNow[0] - c).Norm(); var up = (sun.Perp() + sun * 0.3).Norm(); Pilot_(p, s); s.Pos = c + up * (b.R + 9000); w.Moved(s); s.Assist = true; s.Vel = s.RefVel = w.SurfaceVel(b.Id, s.Pos, w.Now); s.Rot = Quat.Look(up.Perp() - up * 0.5, up); w.SetAutopilot(s, 4); }, 60, 7, () => _ = Down_());
+            while (_falling) await Frames(1);
+        }
         await Shot("nt-plan", (w, p, s) => { Docked(w, s, p); p.Frame = "home/st0"; p.Walking = true; p.Up = D3.Up; p.Pos = new(12, 0.02, 3); }, 40, 7, () => M.Ui.Plan());
         // the mouse let go of with its key, then taken back with a click that must not also fire
         await Shot("nt-mouse", (w, p, s) => { p.Frame = s.Id; Stand(p, 0.3, -1.9); }, 30, 7, () =>
@@ -50,5 +65,21 @@ public partial class Tester
         await Shot("nt-radio-seat", (w, p, s) => Seat(w, p, s, 0, 0), 200, 7, () => M.Hud.Radio(said));
         // the pages after a window has been in the middle of the screen, with their slide running as it does in play
         foreach (var page in new[] { "help", "settings0" }) await Shot("nt-menu-" + page, (w, p, s) => { p.Frame = s.Id; Stand(p, 0.2, -1.9); }, 40, 7, async () => { Ux.Instant = false; M.Ui.TakeNote(); await Frames(8); M.Ui.Close(); M.Ui.Pause(); M.Ui.MenuGo(page); }); Ux.Instant = true;
+    }
+    static void Pilot_(Player p, Ship s) { p.Frame = s.Id; p.Walking = p.Seated = true; p.Up = D3.Up; p.Pos = new(0, 0, -7.35); p.Rot = Quat.Identity; }
+    bool _falling;
+    /// <summary>Films a descent from the seat and counts the ground that turns from lit to black between one frame and the next: shadows and holes that pop in. The worst frames are kept, with the one before. With CBI_SNAPS, from the first note's world there, CBI_ON seconds later.</summary>
+    async Task Down_()
+    {
+        _falling = true; if (System.Environment.GetEnvironmentVariable("CBI_SNAPS") is { Length: > 0 } dir) { var fw = World.Load(System.IO.File.ReadAllText(System.IO.Directory.GetFiles(dir, "*.json").Order().First())); int on = int.TryParse(System.Environment.GetEnvironmentVariable("CBI_ON"), out var oo) ? oo : 0; for (int i = 0; i < on * 60; i++) fw.Tick(); M.Start(fw, ""); await Frames(60); if (on > 0) for (int i = 0; i < 250 && GroundView.Busy > 20; i++) await Frames(1); }
+        var clock = System.Diagnostics.Stopwatch.StartNew(); double next = 0; int k = 0, kept = 0; long total = 0; int worst = 0; float[]? was = null; Image? prev = null; GroundView.Holes = 0;
+        while (clock.Elapsed.TotalSeconds < 25)
+        {
+            await Frames(1); var im = GetViewport().GetTexture().GetImage(); im.Convert(Image.Format.Rgb8); int W = im.GetWidth(), H = im.GetHeight(), nx = W / 5, ny = H * 45 / 100 / 5; var data = im.GetData(); var now = new float[nx * ny]; int pop = 0;
+            for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++) { int o = (y * 5 * W + x * 5) * 3; float v = Math.Max(data[o], Math.Max(data[o + 1], data[o + 2])) / 255f; now[y * nx + x] = v; if (was != null && was[y * nx + x] > 0.25f && v < 0.13f) pop++; }
+            total += pop; worst = Math.Max(worst, pop); if (pop > 8 && kept++ < 8 && prev != null) { prev.SavePng($"{Dir}/pop-{k:0000}-a.png"); im.SavePng($"{Dir}/pop-{k:0000}-b.png"); GD.Print($"fall frame {k}: {pop} points turned black, waiting for {GroundView.Busy}"); }
+            if (clock.Elapsed.TotalSeconds > next) { next += 3; im.SaveJpg($"{Dir}/fall-{k:0000}.jpg", 0.85f); } was = now; prev = im; k++;
+        }
+        GD.Print($"fall: {total} points turned black in {k} frames, at worst {worst} in one"); _falling = false;
     }
 }

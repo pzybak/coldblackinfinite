@@ -23,6 +23,8 @@ public partial class SpaceDust : MeshInstance3D
         MaterialOverride = _m; CastShadow = ShadowCastingSetting.Off; _m.SetShaderParameter("cell", Cell);
     }
 
+    /// <summary>The hull the dust keeps out of: her axes in the drawn world, and her box in them.</summary>
+    public void Hull(Transform3D at, Vector3 mid, Vector3 half) { _m.SetShaderParameter("hull", at.AffineInverse()); _m.SetShaderParameter("hull_mid", mid); _m.SetShaderParameter("hull_half", half); }
     /// <summary>Each frame: where the eye is (render axes), its velocity through the local frame in render axes, m/s, and whether the dust shows. In supercruise, sc is the drive's speed.</summary>
     public void Step(Vector3 eye, Vector3 vel, bool show, double sc, float dt)
     {

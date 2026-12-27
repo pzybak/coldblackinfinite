@@ -65,6 +65,7 @@ public partial class World
     public void SetAutopilot(Ship s, int mode)
     {
         if (s.JumpDest != "" && s.JumpDest != s.SysId && (mode == 1 && s.Target == "" || mode == 2 && Site(s.Target)?.Def != "station")) { mode = 5; Say(s, $"Autopilot: following the jump course to {Stars.Get(s.JumpDest)?.Name ?? "the next star"}"); }
+        if (mode is 2 or 4 && GroundTarget(s) is >= 0 and var land && (mode == 2 || Over(s.Pos) < 0)) { mode = LandOn(s, land); if (mode == 2) { s.Autopilot = 2; s.ApNote = ""; return; } }
         s.Autopilot = mode is >= 0 and <= 6 ? mode : 0; if (mode == 6 && Ship_(s.Follow) is not { Destroyed: false }) { s.Autopilot = 0; Say(s, "Autopilot: nobody to follow. Join a convoy, or set a course to a syndicate mate"); return; } s.ApNote = ""; if (mode == 0) { s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; return; } if (mode == 4) { StartSetDown(s); return; }
         if (mode == 2) { if (Site(s.Target)?.Def != "station") { s.Autopilot = 0; Say(s, "Docking needs a station selected"); } else if ((SiteNow[s.Target].pos - s.Pos).Length <= DockRange) RequestDock(s); else Say(s, $"Autopilot: flying to {Site(s.Target)!.Name}. Clearance is asked for within {DockRange / 1000:0} km"); }
         else if (mode == 1 && s.Target == "") { s.Autopilot = 0; Say(s, "No target selected"); }
@@ -210,13 +211,13 @@ public partial class World
         if (s.Autopilot == 4) { SetDown(s); return; }
         var t = Site(s.Target); var tp = TargetPos(s); var to = tp - s.Pos; double dist = to.Length; var up = s.Rot * D3.Up;
         // a place on a body's ground: supercruise comes in over it rather than at it, so the drive's floor does not drop her out short; once low over that body, the rest is flown
-        int gb = t == null ? -1 : GroundOf(t); var pl = t == null ? PlaceOf(s.Target) : null; if (pl != null) gb = pl.Body;   /* a wreck or an outcrop on the ground is a place, not a site: the same way in, over it */
+        int gb = t == null ? -1 : GroundOf(t); var pl = t == null ? PlaceOf(s.Target) : null; if (pl != null) gb = pl.Body; int world = t == null && pl == null && s.Autopilot == 2 ? GroundTarget(s) : -1; if (world >= 0) { gb = world; var wc = BodyNow[gb]; tp = wc + (s.Pos - wc).Norm() * Sys.Bodies[gb].R; to = tp - s.Pos; dist = to.Length; }   /* to land on a world itself: straight in to the ground under her */   /* a wreck or an outcrop on the ground is a place, not a site: the same way in, over it */
         D3 Over(double h) => t != null ? tp + SiteRot(t) * D3.Up * h : tp + (tp - BodyNow[gb]).Norm() * h;
         bool low = gb >= 0 && s.Super == Sc.Off && dist < OverRange && (BodyNow[gb] - s.Pos).Length < Sys.Bodies[gb].R + ScFloorOf(gb) * OverAt + OverDrop * 2;
-        if (t == null && !(pl != null && (low || dist <= 30000)) || dist > 30000 && !low)
+        if (t == null && !((pl != null || world >= 0) && (low || dist <= 30000)) || dist > 30000 && !low)
         {
             if (gb >= 0) { to = Over(ScFloorOf(gb) * OverAt) - s.Pos; dist = to.Length; if (s.Super == Sc.On && dist < OverDrop) { ToggleSuper(s); s.ApNote = "Dropping out"; return; } }
-            if (t == null && Sys.BodyAt(s.Target) is { } tb && dist < tb.R * 1.6) { if (s.Super == Sc.On) ToggleSuper(s); s.Autopilot = 0; Say(s, $"Arrived at {tb.Name}"); return; }
+            if (t == null && world < 0 && Sys.BodyAt(s.Target) is { } tb && dist < tb.R * 1.6) { if (s.Super == Sc.On) ToggleSuper(s); s.Autopilot = 0; Say(s, $"Arrived at {tb.Name}"); return; }
             // steer round the nearest body in the way: along the edge of the cone it blocks, or up and over when already low
             var aim = to; var ahead = to.Norm(); double first = double.MaxValue; void Round(D3 c, double keep)
             {
@@ -244,6 +245,7 @@ public partial class World
             s.ApNote = "Aligning"; if (off < 0.1 && s.Super == Sc.Off) { if (s.ScReady) ToggleSuper(s); else { s.Autopilot = 0; Say(s, "Autopilot: supercruise drive unavailable"); } } else if (s.Super == Sc.Charging) s.ApNote = "Drive charging"; return;
         }
         if (s.Super != Sc.Off) { ToggleSuper(s); return; }
+        if (world >= 0) { if (this.Over(s.Pos) == world) { SetAutopilot(s, 4); return; } _apVel = to.Norm() * s.H.Cap; s.ApNote = $"Going down to {Sys.Bodies[world].Name}"; return; }
         if (pl != null) { OverPlace(s, pl, tp, Turn); return; }
         var rot = SiteRot(t!); var (sp, clear) = Standoff(t); if (s.Autopilot == 2 && !s.Cleared && dist <= DockRange) RequestDock(s); var center = DefOf(t).Rocks.Count > 0 ? D3.Zero : DefOf(t).Envelope.Center; var lp = rot.Inv() * (s.Pos - tp); var goal = sp; bool dock = s.Autopilot == 2 && s.Cleared, wait = s.Autopilot == 2 && !s.Cleared && s.Queued == t.Id; var bay = dock ? DefOf(t).Berths[s.Bay] : null; var pad = bay?.Pad ?? D3.Zero; if (bay != null) goal = sp = new(pad.X, sp.Y, pad.Z); if (wait) goal = sp += new D3(-60, 70 + 45 * Queue(t.Id).IndexOf(s), 0);
         var flat = new D3(lp.X - pad.X, 0, lp.Z - pad.Z); double depth = lp.Y - pad.Y; bool column = dock && flat.Length < 4 && depth < 190 && depth > -2.5;
@@ -265,7 +267,7 @@ public partial class World
     void OverPlace(Ship s, Place pl, D3 tp, Action<Quat> turn)
     {
         var up = (tp - BodyNow[pl.Body]).Norm(); var goal = tp + up * OverHold; var g = goal - s.Pos; var hz = g - up * g.Dot(up); double hd = hz.Length;
-        if (hd < OverHold && Math.Abs(g.Dot(up)) < OverHold && (s.Vel - s.RefVel).Length < 6) { s.Autopilot = 3; Say(s, $"Over {pl.Name}. Holding here: choose where to set down"); return; }
+        if (hd < OverHold && Math.Abs(g.Dot(up)) < OverHold && (s.Vel - s.RefVel).Length < 6) { if (s.Autopilot == 2) { SetAutopilot(s, 4); return; } s.Autopilot = 3; Say(s, $"Over {pl.Name}. Holding here: choose where to set down"); return; }
         double v = Math.Min(250, Math.Sqrt(2 * 5 * g.Length) * 0.85); if (g.Length < 8) v = g.Length * 0.5; _apVel = g.Norm() * v; KeepUp(s, pl.Body, goal);
         turn(Quat.Look(hd > 200 ? hz : (s.Rot * D3.Forward) - up * (s.Rot * D3.Forward).Dot(up), up)); s.ApNote = $"Approaching {pl.Name}";
     }

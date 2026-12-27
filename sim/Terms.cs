@@ -7,10 +7,12 @@ public record Term(string Id, string Name, string How);
 public partial class World
 {
     public const int Allowance = 2400;
+    /// <summary>Whether the hold has air, or its valve is open to let it in.</summary>
+    static bool HoldAired(Ship s) => s.Rooms[s.Def.HoldRoom].Valve > 0.5 || s.P(s.Def.HoldRoom) > 0.9;
     public static readonly Term[] Terms =
     {
         new("power", "Restore gravity", "In Engineering, move the HEATER plug off the HAB circuit and reset breaker 3."),
-        new("hull", "Seal a leak", "Find the hiss, take a hull patch in hand and hold {key:fire} on the hole. Open the room's air valve in Life support afterwards."),
+        new("hull", "Seal a leak", "Find the hiss, take a hull patch in hand and hold {key:fire} on the hole. Then open the room's air valve in Life support: the term is met once the hold has air."),
         new("dock", "Dock at a station", "Sit in the pilot seat. {key:map} opens the map, {key:dockauto} flies to the station and docks, {key:approach} only flies there."),
         new("fuel", "Refuel", "Fill up at the shipyard desk. It sells air and water along with the fuel."),
         new("job", "Complete a contract", "Take one at the contracts desk. {key:contracts} shows your contracts from anywhere."),
@@ -33,7 +35,7 @@ public partial class World
         foreach (var p in People)
         {
             var d = p.Loan; if (d.Debt <= 0 || !d.Starter || d.Shown.Contains("power") && d.Shown.Contains("hull") && d.Shown.Contains("dock")) continue; var s = Mine(p); if (s == null) continue;
-            if (s.GravityOn) Showed(p, "power"); if (!s.Faults.Any(f => f.Kind == "breach")) Showed(p, "hull"); if (s.Dock == DockState.Docked && s.BayP >= 1) Showed(p, "dock");
+            if (s.GravityOn) Showed(p, "power"); if (!s.Faults.Any(f => f.Kind == "breach") && HoldAired(s)) Showed(p, "hull"); if (s.Dock == DockState.Docked && s.BayP >= 1) Showed(p, "dock");
         }
     }
     /// <summary>What to try next, or null when every term is met.</summary>

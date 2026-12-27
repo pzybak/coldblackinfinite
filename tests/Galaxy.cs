@@ -65,6 +65,15 @@ static class GalaxyTests
                 s.JumpDest = "s1"; s.Target = w.Sys.Sites.First(x => x.Def == "station").Id; w.SetAutopilot(s, mode); Is(s.Autopilot == mode, $"mode {mode} with a station chosen gave {s.Autopilot}");
             }
         });
+        T("autopilot: the last jump made, it flies on to the job's station and docks; with nowhere to go it stops", () =>
+        {
+            foreach (bool job in new[] { true, false })
+            {
+                var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Mine(p)!; s.Fuel = s.FuelMax; Clear(w, s); Run(w, 0.1); w.Enter("s1"); var st = w.Sys.Sites.First(x => x.Def == "station" && x.Ground == ""); w.Enter(StarSystem.Home);
+                if (job) p.Jobs.Add(new Contract { Id = "x", Kind = "haul", To = st.Id, Title = "a haul", Good = "polymer", Qty = 1, Expires = 1e9 }); s.SetJump("s1"); w.SetAutopilot(s, 5); double t = 0; while (t < 200 && (s.SysId != "s1" || s.Jumping != 0)) { Run(w, 1); t++; } Run(w, 2);
+                Is(s.SysId == "s1", $"not there: {s.ApNote}"); Is(job ? s.Autopilot == 2 && s.Target == st.Id : s.Autopilot == 0, $"job {job}: autopilot {s.Autopilot} to '{s.Target}': {string.Join(" | ", s.Log.TakeLast(3))}");
+            }
+        });
         T("jump: out of the wells, charge, jump, come out by the star with the fuel burned; the empty system sleeps, and catches up on the way back", () =>
         {
             var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Mine(p)!; s.Fuel = s.FuelMax; s.JumpDest = "s1"; w.ToggleJump(s); Is(s.Jumping == 0, "charged inside a gravity well");

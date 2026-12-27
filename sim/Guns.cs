@@ -233,7 +233,7 @@ public partial class World
     /// <summary>Something struck a ship at a point (her axes), going one way. The shield takes what it can; the rest comes off the hull, and some of it gets through to what is behind. A hull worn to nothing is the ship lost.</summary>
     void Hit(Ship t, D3 lp, D3 ld, double dmg, string kind, Ship? from, string by, string what, bool onShield, int shot)
     {
-        if (Spared(by, t)) { Event("hit", t.Id, 0, $"{lp.X:0.##} {lp.Y:0.##} {lp.Z:0.##} {(onShield ? "shield" : "hull")} {kind} {shot}"); return; }
+        if (Spared(by, t)) { Event("hit", t.Id, 0, $"{lp.X:0.##} {lp.Y:0.##} {lp.Z:0.##} {(onShield ? "shield" : "hull")} {kind} {shot} {by}"); return; }
         t.ShieldQuiet = 0; if (by != "" && by != t.Owner) { t.HitBy = by; t.HitAt = Now; } if (t.Ai != null) Provoked(t, from, by); else if (from != null) Clash(by, from, t);   /* sim/Holdups.cs */
         string where = "hull";
         if (onShield)
@@ -241,7 +241,7 @@ public partial class World
             double take = dmg * Weaponry.ShieldTakes(kind); if (take <= t.Shield) { t.Shield -= take; dmg = 0; where = "shield"; }
             else { dmg *= 1 - t.Shield / take; t.Shield = 0; where = "broke"; t.Note(Now, "Shield down"); var (u, _) = Struck(t, lp, lp + ld * 30, 0); if (u <= 1) lp += ld * (30 * u); else dmg = Math.Min(dmg, 0); }
         }
-        Event("hit", t.Id, dmg, $"{lp.X:0.##} {lp.Y:0.##} {lp.Z:0.##} {where} {kind} {shot}");
+        Event("hit", t.Id, dmg, $"{lp.X:0.##} {lp.Y:0.##} {lp.Z:0.##} {where} {kind} {shot} {by}");
         if (dmg <= 0 || t.Safe) return; var cause = $"{what} fire from {from?.Name ?? "another ship"}";
         double was = t.Hull; t.Hull = Math.Max(0, t.Hull - dmg * Weaponry.HullTakes(kind) / Weaponry.ArmourOf(t.Model) * 100); Crime(by, from, t, false); Capture(by, t); if (was >= 25 && t.Hull < 25 && t.Hull > 0 && t.Ai == null) Say(t, "HULL CRITICAL. Suits on");
         if (t.Hull <= 0) { Sink(t, cause, by, from); return; }

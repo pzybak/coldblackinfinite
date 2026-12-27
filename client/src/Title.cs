@@ -10,7 +10,7 @@ public partial class Ui
     public void Title()
     {
         if ((W.ShipAt(P) ?? W.Mine(P)) is not { } ship) return; _newName = ship.Name;
-        Show("title", "", 762, 590, () =>
+        Show("title", "", 762, 660, () =>
         {
             var d = P.Loan; Draw_(_body, 716, 430, x =>
             {

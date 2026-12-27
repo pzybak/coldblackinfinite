@@ -162,6 +162,14 @@ Built and covered by automated checks, but not yet played by hand. Take a line o
 - **Starlight** (`star-` shots, `docs/style.md`): whether red-dwarf systems feel dim and warm enough without being hard to play, whether A and B stars feel harsh, the giant's disc, the companion's second light.
 
 ## Still open
+- **From the fourth 27 December playtest notes (10, on Linux). All worked on, unplayed.**
+  - The station map draws every counter where it stands, with an icon and a name (market, contracts, credit office, shipyard and fuel, medical bay, berth desk). Factions on the galaxy map each have a colour of their own: Authority blue, Charter gold, Republics green, Protectorate red, Drift purple.
+  - The jump autopilot goes on to the station or place chosen after the last jump, and docks. It stops only with nowhere to go, or in a convoy.
+  - Landing by autopilot: with a moon or a place on it chosen, dock (2) or land (4) flies there and sets her down from any distance. The flight screen says which part it is at, and a green "Landing spot" mark shows once she has slowed and picked it. How clear this is needs a playtest.
+  - The opening's hold valve: the task names the red wheel to turn, and the loan's 2,400 cr term for the hull is met only once the hold has air. Skipping it has no other cost yet; whether it needs one is the user's call.
+  - Hits have a mark on the crosshair and a sound, on foot and with the ship's guns (`client/src/HudHit.cs`); a kill has its own. Whether they sound right is unheard.
+  - Black shadows on the way down to a moon: a ground chunk redrawn because the sun had moved was hidden for a frame (`nt-4-sun` counts such holes: 120 in 120 redraws before, none now; `nt-fall` films a descent).
+  - No speed streaks near a moon or a planet, nor inside the hull; the certificate of title fits without scrolling; the lamp over a bay's door has a housing and stands clear of the sign.
 - **From the third 27 December playtest notes (10, on Linux). All fixed, unplayed.** (The marks on the glass and the new jump sound were played and liked.)
   **A station that was not drawn, and being stuck in it:** far stations can have two companies where the Exchange's signs asked for a third; the fault stopped the whole view being built and then, every frame, stopped the camera from being moved. `StationView.Firm` goes round the list; a fault in one view's dressing no longer takes the rooms with it (`HallView.Interior`) or holds the camera (`Main.Draw`), and is written to the log once.
   **See-through walls:** a door frame lines its own half of the wall only, and the Warren's alleys and small rooms have none. `client/src/Linings.cs` lines the wall round every way between two rooms at every station, and puts a sill in every bay's doorway.
