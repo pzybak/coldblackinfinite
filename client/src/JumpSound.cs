@@ -10,7 +10,7 @@ public partial class Main
     {
         int now = s?.Jumping ?? 0; if (s != null && s.Id == _jShip && now != _jWas && (P.Seated || W!.RoomOf(P).ship == s))
         {
-            if (now == 2) { Snd.Play("jump", 0.9f); _shake = Mathf.Max(_shake, P.Seated ? 0.35f : 0.6f); Pad.Jolt(0.5f, 0.8f, 0.6f); }
+            if (now == 2) { Snd.Play("jump", 0.8f); _shake = Mathf.Max(_shake, P.Seated ? 0.35f : 0.6f); Pad.Jolt(0.5f, 0.8f, 0.6f); }
             else if (_jWas == 2) { Snd.Play("dropout", 0.75f); _shake = Mathf.Max(_shake, P.Seated ? 0.25f : 0.45f); Pad.Jolt(0.6f, 0.7f, 0.35f); }
         }
         _jWas = now; _jShip = s?.Id ?? "";

@@ -58,7 +58,7 @@ public partial class Ui
         var tv = Ux.Col(top, 2); tv.SizeFlagsVertical = SizeFlags.ShrinkCenter; Ux.Caps(tv, it.Name, 21, Ux.Strong, 0.06f); var ln = Ux.Row(tv, 6); Ux.Glyph(ln, "bulk", 15, Ux.Sub, 1.8f); Ux.Text(ln, $"{it.Bulk:0.##} each · {have} in your {(pocket ? "pack" : "hold")}", 15, Ux.Muted);
         var stats = Ux.Row(b, 10); TermBits.Stat(stats, "Buy", ask, $"{Ux.Cr(stock)} in stock"); TermBits.Stat(stats, "Sell", bid, $"you have {spare}");
         // the best price heard from another station in this system, and its age
-        var sys = StarSystem.SystemOf(Sid); var best = W.Prices.Where(p => p.Key != Sid && StarSystem.SystemOf(p.Key) == sys && p.Value.Bid(g) > 0 && W.Site(p.Key) != null).MaxBy(p => p.Value.Bid(g));
+        var sys = StarSystem.SystemOf(Sid); var best = W.Prices.Where(p => p.Key != Sid && StarSystem.SystemOf(p.Key) == sys && p.Value.Bid(g) > 0 && W.Site(p.Key) != null).OrderByDescending(p => p.Value.Bid(g)).FirstOrDefault();   /* a pair is a value: MaxBy throws on none, which left the page empty */
         if (best.Value != null && best.Value.Bid(g) - ask > 0)
         {
             int there = best.Value.Bid(g); var pc = new PanelContainer(); pc.AddThemeStyleboxOverride("panel", new CutBox { Fill = Ux.A(Ux.Good, 0.06f), Edge = Ux.A(Ux.Good, 0.3f), ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 12, ContentMarginBottom = 12 }); b.AddChild(pc);
@@ -109,7 +109,7 @@ public partial class Ui
             var hd = Cols(list, 4); foreach (var (t, w) in new[] { ("", 34), ("Goods", 0), ("Here buy", 90), ("Here sell", 90), ("There buy", 90), ("There sell", 90), ("Where", 330) }) { var l = Ux.Caps(hd, t, 9, Ux.Faint, 0.14f); Fix(l, w); if (t == "Where") l.HorizontalAlignment = HorizontalAlignment.Left; } Ux.Rule(list);
             foreach (var g in st.Target.Keys.Where(g => Items.Get(g).Freight).OrderBy(Name))
             {
-                var sell = sys.Where(x => x.Value.Bid(g) > 0).MaxBy(x => x.Value.Bid(g)); var buy = sys.Where(x => x.Value.Stock(g) > 0).MinBy(x => x.Value.Ask(g)); if (sell.Value == null && buy.Value == null) continue;
+                var sell = sys.Where(x => x.Value.Bid(g) > 0).OrderByDescending(x => x.Value.Bid(g)).FirstOrDefault(); var buy = sys.Where(x => x.Value.Stock(g) > 0).OrderBy(x => x.Value.Ask(g)).FirstOrDefault(); if (sell.Value == null && buy.Value == null) continue;
                 int ask = st.Ask(g), bid = st.Bid(g), tb = buy.Value?.Ask(g) ?? 0, ts = sell.Value?.Bid(g) ?? 0; var r = Cols(list, 0); string id = g;
                 var ic = Draw_(r, 26, 26, x => SlotView.Item(x, id, 1, new(0, 0, 26, 26)), false); ic.CustomMinimumSize = new(34, 26); ic.SizeFlagsVertical = SizeFlags.ShrinkCenter; Fix(Ux.Text(r, Name(g), 15, TermBits.Row), 0);
                 Fix(Ux.Text(r, ask.ToString(), 15, ts > ask ? Ux.Good : TermBits.Row), 90); Fix(Ux.Text(r, bid > 0 ? bid.ToString() : "", 15, tb > 0 && tb < bid ? Ux.Good : TermBits.Row), 90); Fix(Ux.Text(r, tb > 0 ? tb.ToString() : "", 15, TermBits.Row), 90); Fix(Ux.Text(r, ts > 0 ? ts.ToString() : "", 15, ts > ask ? Ux.Good : TermBits.Row), 90);

@@ -13,6 +13,8 @@ public partial class Tester
         }
         static void Cargo(Ship s, Player p) { s.Cargo.Clear(); s.Cargo["electronics"] = 4; s.Cargo["steel"] = 12; s.Cargo["organics"] = 20; p.Bag["medkit"] = 2; p.Bag["water"] = 5; }
         await Shot("term-market", (w, p, s) => { Desk(w, s, p); Cargo(s, p); Heard(w, "electronics", w.Econ.St("home/st0").Ask("electronics") + 39, 2400); }, 20, 7, () => { M.Ui._good = "electronics"; M.Ui._mq = 20; M.Ui.Service("market", 0); });
+        await Shot("term-market-alone", (w, p, s) => { Desk(w, s, p); Cargo(s, p); w.Prices.Clear(); }, 20, 7, () => { M.Ui._good = "electronics"; M.Ui._mq = 1; M.Ui.Service("market", 0); });   /* no other station's prices known: the page once failed half drawn */
+        await Shot("term-market-newsnone", (w, p, s) => { Desk(w, s, p); w.Prices.Clear(); }, 20, 7, () => M.Ui.MarketNews(false));
         await Shot("term-market-pack", (w, p, s) => { Desk(w, s, p); Cargo(s, p); }, 20, 7, () => { M.Ui._good = "medkit"; M.Ui._mq = 1; M.Ui.Service("market", 0); M.Ui.MarketPack(); });
         await Shot("term-market-news", (w, p, s) => { Desk(w, s, p); var far = w.SystemFor("s1"); int i = 0; foreach (var st in far.Econ.Stations) { var b = new Bulletin { At = w.Now - 3600 * (3 + 7 * i), Via = i % 2 == 0 ? far.Econ.Traders[i].Name : "a pilot" }; foreach (var g in st.Target.Keys) b.P[g] = new[] { st.Ask(g), st.Bid(g), (int)st.Stock[g] }; w.Prices[st.Id] = b; i++; } }, 20, 7, () => M.Ui.MarketNews(false));
         static void Hurt(World w, Ship s)

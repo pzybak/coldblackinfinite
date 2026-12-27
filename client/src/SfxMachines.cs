@@ -8,10 +8,10 @@ public partial class Sfx
     void MakeMachines()
     {
         static Func<double, double> Q(double sec) { double l = sec * 7 / 8; return f => Math.Round(f * l) / l; }   /* Make crossfades the last eighth into the start: the loop is 7/8 of what is made */
-        { var q = Q(4); var n1 = Low(1200); var n2 = Low(250); double f0 = q(50), w = q(880);
-            // the jump drive charging: a big rotating machine, its hum rich in harmonics and a turbine's whine over it; the pitch is raised as it spools (ShipSound)
-            _w["spool"] = Make(4, (t, i) => Sin(f0, t) * 0.12 + Sin(f0 * 2, t) * 0.08 + Sin(f0 * 3, t) * 0.055 + Sin(f0 * 4, t) * 0.035 + Math.Sin(2 * Math.PI * w * t + 0.6 * Math.Sin(2 * Math.PI * q(3) * t)) * 0.03 + (n1(N()) - n2(N())) * 0.12, true); }
-        { var q = Q(8); var r1 = Low(90); var r2 = Low(30); double a = q(41), b = q(61.5), c = q(41.6);
+        { var q = Q(4); var n1 = Low(420); var n2 = Low(90); double f0 = q(38), w = q(210);
+            // the jump drive charging: a big rotating machine, its hum low and heavy, with a slow moan over it; the pitch is raised as it spools (ShipSound)
+            _w["spool"] = Make(4, (t, i) => Sin(f0, t) * 0.16 + Sin(f0 * 2, t) * 0.11 + Sin(f0 * 3, t) * 0.05 + Sin(f0 * 4, t) * 0.02 + Math.Sin(2 * Math.PI * w * t + 0.6 * Math.Sin(2 * Math.PI * q(0.75) * t)) * 0.025 + (n1(N()) - n2(N())) * 0.16, true); }
+        { var q = Q(8); var r1 = Low(90); var r2 = Low(30); double a = q(33), b = q(49.5), c = q(33.5);
             // between the stars: a deep rumble through the frame, two low tones beating slowly against each other, swelling and easing
             _w["transit"] = Make(8, (t, i) => ((r1(N()) - r2(N()) * 0.5) * 1.5 + Sin(a, t) * 0.05 + Sin(c, t) * 0.04 + Sin(b, t) * 0.03) * (0.85 + 0.15 * Math.Sin(2 * Math.PI * q(0.5) * t)), true); }
         { var q = Q(2); double f = q(100); var hs = Low(3000); var hl = Low(1500);

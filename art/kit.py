@@ -146,6 +146,7 @@ class Set:
     # ------------------------------------------------------------------ output
     def settle(s, gap=0.0003, same=0.00025):
         """Lifts apart faces of different parts that lie in one plane, face the same way and overlap: left there, which one is drawn changes with the view. The part added later goes on top, a third of a millimetre up. art/coplanar.py finds any that are left."""
+        K = 5 if getattr(s, "limit", 0.35) < 3 else 0.5; gap = gap if K == 5 else 0.002; near = 0.87 / K + 0.01   # cells of 20 cm to find neighbours by; 2 m for an outer hull, whose faces run to hundreds of metres, and a wider gap, as it is seen from far off
         for c in s.nodes.values():
             part = c["part"] if len(c["part"]) == len(c["f"]) else c["rnd"]   # a model put together from others' faces: each part's own random number tells them apart
             cells = collections.defaultdict(list); info = []; rank = {}
@@ -154,9 +155,10 @@ class Set:
                 q = [c["v"][k] for k in f]; n = sum((q[k].cross(q[(k + 1) % len(q)]) for k in range(len(q))), V((0, 0, 0))); info.append(None)
                 if n.length < 8e-6: continue
                 n.normalize(); u = n.orthogonal().normalized(); v = n.cross(u); lo = [min(a[k] for a in q) for k in range(3)]; hi = [max(a[k] for a in q) for k in range(3)]; info[-1] = (p, n, n.dot(q[0]))
-                for x in range(math.floor(lo[0] * 5), math.floor(hi[0] * 5) + 1):
-                    for y in range(math.floor(lo[1] * 5), math.floor(hi[1] * 5) + 1):
-                        for z in range(math.floor(lo[2] * 5), math.floor(hi[2] * 5) + 1): cells[tuple(round(a * 20) for a in n), x, y, z].append(i)
+                for x in range(math.floor(lo[0] * K), math.floor(hi[0] * K) + 1):
+                    for y in range(math.floor(lo[1] * K), math.floor(hi[1] * K) + 1):
+                        for z in range(math.floor(lo[2] * K), math.floor(hi[2] * K) + 1):
+                            if abs((n.x * (x + 0.5) + n.y * (y + 0.5) + n.z * (z + 0.5)) / K - info[-1][2]) <= near: cells[tuple(round(a * 20) for a in n), x, y, z].append(i)
             def over(i, j):   # the area two faces in one plane share, as triangles
                 n = info[i][1]; u = n.orthogonal().normalized(); v = n.cross(u); T = []
                 for k in (i, j): q = [c["v"][a] for a in c["f"][k]]; P = [V((a.dot(u), a.dot(v))) for a in q]; T.append([[P[a] for a in t] for t in (tessellate_polygon([[V((a.x, a.y, 0)) for a in P]]) if len(P) > 3 else [(0, 1, 2)])])
@@ -180,6 +182,30 @@ class Set:
                 if t and (h := lift.get(group(i), 0)):
                     for k in c["f"][i]:
                         if (k, group(i)[1]) not in moved: moved.add((k, group(i)[1])); c["v"][k] = c["v"][k] + t[1] * h
+    def carve(s):
+        """Cuts away whatever lies inside the boxes in s.holes (x0, x1, y0, y1, z0, z1): an outer hull drawn round rooms of its own must not run through them, for while a ship goes down into a bay both are drawn."""
+        for x0, x1, y0, y1, z0, z1 in getattr(s, "holes", ()):
+            planes = ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1), (2, z0, 1), (2, z1, -1))
+            for c in s.nodes.values():
+                out = dict(f=[], n=[], uv=[], wear=[], mat=[], rnd=[]); k = 0; V_ = c["v"]
+                def keep(q, m, rn):
+                    out["f"].append([a[0] for a in q]); out["mat"].append(m); out["rnd"].append(rn)
+                    for a in q: out["n"].append(a[1]); out["uv"].append(a[2]); out["wear"].append(a[3])
+                for f, m, rn in zip(c["f"], c["mat"], c["rnd"]):
+                    q = [(v, c["n"][k + i], c["uv"][k + i], c["wear"][k + i]) for i, v in enumerate(f)]; k += len(f); ps = [V_[v] for v in f]
+                    if any(max((p[a] - at) * d for p in ps) <= 1e-4 for a, at, d in planes): keep(q, m, rn); continue   # wholly to one side
+                    for a, at, d in planes:   # what is outside each side in turn is kept, the rest goes on to the next
+                        g = [(V_[t[0]][a] - at) * d for t in q]; ins, outs = [], []
+                        for i in range(len(q)):
+                            j = (i + 1) % len(q); A, B, ga, gb = q[i], q[j], g[i], g[j]
+                            if ga >= -1e-5: ins.append(A)
+                            if ga <= 1e-5: outs.append(A)
+                            if ga * gb < 0 and min(abs(ga), abs(gb)) > 1e-5:
+                                t = ga / (ga - gb); V_.append(V_[A[0]].lerp(V_[B[0]], t)); M = (len(V_) - 1, A[1].lerp(B[1], t).normalized(), tuple(x + (y - x) * t for x, y in zip(A[2], B[2])), A[3] + (B[3] - A[3]) * t); ins.append(M); outs.append(M)
+                        if len(outs) >= 3 and min(g) < -1e-5: keep(outs, m, rn)
+                        q = ins
+                        if len(q) < 3: break
+                c.update(out)
     def split(s, limit=0.35):
         """Cut long flat faces so corner dirt has vertices to live on."""
         for c in s.nodes.values():
@@ -210,7 +236,7 @@ class Set:
                 if k in bad: got += bad.pop(k); todo += [(k[0] + i, k[1] + j, k[2] + l) for i in (-1, 0, 1) for j in (-1, 0, 1) for l in (-1, 0, 1)]
             lo, hi = [[g(p[i] for p, _ in got) for i in range(3)] for g in (min, max)]; print("  no collision: " + ", ".join(f"{'xyz'[i]} {lo[i]:.2f}..{hi[i]:.2f}" for i in range(3)) + "  " + " ".join(sorted({m for _, m in got})))
     def save(s, folder, rays=28):
-        s.settle(); s.split(getattr(s, "limit", 0.35)); reach = getattr(s, "reach", 0.45); body = s.nodes["body"]; trees = {}
+        s.settle(); s.carve(); s.split(getattr(s, "limit", 0.35)); reach = getattr(s, "reach", 0.45); body = s.nodes["body"]; trees = {}
         for n, c in s.nodes.items():
             vs, fs = list(c["v"]), list(c["f"])
             if n == "body":

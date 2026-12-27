@@ -258,7 +258,7 @@ public partial class World
         bool level = gb >= 0 && Sys.Bodies[gb].SurfaceG > s.H.Back * 0.8; var lh = new D3(left.X, 0, left.Z);   /* a world that pulls harder than her retros push: she comes down on her belly thrusters, level, never nose first */
         if (dock && (flat.Length < 60 || column)) Turn(rot * bay!.Rot); else if (level && lh.Length > 1) Turn(Quat.Look(rot * lh, rot * D3.Up)); else if (ld > 150) Turn(Quat.Look(rot * left, rot * D3.Up)); else Turn(Quat.Look(tp + rot * center - s.Pos, rot * D3.Up));
         s.ApNote = column ? "Descending to pad" : dock ? "Docking approach" : wait ? $"Number {Queue(t.Id).IndexOf(s) + 1} in the queue" : "Approaching";
-        if (!dock && !wait && ld < 4 && (s.Vel - s.RefVel).Length < 1.5 && goal.Equals(sp)) { s.Autopilot = 3; Say(s, $"On station at {t.Name}. Holding."); }
+        if (!dock && !wait && ld < 4 && (s.Vel - s.RefVel).Length < 1.5 && goal.Equals(sp)) { s.Autopilot = 3; Say(s, $"Autopilot: arrived. Holding beside {t.Name}"); }
     }
 
     /// <summary>The last of the way to a place on the ground, once out of supercruise low over its world: across, kept over the ground, to a height over it from which to choose where to set down, and held there.</summary>

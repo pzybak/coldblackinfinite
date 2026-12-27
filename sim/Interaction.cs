@@ -77,7 +77,7 @@ public partial class World
             case Fx.Socket: return p.CarriedPlug != "" ? new(key, name, $"connect {ship!.Def.Fix(p.CarriedPlug).Name}") : new(key, $"{name}  {ship!.Breakers[x.Idx].Load:0.0}/{ship.Breakers[x.Idx].Rating:0} kW", "");
             case Fx.Valve: return new(key, $"{name}  {ship!.Rooms[x.Idx].Valve * 100:0}% open  {ship.P(x.Idx) * 100:0}% atm", "hold to turn", 99, "", true);
             case Fx.AirlockPanel when ship == null: return LockPanel(p, key, frame, x.Idx);
-            case Fx.AirlockPanel: { bool open = ship!.DoorOpen[ship.Def.LockIn] || ship.DoorOpen[ship.Def.LockOut]; return new(key, $"Airlock  {ship.P(ship.Def.Airlock) * 100:0}% atm{(ship.Rooms[ship.Def.Airlock].Foul > 0.05 ? ", outside air" : "")}{(ship.AirlockPump < 0 ? ", pumping out" : ship.AirlockPump > 0 ? (ship.Rooms[ship.Def.Airlock].Foul > 0.02 ? ", purging" : ", filling") : "")}", open ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, open ? "close both doors first" : ""); }
+            case Fx.AirlockPanel: /* its pressure is on the display over it (LockGauges) */ { bool open = ship!.DoorOpen[ship.Def.LockIn] || ship.DoorOpen[ship.Def.LockOut]; return new(key, name, open ? "" : PumpOut(ship) ? "pump air out" : "let air in", 0, open ? "close both doors first" : ""); }
             case Fx.Terminal: return frame.StartsWith("ship") && !ship!.D("computer").Powered ? new(key, name, "", 0, "no power") : new(key, name, "use");
             case Fx.Plc: return new(key, name, "", 0, "programmed from the ship computer (F2)");
             case Fx.Bunk: return new(key, name, "sleep 8 hours", 1.5, p.Jobs.Any(c => c.Expires < Now + 8 * 3600) ? "a contract will expire before you wake" : "");

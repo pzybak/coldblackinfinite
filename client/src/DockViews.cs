@@ -24,7 +24,22 @@ public partial class BayView : Node3D
         // the pad: running lights, floodlights, its number on the wall it faces
         for (int i = 0; i < 24; i++) { float a = Mathf.Tau * i / 24; var m = new MeshInstance3D { Mesh = new BoxMesh { Size = new(0.35f, 0.3f, 0.35f) }, Position = new(Mathf.Cos(a) * 12.4f, 15.15f, 1 + Mathf.Sin(a) * 15.4f), MaterialOverride = Mats.Glow("ffb347", 8) }; Pad.AddChild(m); _run.Add(m); }
         foreach (var (x, z) in new[] { (-12.4f, -14.4f), (12.4f, 16.4f) }) { var sp = new SpotLight3D { SpotRange = 40, SpotAngle = 52, LightEnergy = 16, LightColor = new("ffe8cc"), LightSpecular = 0 }; Pad.AddChild(sp); _flood.Add(sp); sp.Transform = new Transform3D(Basis.LookingAt(new Vector3(0, 15, 1) - new Vector3(x, 19.2f, z), Vector3.Up), new(x, 19.2f, z)); }
-        Style.Signs?.Invoke(this); PressureDoor();
+        Style.Signs?.Invoke(this); PressureDoor(); Shaft();
+    }
+    Node3D _shaft = null!;
+    /// <summary>The walls of the lift shaft between the pad and the bay's ceiling, with a lamp in every panel, so nobody going down sees through the station; the ceiling's edge under the shutters' slot. The Exchange's and the smelter's outer hulls carry walls of their own there: these then stand behind them.</summary>
+    void Shaft()
+    {
+        AddChild(_shaft = new()); var k = new Kit(); float o = Style.Model is "exch_bay" or "smelt_bay" ? 0.34f : 0.02f; const float X0 = -9, X1 = 9, Z0 = -13, Z1 = 15, Y0 = 11.45f, Y1 = 14.92f, T = 0.2f; var wall = Models.Mat("paint_grey"); var rib = Models.Mat("paint_dark"); var lamp = Mats.Glow(Style.Light, 1.6f);
+        foreach (var (x, q) in new[] { (X0 - o, -1f), (X1 + o, 1f) }) { void W(float d0, float d1, float y0, float y1, float a, float b, Material m) => k.B(Mathf.Min(x + q * d0, x + q * d1), Mathf.Max(x + q * d0, x + q * d1), y0, y1, a, b, m); Side(W, Z0 - o, Z1 + o); }
+        foreach (var (z, q) in new[] { (Z0 - o, -1f), (Z1 + o, 1f) }) { void W(float d0, float d1, float y0, float y1, float a, float b, Material m) => k.B(a, b, y0, y1, Mathf.Min(z + q * d0, z + q * d1), Mathf.Max(z + q * d0, z + q * d1), m); Side(W, X0 - o, X1 + o); }
+        void Side(Action<float, float, float, float, float, float, Material> w, float a, float b)
+        {
+            w(0.03f, T, Y0, Y1, a - T, b + T, wall); w(0.02f, T, 10.98f, 11.15f, a - T, b + T, rib);   /* the wall; the lip under the slot the shutters slide in */
+            int n = Mathf.RoundToInt((b - a) / 3); float e = (b - a) / n; for (int i = 0; i <= n; i++) w(0, 0.05f, Y0, Y1, Mathf.Max(a, a + i * e - 0.06f), Mathf.Min(b, a + i * e + 0.06f), rib); w(0.012f, 0.05f, 12.9f, 13.02f, a, b, rib);
+            for (int i = 0; i < n; i += 2) w(0.022f, 0.04f, 13.5f, 13.6f, a + i * e + 0.7f, a + (i + 1) * e - 0.7f, lamp);
+        }
+        k.Build(_shaft);
     }
     // the bay door: shut whenever the bay is not at pressure, with a lamp each side saying why
     Node3D _dL = null!, _dR = null!; MeshInstance3D[] _lamps = null!; CpuParticles3D _fog = null!; float _door = 1, _air = 1; int _di = -1; bool _red;
@@ -81,7 +96,7 @@ public partial class BayView : Node3D
         else if (t is { Call: Visit.Lowering or Visit.Raising or Visit.Berthed }) { down = (float)(w.CallerPose(t, now).pos.Y - B.Pad.Y); busy = t.Call != Visit.Berthed; }
         down = Mathf.Clamp(down, -Drop, 0); drop = -down / Drop; _lift.Position = new(0, down + (down < -14.9f ? 0.012f : 0), 0); foreach (var l in _flood) l.LightEnergy = 16 * Mathf.Clamp(1 + down / 8, 0, 1);
         _open = Mathf.MoveToward(_open, busy && drop < 0.8 ? 1 : 0, dt * 0.5f); if (busy) _open = Mathf.Max(_open, drop < 0.85 ? 1 : 0); _shL.Position = new(-_open * 9.2f, 0, 0); _shR.Position = new(_open * 9.2f, 0, 0); _warn.LightEnergy = busy ? 5 * Mathf.Max(0, Mathf.Sin(_t * 5)) : 0;
-        bool see = show || outside && (_open > 0.01f || Peek); In.Visible = see; _blind.Visible = !see; Pad.Visible = outside; _lift.Visible = see || outside; foreach (var l in _keys) l.ShadowEnabled = see;   /* while the dock can be seen at all, not only from inside it: stepping out into the hall switched them off in view */ if (see && _settle < 3 && ++_settle == 3) _probe.OriginOffset += new Vector3(0, 0.001f, 0);
+        bool see = show || outside && (_open > 0.01f || Peek); In.Visible = see; _blind.Visible = !see; Pad.Visible = outside; _lift.Visible = _shaft.Visible = see || outside; foreach (var l in _keys) l.ShadowEnabled = see;   /* while the dock can be seen at all, not only from inside it: stepping out into the hall switched them off in view */ if (see && _settle < 3 && ++_settle == 3) _probe.OriginOffset += new Vector3(0, 0.001f, 0);
         Pressure(w, dt, see, here);
         if (Pad.Visible) for (int i = 0; i < _run.Count; i++) _run[i].Visible = Mathf.PosMod(_t * 14 - i, 24) < 16;
         // a trader's ship, if one is calling

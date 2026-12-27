@@ -7,7 +7,11 @@ ALL = {**sens.ALL, "engconsole": eng.console, "merlin_engconsole": lambda: eng.c
 want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []; CHECK = {"kestrel": (*r.ROOMS, "engconsole", "sensconsole"), "merlin": ("merlin_cabin", "merlin_hold", ("merlin_cockpit", (0, 0, 2.2)), "merlin_engineering", ("merlin_life", (-0.5, 0, 0)), ("merlin_airlock", (0.5, 0, 0))), "pelican": ("pelican_quarters", "pelican_mess", "pelican_hold", ("pelican_cockpit", (0, 0, -2.5)), "pelican_engineering", ("pelican_life", (-1.2, 0, 0)), ("pelican_airlock", (1.2, 0, 0)), ("pelican_workshop", (1.2, 0, 0))), "exchange": x.ROOMS, "smelter": sm.ROOMS, "outpost": op.ROOMS, "port": pt.ROOMS, "gardens": g.ROOMS, "works": wk.ROOMS, "warren": wa.ROOMS, "bay": ["exch_bay", "smelt_bay", "gard_bay", "works_bay", "warr_bay"], "bay0": ["stores0"], "bay1": ["stores1"], "bay2": ["stores2"]}   # which models to compare with which layout's collision boxes
 for n, f in ALL.items():
     if not want or n in want:
-        s = f(); s.save(OUT)
+        s = f(); bp = os.path.join(HERE, ".cache/berths.json")
+        if n.endswith("_out") and os.path.exists(bp):   # the outer hull of a station: nothing of it may stand in its bays or their shafts
+            def at(b, x0, x1, y0, y1, z0, z1): sp = [(x0, x1, z0, z1), (z0, z1, -x1, -x0), (-x1, -x0, -z1, -z0), (-z1, -z0, x0, x1)][int(b[3])]; return (b[0] + sp[0], b[0] + sp[1], b[1] + y0, b[1] + y1, b[2] + sp[2], b[2] + sp[3])
+            s.holes = [h for b in json.load(open(bp)).get(n[:-4], []) for h in (at(b, -11.98, 16.38, 0.0, 11.0, -15.98, 15.98), at(b, -9, 9, 10.9, 14.9, -13, 15))]
+        s.save(OUT)
         for d, rooms in CHECK.items():
             p = os.path.join(HERE, f".cache/{d}.json")
             off = next((o for r in rooms if isinstance(r, tuple) and r[0] == n for o in [r[1]]), None)   # a Kestrel module built in Kestrel coordinates, checked where this hull has moved it

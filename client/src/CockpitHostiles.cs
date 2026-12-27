@@ -12,15 +12,16 @@ public partial class ShipView
     static Color RoleColor(Ship x, Ship me) => x.Role == "" ? (x.Foe == me.Id && x.Stance != Stances.None ? CRed : CAmber) : x.Role is "police" or "navy" ? (x.Foe == me.Id && x.Stance == Stances.Hostile ? CRed : CViolet) : x.Role is "pirate" or "scav" ? CRed : CCyan;
     void Hostiles(Pen p, Func<D3, Vector2?> at, Quat inv)
     {
-        Transponder(p); if (!S.D("sensors").Powered) return;
+        if (Front) Transponder(p); if (!S.D("sensors").Powered) return;
         foreach (var x in _w.Ships)
         {
             if (x.Role == "" && !(x.Foe == S.Id && x.Stance != Stances.None) && !(x.Owner != S.Owner && _w.Priced(x.Owner))) continue;   /* players' ships: one hailing or fighting this ship, or one with a price on her owner */
             if (x == S || x.Destroyed || x.Super == Sc.On || x.Id == S.Lock || x.SysId != S.SysId) continue; var to = x.Pos - S.Pos; double d = to.Length; if (d > 15000) continue;
             if (at(inv * to.Norm()) is not { } q) continue; var c = RoleColor(x, S); float r = 16;
             foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) }) { p.Ln(q.X + sx * r, q.Y + sy * r, q.X + sx * r * 0.45f, q.Y + sy * r, c, 2.5f); p.Ln(q.X + sx * r, q.Y + sy * r, q.X + sx * r, q.Y + sy * r * 0.45f, c, 2.5f); }
-            bool flip = q.X > _sightRight - 300; p.T(Type.Bold, x.Name, q.X + (flip ? -24 : 24), q.Y - 2, 20, c, flip ? 1 : -1); p.T(Type.Text, Dist(d), q.X + (flip ? -24 : 24), q.Y + 20, 18, new Color(c, 0.8f), flip ? 1 : -1);
+            Tag(p, q, 24, x.Name, 20, Dist(d), 18, c);
         }
+        if (!Front) return;
         if (HailOn(_w, S) is { } lead)
         {
             string a = $"HAIL: {lead.Name.ToUpper()}", b = $"{HailAsk(lead)}, {Math.Max(0, lead.Due - _w.Now):0} S"; var c = lead.Role is "police" or "navy" ? CViolet : CRed;
@@ -40,6 +41,6 @@ public partial class ShipView
         if (o.Fresh > 0 && _w.PvpOn) l.Add(($"NEW PILOT: SPARED {Math.Ceiling(o.Fresh / 60):0} MIN", CCyan));
         foreach (var f in o.Civic.Fines.Select(x => x.Faction).Distinct()) l.Add(_w.Wanted(o, f) ? ($"WARRANT: {Civ.Of(f).Short.ToUpper()}", CRed) : ($"FINES OWED: {Civ.Of(f).Short.ToUpper()}", CAmber));
         int bounty = _w.BountiesOn(o.Id).Sum(b => b.Amount); if (bounty > 0) l.Add(($"BOUNTY {bounty:#,0} CR", CRed));
-        if (l.Count == 0) return; float y = 160; p.T(Type.Bold, "TRANSPONDER", SightW - 26, y, 20, CDim, 1); foreach (var (t, c) in l) { y += 28; p.T(Type.Bold, t, SightW - 26, y, 24, c, 1); }
+        if (l.Count == 0) return; float y = 200; p.T(Type.Bold, "TRANSPONDER", SightW - 40, y, 20, CDim, 1); foreach (var (t, c) in l) { y += 28; p.T(Type.Bold, t, SightW - 40, y, 24, c, 1); }
     }
 }

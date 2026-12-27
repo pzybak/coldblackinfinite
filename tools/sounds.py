@@ -126,15 +126,19 @@ save("rover_roll", rms_norm(loop(lowpass(lowpass(load(f"{O}/30-cc0-sfx-loops/rol
 L = f"{O}/30-cc0-sfx-loops"; V2 = f"{O}/100-cc0-sfx-2"; S1 = f"{O}/100-cc0-sfx"; MW = f"{O}/100-cc0-metal-and-wood-sfx"
 def pk(x): return x / (np.abs(x).max() + 1e-9)
 def fade(x, a=0.01, b=0.3): n = len(x); e = np.ones(n); i = min(n, int(a * SR)); j = min(n, int(b * SR)); e[:i] = np.linspace(0, 1, i); e[n - j:] *= np.linspace(1, 0, j) ** 2; return x * e
+def deepen(x, slow, hz, f0, f1, sub, a, length):
+    """Darker and heavier: played slower, so lower; everything over hz taken off; and a low tone under it that sinks from f0 to f1. a is how long the start swells."""
+    x = np.interp(np.arange(0, len(x) - 1, slow), np.arange(len(x)), x); x = lowpass(lowpass(lowpass(x, hz), hz), hz)[: int(length * SR)]; x = pk(np.concatenate([x, np.zeros(max(0, int(length * SR) - len(x)))])); t = np.arange(len(x)) / SR
+    ph = 2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-t / 0.9)) / SR; s = np.tanh(1.8 * np.sin(ph)) * np.exp(-t / (length * 0.3)); return fade(np.tanh(1.3 * (x * 0.8 + s * sub)), a, length * 0.45)
 if not ONLY or any(n.startswith(o) for o in ONLY for n in ("jump", "dropout")):
     # the jump: the frame takes the drive's pull all at once (a low slam), plates flex and the hull rings, and a long low roll runs on through the structure
     th = lowpass(lowpass(load(f"{V2}/sfx100v2_thunder_01.ogg"), 220), 220); sl = lowpass(lowpass(trim(load(f"{S1}/slam_02.ogg")), 900), 900)
     sh = lowpass(trim(load(f"{MW}/metal_sheet_06.ogg")), 1800); gg = lowpass(lowpass(trim(load(f"{S1}/gong_02.ogg")), 700), 700)
-    save("jump", norm(fade(mix((pk(th), 0, 1.0), (pk(sl), 0, 0.9), (pk(sh), 0.12, 0.3), (pk(gg), 0.08, 0.22)), 0.002, 1.2)))
+    save("jump", norm(deepen(fade(mix((pk(th), 0, 1.0), (pk(sl), 0, 0.9), (pk(sh), 0.12, 0.3), (pk(gg), 0.08, 0.22)), 0.002, 1.2), 0.62, 380, 74, 34, 0.55, 0.05, 7.5)))   # 27 December: darker and deeper, on a playtest note
     # dropping out: a shorter jolt, the hull settling with a plate's flex and a knock
     sl = lowpass(lowpass(trim(load(f"{S1}/slam_03.ogg")), 1200), 1200); sh = lowpass(trim(load(f"{MW}/metal_sheet_03.ogg")), 2000); kn = lowpass(trim(load(f"{MW}/metal_hit_03.ogg")), 2500)
     tl = th[int(2.2 * SR): int(4.0 * SR)]
-    save("dropout", norm(fade(mix((pk(sl), 0, 1.0), (pk(tl), 0.0, 0.55), (pk(sh), 0.09, 0.35), (pk(kn), 0.55, 0.25)), 0.002, 0.6)))
+    save("dropout", norm(deepen(fade(mix((pk(sl), 0, 1.0), (pk(tl), 0.0, 0.55), (pk(sh), 0.09, 0.35), (pk(kn), 0.55, 0.25)), 0.002, 0.6), 0.72, 420, 58, 34, 0.45, 0.01, 3.0)))
 # base machines, each a loop at its module, levelled to -18 dB like the ship's
 save("auger", rms_norm(loop(lowpass(lowpass(load(f"{V2}/sfx100v2_loop_machine_04.ogg"), 2600), 2600), 0.5)))   # the ice drill's auger grinding into the ground
 save("extractor", rms_norm(loop(lowpass(load(f"{L}/machine_08.ogg"), 2200), 0.5)))   # an extractor's drill on the ground, beating as it bites

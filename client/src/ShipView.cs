@@ -94,7 +94,8 @@ public partial class ShipView : Node3D
         _ring = Models.Make("gravring", eng); _ring.Position = new(1.075f, 0.52f, 6.6f);
         Models.Make(S.Model == "kestrel" ? "engconsole" : S.Model + "_engconsole", eng); _eng[0] = Live.Make(eng, new Transform3D(Basis.Identity, new(-1.365f, 1.34f, 3.383f)), 0.41f, 0.32f, 720, 562, p => EngScreens.Drive(p, S)); _eng[1] = Live.Make(eng, new Transform3D(Basis.Identity, new(-0.915f, 1.34f, 3.383f)), 0.41f, 0.32f, 720, 562, p => EngScreens.Power(p, S));   /* the engineer's console (art/engine.py), its screens drawn by EngScreens */
         // --- door pads, one set per room so they hide with it
-        foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.DoorPanel)) { var home = f.Room >= 0 ? _rooms[f.Room] : this; var pd = Models.Make("doorpad", home); pd.Position = f.Box.Center.V(); pd.Rotation = new(0, Mathf.Atan2((float)f.Face.X, (float)f.Face.Z), 0); var l = Led(home, f.Box.Center.V() + f.Face.V() * 0.006f + new Vector3(0, 0.057f, 0), 0.022f); l.SetMeta("door", f.Idx); _doorLeds.Add(l); if (f.Idx == D.LockIn || f.Idx == D.LockOut) { int di = f.Idx, rm = f.Room; float yaw = Mathf.Atan2((float)f.Face.X, (float)f.Face.Z); _gauges.Add(Live.Make(home, new Transform3D(new Basis(Vector3.Up, yaw), f.Box.Center.V() + f.Face.V() * 0.012f + new Vector3(0, 0.24f, 0)), 0.25f, 0.147f, 340, 200, q => Gauge(q, di, rm))); } }
+        foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.DoorPanel)) { var home = f.Room >= 0 ? _rooms[f.Room] : this; var pd = Models.Make("doorpad", home); pd.Position = f.Box.Center.V(); pd.Rotation = new(0, Mathf.Atan2((float)f.Face.X, (float)f.Face.Z), 0); var l = Led(home, f.Box.Center.V() + f.Face.V() * 0.006f + new Vector3(0, 0.057f, 0), 0.022f); l.SetMeta("door", f.Idx); _doorLeds.Add(l); }
+        LockGauges();
         _core = new OmniLight3D { Position = new(0.8f, 1.1f, 4.6f), LightColor = new("46c8d8"), OmniRange = 4, LightEnergy = 0.8f, ShadowEnabled = true }; eng.AddChild(_core);
         var gal = D.Fix("galley"); float gw = (float)(gal.Face.X < 0 ? gal.Box.Max.X : gal.Box.Min.X); var gh = _rooms[gal.Room];
         gh.AddChild(new OmniLight3D { Position = new(gw + (float)gal.Face.X * 0.25f, 1.36f, (float)gal.Box.Center.Z), LightColor = new("ffe2b8"), OmniRange = 1.5f, LightEnergy = 0.5f }); _lights.Add((gh.GetChild<OmniLight3D>(gh.GetChildCount() - 1), gal.Room, 0.5f)); _strips.Add((null!, gal.Room)); _stripMats.Add(new());
@@ -105,17 +106,6 @@ public partial class ShipView : Node3D
     }
     static StandardMaterial3D Std(string c) { var m = new StandardMaterial3D { AlbedoColor = new Color(c) * 0.6f, Roughness = 0.6f }; return m; }
     readonly List<Live> _gauges = new(); int _gaugeF;
-    /// <summary>The pressure gauge over an airlock door's panel: the air on this side, the air beyond, and whether the door may be opened.</summary>
-    void Gauge(Pen p, int door, int room)
-    {
-        var d = D.Doors[door]; int other = d.A == room ? d.B : d.A; double here = S.P(room), there = S.P(other); var ink = new Color("e9e1cf"); var dim = new Color(ink, 0.5f);
-        p.R(0, 0, p.W, p.H, new("04080b")); p.T(Type.Bold, door == D.LockOut ? "OUTER DOOR" : "INNER DOOR", 16, 34, 24, dim, -1, 2);
-        p.T(Type.Text, "THIS SIDE", 16, 80, 22, dim, -1, 1); p.T(Type.Bold, $"{here:0.00} atm", p.W - 16, 80, 30, ink, 1);
-        p.T(Type.Text, "BEYOND", 16, 118, 22, dim, -1, 1); p.T(Type.Bold, $"{there:0.00} atm", p.W - 16, 118, 30, ink, 1);
-        bool pump = S.AirlockPump != 0 && (room == D.Airlock || other == D.Airlock); bool risk = Math.Abs(here - there) > 0.15; bool blink = (int)(Time.GetTicksMsec() / 400) % 2 == 0;
-        var (st, c) = pump ? (S.AirlockPump > 0 ? (S.Rooms[D.Airlock].Foul > 0.02 ? "PURGING" : "FILLING") : S.LockTo < 0.05 ? "EMPTYING" : "EQUALISING", new Color("ffae3d")) : risk ? ("DO NOT OPEN", new Color("ff4a2c")) : there > 0.05 && S.Good(other) < 0.45 ? ("EQUAL  UNFIT AIR", new Color("ffae3d")) : ("EQUAL", new Color("6fe39a"));
-        p.R(10, 140, p.W - 20, 50, new Color(c, risk && !pump && blink ? 0.9f : 0.2f)); p.T(Type.Bold, st, p.W / 2, 177, 30, risk && !pump && blink ? new("0a0c0e") : c, 0, 2);
-    }
     MeshInstance3D Led(Node3D home, Vector3 p, float s, float w = 0) { var m = new MeshInstance3D { Mesh = new BoxMesh { Size = new(w > 0 ? 0.004f : s, s, w > 0 ? w : s) }, Position = p, MaterialOverride = Mats.Glow("58e08a", 2.5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; home.AddChild(m); return m; }
     static void Tag(Node3D home, string t, Vector3 p, float yaw, float w, string bg = "15171a", string fg = "e9e1cf", string? icon = null, float h = 0) { var tex = Art.Plate(t, bg, fg, icon); Art.Put(home, tex, p + new Vector3(0.005f * Mathf.Sin(yaw), 0, 0.005f * Mathf.Cos(yaw)), yaw, w, h > 0 ? h : w * 72 / 384, 0.25f); }
     void Signs()
@@ -139,7 +129,7 @@ public partial class ShipView : Node3D
         }
         // each plate names the room beyond the door it hangs over, on both sides
         Room(1, 0, 0, 2.25, -5.982, 0); Room(0, 1, 0, 2.2, -6.224, pi); Room(1, 2, 0, 2.25, -1.218, pi); Room(2, 1, 0, 2.24, -0.982, 0); Room(2, 3, -0.456, 2.285, 1.0, pi / 2); Room(2, 4, 0.456, 2.285, 0.1, -pi / 2); Room(2, 5, 0.456, 2.285, 2.2, -pi / 2); Room(2, 6, 0, 2.24, 2.982, pi); Room(3, 2, -1.146, 2.285, 1.0, -pi / 2); Room(4, 2, 1.146, 2.285, 0.1, pi / 2); Room(5, 2, 1.146, 2.285, 2.2, pi / 2); Room(6, 2, 0, 2.25, 3.218, 0); Room(6, 7, 0, 2.25, 6.982, pi); Room(7, 6, 0, 2.25, 7.218, 0);
-        Hang(6, Art.Caution("HIGH VOLTAGE", "Pull the breaker before you pull the plug.", "bolt"), new(-1.99f, 1.55f, 3.226f), 0, 0.36f, 0.2f); Hang(4, Art.Caution("VACUUM", "Check the gauge. Then check it again.", "lock"), new(1.18f, 1.55f, 1.174f), pi, 0.36f, 0.2f); Hang(6, Art.Caution("HOT CORE", "No hands. No hair. No drinks.", "fire"), new(0.968f, 1.95f, 4.6f), -pi / 2, 0.32f, 0.18f);
+        Hang(6, Art.Caution("HIGH VOLTAGE", "Pull the breaker before you pull the plug.", "bolt"), new(-1.99f, 1.55f, 3.226f), 0, 0.36f, 0.2f); if (_kestrel) /* the others have fittings there */ Hang(4, Art.Caution("VACUUM", "Check the gauge. Then check it again.", "lock"), new(1.18f, 1.55f, 1.174f), pi, 0.36f, 0.2f); Hang(6, Art.Caution("HOT CORE", "No hands. No hair. No drinks.", "fire"), new(0.968f, 1.95f, 4.6f), -pi / 2, 0.32f, 0.18f);
         Hang(6, Art.Logo("Sunfall Power"), new(0.938f, 0.16f, 4.6f), -pi / 2, 0.62f, 0.148f); Hang(1, Art.Logo("Lattice Systems"), new(2.02f, 0.832f, -3.3f), -pi / 2, 0.17f, 0.04f); Hang(7, Art.Logo("Orecore Extraction"), new(0, 2.275f, 11.984f), pi, 0.86f, 0.205f, 0.8f); Hang(4, Art.Logo("Saint Clair Biomedical"), new(1.65f, 2.2f, -0.984f), 0, 0.5f, 0.119f);
         Hang(7, Art.Poster(2), new(2.342f, 1.35f, 11.1f), -pi / 2, 0.8f, 1.2f, 0.7f); Hang(7, Art.Poster(1), new(-2.342f, 1.35f, 10.6f), pi / 2, 0.8f, 1.2f, 0.6f); Hang(1, Art.Poster(7), new(2.374f, 1.5f, -1.78f), -pi / 2, 0.55f, 0.825f, 0.3f);
         // what the hull says about her

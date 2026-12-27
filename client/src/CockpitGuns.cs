@@ -8,24 +8,24 @@ public partial class ShipView
     void GunSight(Pen p, Func<D3, Vector2?> at, Quat inv)
     {
         var lockers = _w.Ships.Where(x => x != S && !x.Destroyed && x.Lock == S.Id && x.Armed).ToList();
-        if (lockers.Count > 0 && S.D("sensors").Powered) { var a = lockers.Count == 1 ? $"LOCKED ON: {lockers[0].Name.ToUpper()}" : $"LOCKED ON BY {lockers.Count} SHIPS"; float w = Pen.Len(Type.Bold, a, 30) + 36; p.R(SightW / 2 - w / 2, SightH - 116, w, 40, new Color(CRed, Blink ? 0.9f : 0.45f)); p.T(Type.Bold, a, SightW / 2, SightH - 85, 30, new("0a0c0e"), 0); }
+        if (Front && lockers.Count > 0 && S.D("sensors").Powered) { var a = lockers.Count == 1 ? $"LOCKED ON: {lockers[0].Name.ToUpper()}" : $"LOCKED ON BY {lockers.Count} SHIPS"; float w = Pen.Len(Type.Bold, a, 30) + 36; p.R(SightW / 2 - w / 2, SightH - 116, w, 40, new Color(CRed, Blink ? 0.9f : 0.45f)); p.T(Type.Bold, a, SightW / 2, SightH - 85, 30, new("0a0c0e"), 0); }
         Hostiles(p, at, inv);   /* computer-flown ships and an open hail: client/src/CockpitHostiles.cs */
         if (!S.Armed) return; bool up = S.D("weapons").Powered; var col = up ? CAmber : new Color(CAmber, 0.4f);
         // the guns and their ammunition, along the bottom left of the front window
         float y = SightH - 44, x = 26; var seen = new HashSet<string>();
-        for (int i = 0; i < S.Guns.Length; i++)
+        if (Front) for (int i = 0; i < S.Guns.Length; i++)
         {
             if (S.Gun(i) is not { } g || !seen.Add(g.Id)) continue; int n = S.Guns.Count(v => v == g.Id); string left = g.Ammo == "" ? "" : $" {S.Cargo.GetValueOrDefault(g.Ammo)}";
             string t = (n > 1 ? $"{n}x " : "") + g.Name.ToUpper() + left + (g.Turret && g.Kind != "pd" ? (S.Turret == 0 ? " HOLD" : " FIRE") : ""); bool dry = g.Ammo != "" && S.Cargo.GetValueOrDefault(g.Ammo) <= 0;
             p.T(Type.Bold, t, x, y, 24, dry ? new Color(CRed, Blink ? 1 : 0.5f) : col); x += Pen.Len(Type.Bold, t, 24) + 34;
         }
-        if (!up) p.T(Type.Bold, "WEAPONS: NO POWER", 26, y - 32, 26, new Color(CRed, Blink ? 1 : 0.5f));
-        if (S.Shielding is { } sd) { string t = $"SHIELD {S.Shield / sd.Max * 100:0}%"; p.T(Type.Bold, t, SightW - 26, 132, 24, S.Shield <= 0 ? new Color(CRed, Blink ? 1 : 0.5f) : S.D("shield").Powered ? CCyan : new Color(CCyan, 0.4f), 1); }
+        if (Front && !up) p.T(Type.Bold, "WEAPONS: NO POWER", 26, y - 32, 26, new Color(CRed, Blink ? 1 : 0.5f));
+        if (Front && S.Shielding is { } sd) { string t = $"SHIELD {S.Shield / sd.Max * 100:0}%"; p.T(Type.Bold, t, SightW - 40, 176, 24, S.Shield <= 0 ? new Color(CRed, Blink ? 1 : 0.5f) : S.D("shield").Powered ? CCyan : new Color(CCyan, 0.4f), 1); }
         // the locked ship
         if (S.Lock == "" || _w.Ship_(S.Lock) is not { Destroyed: false } t2) return; var to = t2.Pos - S.Pos; double d = to.Length; var cl = to.Norm().Dot(S.Vel - t2.Vel);
         string info = $"{Dist(d)}, {(cl > 0 ? "closing" : "opening")} {Math.Abs(cl):0} m/s" + (t2.Shielding != null ? $", shield {Math.Max(0, t2.Shield) / t2.Shielding.Max * 100:0}%" : "") + $", hull {t2.Hull:0}%";
-        if (at(inv * to.Norm()) is { } q) { float r = 26; p.Ln(q.X, q.Y - r, q.X + r, q.Y, col, 3); p.Ln(q.X + r, q.Y, q.X, q.Y + r, col, 3); p.Ln(q.X, q.Y + r, q.X - r, q.Y, col, 3); p.Ln(q.X - r, q.Y, q.X, q.Y - r, col, 3); bool flip = q.X > _sightRight - 360; p.T(Type.Bold, t2.Name, q.X + (flip ? -36 : 36), q.Y - 4, 28, col, flip ? 1 : -1); p.T(Type.Text, info, q.X + (flip ? -36 : 36), q.Y + 22, 22, new Color(col, 0.85f), flip ? 1 : -1); }
-        else p.T(Type.Bold, $"LOCK: {t2.Name}, {info}", SightW / 2, 146, 24, col, 0);
+        if (at(inv * to.Norm()) is { } q) { float r = 26; p.Ln(q.X, q.Y - r, q.X + r, q.Y, col, 3); p.Ln(q.X + r, q.Y, q.X, q.Y + r, col, 3); p.Ln(q.X, q.Y + r, q.X - r, q.Y, col, 3); p.Ln(q.X - r, q.Y, q.X, q.Y - r, col, 3); Tag(p, q, 36, t2.Name, 28, info, 22, col); }
+        else if (Front && !Glazed(inv * to.Norm())) p.T(Type.Bold, $"LOCK: {t2.Name}, {info}", SightW / 2, 300, 24, col, 0);
         // where the fixed cannon's rounds meet her: lead from the ship's centre, as fire control works it
         var fixedGun = S.Guns.Select(Weaponry.Weapon).FirstOrDefault(g => g is { Turret: false, Kind: "kinetic" or "rocket" }); if (fixedGun == null || d > fixedGun.Range * 1.2) return;
         var lead = World.Lead(S.Pos, S.Vel, t2, fixedGun.Kind == "rocket" ? fixedGun.Speed + Weaponry.RocketAcc * Weaponry.RocketBurn * 0.6 : fixedGun.Speed);

@@ -64,7 +64,7 @@ public class ShipSound
             if (s.Dock == DockState.Free) _clamped = false; _dock = s.Dock;
         }
         // the jump drive charging: spooling up in the engine room, louder and higher as the jump nears; cancelled or jumped, it runs down with its pitch sagging
-        if (s.Jumping == 1) _jc = Mathf.Clamp((float)(s.JumpT / JumpDrive.Charge), 0, 1); Run("spool", "spool", d.Rooms[d.Engine].Box.Center.V(), d.Engine, s.Jumping == 1, (0.05f + 0.2f * _jc * _jc) * k, 0.5f + 0.85f * _jc, dt, 1.5f, 3);   /* the pitch it reached, kept as it runs down */
+        if (s.Jumping == 1) _jc = Mathf.Clamp((float)(s.JumpT / JumpDrive.Charge), 0, 1); Run("spool", "spool", d.Rooms[d.Engine].Box.Center.V(), d.Engine, s.Jumping == 1, (0.05f + 0.2f * _jc * _jc) * k, 0.6f + 0.5f * _jc, dt, 1.5f, 3);   /* the pitch it reached, kept as it runs down */
         Run("lift", "lift", under, -1, s.Dock is DockState.Lowering or DockState.Raising, 0.35f * k, s.Dock == DockState.Raising ? 1.05f : 0.95f, dt, 0.5f, 0.6f);
     }
     /// <summary>For every room, the fewest shut doors between it and the listener. The last entry is outside.</summary>
