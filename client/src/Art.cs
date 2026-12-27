@@ -158,7 +158,7 @@ public class Live
     public Pen Pen = null!; public SubViewport Vp = null!; public ShaderMaterial Mat = null!; public MeshInstance3D Mesh = null!;
     public static Live Make(Node3D p, Transform3D at, float w, float h, int px, int py, Action<Pen> draw, string shader = "screen")
     {
-        var l = new Live(); l.Vp = new SubViewport { Size = new(px, py), Disable3D = true, TransparentBg = shader == "glasshud", RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Msaa2D = Viewport.Msaa.Msaa4X }; l.Pen = new Pen { D = draw, Size = new(px, py) }; l.Vp.AddChild(l.Pen); p.AddChild(l.Vp);
+        var l = new Live(); l.Vp = new SubViewport { Size = new(px, py), Disable3D = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Msaa2D = Viewport.Msaa.Msaa4X }; l.Pen = new Pen { D = draw, Size = new(px, py) }; l.Vp.AddChild(l.Pen); p.AddChild(l.Vp);
         l.Mat = new ShaderMaterial { Shader = Mats.Sh(shader) }; l.Mat.SetShaderParameter(Sn.Of("tex"), l.Vp.GetTexture()); l.Mesh = new MeshInstance3D { Mesh = new QuadMesh { Size = new(w, h) }, Transform = at, MaterialOverride = l.Mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; p.AddChild(l.Mesh); return l;
     }
     public void Refresh() { Pen.QueueRedraw(); Vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once; } public void Power(float f) => Mat.SetShaderParameter(Sn.Of("power"), f);

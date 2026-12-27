@@ -28,17 +28,19 @@ def door(name, W, H=2.05, P="paint_door"):
             s.bolt(inner + sg * 0.03, H / 2 - 0.05, z1); s.bolt((b if sg > 0 else a) - sg * 0.03, H / 2 - 0.05, z1)
     return s
 
-def portal(s, W, H=2.05, deep=0.1):
-    """The frame round a doorway, seen from one side. Local x along the wall, centred on the door."""
+def portal(s, W, H=2.05, deep=0.1, both=False):
+    """The frame round a doorway, seen from one side. Local x along the wall, centred on the door. The wall is 2 * deep thick; the room beyond has a portal of its own, so each builds the way through only to its middle (both: nothing is built beyond, so all of it). Built twice in the same place, the two would take turns being drawn."""
+    far = lambda *a: s.box(*a) if both else [s.r.random() for _ in range(3)]   # left out, the same random numbers are still drawn, so the rest of the room stays as it was
+    end = -2 * deep if both else -deep
     for q in (-1, 1):
         x0, x1 = sorted((q * W / 2, q * (W / 2 + 0.058))); s.box(x0, x1, 0, H + 0.06, 0, 0.052, "paint_dark", 0.007); e0, e1 = sorted((q * W / 2, q * (W / 2 - 0.004))); s.box(e0, e1, 0.02, H, 0.004, 0.036, "hazard", 0.001)
-        l0, l1 = sorted((q * W / 2, q * (W / 2 - 0.012))); s.box(l0, l1, 0, H, -0.05, 0.0, "iron", 0.003); s.box(l0, l1, 0, H, -2 * deep, -2 * deep + 0.05, "iron", 0.003)
+        l0, l1 = sorted((q * W / 2, q * (W / 2 - 0.012))); s.box(l0, l1, 0, H, -0.05, 0.0, "iron", 0.003); far(l0, l1, 0, H, -2 * deep, -2 * deep + 0.05, "iron", 0.003)
         for i in range(6): s.bolt(q * (W / 2 + 0.03), 0.2 + i * 0.36, 0.052, 0.0065)
         g = [(q * W / 2, H), (q * (W / 2 - 0.13), H), (q * W / 2, H - 0.13)]; s.prism(g, -0.045, 0.048, "paint_dark", 0.005)
-    s.box(-W / 2, W / 2, H, H + 0.06, 0, 0.052, "paint_dark", 0.007); s.box(-W / 2, W / 2, H - 0.012, H, -0.05, 0, "iron", 0.003); s.box(-W / 2, W / 2, H - 0.012, H, -2 * deep, -2 * deep + 0.05, "iron", 0.003)
+    s.box(-W / 2, W / 2, H, H + 0.06, 0, 0.052, "paint_dark", 0.007); s.box(-W / 2, W / 2, H - 0.012, H, -0.05, 0, "iron", 0.003); far(-W / 2, W / 2, H - 0.012, H, -2 * deep, -2 * deep + 0.05, "iron", 0.003)
     for i in range(3): s.bolt(-W / 4 + i * W / 4, H + 0.03, 0.052, 0.0065)
-    s.box(-W / 2, W / 2, -0.01, 0.008, -2 * deep, 0.05, "steel", 0.004)
-    for i in range(7): s.box(-W / 2 + 0.06 + i * (W - 0.12) / 7, -W / 2 + 0.05 + (i + 0.8) * (W - 0.12) / 7, 0.006, 0.011, -0.15, -0.05, "rubber", 0.002)
+    s.box(-W / 2, W / 2, -0.01, 0.008, end, 0.05, "steel", 0.004 if both else 0.001)
+    for i in range(7): s.box(-W / 2 + 0.06 + i * (W - 0.12) / 7, -W / 2 + 0.05 + (i + 0.8) * (W - 0.12) / 7, 0.006, 0.011, max(end, -0.15), -0.05, "rubber", 0.002)
 
 def pad():
     s = Set("doorpad", 9); s.plate(-0.06, 0.06, -0.1, 0.1, -0.025, 0.006, "paint_dark", 0.012, 0.004); s.plate(-0.048, 0.048, -0.088, 0.088, 0.006, 0.013, "plastic", 0.008, 0.003)
@@ -245,7 +247,7 @@ def cockpit(name="cockpit", P1="paint_cream", P2="paint_grey", bk=1.0, extra=Non
     for i in range(4): a = -1.58 + i * 0.79; s.plate(a + 0.01, a + 0.78, 0.12, 0.4, -0.002, 0.012, P1, 0.03, 0.005, (3, 2), 0.03); (s.louvres(a + 0.2, a + 0.6, 0.17, 0.35, 0.012, "paint_dark") if i in (1, 2) else None)
     s.at = I; deck = [(1.6, -8.3), (1.7, -8.5), (0.94, -9.83), (-0.94, -9.83), (-1.7, -8.5), (-1.6, -8.3)]; s.at = facing((0, 0.6, 0), (0, 1, 0), (0, 0, -1)); s.prism([(x, -z) for x, z in deck], 0, 0.014, "leather", 0.004)
     for x in (-0.55, 0, 0.55): s.louvres(x - 0.2, x + 0.2, 9.5, 9.62, 0.014, "paint_dark", 0.02, 0.012)
-    s.at = I; s.bar([(-8.62, 0.5), (-8.1, 0.5), (-8.3, 0.614), (-8.62, 0.614)], -1.6, 1.6, P2, 0.006)
+    s.at = I; s.bar([(-8.62, 0.5), (-8.1, 0.5), (-8.3, 0.612), (-8.62, 0.612)], -1.6, 1.6, P2, 0.006)   # its top just under the leather
     # hood over the three middle screens: its lip stays above their top edges, and it ends short of the outer two
     R, n = 0.985, 18; pr = [(-0.03, 0.893), (0.02, 0.912), (0.19, 0.862), (0.24, 0.62), (0.21, 0.62), (0.168, 0.845), (0.02, 0.892)]; bm = bmesh.new(); rows = []
     for i in range(n + 1): a = -0.85 + 1.7 * i / n; rows.append([bm.verts.new((math.sin(a) * (R + r), y, EYE.z - math.cos(a) * (R + r))) for r, y in pr])
@@ -261,9 +263,6 @@ def cockpit(name="cockpit", P1="paint_cream", P2="paint_grey", bk=1.0, extra=Non
         for x in (-0.1, 0.1): s.box(x - 0.018, x + 0.018, -0.07, 0.07, -0.09, -0.068, "iron", 0.004)
         s.tube([(0, 0, -0.08), (0, -0.03, -0.15), (0, -0.22, -0.2)], 0.022, "steel", 12, 0.06); [s.tube([(x, -h / 2 + 0.02, -0.06), (x * 1.2, -h / 2 - 0.02, -0.11), (x * 1.5, -0.28, -0.17)], 0.005, mt, 6, 0.04) for x, mt in ((-0.12, "rubber"), (-0.1, "rubber"), (0.11, "red"))]; s.at = I
     c = V((0, 0.911, -8.25)); s.at = facing(c, EYE - c); s.box(-0.29, 0.29, -0.043, 0.043, -0.05, -0.003, "plastic", 0.006); ring(s, -0.285, 0.285, -0.04, 0.04, 0.008, -0.01, 0.008, "iron", 0.003); s.at = I   # fits between the frames either side
-    # sight glass: posts and the projector under it
-    for q in (-1, 1): s.tube([(q * 0.5, 0.6, -8.46), (q * 0.5, 0.8, -8.42), (q * 0.5, 1.43, -8.42)], 0.0075, "iron", 10, 0.04); [s.box(*sorted((q * 0.486, q * 0.512)), y - 0.014, y + 0.014, -8.432, -8.408, "iron", 0.003) for y in (0.93, 1.41)]
-    s.box(-0.5, 0.5, 0.902, 0.913, -8.428, -8.412, "iron", 0.002); s.box(-0.14, 0.14, 0.87, 0.905, -8.62, -8.45, "plastic", 0.008)
     # lower panel between the pilot's knees, and pedals
     s.at = facing((0, 0.5, -8.07), (0, 0.5, 1)); s.plate(-0.5, 0.5, -0.07, 0.075, -0.02, 0.006, "plastic", 0.015, 0.004); switches(s, -0.46, 0.46, -0.06, 0.066, 0.006, 0.038, 0.06); s.at = I
     for q in (-1, 1):

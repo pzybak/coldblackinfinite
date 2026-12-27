@@ -45,9 +45,11 @@ public partial class Hud : Control
     public bool RadioTalking => _rText != "" && Spoken < _rText.Length && _now - _rAt > 0.2;
     public bool RadioShown => _rText != "" && _now - _rAt < 1.6 + _rText.Length / 15.0;
     /// <summary>The radio box. With a menu open it is drawn by <see cref="RadioOver"/> instead, over the menu and down at the bottom edge, so a voice is never hidden behind a counter.</summary>
-    void RadioBox(float W, float H) { if (!M.Ui.Open) RadioBox(this, W, H - 170); }
+    /// <summary>How far the radio's lower edge stands off the bottom of the screen: over the quick slots, the same while coming to as after; in the seat down at the edge, over the seat's controls while they show, clear of the speed and the target.</summary>
+    float RadioUp => !M.P.Seated ? 124 : _seatAt >= 0 && _now - _seatAt < 12 ? 70 : 16;
+    void RadioBox(float W, float H) { if (!M.Ui.Open) RadioBox(this, W, H - RadioUp); }
     public void RadioBox(Control c, float W, float bottom)
-    {   /* the HUD's radio card (client/src/HudLook.cs), centred low over a menu or while coming to */
+    {   /* the HUD's radio card (client/src/HudLook.cs), always centred low */
         if (!RadioShown) return; var a = (float)Math.Clamp(1.6 + _rText.Length / 15.0 - (_now - _rAt), 0, 1) * (float)Math.Clamp((_now - _rAt) * 5, 0, 1); const float w = 640; var ls = Lines(Reg, _rText, 18, w - 40); float h = 40 + ls.Count * 24, x = W / 2 - w / 2, y = bottom - h;
         var r = new Rect2(x, y, w, h); var p = new[] { r.Position + new Vector2(16, 0), new Vector2(r.End.X, r.Position.Y), new Vector2(r.End.X, r.End.Y - 16), new Vector2(r.End.X - 16, r.End.Y), new Vector2(r.Position.X, r.End.Y), r.Position + new Vector2(0, 16) };
         c.DrawColoredPolygon(p, Glass with { A = Glass.A * a }); c.DrawPolyline(p.Append(p[0]).ToArray(), Rim with { A = Rim.A * a }, 1); c.DrawRect(new(x, y + 16, 3, h - 16), new Color(Amber, a));
@@ -63,10 +65,9 @@ public partial class Hud : Control
         if (M.W == null || !M.Playing || Cam == null) return; var w = M.W; var p = M.P; float W = Size.X, H = Size.Y; float y = 40;
         { var wa = (float)Math.Clamp(1 - (_now - _washAt) / (_washIn ? 0.7 : 0.45), 0, 1); if (wa > 0) DrawRect(new Rect2(0, 0, W, H), _washIn ? new Color(0.75f, 0.85f, 1f, wa * wa * 0.55f) : new Color(1f, 0.95f, 0.88f, wa * wa * 0.7f)); }
         if (M.Lids.Busy) { RadioBox(W, H); return; }   // coming to: only the voice
-        Messages(p, W);   /* client/src/HudLook.cs */
         DrawFound(W);
-        if (_now - _sayAt < 9 && _say != "") { var ls = Wrap(_say, 76); for (int i = 0; i < ls.Count; i++) Mid(H - 190 + i * 24, ls[i], 17, Ink); }
-        if (M.Shared || M.Hosting) { if (!M.Ui.Open || M.Ui.Is("chat")) Chat(H); if (M.Silent) Mid(60, "No answer from the server", 16, Red); } if (p.Asleep && M.Shared) { var (n, of) = M.Sleepers(); Mid(H / 2, $"The night passes when everybody is asleep: {n} of {of}", 16, Ink); Mid(H / 2 + 26, Binds.Label("use") + "  get up", 14, Amber); } if (p.Dead || p.Asleep) return; if (M.Ui.Open && !M.Ui.Is("chat")) return; if (!p.AtTerminal) Tags(); if (_now - _taskAt < 30) { var a = (float)Math.Clamp(30 - (_now - _taskAt), 0, 1); var wl = Wrap(_what, 70).ToList(); DrawRect(new(W / 2 - 250, 124, 500, 40 + 22 * wl.Count), new Color(0, 0, 0, 0.55f * a)); Mid(150, _task, 18, new Color(Amber, a)); int k = 0; foreach (var l in wl) Mid(176 + 22 * k++, l, 14, new Color(Ink, a)); } JobCard(w, p, Voice(w, p, 26));   /* the radio or the task, and the contract picked for the HUD */
+        if (_now - _sayAt < 9 && _say != "") { var ls = Wrap(_say, 76); float sy = RadioShown && !M.Ui.Open ? H - 290 : H - 190; for (int i = 0; i < ls.Count; i++) Mid(sy + i * 24, ls[i], 17, Ink); }   /* over the radio's box while somebody is on it */
+        if (M.Shared || M.Hosting) { if (!M.Ui.Open || M.Ui.Is("chat")) Chat(H); if (M.Silent) Mid(60, "No answer from the server", 16, Red); } if (p.Asleep && M.Shared) { var (n, of) = M.Sleepers(); Mid(H / 2, $"The night passes when everybody is asleep: {n} of {of}", 16, Ink); Mid(H / 2 + 26, Binds.Label("use") + "  get up", 14, Amber); } if (p.Dead || p.Asleep || M.Ui.Open && !M.Ui.Is("chat")) { Messages(p, 26, W); return; } if (!p.AtTerminal) Tags(); if (_now - _taskAt < 30) { var a = (float)Math.Clamp(30 - (_now - _taskAt), 0, 1); var wl = Wrap(_what, 70).ToList(); DrawRect(new(W / 2 - 250, 124, 500, 40 + 22 * wl.Count), new Color(0, 0, 0, 0.55f * a)); Mid(150, _task, 18, new Color(Amber, a)); int k = 0; foreach (var l in wl) Mid(176 + 22 * k++, l, 14, new Color(Ink, a)); } Messages(p, JobCard(w, p, Task(w, p, 26))); RadioBox(W, H);   /* down the top left: the task, the contract picked for the HUD, the messages; the radio at the bottom middle */
         if (p.AtTerminal) { Mid(H - 24, (Pad.On ? Pad.Name(JoyButton.B) + " leave    typing needs a keyboard" : p.TermAt.StartsWith("ship") ? "ESC leave    F2 workbench: write, assemble, debug" : "ESC leave"), 13, Dim); return; }
         if (!p.Seated) _seatAt = -1; else if (_seatAt < 0) _seatAt = _now;
         Tracked(w); var (ship, room) = w.RoomOf(p); Air(p, ship, room); Body(p, H); if (p.Seated && ship != null) { SeatKeys(W, H); return; }

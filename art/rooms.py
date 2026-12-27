@@ -157,7 +157,7 @@ def airlock(name="airlock", P="paint_white", floor="dplate", extra=None):
     s.at = wf(-1); back(s, 0.9, 1.82); wall(s, 1.82, 2.4, 0, "flat", False, P); s.box(1.13, 2.17, 2.03, 2.4, -0.004, 0.012, "paint_dark", 0.004)
     s.at = wb(1.2); wall(s, -2.4, -0.9, 1, "flat", True, P); s.box(-2.17, -1.13, 2.03, 2.4, -0.004, 0.012, "paint_dark", 0.004)
     s.at = wl(0.9, 0.1); portal(s, 1.0); s.at = wl(0.9); wall(s, 0.458, 1, 0, "metal", False, P); strip(s, -0.8, -0.658); wall(s, -1.2, -0.8, 2, "metal", False, P)
-    s.at = wr(2.4, 0.1); portal(s, 1.2, 2.05, 0.25); s.at = wr(2.4); wall(s, -1, -0.558, 2, "metal", False, P); strip(s, 0.758, 0.9); wall(s, 0.9, 1.2, 2, "metal", False, P)
+    s.at = wr(2.4, 0.1); portal(s, 1.2, 2.05, 0.25, True); s.at = wr(2.4); wall(s, -1, -0.558, 2, "metal", False, P); strip(s, 0.758, 0.9); wall(s, 0.9, 1.2, 2, "metal", False, P)
     for q in (-1, 1):   # lining of the long outer doorway, with grab bars and a warning band
         s.at = frame((2.65, 0, 0.1 + q * 0.6), (-q, 0, 0), (0, 0, -q)); s.box(-0.25, 0.25, 0, 2.05, -0.004, 0.001, "paint_grey", 0); s.box(-0.04, 0.04, 0, 2.05, 0, 0.012, "hazard", 0.003)
     s.at = facing((2.65, 2.05, 0.1), (0, -1, 0), (0, 0, 1)); s.box(-0.25, 0.25, -0.6, 0.6, -0.004, 0.001, "paint_grey", 0); s.at = I; s.box(2.4, 2.9, -0.03, 0.002, -0.5, 0.7, "dplate", 0)

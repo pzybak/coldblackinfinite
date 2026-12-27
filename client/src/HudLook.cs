@@ -2,7 +2,7 @@ using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
 /// <summary>The HUD in the style of the menus (the approved mockups "HUD on foot" and "HUD in the pilot seat"): dark glass cards with cut corners, Titillium for words and Michroma for the small capitals.
-/// The radio, or failing that the task in hand, at the top left with the contract picked out for the HUD under it; messages down the top right; the body as a narrow panel of icons and bars at the bottom left, the same on foot and in the seat;
+/// The task in hand at the top left, the contract picked out for the HUD under it and messages under that; the radio at the bottom middle, over the quick slots; the body as a narrow panel of icons and bars at the bottom left, the same on foot and in the seat;
 /// the quick slots at the bottom middle, the item in hand named over them; and for the first seconds in a seat its controls along the bottom edge.</summary>
 public partial class Hud
 {
@@ -23,34 +23,30 @@ public partial class Hud
     float CapsW(string s, int size) => Ux.Wide(size).GetStringSize(s.ToUpper(), HorizontalAlignment.Left, -1, size).X;
     static List<string> Lines(Font f, string s, int size, float w) { var r = new List<string>(); foreach (var para in Binds.Fill(s).Split('\n')) { var l = ""; foreach (var x in para.Split(' ')) { var t = l == "" ? x : l + " " + x; if (l != "" && f.GetStringSize(t, HorizontalAlignment.Left, -1, size).X > w) { r.Add(l); l = x; } else l = t; } r.Add(l); } return r; }
 
-    /// <summary>The card at the top left: somebody on the radio, the words coming as they are spoken; else the task in hand and who set it. Returns where the next card may start.</summary>
-    float Voice(World w, Player p, float y)
+    /// <summary>The card at the top left: the task in hand and who set it. Returns where the next card may start. The radio has its own box at the bottom middle (<see cref="RadioBox(Control, float, float)"/>), so neither hides the other.</summary>
+    float Task(World w, Player p, float y)
     {
-        string who, words; float a; int shown;
-        if (RadioShown && !M.Ui.Open) { who = _rWho; words = _rText; a = (float)Math.Clamp(1.6 + _rText.Length / 15.0 - (_now - _rAt), 0, 1) * (float)Math.Clamp((_now - _rAt) * 5, 0, 1); shown = Spoken; }
-        else { words = M.Paused || p.AtTerminal || p.Seated ? "" : w.Objective(p); who = p.Loan.Debt > 0 && p.Loan.Officer != "" ? p.Loan.Officer + " · loan officer" : ""; a = 1; shown = int.MaxValue; }
-        if (words == "" || a <= 0) return y;
-        const float x = 28, wd = 420; var ls = Lines(Reg, words, 18, wd - 40); float h = 40 + ls.Count * 24; Cut(new(x, y, wd, h), 16, Glass, Rim, a); DrawRect(new(x, y + 16, 3, h - 16), new Color(Amber, a));
-        var ic = new Rect2(x + 20, y + 11, 13, 13); Ux.Icon(this, RadioShown && !M.Ui.Open ? "radio" : "contract", ic, new Color(Amber, a)); Caps(new(x + 40, y + 22), RadioShown && !M.Ui.Open ? "Radio" : "Task", 9, new Color(Amber, a)); if (who != "") Caps(new(x + 46 + CapsW(RadioShown && !M.Ui.Open ? "Radio" : "Task", 9), y + 22), who, 9, new Color(Muted, a));
-        int left = shown; for (int i = 0; i < ls.Count && left > 0; i++) { var l = ls[i]; Say(Reg, new(x + 20, y + 48 + i * 24), l[..Math.Min(l.Length, left)], 18, new Color(Strong, a)); left -= l.Length + 1; }
-        return y + h + 12;
+        var words = M.Paused || p.AtTerminal || p.Seated ? "" : w.Objective(p); if (words == "") return y; var who = p.Loan.Debt > 0 && p.Loan.Officer != "" ? p.Loan.Officer + " · loan officer" : "";
+        const float x = 28, wd = 420; var ls = Lines(Reg, words, 18, wd - 40); float h = 40 + ls.Count * 24; Cut(new(x, y, wd, h), 16, Glass, Rim); DrawRect(new(x, y + 16, 3, h - 16), Amber);
+        Ux.Icon(this, "contract", new(x + 20, y + 11, 13, 13), Amber); Caps(new(x + 40, y + 22), "Task", 9, Amber); if (who != "") Caps(new(x + 46 + CapsW("Task", 9), y + 22), who, 9, Muted);
+        for (int i = 0; i < ls.Count; i++) Say(Reg, new(x + 20, y + 48 + i * 24), ls[i], 18, Strong); return y + h + 12;
     }
-    /// <summary>The contract picked out with Track on HUD in the hub's Contracts tab, in short: what it is, how far along, the time left and the pay.</summary>
-    void JobCard(World w, Player p, float y)
+    /// <summary>The contract picked out with Track on HUD in the hub's Contracts tab, in short: what it is, how far along, the time left and the pay. Returns where the next card may start.</summary>
+    float JobCard(World w, Player p, float y)
     {
-        var c = p.Jobs.FirstOrDefault(j => j.Id == M.Ui.HudJob); if (c == null) return; const float x = 28, wd = 300;
+        var c = p.Jobs.FirstOrDefault(j => j.Id == M.Ui.HudJob); if (c == null) return y; const float x = 28, wd = 300;
         Cut(new(x, y, wd, 58), 10, Glass, Rim); Ux.Icon(this, "contract", new(x + 14, y + 10, 14, 14), Amber); var t = M.Ui.ShortTitle(c); Say(Semi, new(x + 36, y + 23), t, 16, Strong, HorizontalAlignment.Left, wd - 50);
-        int need = c.Good != "" ? w.Needed(p, c.Good) : 0, have = c.Good != "" ? w.Have(p, c.Good) : 0; bool done = w.Done(p, c);
-        string prog = done ? "ready to hand in" : need > 0 ? $"{have} / {need} aboard" : c.Kind == "salvage" ? "recorder to recover" : "";
-        Say(Reg, new(x + 14, y + 46), prog, 14, done || need > 0 && have >= need ? Good : Muted); Say(Reg, new(x + 150, y + 46), World.Left(c.Expires - w.Now), 14, c.Expires - w.Now < 6 * 3600 ? Warn : Muted); var pay = $"{c.Pay:#,0}"; float pw = Reg.GetStringSize(pay, HorizontalAlignment.Left, -1, 14).X; Ux.Credit(this, new(x + wd - 14 - pw - 15, y + 35), 12, Amber); Say(Reg, new(x + wd - 14, y + 46), pay, 14, Amber, HorizontalAlignment.Right, 0);
+        int need = c.Good != "" ? w.Needed(p, c.Good) : 0, have = c.Good != "" ? w.Have(p, c.Good) : 0; bool done = w.Done(p, c), there = need == 0 || c.To == "" || p.Frame == c.To || w.RoomOf(p).ship?.DockedAt == c.To;   /* goods aboard are only ready to hand in where they are wanted */
+        string prog = done && there ? "ready to hand in" : need > 0 ? $"{have} / {need} aboard" : c.Kind == "salvage" ? "recorder to recover" : "";
+        Say(Reg, new(x + 14, y + 46), prog, 14, done || need > 0 && have >= need ? Good : Muted); Say(Reg, new(x + 150, y + 46), World.Left(c.Expires - w.Now), 14, c.Expires - w.Now < 6 * 3600 ? Warn : Muted); var pay = $"{c.Pay:#,0}"; float pw = Reg.GetStringSize(pay, HorizontalAlignment.Left, -1, 14).X; Ux.Credit(this, new(x + wd - 14 - pw - 15, y + 35), 12, Amber); Say(Reg, new(x + wd - 14, y + 46), pay, 14, Amber, HorizontalAlignment.Right, 0); return y + 70;
     }
-    /// <summary>Messages down the top right, each on its own card, newest at the top, gone after eight seconds. Ship messages stay off it while aboard: she says them on her own screens.</summary>
-    void Messages(Player p, float W)
+    /// <summary>Messages down the left under the task and the contract, each on its own card (at the top right of a screen right wide while a menu is open), newest at the top, gone after eight seconds. Ship messages stay off it while aboard: she says them on her own screens.</summary>
+    void Messages(Player p, float y, float right = 0)
     {
-        float y = 26; for (int i = _msg.Count - 1, n = 0; i >= 0 && n < 5; i--, n++)
+        for (int i = _msg.Count - 1, n = 0; i >= 0 && n < 5; i--, n++)
         {
             var a = (float)Math.Clamp(8 - (_now - _msg[i].at), 0, 1) * (n == 0 ? 1 : 0.75f); if (a <= 0 || _msg[i].ship && M.W!.RoomOf(p).ship != null) continue;
-            var ls = Lines(Reg, _msg[i].t, 16, 420); float tw = ls.Max(l => Reg.GetStringSize(l, HorizontalAlignment.Left, -1, 16).X), h = 14 + ls.Count * 21; var r = new Rect2(W - 28 - tw - 28, y, tw + 28, h);
+            var ls = Lines(Reg, _msg[i].t, 16, 420); float tw = ls.Max(l => Reg.GetStringSize(l, HorizontalAlignment.Left, -1, 16).X), h = 14 + ls.Count * 21; var r = new Rect2(right > 0 ? right - 56 - tw : 28, y, tw + 28, h);
             Cut(r, 10, Glass, _msg[i].ship ? new Color(Amber, 0.5f) : Rim, a); for (int k = 0; k < ls.Count; k++) Say(Reg, new(r.Position.X + 14, y + 22 + k * 21), ls[k], 16, new Color(_msg[i].ship ? Lit : Text, a)); y += h + 6;
         }
     }
@@ -69,9 +65,8 @@ public partial class Hud
             Say(Reg, new(x + wd - 12, yy + 13), $"{Math.Max(0, v):0}", 14, low || v < 35 ? Warn : Text, HorizontalAlignment.Right, 0); yy += rh;
         }
         bool hurt = new[] { "head", "torso", "arml", "armr", "legl", "legr" }.Any(k => World.Part(p, k) < 99); if (hurt)
-        {   // a small figure over the panel, one shape a part
-            var o = new Vector2(x + 24, y - 92); void B(string k, float bx, float by, float bw, float bh) { var v = World.Part(p, k) / 100; DrawRect(new(o + new Vector2(bx, by), new(bw, bh)), v > 0.99 ? new Color(Text, 0.35f) : Amber.Lerp(Red, (float)(1 - v)) with { A = v <= 0 ? 0.35f : 0.95f }); }
-            B("head", -6, 0, 12, 13); B("torso", -10, 15, 20, 28); B("arml", -17, 15, 5, 27); B("armr", 12, 15, 5, 27); B("legl", -10, 45, 9, 31); B("legr", 1, 45, 9, 31);
+        {   // the same figure as the Condition page's, over the panel
+            DrawTextureRect(Ux.Figure(k => World.Part(p, k)), new(x + 6, y - 10 - 130, 60, 130), false, new Color(1, 1, 1, 0.92f));
         }
     }
     /// <summary>The first nine squares of the pack as cut-corner slots, the one in hand lit; the name of what is in hand over them for a moment after it changes.</summary>

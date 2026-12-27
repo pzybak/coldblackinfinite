@@ -168,8 +168,8 @@ def pelican_engine(s):
 PAINT = ("hull_a",) * 12 + ("hull_e",) * 4 + ("hull_b",) * 2; DARK = ("hull_b",) * 8 + ("hull_d",) * 2; BAND = ("hull_c",)
 def collar(s, z, w=1.92, y0=-0.5, y1=2.9):
     """Where a flight deck meets the hull behind it: a heavy frame round the canopy's back edge."""
-    for q in (-1, 1): s.box(*sorted((q * 1.63, q * w)), y0, y1, z - 0.04, z + 0.36, "hull_c", 0.03)   # outside the cockpit's own side walls (1.6) and roof (2.34), so none of it shows inside
-    s.box(-w, w, 2.36, y1, z - 0.04, z + 0.36, "hull_c", 0.03); s.box(-w, w, y0, 0.0, z - 0.04, z + 0.36, "hull_c", 0.03)
+    for q in (-1, 1): s.box(*sorted((q * 1.63, q * w)), y0, y1, z - 0.04, z + 0.36, "hull_c", 0.03)   # outside the cockpit's own side walls (1.6) and roof (2.34) and under its deck plates (0.03 thick), so none of it shows inside
+    s.box(-w, w, 2.36, y1, z - 0.04, z + 0.36, "hull_c", 0.03); s.box(-w, w, y0, -0.035, z - 0.04, z + 0.36, "hull_c", 0.03)
 def airlock_mouth(s, x, z0=-0.5, z1=0.7):
     """The outer airlock door's surround: a raised frame, hazard stripes, a grab rail."""
     s.at = frame((x, 0, 0), (0, 0, -1), (1, 0, 0)); a, b = -z1, -z0; ring(s, a - 0.02, b + 0.02, -0.08, 2.1, 0.14, -0.04, 0.09, "hull_d", 0.02)

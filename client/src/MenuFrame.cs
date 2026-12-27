@@ -70,10 +70,10 @@ public partial class Ui
     void Fade() { if (Ux.Instant) { _menuMat.SetShaderParameter("fade", 1f); return; } _menuMat.SetShaderParameter("fade", 0f); var t = CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process); t.SetPauseMode(Tween.TweenPauseMode.Process); t.TweenMethod(Callable.From<float>(f => _menuMat.SetShaderParameter("fade", f)), 0f, 1f, 0.2f); }
     /// <summary>The open window's panel, for the tests.</summary>
     public Control PagePanel => _panel;
-    /// <summary>The menus' open transition: from 12 px to the left and transparent, over 200 ms.</summary>
+    /// <summary>The menus' open transition: from 12 px to the left and transparent, over 200 ms. It ends at the corner of what holds it, never where the panel was before: the same panel is also the window in the middle of the screen, and the slide used to carry it back there.</summary>
     static void Slide(Control c)
     {
-        if (Ux.Instant) { c.Modulate = Colors.White; return; } var at = c.Position; c.Modulate = new(1, 1, 1, 0); c.Position = at - new Vector2(12, 0);
+        var at = Vector2.Zero; if (Ux.Instant) { c.Modulate = Colors.White; c.Position = at; return; } c.Modulate = new(1, 1, 1, 0); c.Position = at - new Vector2(12, 0);
         var t = c.CreateTween().SetIgnoreTimeScale().SetPauseMode(Tween.TweenPauseMode.Process).SetParallel().SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out); t.SetPauseMode(Tween.TweenPauseMode.Process); t.TweenProperty(c, "modulate:a", 1f, 0.2f); t.TweenProperty(c, "position", at, 0.2f);
     }
     /// <summary>The column item that a page belongs to, lit while it shows.</summary>

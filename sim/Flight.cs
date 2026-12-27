@@ -61,8 +61,10 @@ public partial class World
         }
         s.Super = Sc.Charging; s.ScCharge = 0;
     }
+    /// <summary>Hands the ship to the autopilot (0 off, 1 fly there, 2 fly there and dock, 3 hold, 4 set down, 5 follow the jump course, 6 follow a ship). Asked to go or dock with nothing in this system to go to but a course laid for another star, it follows the course.</summary>
     public void SetAutopilot(Ship s, int mode)
     {
+        if (s.JumpDest != "" && s.JumpDest != s.SysId && (mode == 1 && s.Target == "" || mode == 2 && Site(s.Target)?.Def != "station")) { mode = 5; Say(s, $"Autopilot: following the jump course to {Stars.Get(s.JumpDest)?.Name ?? "the next star"}"); }
         s.Autopilot = mode is >= 0 and <= 6 ? mode : 0; if (mode == 6 && Ship_(s.Follow) is not { Destroyed: false }) { s.Autopilot = 0; Say(s, "Autopilot: nobody to follow. Join a convoy, or set a course to a syndicate mate"); return; } s.ApNote = ""; if (mode == 0) { s.Throttle = 0; s.Strafe = s.Rates = D3.Zero; return; } if (mode == 4) { StartSetDown(s); return; }
         if (mode == 2) { if (Site(s.Target)?.Def != "station") { s.Autopilot = 0; Say(s, "Docking needs a station selected"); } else if ((SiteNow[s.Target].pos - s.Pos).Length <= DockRange) RequestDock(s); else Say(s, $"Autopilot: flying to {Site(s.Target)!.Name}. Clearance is asked for within {DockRange / 1000:0} km"); }
         else if (mode == 1 && s.Target == "") { s.Autopilot = 0; Say(s, "No target selected"); }

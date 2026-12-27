@@ -1,8 +1,9 @@
 """Modelling kit for the game's Blender scripts. Coordinates are the game's: X right, Y up, -Z forward, metres.
 Every vertex carries a colour the surface shader reads: red = exposed edge (paint wears off), green = openness (dirt gathers where it is low), blue = a number per part (varies tone and texture offset)."""
-import bpy, bmesh, math, random, os
+import bpy, bmesh, math, random, os, collections
 from mathutils import Vector as V, Matrix
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import tessellate_polygon
 
 SOFT = {'vine', 'fern', 'moss', 'bark', 'leaf_pale', 'leaf', 'leaf_dark', 'broad', 'petal'}   # leaves a player may brush through
 SMOOTH = math.cos(math.radians(38))
@@ -17,7 +18,7 @@ def facing(origin, w, up=(0, 1, 0)):
 class Set:
     def __init__(s, name, seed=1):
         s.name, s.r, s.at, s.nodes, s.ghost = name, random.Random(seed), Matrix.Identity(4), {}, []; s.node("body")
-    def node(s, n, origin=(0, 0, 0)): s.cur = s.nodes.setdefault(n, dict(o=V(origin), v=[], f=[], n=[], uv=[], wear=[], mat=[], rnd=[])); return s
+    def node(s, n, origin=(0, 0, 0)): s.cur = s.nodes.setdefault(n, dict(o=V(origin), v=[], f=[], n=[], uv=[], wear=[], mat=[], rnd=[], part=[])); return s
     # ------------------------------------------------------------------ turning a shape into stored faces
     def add(s, bm, mat, bevel=0.0, seg=1, wear=1.0, rnd=None, uvscale=1.0):
         bm.normal_update(); soft = set()
@@ -28,7 +29,7 @@ class Set:
         for v in bm.verts: c["v"].append(m @ v.co)
         for f in bm.faces:
             if f.calc_area() < 1e-10: continue
-            n, a = f.normal, [abs(x) for x in f.normal]; ax = a.index(max(a)); c["f"].append([base + v.index for v in f.verts]); c["mat"].append(mat); c["rnd"].append(rnd)
+            n, a = f.normal, [abs(x) for x in f.normal]; ax = a.index(max(a)); c["f"].append([base + v.index for v in f.verts]); c["part"].append(base); c["mat"].append(mat); c["rnd"].append(rnd)
             for l in f.loops:
                 p = l.vert.co; near = [g for g in l.vert.link_faces if g not in soft] if f in soft and seg == 1 else [g for g in l.vert.link_faces if g.normal.dot(n) > SMOOTH and (seg > 1 or g not in soft)]
                 k = V((0, 0, 0))
@@ -143,6 +144,42 @@ class Set:
         """A saddle holding a pipe at p."""
         a = V(along).normalized(); p = V(p); s.lathe(p - a * 0.011, a, [(0, r + 0.001), (0.001, r + 0.006), (0.021, r + 0.006), (0.022, r + 0.001)], "iron", 14)
     # ------------------------------------------------------------------ output
+    def settle(s, gap=0.0003, same=0.00025):
+        """Lifts apart faces of different parts that lie in one plane, face the same way and overlap: left there, which one is drawn changes with the view. The part added later goes on top, a third of a millimetre up. art/coplanar.py finds any that are left."""
+        for c in s.nodes.values():
+            part = c["part"] if len(c["part"]) == len(c["f"]) else c["rnd"]   # a model put together from others' faces: each part's own random number tells them apart
+            cells = collections.defaultdict(list); info = []; rank = {}
+            for i, (f, p) in enumerate(zip(c["f"], part)):
+                p = rank.setdefault(p, len(rank))
+                q = [c["v"][k] for k in f]; n = sum((q[k].cross(q[(k + 1) % len(q)]) for k in range(len(q))), V((0, 0, 0))); info.append(None)
+                if n.length < 8e-6: continue
+                n.normalize(); u = n.orthogonal().normalized(); v = n.cross(u); lo = [min(a[k] for a in q) for k in range(3)]; hi = [max(a[k] for a in q) for k in range(3)]; info[-1] = (p, n, n.dot(q[0]))
+                for x in range(math.floor(lo[0] * 5), math.floor(hi[0] * 5) + 1):
+                    for y in range(math.floor(lo[1] * 5), math.floor(hi[1] * 5) + 1):
+                        for z in range(math.floor(lo[2] * 5), math.floor(hi[2] * 5) + 1): cells[tuple(round(a * 20) for a in n), x, y, z].append(i)
+            def over(i, j):   # the area two faces in one plane share, as triangles
+                n = info[i][1]; u = n.orthogonal().normalized(); v = n.cross(u); T = []
+                for k in (i, j): q = [c["v"][a] for a in c["f"][k]]; P = [V((a.dot(u), a.dot(v))) for a in q]; T.append([[P[a] for a in t] for t in (tessellate_polygon([[V((a.x, a.y, 0)) for a in P]]) if len(P) > 3 else [(0, 1, 2)])])
+                return any(lap(a, b) > 4e-6 for a in T[0] for b in T[1])
+            pairs = set()
+            for ids in cells.values():
+                ids.sort(key=lambda i: info[i][2])
+                for x, i in enumerate(ids):
+                    for j in ids[x + 1:]:
+                        if info[j][2] - info[i][2] > 0.002: break
+                        a, b = (i, j) if info[i][0] < info[j][0] else (j, i)
+                        if info[i][0] == info[j][0] or (a, b) in pairs or info[i][1].dot(info[j][1]) < 0.99999 or max(abs(info[i][1].dot(c["v"][k]) - info[i][2]) for k in c["f"][j]) > same: continue
+                        if over(i, j): pairs.add((a, b))
+            group = lambda i: (info[i][0], tuple(round(a * 200) for a in info[i][1]), round(info[i][2] * 5000)); under = collections.defaultdict(set)   # a part's faces in one plane move together
+            for a, b in pairs: under[group(b)].add(group(a))
+            lift = {}
+            def up(g): lift[g] = 0.0; lift[g] = max((up(h) if h not in lift else lift[h]) for h in under[g]) + gap if under.get(g) else 0.0; return lift[g]
+            for g in sorted(under): lift.get(g) or up(g)
+            moved = set()
+            for i, t in enumerate(info):
+                if t and (h := lift.get(group(i), 0)):
+                    for k in c["f"][i]:
+                        if (k, group(i)[1]) not in moved: moved.add((k, group(i)[1])); c["v"][k] = c["v"][k] + t[1] * h
     def split(s, limit=0.35):
         """Cut long flat faces so corner dirt has vertices to live on."""
         for c in s.nodes.values():
@@ -173,7 +210,7 @@ class Set:
                 if k in bad: got += bad.pop(k); todo += [(k[0] + i, k[1] + j, k[2] + l) for i in (-1, 0, 1) for j in (-1, 0, 1) for l in (-1, 0, 1)]
             lo, hi = [[g(p[i] for p, _ in got) for i in range(3)] for g in (min, max)]; print("  no collision: " + ", ".join(f"{'xyz'[i]} {lo[i]:.2f}..{hi[i]:.2f}" for i in range(3)) + "  " + " ".join(sorted({m for _, m in got})))
     def save(s, folder, rays=28):
-        s.split(getattr(s, "limit", 0.35)); reach = getattr(s, "reach", 0.45); body = s.nodes["body"]; trees = {}
+        s.settle(); s.split(getattr(s, "limit", 0.35)); reach = getattr(s, "reach", 0.45); body = s.nodes["body"]; trees = {}
         for n, c in s.nodes.items():
             vs, fs = list(c["v"]), list(c["f"])
             if n == "body":
@@ -207,6 +244,18 @@ class Set:
         if os.environ.get("COUNT"): k = {}; [k.__setitem__(m, k.get(m, 0) + len(f) - 2) for c in s.nodes.values() for f, m in zip(c["f"], c["mat"])]; print("  triangles by material:", sorted(k.items(), key=lambda x: -x[1]))
         print(f"{s.name}: {tris} triangles, {len(mats)} materials, {os.path.getsize(path) // 1024} KB")
 
+def lap(p, q):
+    """The area two triangles in a plane share."""
+    turn = lambda t: t if (t[1] - t[0]).cross(t[2] - t[0]) > 0 else t[::-1]; p, q = turn(p), turn(q)
+    for i in range(3):
+        a, e = q[i], q[(i + 1) % 3] - q[i]; r = []
+        for j in range(len(p)):
+            c, d = p[j], p[(j + 1) % len(p)]; sc, sd = e.cross(c - a), e.cross(d - a)
+            if sc >= 0: r.append(c)
+            if (sc > 0) != (sd > 0) and sc != sd: r.append(c + (d - c) * (sc / (sc - sd)))
+        p = r
+        if len(p) < 3: return 0.0
+    return 0.5 * abs(sum(p[i].cross(p[(i + 1) % len(p)]) for i in range(len(p))))
 def rrect(x0, x1, y0, y1, r, n=4):
     r = min(r, (x1 - x0) / 2 - 1e-4, (y1 - y0) / 2 - 1e-4)
     if r <= 0: return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]

@@ -56,6 +56,15 @@ static class GalaxyTests
             Is(home.Keys.Intersect(there.Keys).Count(g => Math.Abs(home[g] - there[g]) > 1) > 5, "prices the same in both systems");
             var g0 = s.Sites.First(x => x.Ground != "").Ground; Is(w.Spot(g0) == null, "another system's ground found from home"); w.Enter("s1"); Is(w.Spot(g0) != null, "its own ground not found"); var hg = w.Systems[StarSystem.Home].Sys.Sites.First(x => x.Ground != "").Ground; Is(w.Spot(hg) == null, "home's ground found from the neighbour"); w.Enter(StarSystem.Home);
         });
+        T("autopilot: asked to go or to dock with only a jump course laid, it follows the course; with a station chosen it goes there", () =>
+        {
+            foreach (int mode in new[] { 1, 2 })
+            {
+                var w = New(); Quiet(w); var s = w.Mine(w.Players[0])!; s.Dock = DockState.Free; s.Target = ""; s.JumpDest = "s1"; w.SetAutopilot(s, mode); Is(s.Autopilot == 5, $"mode {mode} with a course gave {s.Autopilot}");
+                s.JumpDest = ""; w.SetAutopilot(s, mode); Is(s.Autopilot == 0, $"mode {mode} with nothing to go to gave {s.Autopilot}");
+                s.JumpDest = "s1"; s.Target = w.Sys.Sites.First(x => x.Def == "station").Id; w.SetAutopilot(s, mode); Is(s.Autopilot == mode, $"mode {mode} with a station chosen gave {s.Autopilot}");
+            }
+        });
         T("jump: out of the wells, charge, jump, come out by the star with the fuel burned; the empty system sleeps, and catches up on the way back", () =>
         {
             var w = New(); Quiet(w); var p = w.Players[0]; var s = w.Mine(p)!; s.Fuel = s.FuelMax; s.JumpDest = "s1"; w.ToggleJump(s); Is(s.Jumping == 0, "charged inside a gravity well");

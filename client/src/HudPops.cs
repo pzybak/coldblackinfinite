@@ -28,8 +28,7 @@ public partial class Hud
     void DrawPops(float W)
     {
         if (M.W == null) return; WatchStanding(); if (_pops.Count == 0) return; UxIcons2.Add();
-        float top = 110; foreach (var m in _msg) if (_now - m.at < 8) top = Math.Max(top, 40 + 24 * _msg.Count(x => _now - x.at < 8) + 12);   /* below any message lines at the right */
-        float y = top;
+        float y = 26;
         foreach (var p in _pops)
         {
             double t = _now - p.Born; float a = (float)Math.Clamp(Math.Min(t / 0.2, (PopLife - t) / 0.6), 0, 1), slide = (float)Math.Pow(1 - Math.Clamp(t / 0.28, 0, 1), 3) * 60;

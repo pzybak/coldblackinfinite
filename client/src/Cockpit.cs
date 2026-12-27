@@ -5,24 +5,23 @@ namespace ColdBlack.Client;
 public partial class ShipView
 {
     static readonly Color CInk = new("e9e1cf"), CDim = new(0.91f, 0.88f, 0.81f, 0.45f), CAmber = new("ffae3d"), CCyan = new("6fdcf0"), CRed = new("ff4a2c"), CGreen = new("6fe39a"), CViolet = new("a79bff");
-    public static readonly Vector3 PilotEye = new(0, 1.18f, -7.35f); const float GlassZ = -8.42f, GlassY = 1.17f, GlassW = 1.0f, GlassH = 0.52f;
-    public Vector2 Stick; public bool Manned; public string Order = ""; World _w = null!; readonly List<Live> _screens = new(); Live _glass = null!, _lampsRow = null!; Node3D _stickN = null!, _leverN = null!; int _frame; public readonly List<string> Radio = new(); public double RadioAt = -99;
+    public static readonly Vector3 PilotEye = new(0, 1.18f, -7.35f);
+    public Vector2 Stick; public bool Manned; public string Order = ""; World _w = null!; readonly List<Live> _screens = new(); Live _lampsRow = null!; Node3D _stickN = null!, _leverN = null!; int _frame; public readonly List<string> Radio = new(); public double RadioAt = -99;
 
     static readonly Vector3[] Low_ = { new(1.72f, 0.62f, -6.5f), new(1.72f, 0.62f, -8.5f), new(0.95f, 0.62f, -9.85f) }, High_ = { new(1.36f, 2.32f, -6.5f), new(1.32f, 2.32f, -7.75f), new(0.72f, 2.2f, -8.85f) };
     static Vector3 Mir(Vector3 v) => new(-v.X, v.Y, v.Z);
 
-    bool _scOn; double _dropAt = -99;
     static readonly string[] ScreenName = { "COMMS", "SYSTEMS", "FLIGHT", "NAV" };
     void Cockpit()
     {
-        var inside = new Vector3(0, 1.1f, -7.5f); var k = new Kit(); var g = new Kit(); var glass = Mats.Get("glass");
+        var inside = new Vector3(0, 1.1f, -7.5f); var k = new Kit(); var g = new Kit(); var glass = Mats.Get("glass"); var ledge = Models.Mat("paint_dark");   /* plain paint: the wall pattern's seams broke up and flickered this close to the eye */
         void Pane(Kit q, Material m, params Vector3[] p) { q.Poly(p, m, inside, false); if (m != glass) q.Poly(p, m, inside, true); }
         foreach (bool right in new[] { true, false })
         {
             Vector3 S(Vector3 v) => right ? v : Mir(v); var (b0, b1, b2) = (S(Low_[0]), S(Low_[1]), S(Low_[2])); var (t0, t1, t2) = (S(High_[0]), S(High_[1]), S(High_[2])); Pane(g, glass, b0, b1, t1, t0); Pane(g, glass, b1, b2, t2, t1);
             // chin: hull plates tapering under the nose
-            Vector3 c0 = S(new(1.85f, 0.62f, -8.5f)), c1 = S(new(1.0f, 0.62f, -9.9f)), d0 = S(new(1.85f, -0.5f, -8.5f)), d1 = S(new(0.8f, -0.25f, -9.6f)); Pane(k, Mats.Get("hull"), c0, c1, d1, d0); Pane(k, Mats.Get("hull"), d0, d1, new(0, -0.25f, -9.6f), new(0, -0.5f, -8.5f)); Pane(k, Mats.Get("hull"), c1, new(0, 0.62f, -9.9f), new(0, -0.25f, -9.6f), d1); Pane(k, Mats.Get("dark"), b1, c0, c1, b2);
-            float s = right ? 1 : -1; k.B(Math.Min(s * 1.6f, s * 1.85f), Math.Max(s * 1.6f, s * 1.85f), 0.6f, 0.63f, -8.5f, -6.5f, "dark"); k.B(Math.Min(s * 1.36f, s * 1.85f), Math.Max(s * 1.36f, s * 1.85f), 0.62f, 2.5f, -6.5f, -6.2f, "dark");
+            Vector3 c0 = S(new(1.85f, 0.62f, -8.5f)), c1 = S(new(1.0f, 0.62f, -9.9f)), d0 = S(new(1.85f, -0.5f, -8.5f)), d1 = S(new(0.8f, -0.25f, -9.6f)); Pane(k, Mats.Get("hull"), c0, c1, d1, d0); Pane(k, Mats.Get("hull"), d0, d1, new(0, -0.25f, -9.6f), new(0, -0.5f, -8.5f)); Pane(k, Mats.Get("hull"), c1, new(0, 0.62f, -9.9f), new(0, -0.25f, -9.6f), d1); Pane(k, ledge, b1, c0, c1, b2);
+            float s = right ? 1 : -1; k.B(Math.Min(s * 1.6f, s * 1.85f), Math.Max(s * 1.6f, s * 1.85f), 0.6f, 0.63f, -8.5f, -6.5f, ledge); k.B(Math.Min(s * 1.36f, s * 1.85f), Math.Max(s * 1.36f, s * 1.85f), 0.62f, 2.5f, -6.5f, -6.2f, ledge);
         }
         Pane(g, glass, Low_[2], Mir(Low_[2]), Mir(High_[2]), High_[2]); Pane(g, glass, High_[1], High_[2], Mir(High_[2]), Mir(High_[1]));
         k.B(-1.4f, 1.4f, 2.32f, 2.5f, -7.75f, -6.2f, "hull");
@@ -35,15 +34,13 @@ public partial class ShipView
         }
         // annunciators along the top of the dash
         _lampsRow = Live.Make(K(0), new Transform3D(Basis.LookingAt(-(PilotEye - new Vector3(0, 0.911f, -8.25f)).Normalized(), Vector3.Up), new(0, 0.911f, -8.25f)), 0.54f, 0.063f, 720, 84, DrawLamps);
-        // the sight: a pane of coated glass that carries the aiming marks
-        _glass = Live.Make(K(0), new Transform3D(Basis.Identity, new(0, GlassY, GlassZ)), GlassW, GlassH, 1200, 624, DrawGlass, "glasshud");
         SensorConsole(); k.Build(K(0)); g.Build(K(0), false); Art.Put(K(0), Art.Plate("Canopy release", "c8391b", "fff4e6", "warn"), new(1.03f, 2.205f, -6.223f), Mathf.Pi, 0.32f, 0.06f); foreach (var (p, col, e, r) in new[] { (new Vector3(0, 0.95f, -8.0f), "8fc8d8", 0.2f, 1.8f), (new Vector3(0, 0.42f, -7.75f), "ff9a4a", 0.16f, 1.3f), (new Vector3(1.28f, 0.8f, -7.8f), "ffb070", 0.1f, 0.9f), (new Vector3(-1.28f, 0.8f, -7.8f), "ffb070", 0.1f, 0.9f) }) K(0).AddChild(new OmniLight3D { Position = p, LightColor = new(col), LightEnergy = e, OmniRange = r, LightSize = 0.1f });
     }
 
     void SyncCockpit(World w, float dt)
     {
-        _w = w; bool on = S.D("flight").Powered, sens = S.D("sensors").Powered; _screens[0].Power(sens ? 1 : 0); _screens[1].Power(S.BusUp ? 1 : 0); _screens[2].Power(on ? 1 : 0); _screens[3].Power(sens ? 1 : 0); _glass.Power(on && S.Dock == DockState.Free ? 1 : 0);   /* lined up for the seat, but shown to everyone in the cabin (asked for in the 23 December playtest) */ _lampsRow.Power(S.BusUp ? 1 : 0.15f);
-        bool near = Manned || GetViewport().GetCamera3D() is { } c && (K(0).GlobalTransform * PilotEye - c.GlobalPosition).Length() < 9; if (!near) return; _frame++; _glass.Refresh(); int q = _frame % 5; if (q < 4) _screens[q].Refresh(); else if (q == 4) _lampsRow.Refresh(); SyncSensors(q);
+        _w = w; bool on = S.D("flight").Powered, sens = S.D("sensors").Powered; _screens[0].Power(sens ? 1 : 0); _screens[1].Power(S.BusUp ? 1 : 0); _screens[2].Power(on ? 1 : 0); _screens[3].Power(sens ? 1 : 0); _lampsRow.Power(S.BusUp ? 1 : 0.15f);
+        bool near = Manned || GetViewport().GetCamera3D() is { } c && (K(0).GlobalTransform * PilotEye - c.GlobalPosition).Length() < 9; SyncCanopy(near && on && S.Dock == DockState.Free); if (!near) return; _frame++; int q = _frame % 5; if (q < 4) _screens[q].Refresh(); else if (q == 4) _lampsRow.Refresh(); SyncSensors(q);
         double th = S.Autopilot > 0 ? Math.Min(1, (S.Vel - S.RefVel).Length / S.H.Cap) : S.Throttle; Turn(_leverN, new(Mathf.LerpAngle(_leverN.Rotation.X, (float)(0.5 - th * 1.1), Mathf.Min(1, dt * 10)), 0, 0)); Turn(_stickN, new(Stick.Y * 0.3f, 0, -Stick.X * 0.3f));
     }
 
@@ -105,18 +102,5 @@ public partial class ShipView
     {
         var a = new (string t, bool on, Color c)[] { ("LEAK", (S.AlarmBits & 1) != 0, CRed), ("FIRE", (S.AlarmBits & 2) != 0, CRed), ("BREAKER", (S.AlarmBits & 4) != 0, CAmber), ("LOW AIR", (S.AlarmBits & 8) != 0, CRed), ("LOW FUEL", S.Fuel < 10, CRed), ("GRAVITY", (S.AlarmBits & 64) != 0, CAmber), ("ASSIST", S.Assist, CGreen), ("AUTO", S.Autopilot > 0, CGreen), ("CLEARED", S.Cleared, CGreen), ("DRIVE", S.Super != Sc.Off || S.Jumping > 0, CViolet) };
         for (int i = 0; i < a.Length; i++) { var (t, on, c) = a[i]; bool lit = on && (c != CRed || Blink); float x = i % 5 * 144 + 2, y = i / 5 * 42 + 2; p.R(x, y, 140, 38, lit ? c : new Color("12171a")); p.T(Type.Bold, t, x + 70, y + 30, 30, lit ? new("0a0c0e") : new Color(CInk, 0.22f), 0, 1); }
-    }
-    void DrawGlass(Pen p)
-    {
-        if (S.Dock != DockState.Free) return; var eye = PilotEye; Vector2? At(D3 dir) { var d = dir.V(); if (d.Z > -0.05f) return null; float t = (GlassZ - eye.Z) / d.Z; return new((eye.X + d.X * t) / GlassW * p.W + p.W / 2, p.H / 2 - (eye.Y + d.Y * t - GlassY) / GlassH * p.H); } var inv = S.Rot.Inv(); bool On(Vector2 q) => q.X > 24 && q.X < p.W - 24 && q.Y > 24 && q.Y < p.H - 24;
-        var c0 = At(D3.Forward)!.Value; p.Ring(c0.X, c0.Y, 15, CInk, 2); foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) p.Ln(c0.X + dx * 22, c0.Y + dy * 22, c0.X + dx * 34, c0.Y + dy * 34, CInk, 2); if (S.Autopilot == 0 && !S.CpuControl && Stick.Length() > 0.01f) { var q = c0 + Stick * 150; p.Ln(c0.X, c0.Y, q.X, q.Y, new Color(CAmber, 0.4f), 2); p.O(q.X, q.Y, 6, CAmber); }
-        var rel = S.Vel - S.RefVel; if (S.Super != Sc.On && rel.Length > 1.5 && At(inv * rel.Norm()) is { } v && On(v)) { p.Ring(v.X, v.Y, 10, CCyan, 2.5f); p.Ln(v.X + 10, v.Y, v.X + 24, v.Y, CCyan, 2.5f); p.Ln(v.X - 10, v.Y, v.X - 24, v.Y, CCyan, 2.5f); p.Ln(v.X, v.Y - 10, v.X, v.Y - 22, CCyan, 2.5f); }
-        string Rate(string id) { var to = _w.SiteNow[id].pos - S.Pos; var v = to.Norm().Dot(S.Vel - _w.SiteNow[id].vel); return Dist(to.Length) + (S.Super == Sc.On || Math.Abs(v) < 0.5 ? "" : $", {(v > 0 ? "closing" : "opening")} {Math.Abs(v):0} m/s"); }
-        void Mark(D3 at, string name, Color c, bool edge, string sub = "") { var d = inv * (at - S.Pos).Norm(); if (At(d) is { } q && On(q)) { foreach (var (x, y) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) }) { p.Ln(q.X + x * 20, q.Y + y * 20, q.X + x * 10, q.Y + y * 20, c, 2.5f); p.Ln(q.X + x * 20, q.Y + y * 20, q.X + x * 20, q.Y + y * 10, c, 2.5f); } bool flip = q.X > p.W - 320; p.T(Type.Bold, name, q.X + (flip ? -30 : 30), q.Y - 4, 28, c, flip ? 1 : -1); if (sub != "") p.T(Type.Text, sub, q.X + (flip ? -30 : 30), q.Y + 22, 24, new Color(c, 0.85f), flip ? 1 : -1); } else if (edge) { var e = new Vector2((float)d.X, -(float)d.Y); e = e.Length() < 0.01f ? Vector2.Down : e.Normalized(); var m = new Vector2(p.W / 2, p.H / 2); float k = Math.Min((p.W / 2 - 40) / Math.Max(0.01f, Math.Abs(e.X)), (p.H / 2 - 40) / Math.Max(0.01f, Math.Abs(e.Y))); var a = m + e * k; var o = e.Orthogonal(); p.DrawColoredPolygon(new[] { a + e * 22, a + o * 13, a - o * 13 }, c); } }
-        if (S.Super == Sc.On) _scOn = true; else if (_scOn) { _scOn = false; _dropAt = _w.Now; } if (_w.Now - _dropAt is >= 0 and < 4) { var a = "NORMAL SPACE"; float al = (float)Math.Clamp(4 - (_w.Now - _dropAt), 0, 1); p.T(Type.Bold, a, p.W / 2, p.H * 0.3f, 56, new Color(CAmber, al), 0, 6); }
-        if (Radio.Count > 0 && _w.Now - RadioAt is >= 0 and < 7) { var m = Radio[^1]; int z = Pen.Fit(Type.Text, m, p.W - 60, 30); p.T(Type.Text, m, p.W / 2, p.H - 16, z, CAmber, 0); }
-        foreach (var x in _w.Sys.Sites) if (x.Id != S.Target && (_w.SiteNow[x.Id].pos - S.Pos).Length < 40000) Mark(_w.SiteNow[x.Id].pos, x.Name, new Color(CCyan, 0.8f), false, Rate(x.Id)); foreach (var x in _w.PlacesAround(S.Pos, 25000)) if (x.Id != S.Target && _w.Charted.Contains(x.Id)) Mark(_w.PosOf(x.Id), x.Name, new Color(CCyan, 0.8f), false, Dist((_w.PosOf(x.Id) - S.Pos).Length)); if (S.Target != "") Mark(_w.TargetPos(S), (_w.Targets().FirstOrDefault(x => x.id == S.Target).name ?? ""), CAmber, true, _w.SiteNow.ContainsKey(S.Target) ? Rate(S.Target) : Dist((_w.TargetPos(S) - S.Pos).Length));
-        GunSight(p, At, On, inv);   /* the weapons: client/src/CockpitGuns.cs */
-        if (S.Warn is { } w) { var a = $"COLLISION: {w.Name}"; float bw = Math.Max(Pen.Len(Type.Bold, a, 44), 380) + 48, x = p.W / 2 - bw / 2; p.R(x, 22, bw, 92, new Color(CRed, Blink ? 0.95f : 0.6f)); var dk = new Color("0a0c0e"); p.T(Type.Bold, a, p.W / 2, 64, 44, dk, 0); p.T(Type.Bold, $"{Dist(w.Dist)} ahead, {w.Speed:0} m/s, {w.Time:0} s", p.W / 2, 100, 30, dk, 0); }
     }
 }
