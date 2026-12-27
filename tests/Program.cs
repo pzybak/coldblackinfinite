@@ -40,7 +40,7 @@ string RunLc(string src, int ms = 2000) { var c = new Cpu(Tier.Standard); var t 
 void Lc(string body, string want) { var got = RunLc(body); Is(got == want, $"wanted '{want}', got '{got}'"); }
 World New(ulong seed = 7) => World.Create(seed, "Tester", false);
 void Run(World w, double sec) { for (int i = 0; i < sec * 60; i++) { w.Tick(); } }
-void Quiet(World w) { var s = w.Ships[0]; foreach (var f in s.Faults.ToList()) s.Repair(f); s.D("heater").Circuit = 1; s.Breakers[2].Closed = true; s.Rooms[7].Valve = 1; foreach (var r in s.Rooms) r.Temp = 16; Run(w, 3); }
+void Quiet(World w) { var s = w.Ships[0]; foreach (var f in s.Faults.ToList()) s.Repair(f); s.D("heater").Circuit = 1; s.Breakers[2].Closed = true; s.Rooms[7].Valve = 1; s.Rooms[7].Gas = s.Def.Rooms[7].Box.Volume; foreach (var r in s.Rooms) r.Temp = 16; Run(w, 3); }
 // Walk like a player: turn toward a point in the ship and hold forward.
 void FaceTo(World w, Player p, D3 at) { var v = at - p.Eye; p.Rot = Quat.Look(new D3(v.X, 0, v.Z), D3.Up); p.Pitch = Math.Atan2(v.Y, Math.Sqrt(v.X * v.X + v.Z * v.Z)); }
 bool Walk(World w, Player p, double x, double z, double max = 12) { for (int i = 0; i < max * 60; i++) { var to = new D3(x - p.Pos.X, 0, z - p.Pos.Z); if (to.Length < 0.12) { w.Submit(p.Id, new CInput(default)); w.Tick(); return true; } p.Rot = Quat.Look(to, D3.Up); w.Submit(p.Id, new CInput(new() { Z = -Math.Min(1, to.Length * 3) })); w.Tick(); } w.Submit(p.Id, new CInput(default)); w.Tick(); return false; }
@@ -495,6 +495,19 @@ T("landing: with a moon chosen, either landing key flies her there from far out 
         double t = 0; while (!s.Landed && !s.Destroyed && s.Autopilot != 0 && t < 1500) { Run(w, 5); t += 5; } Console.WriteLine($"        key {mode}: from 12 radii out in {t:0} s"); Is(s.Landed && s.Hull == 100, $"key {mode}: landed {s.Landed} after {t} s at {Above(w, s, b):0} m, hull {s.Hull}, {s.ApNote}, {string.Join(" / ", s.Log.TakeLast(3))}");
         w.SetAutopilot(s, 2); Run(w, 1); Is(s.Landed, "asked to land where she stands, she lifted off");
     }
+});
+T("opening: the holed hold has no air to breathe, its door shuts itself, and it stays open once the valve has filled it", () =>
+{
+    (World, Player, Ship) Up() { var w = World.Create(7, "Tester", false, false); var p = w.Players[0]; var s = w.Mine(p)!; s.D("heater").Circuit = 1; foreach (var k in s.Breakers) k.Closed = true; Run(w, 5); return (w, p, s); }
+    var (w, p, s) = Up(); int h = s.Def.HoldRoom; Is(s.P(h) < 0.01 && Enumerable.Range(0, 8).Where(i => i != h).All(i => s.P(i) > 0.95), "only the hold is empty"); double air = s.Air; Run(w, 60); Is(s.P(h) < 0.01 && s.Air >= air - 1, "shut off, it costs nothing");
+    p.Walking = true; p.Up = D3.Up; p.Pos = new(0, 0.05, 10); p.Vel = D3.Zero; p.Oxygen = 100; double t = 0; while (!p.Dead && t < 300) { Run(w, 1); t++; if (t == 20) Is(p.Oxygen < 85, $"no suit, oxygen {p.Oxygen:0}"); } Is(p.Dead && t > 60, $"without a suit, dead after {t} s"); Console.WriteLine($"        without a suit in the empty hold: {t:0} s");
+    (w, p, s) = Up(); s.DoorOpen[7] = true; s.ForcedDoor = 7; s.ForcedT = Ship.ForcedHold; Run(w, 1); double gulp = s.P(h); Is(gulp > 0.3, $"the ship's air goes in, {gulp:0.00}"); Run(w, 4); Is(!s.DoorOpen[7], "shuts itself"); Run(w, 25); double left = s.P(h); Is(left < 0.45, $"the hole empties it again, {left:0.00}"); Console.WriteLine($"        hold after the door opens {gulp * 100:0}%, 30 s later {left * 100:0}%");
+    foreach (var f in s.Faults.ToList()) s.Repair(f); s.Rooms[h].Valve = 1; Run(w, 20); Is(s.P(h) > 0.95, $"filled {s.P(h):0.00}"); s.DoorOpen[7] = true; Run(w, 8); Is(s.DoorOpen[7], "an aired hold's door stays open");
+});
+T("debug game: a sound ship, awake, no debt and no walk-through", () =>
+{
+    var w = World.Create(7, "Tester", false, true); var p = w.Players[0]; var s = w.Mine(p)!; Is(!s.Faults.Any() && s.Breakers.All(b => b.Closed) && s.Rooms.All(r => r.Valve == 1), "sound"); Is(s.Fuel == s.FuelMax && s.Air == s.AirMax && s.Water == s.WaterMax && s.Battery == s.BatteryMax, "full");
+    Run(w, 120); Is(s.GravityOn && p.Walking && Enumerable.Range(0, 8).All(i => s.P(i) > 0.95) && s.Breakers.All(b => b.Closed), "still sound"); Is(p.Loan.Debt == 0 && w.Objective(p) == "", w.Objective(p)); Is(!w.Events.Any(e => e.Kind == "radio" && e.Who == p.Id) && p.RadioQ.Count == 0, "the officer spoke"); Is(Walk(w, p, 0, -1.8), "can walk " + p.Pos);
 });
 T("opening: the leak is not sealed till the hold has air, and the task says so", () =>
 {
@@ -1510,15 +1523,19 @@ T("first hour, played through the same inputs a person has", () =>
 {
     var w = New(); var p = w.Players[0]; var s = w.Ships[0]; Is(!s.GravityOn, "starts in zero-g"); Run(w, 1); Is(!p.Walking, "floating");
     // drift to engineering by hand (doors are open to keep this about the panel)
-    foreach (var i in new[] { 1, 6, 7, 2 }) s.DoorOpen[i] = true; D3[] path = { new(0, 1.2, -3), new(0, 1.2, 1), new(0, 1.2, 4.2), new(-1.0, 1.3, 4.7) };
+    foreach (var i in new[] { 1, 6, 2 }) s.DoorOpen[i] = true; D3[] path = { new(0, 1.2, -3), new(0, 1.2, 1), new(0, 1.2, 4.2), new(-1.0, 1.3, 4.7) };
     foreach (var q in path) { int n = 0; while ((q - p.Pos).Length > 0.25 && n++ < 60 * 25) { var d = p.Rot.Inv() * ((q - p.Pos) * 1.2 - p.Vel); w.Submit("p1", new CInput(new() { X = Math.Clamp(d.X * 3, -1, 1), Y = Math.Clamp(d.Y * 3, -1, 1), Z = Math.Clamp(d.Z * 3, -1, 1) })); w.Tick(); } Is(n < 60 * 25, $"stuck at {p.Pos} going to {q}"); }
     w.Submit("p1", new CInput(default)); Run(w, 1); bool Said(string beat) { Run(w, 1.05); return p.Loan.Said.Contains(beat); }
     Is(w.Events.Any(e => e.Kind == "radio" && e.Who == "p1" && e.Text.Contains("Do you read")) && Said("wake") && Said("eng"), "the officer wakes them and talks them into Engineering: " + string.Join(",", p.Loan.Said));
     void Aim0(D3 at) { p.Rot = Quat.Look(at - p.Eye, D3.Up); p.Pitch = 0; } void Tap(string k) { Aim0(s.Def.Fix(k).Box.Center); Is(w.Look(p)?.Key == k, $"aimed {k}, saw {w.Look(p)?.Key}"); w.Submit("p1", new CInput(new() { Use = true })); Run(w, 0.1); w.Submit("p1", new CInput(default)); Run(w, 0.1); }
-    Is(w.Objective(p).Contains("HEATER"), w.Objective(p)); Tap("plug5"); Is(p.CarriedPlug == "plug5", "plug"); Is(Said("plug"), "officer: a socket"); Tap("sock1"); Is(s.D("heater").Circuit == 1, "circuit"); Tap("brk2"); Run(w, 3); Is(s.GravityOn && p.Walking, "gravity back"); Is(Said("grav"), "officer: the floor, then the hiss");
-    // patch the leak in the hold
-    Is(Walk(w, p, 0, 5.8), "to door " + p.Pos); Is(Walk(w, p, 0, 10), "hold " + p.Pos); Is(Walk(w, p, 1.4, 10.2), "leak " + p.Pos); var f = s.Faults[0]; FaceTo(w, p, f.Pos); Is(w.Look(p)?.Name == "Hull breach", "see breach: " + w.Look(p)); w.Ready(p, "patch"); w.Submit("p1", new CInput(new() { Fire = true })); Run(w, 4); Is(s.Faults.Count == 0, "patched"); Is(Said("patched"), "officer: the valve"); w.Submit("p1", new CInput(default));
-    Is(Walk(w, p, 0, 10) && Walk(w, p, 0, 1) && Walk(w, p, -1.3, 1), "life support " + p.Pos); p.Pos = new(-1.35, 0.05, 1.2); Use(w, p, "valve7", s.Id, 2); Is(s.Rooms[7].Valve == 1, "valve"); Is(Said("valve"), "officer: the seat");
+    Is(w.Objective(p).Contains("HEATER"), w.Objective(p)); Tap("plug5"); Is(p.CarriedPlug == "plug5", "plug"); Is(Said("plug"), "officer: a socket"); Tap("sock1"); Is(s.D("heater").Circuit == 1, "circuit"); Tap("brk2"); Run(w, 3); Is(s.GravityOn && p.Walking, "gravity back"); Is(Said("grav"), "officer: the floor, then the suit"); Is(w.Objective(p).Contains("suit") && s.P(7) < 0.01, "no air in the hold: " + w.Objective(p));
+    // the suit, then through the hold's door by force, and patch the hole
+    p.Give("suit"); w.ToggleSuit(p); Is(p.SuitOn && Said("suited"), "officer: the door"); Is(w.Objective(p).Contains("force"), w.Objective(p));
+    void Through() { Is(Walk(w, p, 0.3, 6.3), "to door " + p.Pos); Use(w, p, "door7a", s.Id, 3); } Through(); Is(s.DoorOpen[7], "forced open"); Run(w, 1); double low = Enumerable.Range(0, 8).Where(i => i != 7).Min(s.P);
+    Is(Walk(w, p, 0, 10), "hold " + p.Pos); Run(w, 4); Is(!s.DoorOpen[7], "it shuts itself"); Is(p.Torso > 80 && !p.Dead, $"through the door unhurt, {p.Torso:0}"); Console.WriteLine($"        the ship drops to {low * 100:0}% as the air goes through, hold {s.P(7) * 100:0}%, tank {s.Air:0}"); Is(Walk(w, p, 1.4, 10.2), "leak " + p.Pos); var f = s.Faults[0]; FaceTo(w, p, f.Pos); Is(w.Look(p)?.Name == "Hull breach", "see breach: " + w.Look(p)); w.Ready(p, "patch"); w.Submit("p1", new CInput(new() { Fire = true })); Run(w, 4); Is(s.Faults.Count == 0, "patched"); Is(Said("patched"), "officer: the valve"); w.Submit("p1", new CInput(default));
+    Is(Walk(w, p, 0, 10) && Walk(w, p, 0.3, 7.9), "back to the door " + p.Pos); Use(w, p, "door7b", s.Id, 3); Is(s.DoorOpen[7], "out again");
+    Is(Walk(w, p, 0, 5), "engineering " + p.Pos); Run(w, 12); foreach (var i in new[] { 1, 6, 2 }) s.DoorOpen[i] = true;   /* the interlock shut them on the rush of air */
+    Is(Walk(w, p, 0, 1) && Walk(w, p, -1.3, 1), "life support " + p.Pos); p.Pos = new(-1.35, 0.05, 1.2); Use(w, p, "valve7", s.Id, 2); Is(s.Rooms[7].Valve == 1, "valve"); Run(w, 20); Is(s.P(7) > 0.95 && !s.CutOff(7), $"the hold fills, {s.P(7):0.00}"); w.ToggleSuit(p); p.Give("suit", -1); Is(Said("valve"), "officer: the seat");
     Is(Walk(w, p, 0, 1) && Walk(w, p, 0, -3), "cabin"); s.DoorOpen[0] = true; Is(Walk(w, p, 0, -6.6) && Walk(w, p, 0.8, -6.8), "cockpit " + p.Pos); Use(w, p, "seat", s.Id); Is(p.Seated, "seated"); Is(Said("seat"), "officer: leave the throttle alone");
     foreach (var tr in w.Econ.Traders) if (tr.Port == "home/st0") { tr.Port = ""; tr.Bay = -1; tr.Call = Visit.Away; tr.Eta = 1e9; }   /* the walk below is laid out from the first bay: keep the traders, who shift with every new item, out of it */
     w.Submit("p1", new CShip("auto", 2)); double t = 0; while (!(s.Dock == DockState.Docked && s.BayP >= 1) && t < 400) { Run(w, 1); t++; } Is(s.Dock == DockState.Docked, $"docked? {s.ApNote} rel {s.Pos - w.SiteNow["home/st0"].pos} hull {s.Hull}"); Is(s.Hull == 100, "clean docking, hull " + s.Hull); Is(Said("docked"), "officer: the terms"); Is(p.Warmth > 40, "cold, not frozen: " + p.Warmth); Console.WriteLine($"        docked after {t} s");

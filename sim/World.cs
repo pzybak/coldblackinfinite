@@ -298,7 +298,12 @@ public partial class World
     {
         var s = Mine(p); if (s == null) return p.Policies.FirstOrDefault(x => x.Lost >= 0 && !x.Void) is { } cl ? $"Your ship is gone. She was insured: at any credit office, {cl.Excess:#,0} cr has her rebuilt at {Site(cl.Station)?.Name ?? "the station of the policy"}." : "Your ship is gone. A shipyard will issue a replacement against your debt."; var d = p.Loan;
         if (!s.D("grav").Powered && s.Dock != DockState.Docked && s.Faults.Count < 4) return s.Breakers[2].Load > 10 || s.D("heater").Circuit == 2 ? "Gravity is out. In Engineering, the HAB breaker is carrying the heater as well. Unplug HEATER, plug it into LIFE or SPARE, then reset breaker 3." : "Reset breaker 3 HAB in Engineering.";
-        if (s.Faults.FirstOrDefault(f => f.Kind == "breach") is { } b) return $"{s.Def.Rooms[b.Room].Name} is leaking. Find the hiss, take a hull patch in hand and hold {{key:fire}} on the hole. Open its air valve in Life support afterwards.";
+        if (s.Faults.FirstOrDefault(f => f.Kind == "breach") is { } b)
+        {
+            string rn = "The " + s.Def.Rooms[b.Room].Name.ToLower(); bool there = RoomOf(p) is var (rs, ri) && rs == s && ri == b.Room; if (s.P(b.Room) >= 0.6) return $"{rn} is leaking. Find the hiss, take a hull patch in hand and hold {{key:fire}} on the hole.";
+            if (!p.SuitOn && !there) return p.Has("suit") ? $"{rn} is holed and has no air. Put your suit on with {{key:suit}} before you go in." : $"{rn} is holed and has no air. Take the suit from the locker in the airlock and put it on with {{key:suit}} before you go in.";
+            return there ? "Take a hull patch in hand, find the hole and hold {key:fire} on it." : $"Hold {{key:use}} to force {rn.ToLower()} door. The air on this side goes through with you, and the door shuts itself behind you. Patch the hole inside.";
+        }
         if (d.Debt > 0 && d.Starter && !d.Shown.Contains("hull") && !HoldAired(s)) return $"The hold is patched, but its air is still shut off. In Life support, find the red wheel marked {s.Def.Rooms[s.Def.HoldRoom].Name.ToUpper()} and hold {{key:use}} to open it. {d.Lender} takes {Allowance:#,0} cr off your debt once the hold has air.";
         if (s.Dock != DockState.Docked && d.Debt > 0 && d.Starter && !d.Shown.Contains("dock")) return $"Sit in the pilot seat and dock at {Site(d.Station)!.Name}. {{key:map}} opens the map; {{key:dockauto}} flies you in and docks.";
         if (Job(p) is { } job && (p.Credits < d.Payment || d.NextDue - Now > 4 * 3600)) return job;

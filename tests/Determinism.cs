@@ -23,7 +23,7 @@ static class DeterminismTests
     /// <summary><see cref="MathBits.PortHash"/>: changes only if DMath itself is changed.</summary>
     const ulong PortHash = 0x280c4ebef18cbfa5UL;
     /// <summary>`--fingerprint 7`, recorded after the portable maths went in; re-recorded when contracts kept their crew split and saves the syndicate treasury, roles and ships' split in force (save version 4): built and woken change because station boards' contracts carry the new fields; world and bots re-recorded when players kept a credit record, loans their financed ship and missed payments, and a supervised run (save version 5); and again when players kept stored parts, ships a ferry and syndicates an emblem (save version 6), the bots' jumps and trips unchanged.; world and bots again when the drill and spare hull patches moved from the airlock locker to the hold All five re-recorded when names became unique in the galaxy (claimed stars' given names numbered, places named after their star or world): only names changed, the same places at 20,961 claims and the bots' trips the same.</summary>
-    static readonly (string, string)[] Expected = { ("built", "2A82D0AB27A7F2CD"), ("charts", "E8EC42500C8D2EAB"), ("woken", "54112CF804AFA907"), ("world", "5D285A0BB3DF6502"), ("bots", "C88593083F1486B1  (5 systems, jumps 2, trips 10)") };
+    static readonly (string, string)[] Expected = { ("built", "2A82D0AB27A7F2CD"), ("charts", "E8EC42500C8D2EAB"), ("woken", "54112CF804AFA907"), ("world", "F81A96576CB1AB58"), ("bots", "1203695BEFED77CF  (5 systems, jumps 2, trips 10)") };
     public static void All(Action<string, Action> T, Action<bool, string> Is)
     {
         T("portable maths: the same bits as recorded, near the platform's, sine and cosine as one", () =>

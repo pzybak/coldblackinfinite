@@ -101,6 +101,9 @@ public partial class Ship
     [JsonIgnore] public double Around => Tube > 0 ? 0 : ExtP;
     [JsonIgnore] public bool GravityOn => D("grav").Powered || Dock == DockState.Docked;
     /// <summary>Whether a room has weight. On the ground every room has: the body's own, or the plates' if they are on. The airlock's floor plates cut out when it is pumped down, so nobody is thrown at the outer door when it opens: boots, or float.</summary>
+    double[] _openT = Array.Empty<double>();
+    /// <summary>A room short of air that is holed or has its air valve shut. The airlock is not one: its own pump and panel see to it.</summary>
+    public bool CutOff(int i) => i >= 0 && i != Def.Airlock && P(i) < 0.9 && (Rooms[i].Valve < 0.02 || Faults.Any(f => f.Kind == "breach" && f.Room == i));
     public bool Heavy(int room) => Landed ? room >= 0 : GravityOn && room >= 0 && (room != Def.Airlock || P(room) > 0.3);
     [JsonIgnore] public bool ScReady => D("drive").Powered && Fuel > 0.5;
     public double CargoBulk() => Cargo.Sum(c => Items.Get(c.Key).Bulk * c.Value);
@@ -174,6 +177,11 @@ public partial class Ship
                 if (p < 0.25) { r.Fire = Math.Max(0, r.Fire - 0.6 * dt); } else { r.Fire = Math.Min(1, r.Fire + 0.012 * dt); r.Gas = Math.Max(0, r.Gas - r.Fire * 0.10 * dt); r.Temp = Math.Min(160, r.Temp + r.Fire * 1.2 * dt); }
                 for (int k = 0; k < Devs.Length; k++) if (defs[k].Room == i && Devs[k].Health > 0) { var h0 = Devs[k].Health; Devs[k].Health = Math.Max(0, h0 - r.Fire * 0.5 * dt); if (h0 > 20 && Devs[k].Health <= 20) AddFault("device", defs[k].Name, i, FixPos(k), 1, "fire", now); }
             }
+        }
+        for (int i = 0; i < DoorOpen.Length; i++)
+        {   // the door of a room that cannot keep its air shuts itself behind whoever goes through, by its own spring and not the interlock's program, so one hole does not empty the ship
+            var d = Def.Doors[i]; if (_openT.Length != DoorOpen.Length) _openT = new double[DoorOpen.Length]; if (!DoorOpen[i] || d.Hole || d.B < 0 || !CutOff(d.A) && !CutOff(d.B)) { _openT[i] = 0; continue; }
+            if ((_openT[i] += dt) >= ForcedHold) { DoorOpen[i] = false; _openT[i] = 0; }
         }
         // --- air and heat move through open doors
         for (int i = 0; i < DoorOpen.Length; i++)

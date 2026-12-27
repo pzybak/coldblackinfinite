@@ -9,7 +9,7 @@ static class CombatTests
     /// <summary>Out in clear space round the star, the ship mended, the player in the pilot seat.</summary>
     static (World w, Player p, Ship s) Out(ulong seed = 7)
     {
-        var w = World.Create(seed, "T", false, true); var p = w.Players[0]; var s = w.Ships[0]; Fix(s); s.Dock = DockState.Free; s.DockedAt = ""; p.Credits = 50000; p.Frame = s.Id; p.Seated = true; p.Pos = s.Def.Seat; s.Assist = false; Clear(w, s); Run(w, 0.5); w.Events.Clear(); return (w, p, s);
+        var w = World.Create(seed, "T", false, true); var p = w.Players[0]; var s = w.Ships[0]; s.Battery = 2400; s.Air = 380; s.Water = 85; /* tanks part full, the oxygen generator working */ Fix(s); s.Dock = DockState.Free; s.DockedAt = ""; p.Credits = 50000; p.Frame = s.Id; p.Seated = true; p.Pos = s.Def.Seat; s.Assist = false; Clear(w, s); Run(w, 0.5); w.Events.Clear(); return (w, p, s);
     }
     static void Clear(World w, Ship s)
     {

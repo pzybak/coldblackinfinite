@@ -13,12 +13,18 @@ public partial class World
         for (int i = 0; i < 400; i++) { at = Quat.Axis(D3.Up, i * 2.399963) * new D3(900, 1700, 3600 + i * 6); if (!Ships.Any(s => !s.Destroyed && s.Dock == DockState.Free && (s.Pos - pos - at).Length < 200)) break; }
         ship.Pos = pos + at; ship.Vel = ship.RefVel = vel; ship.Rot = Quat.Look(pos - ship.Pos, D3.Up) * Quat.Axis(D3.Up, 0.5); ship.Target = home.Id;
         // the state the tow left it in: put to sleep at the yard, let go short of the station, and cold
-        ship.D("heater").Circuit = 2; ship.Breakers[2].Closed = false; ship.Rooms[ship.Def.HoldRoom].Valve = 0; ship.Rooms[ship.Def.HoldRoom].Gas *= 0.8; foreach (var r in ship.Rooms) r.Temp = 5;
-        ship.Note(Now - 2400, "Tow released"); ship.Note(Now - 600, "Breaker 3 HAB tripped: 12.5 kW on a 10 kW breaker"); ship.Note(Now - 600, "HEATER was put on the HAB circuit at the yard for the tow");
-        ship.AddFault("breach", "", ship.Def.HoldRoom, new(2.4, 1.2, 10.4), 0.07, "struck by debris under tow", Now);
+        if (Debug) { ship.Fuel = ship.FuelMax; ship.Air = ship.AirMax; ship.Water = ship.WaterMax; ship.Battery = ship.BatteryMax; } else Towed(ship);   /* a debug game starts in a sound ship, with nothing to learn first */
         foreach (var (good, n) in new[] { ("drill", 1), ("patch", 3), ("cable", 1), ("parts", 1), ("ration", 4), ("water", 6), ("scrap", 2) }) ship.Cargo[good] = n; Ships.Add(ship);
         var p = new Player { Id = id, Name = Clean(name), Key = key, Joined = Now, Online = false, Frame = ship.Id, Pos = new(-1.7, 0.95, -4.9), Rot = Quat.Axis(D3.Up, -Math.PI / 2), Pitch = 0.9 };   /* just off the bunk they slept in, face to the ceiling */ p.Give("patch"); p.Give("bandage", 2); p.Give("ration", 2); p.Give("water", 2);
+        if (Debug) { p.Pos = new(0, 0.02, -3.6); p.Rot = Quat.Identity; p.Pitch = 0; p.Walking = true; p.Up = D3.Up; foreach (var b in new[] { "free", "ground", "cover" }) p.Loan.Said.Add(b); }   /* on their feet, and the loan officer has nothing to say */
         p.Loan.Lender = home.Companies[0]; p.Loan.Station = home.Id; p.Loan.NextDue = Now + Loan.Period; if (Debug) p.Loan.Debt = 0; p.Fresh = Debug ? 0 : Math.Max(0, Rules.Fresh) * 3600;   /* a new pilot is spared other players for a while: sim/Bounties.cs */ Players.Add(p); Charted.Add(home.Id); Tidy(); News(); _here = was; return p;
+    }
+    /// <summary>What the tow left of her: the heater on the wrong circuit and the breaker gone, cold, and the hold holed and empty, its air shut off.</summary>
+    public void Towed(Ship ship)
+    {
+        int h = ship.Def.HoldRoom; ship.D("heater").Circuit = 2; ship.Breakers[2].Closed = false; ship.Rooms[h].Valve = 0; ship.Rooms[h].Gas = 0; foreach (var r in ship.Rooms) r.Temp = 5;
+        ship.Note(Now - 2400, "Tow released"); ship.Note(Now - 2300, $"{ship.Def.Rooms[h].Name} open to space: air shut off, door sealed"); ship.Note(Now - 600, "Breaker 3 HAB tripped: 12.5 kW on a 10 kW breaker"); ship.Note(Now - 600, "HEATER was put on the HAB circuit at the yard for the tow");
+        ship.AddFault("breach", "", h, new(2.4, 1.2, 10.4), 1, "struck by debris under tow", Now);
     }
     /// <summary>A name that fits on a label and cannot pretend to be something else.</summary>
     public static string Clean(string name) { var s = new string((name ?? "").Where(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '\'' or '.').Take(24).ToArray()).Trim(); return s == "" ? "Hauler" : s; }

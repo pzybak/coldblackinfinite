@@ -1,7 +1,7 @@
 using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>The instruments of the airlock, all real things on the wall: a narrow gauge over the panel of each airlock door, comparing the air on this side with the air beyond, and the big pressure display over the cycle control inside.</summary>
+/// <summary>The instruments of the airlock, all real things on the wall: a narrow gauge over the panel of each airlock door and of the hold's, comparing the air on this side with the air beyond, and the big pressure display over the cycle control inside.</summary>
 public partial class ShipView
 {
     static readonly Color GBack = new("070b10"), GRim = new("33404e"), GText = new("eef2f6"), GMute = new("8f9cad"), GOk = new("6fe39a"), GWait = new("ffae3d"), GBad = new("ff4a2c"), GAir = new("7fd4ff");
@@ -14,7 +14,7 @@ public partial class ShipView
     }
     void LockGauges()
     {
-        foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.DoorPanel && (f.Idx == D.LockIn || f.Idx == D.LockOut))) { int di = f.Idx, rm = f.Room; var n = f.Face.V(); Housed(f.Room >= 0 ? _rooms[f.Room] : this, f.Box.Center.V() - n * 0.02f + Vector3.Up * 0.262f, n, 0.106f, 0.212f, 260, p => DoorGauge(p, di, rm)); }
+        foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.DoorPanel && (f.Idx == D.LockIn || f.Idx == D.LockOut || D.Doors[f.Idx].A == D.HoldRoom || D.Doors[f.Idx].B == D.HoldRoom))) { int di = f.Idx, rm = f.Room; var n = f.Face.V(); Housed(f.Room >= 0 ? _rooms[f.Room] : this, f.Box.Center.V() - n * 0.02f + Vector3.Up * 0.262f, n, 0.106f, 0.212f, 260, p => DoorGauge(p, di, rm)); }
         if (D.Fixtures.FirstOrDefault(f => f.Kind == Fx.AirlockPanel) is { } c) { var n = c.Face.V(); var mid = c.Box.Center.V(); float half = (float)Math.Abs(c.Box.Size.X * c.Face.X + c.Box.Size.Z * c.Face.Z) / 2; Housed(_rooms[D.Airlock], mid - n * (half - 0.014f) + Vector3.Up * 0.395f, n, 0.32f, 0.17f, 640, LockScreen); }
     }
     static void Chip(Pen p, float x, float y, float w, float h, float k, Color fill, Color rim)
@@ -28,8 +28,8 @@ public partial class ShipView
     void DoorGauge(Pen p, int door, int room)
     {
         var d = D.Doors[door]; int other = d.A == room ? d.B : d.A; double here = S.P(room), there = S.P(other); float W = p.W, H = p.H; bool risk = Math.Abs(here - there) > 0.15, pump = Pumping != "" && (room == D.Airlock || other == D.Airlock);
-        var (st, c) = pump ? (Pumping, GWait) : risk ? ("DO NOT OPEN", GBad) : there > 0.05 && S.Good(other) < 0.45 ? ("UNFIT AIR", GWait) : ("EQUAL", GOk);
-        p.R(0, 0, W, H, GBack); p.T(Type.Wide, door == D.LockOut ? "OUTER" : "INNER", W / 2, 38, 24, GText, 0, 2);
+        var (st, c) = pump ? (Pumping, GWait) : risk ? (door == D.LockIn || door == D.LockOut ? "DO NOT OPEN" : there < 0.45 ? "NO AIR" : "UNEQUAL", GBad) : there > 0.05 && S.Good(other) < 0.45 ? ("UNFIT AIR", GWait) : ("EQUAL", GOk);
+        p.R(0, 0, W, H, GBack); p.T(Type.Wide, door == D.LockOut ? "OUTER" : door == D.LockIn ? "INNER" : "HOLD", W / 2, 38, 24, GText, 0, 2);
         for (int i = 0; i < 2; i++)
         {
             double v = i == 0 ? here : there; float x = i == 0 ? 24 : W / 2 + 10, w = W / 2 - 34, top = 66, bot = H - 182, f = Mathf.Clamp((float)v / 1.1f, 0, 1);

@@ -35,15 +35,16 @@ public partial class World
             {
                 if (d.Shown.Count == 0 && Beat(p, "wake", $"Kestrel, Kestrel, this is {d.Lender} accounts. Do you read.", $"There you are. {d.Officer}, your loan officer. Stay still a moment. You'll be groggy, and it's cold.",
                     "The tug let go of you forty minutes ago. Their pilot says the coupling failed. Their insurer says you were never coupled. That's my problem, not yours.",
-                    "Something holed your hold on the way out. Small, but you're losing air. And the yard put your heater on the habitat circuit for the tow. It got cold, the heater pulled too hard, and the breaker went. No breaker, no gravity.",
+                    "Something holed your hold on the way out. It's been open to space for forty minutes. The door sealed itself, so you still have air where you are. And the yard put your heater on the habitat circuit for the tow. It got cold, the heater pulled too hard, and the breaker went. No breaker, no gravity.",
                     $"You are forty-eight thousand credits of my quarter, so let's keep you breathing. Engineering is aft, past the corridor. Push off the walls. Gently.")) p.RadioAt = Now + 1.5;
                 if (!s.GravityOn)
                 {
                     if (rs == s && room == s.Def.Engine) Beat(p, "eng", "The panel on the wall. Find the plug marked HEATER. It's on HAB. Pull it, put it in LIFE or SPARE, then reset breaker three.");
                     if (p.CarriedPlug != "") Step(p, "plug", "That's it. Any socket on LIFE or SPARE. Then breaker three.");
                 }
-                else if (Step(p, "grav", "Feel that? That's the floor. Mind your knees.", s.Faults.Any(f => f.Kind == "breach") ? "Now listen for the hiss. That's your air leaving through the hold. There's a patch in your pack. Take it in hand and hold it on the hole." : "Now your hold. Check it's holding air.")) { }
-                if (d.Said.Contains("grav") && !s.Faults.Any(f => f.Kind == "breach")) { if (Step(p, "patched", "Patched. Not finished. The hold's air is shut off at the valve. Life support, the red wheel marked for the hold. Open it, and I'll count the leak as sealed.")) { } }
+                else if (Step(p, "grav", "Feel that? That's the floor. Mind your knees.", s.Faults.Any(f => f.Kind == "breach") ? "Now the hold. There's nothing in there to breathe, so suit first. It's in the airlock, in the locker." : "Now your hold. Check it's holding air.")) { }
+                if (d.Said.Contains("grav") && p.SuitOn && s.Faults.Any(f => f.Kind == "breach")) Step(p, "suited", "Good. Aft, through Engineering. You'll have to force the hold door, and your air goes in with you, so hold on to something. It shuts itself behind you. There's a patch in your pack. Take it in hand and hold it on the hole.");
+                if (d.Said.Contains("grav") && !s.Faults.Any(f => f.Kind == "breach")) { if (Step(p, "patched", "Patched. Not finished. The hold's air is shut off at the valve, and that door will keep sealing itself until there's air behind it. Life support, the red wheel marked for the hold. Open it, and I'll count the leak as sealed.")) { } }
                 if (d.Said.Contains("patched") && s.Rooms[s.Def.HoldRoom].Valve > 0) Step(p, "valve", $"Good. Now bring her in. Pilot seat, forward. The map's on {{key:map}}. Pick {st} and press {{key:dockauto}}. She'll fly herself in and dock.");
                 if (p.Seated && rs == s) Step(p, "seat", "Leave the throttle alone. Two, and the autopilot brings you in and docks you. One only takes you there.");
                 if (Now - p.RadioAt > 200 && p.RadioQ.Count == 0 && Now - p.Joined > 60) { p.RadioAt = Now; Say(p, "Still with me? " + Objective(p)); }

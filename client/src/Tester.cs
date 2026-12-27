@@ -274,7 +274,7 @@ public partial class Tester : Node
         // a new game: dark, the radio, eyes opening; then the cold cabin
         foreach (var (n, f) in new[] { ("wake-a", 50), ("wake-b", 112), ("wake-c", 150), ("wake-d", 400) }) await Shot(n, (w, p, s) =>
         {
-            s.D("heater").Circuit = 2; s.Breakers[2].Closed = false; s.Rooms[7].Valve = 0; foreach (var r in s.Rooms) r.Temp = 5; s.AddFault("breach", "", 7, new(2.4, 1.2, 10.4), 0.07, "struck by debris under tow", w.Now); w.Tick();
+            s.D("heater").Circuit = 2; s.Breakers[2].Closed = false; w.Towed(s); w.Tick();
             p.Walking = false; p.Pos = new(-1.7, 0.95, -4.9); p.Vel = D3.Zero; p.Rot = Quat.Axis(D3.Up, -Math.PI / 2); p.Pitch = 0.9; p.Loan.Said.Clear(); p.RadioQ.Clear(); p.RadioAt = 0; p.Joined = w.Now; Main.WakeNow = true;
         }, f);
         // the sealed rooms people live in: their soft airlock from both sides, a lamp-lit room, plate over a window, and the airlock cut

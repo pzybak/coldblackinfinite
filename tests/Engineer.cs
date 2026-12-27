@@ -10,7 +10,7 @@ static class EngineerTests
     static (World w, Player p, Ship s) Out(string model = "kestrel")
     {
         var w = World.Create(7, "T", false, true); var p = w.Players[0]; var s = w.Ships[0]; if (model != "kestrel") { var n = Ship.New(s.Id, HullDef.Of(model).Name, model); n.Owner = s.Owner; n.Pos = s.Pos; n.Rot = s.Rot; n.Vel = s.Vel; n.RefVel = s.RefVel; w.Ships[w.Ships.IndexOf(s)] = n; p.Flies = n.Id; s = n; }
-        Fix(s); s.Dock = DockState.Free; s.DockedAt = ""; p.Credits = 20000; p.Frame = s.Id; p.Seated = false; p.Walking = true; p.Up = D3.Up; Stand(p, s, "eng"); Clear(w, s); Run(w, 0.5); w.Events.Clear(); return (w, p, s);
+        if (model == "kestrel") { s.Battery = 2400; s.Air = 380; s.Water = 85; }   /* tanks part full, so the oxygen generator is working, as these power budgets were measured */ Fix(s); s.Dock = DockState.Free; s.DockedAt = ""; p.Credits = 20000; p.Frame = s.Id; p.Seated = false; p.Walking = true; p.Up = D3.Up; Stand(p, s, "eng"); Clear(w, s); Run(w, 0.5); w.Events.Clear(); return (w, p, s);
     }
     /// <summary>Stands the player in front of a fixture, looking at it.</summary>
     static void Stand(Player p, Ship s, string fix)

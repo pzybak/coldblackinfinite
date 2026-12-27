@@ -46,7 +46,7 @@ public partial class Ui
             _esc = MainMenu; Section(_body, "New game"); Ux.Space(_body, 6); var rows = Ux.Col(_body, 0);
             Fld(SetRow(rows, "Name", "", 330, 12), "Hauler", name, t => name = t, 24).TextSubmitted += _ => Start();
             Label sys = null!; var sr = SetRow(rows, "Seed", Tell(), 420, 12); sys = (Label)((Container)((Container)sr.GetParent()).GetChild(0)).GetChild(1); LineEdit se = null!; se = Fld(sr, "", seed, t => { seed = t; sys.Text = Tell(); }, 24); Act(sr, "Randomize", () => { seed = Roll(); se.Text = seed; sys.Text = Tell(); }, Ux.Kind.Secondary, true, false);
-            Sw(SetRow(rows, "Permadeath", "The save is deleted when you die"), perm, v => perm = v); Sw(SetRow(rows, "Debug mode", "No debt, and ` or F1 opens a console for cheat commands"), debug, v => debug = v);
+            Sw(SetRow(rows, "Permadeath", "The save is deleted when you die"), perm, v => perm = v); Sw(SetRow(rows, "Debug mode", "A sound ship, no debt and no tutorial; ` or F1 opens a console"), debug, v => debug = v);
             Act((Container)_foot, "Start game", Start);
         });
     }

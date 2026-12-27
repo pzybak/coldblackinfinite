@@ -12,7 +12,7 @@ public partial class World
     public static readonly Term[] Terms =
     {
         new("power", "Restore gravity", "In Engineering, move the HEATER plug off the HAB circuit and reset breaker 3."),
-        new("hull", "Seal a leak", "Find the hiss, take a hull patch in hand and hold {key:fire} on the hole. Then open the room's air valve in Life support: the term is met once the hold has air."),
+        new("hull", "Seal a leak", "Suit on, from the airlock locker. Force the holed room's door, take a hull patch in hand and hold {key:fire} on the hole. Then open the room's air valve in Life support: the term is met once the hold has air."),
         new("dock", "Dock at a station", "Sit in the pilot seat. {key:map} opens the map, {key:dockauto} flies to the station and docks, {key:approach} only flies there."),
         new("fuel", "Refuel", "Fill up at the shipyard desk. It sells air and water along with the fuel."),
         new("job", "Complete a contract", "Take one at the contracts desk. {key:contracts} shows your contracts from anywhere."),
