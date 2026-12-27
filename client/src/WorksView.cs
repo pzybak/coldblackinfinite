@@ -48,7 +48,7 @@ public partial class WorksView : HallView
         foreach (var (t, x, z, yaw, bg) in new[] { ("PARTS AND METAL", -d, 23.1f, l, "b54d18"), ("CONTRACTS", -d, 13.9f, l, "2c3940"), ("SHIPYARD", d, -23.1f, r, "7a1d14"), ("BERTH DESK", d, -13.9f, r, "2c3940") }) Set(Hall, Art.Plate(t, bg, ink, null, 720, 120), x, 2.41f, z, yaw, 2.0f, 0.33f, 0.25f, 0.7f);
         foreach (var (t, x, z, yaw) in new[] { ("MESS", -14f, -Z + 0.1f, 0f), ("DRAWING OFFICE", 14, -Z + 0.1f, 0), ("SICK BAY", -14, Z - 0.1f, Pi), ("CREDIT OFFICE", 14, Z - 0.1f, Pi) }) Set(Hall, Stencil(t, 1000, 180, ink), x, 4.0f, z, yaw, 2.8f, 0.5f, 0.35f, 0.5f);
         foreach (var q in new[] { -1f, 1f }) { Set(Hall, Art.StationId(Site), 0, 11, q * (Z - 0.06f), q > 0 ? Pi : 0, 9, 2.1f, 0.5f, 0.2f); for (int i = 0; i < 3; i++) Set(Hall, Stencil($"SECTION {i + 1}", 1200, 200, "c2531a"), q * (X - 0.04f), Low + 3.2f, (float)StructureDef.WkLine[i], -q * Pi / 2, 5, 0.83f, 0.5f); foreach (var z in new[] { -28f, 9.6f, 27 }) Set(Hall, Poster((int)Mathf.Abs(z) + (q > 0 ? 1 : 0)), q * (X - 0.04f), 2.1f, z, -q * Pi / 2, 1.2f, 1.8f, 0.3f, 0.15f); }
-        Set(Mess, Art.Poster(4), -2.04f, 2.0f, -58, r, 1.1f, 1.65f, 0.3f); Set(Draw, Art.Logo("Tessaract Shipworks", 256, 4.2f, true), 9.3f, 2.6f, -66.35f, 0, 4, 0.95f, 0.2f, 0.2f); Set(Sick, Art.Logo("Saint Clair Biomedical", 200, 5), -11, 2.6f, 64.35f, Pi, 3, 0.6f, 0.1f, 0.2f); Set(Credit, Art.Logo(Site.Companies[0], 200, 4.4f, true), 9.5f, 2.7f, 64.35f, Pi, 2.4f, 0.55f, 0.15f, 0.2f);
+        Set(Mess, Art.Poster(4), -2.04f, 2.0f, -58, r, 1.1f, 1.65f, 0.3f); Set(Draw, Art.Logo("Tessaract Shipworks", 256, 4.2f, true), 9.3f, 2.6f, -66.35f, 0, 4, 0.95f, 0.2f, 0.2f); Set(Sick, Art.Logo("Saint Clair Biomedical", 200, 5), -11, 2.6f, 64.35f, Pi, 3, 0.6f, 0.1f, 0.2f); Set(Credit, Art.Logo(Firm(0), 200, 4.4f, true), 9.5f, 2.7f, 64.35f, Pi, 2.4f, 0.55f, 0.15f, 0.2f);
     }
     protected override DockStyle Docks() => new("works_bay", "e6eef6", "9aa8b2", 0.95f, "works_shutter", Signs: b =>
     {
@@ -62,7 +62,7 @@ public partial class WorksView : HallView
         foreach (var q in new[] { -1f, 1f }) foreach (var z in new[] { 79f, 123 }) { var s = new SpotLight3D { SpotRange = 60, SpotAngle = 50, LightEnergy = 22, LightColor = new("dcebff"), SpotAttenuation = 0.6f }; _out.AddChild(s); s.LookAtFromPosition(new(q * 14.5f, 17, z), new(0, 0, z + 8), Vector3.Up); }
     }
     protected override void See(Vector3 e, int at, bool[] see) { if (at is < 0 or > Draw) { if (at > Credit || at < 0) see[Hall] = true; } else if (at != Hall) see[Hall] = true; if (at == Hall && e.Z < -18) see[Mess] = see[Draw] = true; }
-    protected override bool BaySeen(BayView b, Vector3 eye, int room) { if (room == b.B.Room) return true; var q = b.B.Bay(new D3(eye.X, eye.Y, eye.Z)); double x = q.X - 16.4; return room == Hall && eye.Y > -1 && Math.Abs(q.Z) < 8.5 + x * 0.9; }
+    protected override bool BaySeen(BayView b, Vector3 eye, int room) { if (room == b.B.Room) return true; return _seen[Hall]; }
     protected override void Motion(float dt, Player p, bool near, Vector3 eye)
     {
         if (!_seen[Hall]) return; float c = (float)(Clock_ % 100000); for (int i = 0; i < 2; i++) { _crane[i].Position = new(0, Rail, i == 0 ? 27 + 14 * Mathf.Sin(c * 0.035f) : -27 + 14 * Mathf.Sin(c * 0.028f + 2)); _trolley[i].Position = new(4.5f * Mathf.Sin(c * 0.05f + i * 2), 0, 0); }

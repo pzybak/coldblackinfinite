@@ -16,6 +16,7 @@ public partial class WarrenView : HallView
         foreach (int i in new[] { 14, 15, 17, 18 }) Door(i, "warr_leaf"); for (int i = 0; i < 14; i++) Gap(D.Doors[i].Box, D.Doors[i].A, D.Doors[i].B); Gap(D.Doors[16].Box, 1, Repair); Gap(Box.Of(12.6, 13, 1.05, 2.3, 6, 8.6), Noodle, East); Gap(Box.Of(12.6, 13, 4.3, 5.4, 5.2, 7), Flat, East);
         Lights(); Boards(); Signs(); Air(); Arm(Well, 5.3f, 3.1f, -11.4f, Pi); Arm(Pawn, -10.6f, 2.5f, 20.4f, 0); Arm(East, 13.2f, 3.2f, 16.4f, -Pi / 2); Arm(West, -13.2f, 3.2f, -17.4f, Pi / 2);
     }
+    protected override IEnumerable<Box> Openings => new[] { Box.Of(12.6, 13, 1.05, 2.3, 6, 8.6), Box.Of(12.6, 13, 4.3, 5.4, 5.2, 7) };
     void Gap(Box b, int a, int c) => _gap.Add((b, a, c));
     OmniLight3D Glow(int room, float x, float y, float z, string c, float e, float r, float flick = 0) { Omni(room, x, y, z, c, e, r); var l = (OmniLight3D)_room[room].GetChild(_room[room].GetChildCount() - 1); if (flick > 0) _buzz.Add((l, l.LightEnergy, x * 2.1f + z * 0.7f, flick)); return l; }
 
@@ -169,7 +170,7 @@ public partial class WarrenView : HallView
     /// <summary>Follows sight through the open ways, in plan: each one narrows the view to what its edges let past.</summary>
     protected override void See(Vector3 e, int at, bool[] see)
     {
-        if (at < 0) { for (int i = 0; i < see.Length; i++) see[i] = i <= South; return; }
+        if (at < 0) { foreach (var (b, a, c) in _gap) if (b.Grow(0.1).Has(new(e.X, e.Y, e.Z))) { see[a] = see[c] = true; Through(e, a, c, 0, Pi, see, 0); Through(e, c, a, 0, Pi, see, 0); return; } for (int i = 0; i < see.Length; i++) see[i] = i <= South; return; }   /* in a doorway: both ways */
         if (at >= see.Length) { int b = at - see.Length; at = b switch { 0 or 1 => East, 2 or 3 => West, 4 => North, _ => South }; see[at] = true; } Through(e, at, -1, 0, Pi, see, 0);
     }
     void Through(Vector3 e, int room, int from, float mid, float half, bool[] see, int depth)
@@ -184,7 +185,7 @@ public partial class WarrenView : HallView
             see[to] = true; Through(e, to, room, m, h, see, depth + 1);
         }
     }
-    protected override bool BaySeen(BayView b, Vector3 eye, int room) { if (room == b.B.Room) return true; int lane = b.I switch { 0 or 1 => East, 2 or 3 => West, 4 => North, _ => South }; if (room != lane || eye.Y > 5) return false; var q = b.B.Bay(new D3(eye.X, eye.Y, eye.Z)); return Math.Abs(q.Z) < 8.5 + (q.X - 16.4) * 1.3; }
+    protected override bool BaySeen(BayView b, Vector3 eye, int room) { if (room == b.B.Room) return true; int lane = b.I switch { 0 or 1 => East, 2 or 3 => West, 4 => North, _ => South }; return _seen[lane]; }   /* its windows must never be black while their lane is in view, from however far or however flat an angle */
     protected override void Motion(float dt, Player p, bool near, Vector3 eye)
     {
         // failing tubes: mostly on, now and then not

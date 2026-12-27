@@ -396,6 +396,7 @@ T("all damage on the ship can be reached and repaired", () =>
     }
     Is(n > 300, "faults " + n);
 });
+T("a bay's door has nothing to say: it opens by itself", () => { var w = New(); Quiet(w); var p = w.Players[0]; foreach (var id in new[] { "home/st0", "home/st4" }) { var d = w.DefOf(w.Site(id)!); var bd = d.Berths[0]; int i = d.Doors.FindIndex(x => x.B == bd.Room); var c = d.Doors[i].Box.Center; var at = bd.Place(new D3(18.2, 0.02, 0)); p.Frame = id; p.Walking = true; p.Up = D3.Up; p.Pos = at; p.Rot = Quat.Look((c - at).With(1, 0).Norm(), D3.Up); p.Pitch = 0; Is(w.Look(p) == null, id + ": " + w.Look(p)?.Name); } });
 T("an old save with somebody standing where furniture now is sets them free", () => { foreach (var at in new D3[] { new(-2.0, 0.02, -1.5), new(1.45, 0.02, -3), new(1.5, 0.02, -7) }) { var w = New(); Quiet(w); var p = w.Players[0]; p.Frame = w.Ships[0].Id; p.Walking = true; p.Seated = false; p.Up = D3.Up; p.Pos = at; var v = World.Load(w.Save()); var q = v.Players[0]; Is(v.Ships[0].Def.Standing(v.Ships[0].Def.RoomAt(at + new D3(0, 0.5, 0))).Any(s => (s - q.Pos).Length < 0.05), $"still in it at {q.Pos}"); } });
 T("an old save with a leak behind equipment is moved into reach", () => { var w = New(); Quiet(w); var s = w.Ships[0]; s.AddFault("breach", "", 6, new(2.4, 1, 6.2), 0.5, "t", 0); s.Faults[0].Pos = new(2.4, 0.6, 6.2); var v = World.Load(w.Save()); Is(v.Ships[0].Def.CanReach(6, v.Ships[0].Faults[0].Pos), "still hidden"); });
 T("inventory squares: move, split, merge, swap, transfer, and never lose an item", () =>

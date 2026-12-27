@@ -36,8 +36,8 @@ public partial class Hud
     {
         var c = p.Jobs.FirstOrDefault(j => j.Id == M.Ui.HudJob); if (c == null) return y; const float x = 28, wd = 300;
         Cut(new(x, y, wd, 58), 10, Glass, Rim); Ux.Icon(this, "contract", new(x + 14, y + 10, 14, 14), Amber); var t = M.Ui.ShortTitle(c); Say(Semi, new(x + 36, y + 23), t, 16, Strong, HorizontalAlignment.Left, wd - 50);
-        int need = c.Good != "" ? w.Needed(p, c.Good) : 0, have = c.Good != "" ? w.Have(p, c.Good) : 0; bool done = w.Done(p, c), there = need == 0 || c.To == "" || p.Frame == c.To || w.RoomOf(p).ship?.DockedAt == c.To;   /* goods aboard are only ready to hand in where they are wanted */
-        string prog = done && there ? "ready to hand in" : need > 0 ? $"{have} / {need} aboard" : c.Kind == "salvage" ? "recorder to recover" : "";
+        int need = c.Good != "" ? w.Needed(p, c.Good) : 0, have = c.Good != "" ? w.Have(p, c.Good) : 0; bool done = w.Done(p, c), there = w.StationOf(p) is { Length: > 0 } here && w.HandsInAt(c, here);   /* only ready to hand in where it is wanted */ if (need == 0 && c.Kind == "haul") need = c.Qty;
+        string prog = done && there ? "ready to hand in" : done && need == 0 ? "to deliver" : need > 0 ? $"{have} / {need} aboard" : c.Kind == "salvage" ? "recorder to recover" : "";
         Say(Reg, new(x + 14, y + 46), prog, 14, done || need > 0 && have >= need ? Good : Muted); Say(Reg, new(x + 150, y + 46), World.Left(c.Expires - w.Now), 14, c.Expires - w.Now < 6 * 3600 ? Warn : Muted); var pay = $"{c.Pay:#,0}"; float pw = Reg.GetStringSize(pay, HorizontalAlignment.Left, -1, 14).X; Ux.Credit(this, new(x + wd - 14 - pw - 15, y + 35), 12, Amber); Say(Reg, new(x + wd - 14, y + 46), pay, 14, Amber, HorizontalAlignment.Right, 0); return y + 70;
     }
     /// <summary>Messages down the left under the task and the contract, each on its own card (at the top right of a screen right wide while a menu is open), newest at the top, gone after eight seconds. Ship messages stay off it while aboard: she says them on her own screens.</summary>

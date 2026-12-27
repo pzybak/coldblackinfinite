@@ -77,7 +77,7 @@ public partial class GardensView : HallView
         foreach (var (room, x, z, yaw, i) in new[] { (West, -Ix - 0.035f, -12f, r, 0), (East, Ix + 0.035f, 2.9f, l, 1), (North, -2.9f, -Iz - 0.035f, b, 2), (South, 2.9f, Iz + 0.035f, f, 3) }) Set(room, Poster(i), x, 1.85f, z, yaw, 1.1f, 1.65f, 0.35f, 0.05f);
         Way(North, new(0, 3.5f, -25.6f), b, ("leaf", "SEEDS AND CROPS", "right"), ("med", "INFIRMARY", "left")); Way(South, new(0, 3.5f, 25.6f), f, ("glass", "TEA HOUSE", "left"), ("coin", "CREDIT", "right")); Way(West, new(-13.7f, 3.5f, -12.6f), f, ("dock", "BAY 01", "right"), ("dock", "BAY 05", "left")); Way(East, new(13.7f, 3.5f, 12.6f), b, ("dock", "BAY 04", "right"), ("dock", "BAY 06", "left"));
         Set(Infirmary, Art.Logo("Saint Clair Biomedical", 200, 5), 10.6f, 2.5f, -12.43f, b, 2.2f, 0.44f, 0.1f, 0.15f); Set(Infirmary, Art.Caution("ASK BEFORE YOU CHEW", "Some of it is for burns.", "leaf"), 11.965f, 1.9f, -15.2f, r, 1.2f, 0.67f, 0.15f);
-        Set(Tea, Painted("The Long Steep", 1200, 180, "e6cf9c"), -9.6f, 2.95f, 23.35f, b, 3.2f, 0.48f, 0.1f, 0.5f); Set(Tea, Menu(), -11.965f, 1.9f, 17.6f, l, 1.2f, 1.5f, 0.1f, 0.15f); Set(Credit, Art.Logo(Site.Companies[0], 200, 4.4f, true), 8, 2.65f, 12.45f, f, 2.6f, 0.59f, 0.1f, 0.2f); Set(Credit, Art.Poster(3), 2.6f, 1.95f, 12.44f, f, 0.95f, 1.42f, 0.15f);
+        Set(Tea, Painted("The Long Steep", 1200, 180, "e6cf9c"), -9.6f, 2.95f, 23.35f, b, 3.2f, 0.48f, 0.1f, 0.5f); Set(Tea, Menu(), -11.965f, 1.9f, 17.6f, l, 1.2f, 1.5f, 0.1f, 0.15f); Set(Credit, Art.Logo(Firm(0), 200, 4.4f, true), 8, 2.65f, 12.45f, f, 2.6f, 0.59f, 0.1f, 0.2f); Set(Credit, Art.Poster(3), 2.6f, 1.95f, 12.44f, f, 0.95f, 1.42f, 0.15f);
         Set(Seeds, Art.Plate("EVERYTHING HERE GROWS", "24402f", "eef0da", null, 512), -6, 2.75f, -23.36f, f, 2.2f, 0.31f, 0.1f);
     }
     static Texture2D Menu() => Art.Bake("steepmenu", 640, 800, p => { p.R(0, 0, 640, 800, new("e9dfc2")); p.T(Type.Serif, "Teas", 320, 110, 90, new("24402f"), 0, 4); int i = 0; foreach (var (a, c) in new[] { ("Smoke leaf", "2"), ("Rice and salt", "2"), ("Fig skin", "3"), ("Court mint", "3"), ("The long one", "5"), ("Cake, when asked", "4") }) { float y = 220 + i++ * 88; p.T(Type.Text, a, 60, y, 50, new("2c4636")); p.T(Type.Bold, c, 580, y, 52, new("8a5a20"), 1); p.R(60, y + 20, 520, 2, new(new Color("24402f"), 0.3f)); } });
@@ -105,6 +105,6 @@ public partial class GardensView : HallView
     }
     protected override bool BaySeen(BayView b, Vector3 eye, int room)
     {
-        if (room == b.B.Room) return true; if (room != Hall(b.B.Turn)) return false; var q = b.B.Bay(new D3(eye.X, eye.Y, eye.Z)); double x = q.X - 16.4, z = Math.Abs(q.Z); return x < 10 && z < 8.5 + x * 2.5;
+        if (room == b.B.Room) return true; return _seen[Hall(b.B.Turn)];
     }
 }

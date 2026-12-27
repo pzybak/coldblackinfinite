@@ -107,11 +107,11 @@ public partial class World
             case Fx.Npc: return new(key, name, "talk"); case Fx.Clinic: return new(key, name, "open"); default: return new(key, name, "open");
         }
     }
-    Aim Door(Player p, string key, string frame, int i)
+    Aim? Door(Player p, string key, string frame, int i)
     {
         var d = FrameDef(frame).Doors[i]; bool open = DoorIsOpen(frame, i);
         if (LockDoor(frame, i) != null && LockOf(frame) is { } lk) { bool outer = i == FrameDef(frame).OutOut; return new(key, $"{d.Name} door  {(open ? "open" : "shut")}, lock at {lk.P * 100:0}% atm{(lk.Goal < 0 ? ", pumping out" : lk.Goal > 0 ? ", filling" : "")}", "", 0, open ? "" : "worked from the airlock control panel"); }
-        if (Ship_(frame) is not { } s) return BayOf(frame, d.B) is { } bay ? (FrameDef(frame).Tubes ? new(key, $"{d.Name} door  {(InBay(frame, bay) is { Tube: >= 1 } ? $"tube at {TubeAir(frame, bay):0.00} atm" : "no tube out, vacuum beyond")}", "", 0, "opens when a tube is sealed and full") : new Aim(key, $"{d.Name} door  {BayAir(frame, bay):0.00} atm inside", "", 0, "opens when the bay is at pressure")) : new(key, $"{d.Name} door", "", 0, "sealed by the bridge computer"); double dp = Math.Abs(s.P(d.A) - s.P(d.B)); string warn = "";   /* the gauge over the door panel shows the pressures */
+        if (Ship_(frame) is not { } s) return BayOf(frame, d.B) != null ? null /* it opens by itself, and the lamps and the display over it say why it has not */ : new(key, $"{d.Name} door", "", 0, "sealed by the bridge computer"); double dp = Math.Abs(s.P(d.A) - s.P(d.B)); string warn = "";   /* the gauge over the door panel shows the pressures */
         if (Cycles(p, s, i, dp)) return s.LockCycle ? new(key, $"{d.Name} door  pumping out", "", 0, "opens when empty") : new(key, $"{d.Name} door{warn}", "cycle airlock");
         if (!open && dp > 0.25) return new(key, $"{d.Name} door{warn}", "force open", 2.5); return new(key, $"{d.Name} door{warn}", open ? "close" : "open", s.D("doors").Powered ? 0 : 1.6, s.D("doors").Powered ? "" : "no power, cranking by hand");
     }

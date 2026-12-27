@@ -36,7 +36,7 @@ public partial class OutpostView : HallView
         Plaque(Ready, Art.Caution("STAMP YOUR BOOTS", "Dust in the hab is dust in your lungs.", "warn"), R + 0.03f, 2.2f, 21.4f, l, 1.4f, 0.8f, 0.6f); Plaque(Ready, Art.Caution("CHECK YOUR SEALS", "Two of you, every time, before the lock.", "suit"), R + 7.97f, 2.4f, -22.6f, r, 1.4f, 0.8f, 0.6f);
         Plaque(Ready, Art.Way(Tint, ("walk", "MESS", "right")), R + 0.03f, 3.3f, -3, l, 2.6f, 0.41f, 1.0f); Plaque(Ready, Art.Way(Tint, ("dock", "BAY 1", "left"), ("dock", "BAY 2", "right")), R + 7.97f, 3.6f, 0, r, 2.6f, 0.82f, 1.0f);
         Set(Ready, Art.Plate("FUEL & REPAIRS", "3a1a0a", "ffd08a", "wrench", 640), R + 7.97f, 2.05f, -4.9f, r, 2.0f, 0.28f, 0.2f, 0.6f); Set(Ready, Art.Plate("BERTHS", "10344a", "ffd08a", "dock", 512), R + 7.97f, 2.05f, 4.7f, r, 1.6f, 0.28f, 0.2f, 0.6f);
-        Set(Mess, Art.Plate("CAMP STORE", "3a2a14", "ffd08a", "market", 640), M - 2.62f, 0.78f, -5.8f, r, 2.0f, 0.28f, 0.1f, 0.6f); Set(Mess, Art.Logo(Site.Companies[0], 256, 4.2f, true), 19.2f, 2.6f, -8.97f, f, 2.6f, 0.62f, 0.3f, 0.1f);
+        Set(Mess, Art.Plate("CAMP STORE", "3a2a14", "ffd08a", "market", 640), M - 2.62f, 0.78f, -5.8f, r, 2.0f, 0.28f, 0.1f, 0.6f); Set(Mess, Art.Logo(Firm(0), 256, 4.2f, true), 19.2f, 2.6f, -8.97f, f, 2.6f, 0.62f, 0.3f, 0.1f);
         Set(Mess, Poster(1), 26.5f, 1.8f, 8.97f, b, 0.8f, 1.2f, 0.5f); Set(Bunk, Poster(3), 17.0f, 1.9f, 18.97f, b, 0.6f, 0.9f, 0.6f); Set(Sick, Art.Plate("SICK BAY", "e6f0ea", "14406a", "med", 512), 19.9f, 2.45f, -9.43f, b, 1.4f, 0.24f, 0.1f, 0.4f);
         Set(Mess, Art.Plate("BUNKS", "3a2a14", "efe6d6", "bed", 512), 19.9f, 2.45f, 8.97f, b, 1.2f, 0.21f, 0.1f, 0.4f); Set(Mess, Art.Plate("SICK BAY", "3a2a14", "efe6d6", "med", 512), 19.9f, 2.45f, -8.97f, f, 1.2f, 0.21f, 0.1f, 0.4f);
     }
@@ -53,7 +53,7 @@ public partial class OutpostView : HallView
     {
         const float l = Pi / 2, r = -Pi / 2; b.Sign(Art.StationId(Site), 4.8f, 6.0f, -15.955f, 0, 8.5f, 1.98f, 0.6f, 0.2f); b.Sign(Number(b.I + 1, "d8452a"), -2.6f, 7.6f, -15.955f, 0, 5.2f, 5.2f, 0.6f, 0.1f);
         b.Plaque(Art.Way(Tint, ("walk", "READY ROOM", "up")), 15.82f, 3.72f, 0, r, 3.4f, 0.53f, 1.1f); b.Sign(Art.Caution("LIFT MOVES", "When the light turns, stand behind the line.", "up"), -11.955f, 2.0f, 5.95f, l, 1.8f, 1.01f, 0.35f);
-        b.Sign(Art.Logo(Site.Companies[0], 256, 4.2f, true), 0.4f, 6.0f, 15.955f, Pi, 6.4f, 1.5f, 0.6f, 0.12f);
+        b.Sign(Art.Logo(Firm(0), 256, 4.2f, true), 0.4f, 6.0f, 15.955f, Pi, 6.4f, 1.5f, 0.6f, 0.12f);
     });
     protected override void Outside()
     {

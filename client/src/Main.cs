@@ -38,7 +38,12 @@ public partial class Main : Node3D
     public void SaveNow() { if (W == null || _savePath == "" || !Playing) return; if (W.Permadeath && P.Dead && W.Players.Count == 1) { System.IO.File.Delete(_savePath); return; } var t = _savePath + ".tmp"; System.IO.File.WriteAllText(t, W.Save()); System.IO.File.Move(t, _savePath, true); }
     public void Leave() { StopHosting(); SaveNow(); Drop(); W = null; Clear(); Ui.MainMenu(); }
     public void Send(Cmd c) { if (Remote) Join!.R!.Send(c); else W?.Submit(Me, c); }
-    public void Capture(bool on) => Input.MouseMode = on && _test == null ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
+    /// <summary>The mouse has been let go of with its key, so it can leave the window while the game runs on. A click in the window or the key again takes it back; `_took` keeps that click from also firing what is in the hand.</summary>
+    public bool Loose; bool _took;
+    void Free_(bool on) { Capture(!on); Loose = on; if (on) { Stick = default; Hud.Msg($"Mouse free. Click, or {Binds.Label("mouse")}, to look round again"); } else _took = true; }
+    bool Took() { if (_took && Input.GetMouseButtonMask() == 0) _took = false; return _took || Loose; }
+    public void Capture(bool on) { Loose &= !on; SetMouse(on); }
+    void SetMouse(bool on) => Input.MouseMode = on && _test == null ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
 
     /// <summary>How far off places on the ground are drawn, m.</summary>
     const double PlaceSeen = 5000;
@@ -54,6 +59,7 @@ public partial class Main : Node3D
         {
             var d = m.Relative * 0.0022f * Set.Sens; if (Set.InvertY) d.Y = -d.Y; if (P.Seated) { if (Looking) Free = new(Mathf.Clamp(Free.X - d.X, -2.2f, 2.2f), Mathf.Clamp(Free.Y - d.Y, -1, 1.2f)); else Stick = (Stick + d * 1.1f).LimitLength(1); } else if (!P.AtTerminal) _look -= d;
         }
+        if (Loose && !Ui.Open && e is InputEventMouseButton { Pressed: true } lb) { if (lb.ButtonIndex is MouseButton.Left or MouseButton.Right or MouseButton.Middle) Free_(false); return; }
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wh && !Ui.Open && !P.Seated && !P.AtTerminal && !P.Dead) { Cycle(wh.ButtonIndex == MouseButton.WheelUp ? -1 : 1); return; }
         bool pad = e is InputEventJoypadButton; if (e is not (InputEventKey { Pressed: true } or InputEventMouseButton { Pressed: true } or InputEventJoypadButton { Pressed: true })) return; var k = e as InputEventKey;
         if (P.AtTerminal) { if (k != null) { TermKey(k); GetViewport().SetInputAsHandled(); } return; }
@@ -70,6 +76,7 @@ public partial class Main : Node3D
         {
             case "pack": Ui.HubGo(Ui.HubLast); break; case "chat" when Shared || Hosting: Ui.Chat(); break; case "players" when Shared || Hosting: Ui.Players(); break; case "syndicate": Ui.Syndicate(); break; case "synchat" when Shared || Hosting: Ui.SynChat(); break; case "map" or "map_s": if (Ui.InStation) Ui.Plan(); else Ui.Nav(); break; case "contracts": Ui.Contracts(); break; case "stars": Ui.Stars(); break; case "trades": Ui.Trades(); break;
             case "save": if (Remote) Hud.Msg("The server saves this game"); else { SaveNow(); Hud.Msg("Saved"); } break; case "full": Set.Full = !Set.Full; Set.Apply(this); break;
+            case "mouse": Free_(!Loose); break;
             case "lamp": _lamp.Visible = !_lamp.Visible; Send(new CItem("lamp", "", _lamp.Visible ? 1 : 0)); Snd.Play("switch", 0.5f, 1.2f); break; case "suit": Send(new CItem("suit")); break; case "reload": Send(new CItem("reload")); break; case "boots": Send(new CItem("boots")); break;
             case var s when s.StartsWith("slot"): Hold(s[4] - '1'); break; case "next": Cycle(1); break; case "prev": Cycle(-1); break;
             case "rollleft" or "rollright" when pad && P.Walking: Cycle(job == "rollright" ? 1 : -1); break;   // on the floor the shoulder buttons choose what is in hand
@@ -104,7 +111,7 @@ public partial class Main : Node3D
     MoveInput Gather()
     {
         if (Curtain.On) { _look = default; return default; }   // nothing to steer with until there is something to see
-        static float K(string a, string b) => Binds.Axis(a, b); var l = _look; _look = default; if (!Binds.Held("use") && !Binds.Held("stand", true)) _fUsed = false; bool click = Binds.Held("fire") || !Ui.Open && Input.GetJoyAxis(Pad.Dev, JoyAxis.TriggerRight) > 0.5f; if (P.Seated && !Ui.Open && !Binds.Held("look", true)) { _stale = true; _click = false; return new MoveInput { Fire = Binds.Held("guns", true), Alt = Binds.Held("rockets", true) }; }   /* the trigger in the seat works the ship's guns */ if (Ui.Open || P.AtTerminal || P.Seated) { _stale = true; _click = false; return default; } _stale &= click; _click = click && !_stale; /* a click that began in a menu is not for the world */ bool fl = !P.Walking;
+        static float K(string a, string b) => Binds.Axis(a, b); var l = _look; _look = default; if (!Binds.Held("use") && !Binds.Held("stand", true)) _fUsed = false; bool took = Took(), click = Binds.Held("fire") && !took || !Ui.Open && Input.GetJoyAxis(Pad.Dev, JoyAxis.TriggerRight) > 0.5f; if (P.Seated && !Ui.Open && !Binds.Held("look", true)) { _stale = true; _click = false; return new MoveInput { Fire = Binds.Held("guns", true) && !(took && Input.GetMouseButtonMask() != 0), Alt = Binds.Held("rockets", true) && !(took && Input.GetMouseButtonMask() != 0) }; }   /* the trigger in the seat works the ship's guns */ if (Ui.Open || P.AtTerminal || P.Seated) { _stale = true; _click = false; return default; } _stale &= click; _click = click && !_stale; /* a click that began in a menu is not for the world */ bool fl = !P.Walking;
         var ls = Pad.Stick(false); var mi = new MoveInput(Math.Clamp(K("left", "right") + ls.X, -1, 1), fl ? K("crouch", "jump") : 0, Math.Clamp(K("forward", "back") + ls.Y, -1, 1), fl ? K("rollleft", "rollright") : 0, l.X, l.Y, Binds.Held("run"), fl ? Binds.Held("run") : Binds.Held("crouch"), Binds.Held("jump"), Binds.Held("use") && !_fUsed, Binds.Held("alt") || Input.GetJoyAxis(Pad.Dev, JoyAxis.TriggerLeft) > 0.5f, click && !_stale, _slot < 0 ? 10 : _slot + 1);
         if (Lids.Busy) { float look = Lids.T < Wake.Look ? 0 : Mathf.Clamp((Lids.T - Wake.Look) / 2.5f, 0, 1) * 0.6f; mi = new MoveInput(0, 0, 0, 0, mi.LookX * look, mi.LookY * look, false, false, false, false, false); }   // waking: the eyes first, then the head, then the body
         return mi;
@@ -169,6 +176,7 @@ public partial class Main : Node3D
         W.Events.Clear();
     }
 
+    readonly HashSet<string> _faulty = new();
     void Draw(float dt)
     {
         FallStep(dt); Restar(); var w = W!; float t = (float)(_acc / World.Dt); if (_a.Frame != _b.Frame) t = 1; var (fp, _, fr, _) = w.FramePose(_b.Frame); var inv = fr.Inv(); var eye = D3.Lerp(_a.Frame == _b.Frame ? _a.Eye : _b.Eye, _b.Eye, t); var view = P.View.Q();
@@ -185,7 +193,7 @@ public partial class Main : Node3D
         var (ship, room) = w.RoomOf(P); bool built = false; foreach (var id in _b.Rel.OrderBy(x => (x.Value.p - _b.Eye).LengthSq).Select(x => x.Key))
         {
             var (p, r) = Rel(id); if (w.Ship_(id) is { } s) { if (!_ships.TryGetValue(id, out var v) || v.S != s) { if (built && s != ship && id != P.Frame) continue; /* one a frame: each takes a moment */ built = true; v?.QueueFree(); v = new ShipView { S = s }; _world.AddChild(v); _ships[id] = v; } v.Transform = new Transform3D(new Basis(r.Q()), p.V()); v.Manned = P.Seated && s == ship; v.Stick = v.Manned ? Stick : Vector2.Zero; if (s == ship) v.Order = w.Objective(P); if (v.Due(dt, s == ship || id == P.Frame) is > 0 and var owed) v.Sync(w, owed, s == ship ? P.CarriedPlug : ""); }
-            else { var d = w.Site(id) ?? w.PlaceOf(id)!.Site; if (!_sites.TryGetValue(id, out var v)) { v = d.Def switch { "station" => StationView.Of(d), "wreck" => new WreckView(), "outcrop" => new FieldView { Ground = true }, _ => new FieldView() }; v.Site = d; v.W = w; _world.AddChild(v); _sites[id] = v; } v.Transform = new Transform3D(new Basis(r.Q()), p.V()); v.Sync(w, dt, P); }
+            else { var d = w.Site(id) ?? w.PlaceOf(id)!.Site; if (!_sites.TryGetValue(id, out var v)) { v = d.Def switch { "station" => StationView.Of(d), "wreck" => new WreckView(), "outcrop" => new FieldView { Ground = true }, _ => new FieldView() }; v.Site = d; v.W = w; _world.AddChild(v); _sites[id] = v; } v.Transform = new Transform3D(new Basis(r.Q()), p.V()); try { v.Sync(w, dt, P); } catch (Exception e) { if (_faulty.Add(id)) GD.PushError($"{v.GetType().Name} {id}: {e}"); } /* once in the log, and the eyes go on moving */ }
         }
         foreach (var id in _ships.Keys.Where(k => !_b.Rel.ContainsKey(k)).ToList()) { _ships[id].QueueFree(); _ships.Remove(id); } foreach (var id in _sites.Keys.Where(k => !_b.Rel.ContainsKey(k)).ToList()) { _sites[id].QueueFree(); _sites.Remove(id); }
         GroundEar.Begin(Snd, w, P, _cam.GlobalPosition, (P.Seated ? 1 : (float)P.Env) * Lids.Ears, Set.Ambience * 2);   /* how base machines and extractors outside reach the ear */

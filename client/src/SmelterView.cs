@@ -77,7 +77,7 @@ public partial class SmelterView : HallView
         // the rooms
         Set(Canteen, Stencil("THE COLD SHUT", 1400, 220, "c8642a"), 28.4f, 2.75f, 26.48f, b, 4.6f, 0.72f, 0.2f, 0.6f); Set(Canteen, Menu(), 21.43f, 2.0f, 22.6f, l, 2.0f, 1.5f, 0.15f, 0.3f); Set(Canteen, Poster(4), 35.37f, 2.0f, 19.6f, r, 1.1f, 1.65f, 0.3f, 0.1f); Set(Canteen, Poster(6), 28.4f, 2.35f, 16.83f, f, 1.1f, 1.65f, 0.3f, 0.1f);
         Set(Ward, Art.Logo("Saint Clair Biomedical", 200, 5), -26.4f, 2.65f, 25.77f, b, 3, 0.6f, 0.1f, 0.2f); Set(Ward, Art.Poster(1), -31.37f, 1.9f, 18.2f, l, 0.9f, 1.35f, 0.15f); Set(Ward, Art.Caution("COLD WATER FIRST", "Then shout.", "drop"), -31.37f, 1.75f, 20.7f, l, 1.3f, 0.73f, 0.15f);
-        Set(Office, Art.Logo(Site.Companies[0], 200, 4.4f, true), -24.2f, 2.35f, -16.83f, b, 2.4f, 0.55f, 0.15f, 0.2f); Set(Office, Art.Poster(3), -21.43f, 1.8f, -22.4f, r, 0.9f, 1.35f, 0.2f); Set(Office, Art.Plate("PAY HERE", "20281a", "e8d9bd", null, 384), -26.38f, 2.6f, -20.9f, l, 1.3f, 0.24f, 0.2f);
+        Set(Office, Art.Logo(Firm(0), 200, 4.4f, true), -24.2f, 2.35f, -16.83f, b, 2.4f, 0.55f, 0.15f, 0.2f); Set(Office, Art.Poster(3), -21.43f, 1.8f, -22.4f, r, 0.9f, 1.35f, 0.2f); Set(Office, Art.Plate("PAY HERE", "20281a", "e8d9bd", null, 384), -26.38f, 2.6f, -20.9f, l, 1.3f, 0.24f, 0.2f);
         Set(Wash, Stencil("DAY SHIFT", 900, 160, "3d5f5c"), 29.5f, 2.45f, -16.83f, b, 2.6f, 0.46f, 0.35f); Set(Wash, Art.Caution("WASH BEFORE YOU EAT", "The dust is in everything else already.", "drop"), 21.43f, 1.75f, -22, l, 1.5f, 0.84f, 0.25f);
     }
     static Texture2D Menu() => Art.Bake("coldshutmenu", 800, 600, p => { p.R(0, 0, 800, 600, new("14100c")); p.Box(12, 12, 776, 576, new("5a3a1c"), 5); p.T(Type.Bold, "TODAY", 400, 96, 74, new("f2dfc0"), 0, 8); int i = 0; foreach (var (a, c) in new[] { ("Stew, brown", "4"), ("Stew, red", "4"), ("Beans and bread", "3"), ("Greens, when the ship is in", "6"), ("Tea, endless", "1"), ("Something stronger, after shift", "9") }) { float y = 178 + i++ * 70; p.T(Type.Text, a, 50, y, 46, new("e8c88a")); p.T(Type.Bold, c, 750, y, 50, new("ffa63a"), 1); } });
@@ -100,7 +100,7 @@ public partial class SmelterView : HallView
     protected override void See(Vector3 e, int at, bool[] see) { if (at < 0 || at > Wash) see[Hall] = true; }
     protected override bool BaySeen(BayView b, Vector3 eye, int room)
     {
-        if (room == b.B.Room) return true; var q = b.B.Bay(new D3(eye.X, eye.Y, eye.Z)); double x = q.X - 16.4, z = Math.Abs(q.Z); if (room == Hall) return eye.Y > -1 && eye.Y < Top + 2.5f && x < 33 && z < 8.5 + x * 0.9; return false;
+        if (room == b.B.Room) return true; return _seen[Hall];
     }
     protected override void Motion(float dt, Player p, bool near, Vector3 eye)
     {

@@ -37,7 +37,7 @@ public partial class PortView : HallView
         Plaque(Conc, Art.Way(Tint, ("walk", "TERMINAL", "right")), C1 - 0.03f, 3.6f, 20, r, 3.0f, 0.47f, 1.0f); Plaque(Conc, Art.Way(Tint, ("walk", "TERMINAL", "left")), C1 - 0.03f, 3.6f, -20, r, 3.0f, 0.47f, 1.0f);
         Set(Conc, Art.Plate("FUEL & REPAIRS", "0f3a44", "e8fbff", "wrench", 640), C1 - 0.03f, 2.05f, -4.5f, r, 2.0f, 0.28f, 0, 0.7f); Set(Conc, Art.Plate("BERTHS", "0f3a44", "e8fbff", "dock", 512), C1 - 0.03f, 4.0f, 4.5f, r, 1.6f, 0.28f, 0, 0.7f);
         Set(Hall, Art.Plate("PORT MARKET", "0f3a44", "e8fbff", "market", 640), X - 0.04f, 5.0f, -9.4f, r, 3.2f, 0.45f, 0, 0.7f); Set(Hall, Art.Plate("CONTRACTS", "0f3a44", "e8fbff", "board", 640), 28, 3.0f, N - 0.04f, b, 2.4f, 0.34f, 0, 0.7f);
-        Set(Hall, Art.Plate("THE CITY", "0f3a44", "e8fbff", "walk", 640), LX, 3.2f, S + 0.04f, f, 2.4f, 0.34f, 0, 0.7f); Set(Hall, Art.Logo(Site.Companies[0], 256, 4.2f, true), 20.5f, 6.2f, N - 0.04f, b, 4.0f, 0.95f, 0, 0.2f);
+        Set(Hall, Art.Plate("THE CITY", "0f3a44", "e8fbff", "walk", 640), LX, 3.2f, S + 0.04f, f, 2.4f, 0.34f, 0, 0.7f); Set(Hall, Art.Logo(Firm(0), 256, 4.2f, true), 20.5f, 6.2f, N - 0.04f, b, 4.0f, 0.95f, 0, 0.2f);
         Set(Hall, Art.Plate("CLINIC", "e6f0ea", "14406a", "med", 512), 25, 3.0f, N - 0.04f, b, 1.4f, 0.24f, 0, 0.4f); Set(Hall, Art.Plate("BAR", "3a1a10", "ffd08a", "glass", 512), 39.6f, 3.2f, N - 0.04f, b, 1.2f, 0.24f, 0, 0.6f);
         Plaque(Hall, Art.Caution("UNFIT AIR OUTSIDE", "The lock gives you the street's own air. Check your suit before you go.", "suit"), LX - 3.2f, 1.6f, S + 0.03f, f, 1.6f, 0.9f, 0.4f);
         Set(Bar, Poster(2), 33.0f, 1.9f, 31.95f, b, 0.8f, 1.2f, 0.4f); Set(Clinic, Poster(4), 31.95f, 1.8f, 29.5f, r, 0.6f, 0.9f, 0.3f);
@@ -67,7 +67,7 @@ public partial class PortView : HallView
     {
         const float l = Pi / 2, r = -Pi / 2; bd.Sign(Art.StationId(Site), 4.8f, 6.0f, -15.955f, 0, 8.5f, 1.98f, 0.2f, 0.5f); bd.Sign(Number(bd.I + 1, "2fb8c0"), -2.6f, 7.6f, -15.955f, 0, 5.2f, 5.2f, 0.2f, 0.3f);
         bd.Plaque(Art.Way(Tint, ("walk", "CONCOURSE", "up")), 15.82f, 3.72f, 0, r, 3.4f, 0.53f, 1.1f); bd.Sign(Art.Caution("LIFT MOVES", "When the light turns, stand behind the line.", "up"), -11.955f, 2.0f, -5.95f, l, 1.8f, 1.01f, 0.2f);   /* beside the gate's place, not in it */
-        bd.Sign(Art.Logo(Site.Companies[0], 256, 4.2f, true), 0.4f, 6.0f, 15.955f, Pi, 6.4f, 1.5f, 0.2f, 0.12f);
+        bd.Sign(Art.Logo(Firm(0), 256, 4.2f, true), 0.4f, 6.0f, 15.955f, Pi, 6.4f, 1.5f, 0.2f, 0.12f);
     });
     protected override void Outside()
     {

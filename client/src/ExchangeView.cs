@@ -73,13 +73,13 @@ public partial class ExchangeView : HallView
         Hanging(Art.Way(Tint, dirs), Art.Way(Tint, ret), 26.6f, 3.72f, 0, 1.55f, 0.97f, 0.727f);
         foreach (var (i, x, z) in new[] { (3, 36.6f, -1f), (4, 47f, -1), (5, 35.6f, 1), (6, 46f, 1) }) Set(Hall, i == 4 ? Art.Poster(4) : Poster(i), x, 1.95f, z * 11.9f, z < 0 ? f : b, 1.3f, 1.95f, 0, 0.3f);
         // brass plates on the office doors upstairs: the people who own the place
-        int n = 0; foreach (var z in new[] { -1f, 1f }) foreach (var x in new[] { 33.4f, 43.4f }) { var who = n < 3 ? Site.Companies[n] : "Gatewright Consortium"; n++; Set(Hall, Art.Plate(who.ToUpper(), "8a6a34", "15120c", null, 640), x, Gal + 1.98f, z * 11.975f, z < 0 ? f : b, 0.86f, 0.1f); }
+        int n = 0; foreach (var z in new[] { -1f, 1f }) foreach (var x in new[] { 33.4f, 43.4f }) { var who = n < Site.Companies.Length ? Site.Companies[n] : "Gatewright Consortium"; n++; Set(Hall, Art.Plate(who.ToUpper(), "8a6a34", "15120c", null, 640), x, Gal + 1.98f, z * 11.975f, z < 0 ? f : b, 0.86f, 0.1f); }
         Set(Hall, Art.Logo("Concord Authority", 200, 5, true), 26.4f, 3.98f, -11.965f, f, 1.8f, 0.36f);
         foreach (var z in new[] { -5.4f, 5.4f }) Set(Hall, Cut("MEMBERS", 1000, 170, 24), 52.3f, 2.68f, z, r, 1.3f, 0.22f);
         // clinic, bar, office
         Set(Clinic, Art.Logo("Saint Clair Biomedical", 200, 5), 31, 2.78f, -18.975f, f, 3.2f, 0.64f); Set(Clinic, Art.Poster(1), 35.975f, 1.6f, -14.6f, r, 0.9f, 1.35f);
         Set(Bar, Neon(), 36.02f, 2.35f, 15.4f, l, 3.2f, 0.96f, 0, 2.4f); Set(Bar, Art.Poster(2), 49.97f, 2.0f, 15.4f, r, 1.0f, 1.5f, 0.2f, 0.2f); Set(Bar, Poster(5), 49.97f, 2.0f, 17.6f, r, 1.0f, 1.5f, 0.2f);
-        Set(Office, Art.Logo(Site.Companies[0], 200, 4.4f, true), 52.83f, Gal + 2.92f, 0, l, 2.2f, 0.5f);
+        Set(Office, Art.Logo(Firm(0), 200, 4.4f, true), 52.83f, Gal + 2.92f, 0, l, 2.2f, 0.5f);
     }
     void Hanging(Texture2D front, Texture2D back, float x, float y, float z, float w, float h, float h2) { var k = new Kit(); var br = Mats.Get("copper"); k.Box(new(x, y, z), new(0.07f, h + 0.08f, w + 0.08f), Models.Mat("glass_dark")); foreach (var q in new[] { -0.6f, 0.6f }) k.Cyl(new(x, y + h / 2, z + q), new(x, 4.4f, z + q), 0.012f, br); k.Build(_room[Hall]); Set(Hall, front, x - 0.037f, y, z, -Pi / 2, w, h, 0, 1.0f); Set(Hall, back, x + 0.037f, y, z, Pi / 2, w, h2, 0, 1.0f); }
 
@@ -89,13 +89,13 @@ public partial class ExchangeView : HallView
     // ---------------------------------------------------------------- the bays
     protected override DockStyle Docks() => new("exch_bay", "e6ecf2", "b9c2cc", Signs: b =>
     {
-        const float l = Pi / 2, r = -Pi / 2; b.Sign(Art.StationId(Site), 5.4f, 6.9f, -15.955f, 0, 10.5f, 2.45f, 0.2f, 0.25f); b.Sign(Art.Bay(b.No, Tint), -6.6f, 6.1f, -15.955f, 0, 6.0f, 3.86f, 0.15f); b.Sign(Art.Logo(b.I % 2 == 0 ? "Concord Authority" : Site.Companies[b.I / 2 % 3], 200, 5, true), 2, 6.4f, 15.955f, Pi, 9, 1.8f, 0.15f); b.Sign(Art.Logo("Ansel Freight", 256, 4.2f, true), -11.955f, 4.9f, 5.95f, l, 4.2f, 1.0f, 0.4f);
+        const float l = Pi / 2, r = -Pi / 2; b.Sign(Art.StationId(Site), 5.4f, 6.9f, -15.955f, 0, 10.5f, 2.45f, 0.2f, 0.25f); b.Sign(Art.Bay(b.No, Tint), -6.6f, 6.1f, -15.955f, 0, 6.0f, 3.86f, 0.15f); b.Sign(Art.Logo(b.I % 2 == 0 ? "Concord Authority" : Firm(b.I / 2), 200, 5, true), 2, 6.4f, 15.955f, Pi, 9, 1.8f, 0.15f); b.Sign(Art.Logo("Ansel Freight", 256, 4.2f, true), -11.955f, 4.9f, 5.95f, l, 4.2f, 1.0f, 0.4f);
         b.Plaque(Art.Way(Tint, ("walk", "CUSTOMS AND EXCHANGE", b.B.Turn == 0 == b.B.At.Z > 0 ? "right" : "left")), 15.82f, 3.98f, 0, r, 3.9f, 0.61f, 1.1f); b.Sign(Art.Caution("MIND THE STEP", "Liability is yours.", "warn"), 5.2f, 0.7f, 2.012f, 0, 0.8f, 0.45f, 0.2f); b.Sign(Art.Caution("LIFT MOVES", "When the light turns, stand behind the line.", "up"), -11.955f, 2.0f, 5.95f, l, 1.8f, 1.01f, 0.2f); b.Sign(Art.Plate("BERTH CONTROL", "15243a", "f0e2b8", null, 512), -9.58f, 2.65f, -0.4f, l, 1.5f, 0.21f);
         foreach (var z in new[] { -11.9f, 11.9f }) b.Sign(Poster(b.I + (z > 0 ? 3 : 0)), 15.955f, 1.95f, z, r, 1.4f, 2.1f, 0.25f);
     });
     protected override bool BaySeen(BayView b, Vector3 eye, int room)
     {
-        if (room == b.B.Room) return true; var door = b.B.Place(new D3(16.4, 0, 0)).V(); float dz = Mathf.Abs(eye.Z - door.Z); if (room == Dock) return dz < 34; if (room == Customs) return eye.X < 18.5f && dz < 22;
+        if (room == b.B.Room) return true; var door = b.B.Place(new D3(16.4, 0, 0)).V(); float dz = Mathf.Abs(eye.Z - door.Z); if (room == Dock) return true; if (room == Customs) return dz < 30;
         return room > Office && Bays[room - 6].B.Turn != b.B.Turn && dz < 24;   // across the docks, through two windows
     }
 
