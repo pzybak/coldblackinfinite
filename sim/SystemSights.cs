@@ -18,20 +18,20 @@ public partial class StarSystem
         for (int i = 0; i < wrecks; i++)
         {
             var b = grave != null && r.Chance(75) ? r.Pick(grave) : r.Pick(planets); var name = names[(int)r.Int(0, names.Count - 1)]; names.Remove(name);
-            var x = Site(ref r, s.Ref($"wk{i}"), $"Derelict: {name}", "Derelict", "wreck", b, r.Int(24, 33) / 10.0); Clear(s, x, b); s.Sites.Add(x);
+            var x = Site(ref r, s.Ref($"wk{i}"), s.Wreck("Derelict", Array.IndexOf(Naming.Lost, name)), "Derelict", "wreck", b, r.Int(24, 33) / 10.0); Clear(s, x, b); s.Sites.Add(x);
         }
         int f = 0; var giants = planets.Where(b => Air.Giant(b) || s.Bodies.Any(m => m.Parent == b.Id)).ToList();
         for (int i = 0; i < fields; i++, f++)
         {
             var b = giants.Count > 0 && r.Chance(60) ? r.Pick(giants) : r.Pick(planets); bool rc = f < rich && !belts.Any();
-            var x = Site(ref r, s.Ref($"fd{f}"), $"Rock cluster {Word(ref r)}-{r.Int(10, 99)}", rc ? RichField : "Asteroids", "field", b, r.Int(36, 45) / 10.0); Clear(s, x, b); s.Sites.Add(x);
+            Word(ref r); var x = Site(ref r, s.Ref($"fd{f}"), s.Numbered($"Rock cluster {s.Name}", r.Int(10, 99)), rc ? RichField : "Asteroids", "field", b, r.Int(36, 45) / 10.0); Clear(s, x, b); s.Sites.Add(x);
         }
         foreach (var au in belts)
         {   // clusters strung round the belt, the rich ones among them
             int m = (int)r.Int(3, 4); double lan = r.Range(0, Math.Tau), m0 = r.Range(0, Math.Tau); var star = s.Bodies[0];
             for (int i = 0; i < m; i++, f++)
             {
-                bool rc = i < rich; var x = Site(ref r, s.Ref($"fd{f}"), $"{s.Name} Belt, cluster {Roman(i + 1)}", rc ? RichField : "Asteroids", "field", star, au * AU * r.Range(0.97, 1.03) / star.R);
+                bool rc = i < rich; var x = Site(ref r, s.Ref($"fd{f}"), $"{s.Name} Belt{(belts.Count > 1 ? $" {belts.IndexOf(au) + 1}" : "")}, cluster {Roman(i + 1)}", rc ? RichField : "Asteroids", "field", star, au * AU * r.Range(0.97, 1.03) / star.R);
                 x.Incl *= 0.15; x.Lan = lan; x.M0 = m0 + i * Math.Tau / m + r.Range(-0.2, 0.2); s.Sites.Add(x);
             }
         }

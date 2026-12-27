@@ -38,7 +38,7 @@ public partial class StarSystem
         {
             var host = edge ? planets.MaxBy(b => b.Sma)! : Host(s, type, main, planets, hosts, ref r); bool drift = c == Settled.Derelict; string fac = drift ? "The Drift" : n == 0 || s.Owners.Length < 2 || !r.Chance(35) ? own0 : own1;
             if (edge && s.Bodies.Where(b => b.Parent == host.Id).MaxBy(b => b.Sma) is { } far && r.Chance(50)) host = far;
-            string name = edge ? Naming.Edge(fac, ref r) : Naming.Station(fac, type, ref r); if (s.Sites.Any(x => x.Name == name)) name += $" {Roman(2)}";
+            string name = s.Fresh(edge ? Naming.Edge(fac, ref r, s.Name) : Naming.Station(fac, type, ref r, s.Name));
             var st = Site(ref r, s.Ref($"st{n}"), name, type, "station", host, r.Int(14, 22) / 10.0); Clear(s, st, host); st.Faction = fac;
             st.Companies = new[] { Naming.CompanyFor(type) ?? comp[n % 10], comp[(n + 3) % 10], comp[(n + 6) % 10] }.Distinct().ToArray(); st.Extra = Leaning(s, c, type, host, drift);
             s.Sites.Add(st); hosts.Add(host); n++;
@@ -54,7 +54,7 @@ public partial class StarSystem
         for (int k = 0; k < pick.Count; k++)
         {
             var b = pick[k]; var id = CampSpot(b, ref q); string fac = s.Owners.Length > 1 && q.Chance(50) ? own1 : own0;
-            s.Sites.Add(new SiteDef { Id = s.Ref($"op{k}"), Name = Naming.Camp(fac, ref q), Type = "Outpost", Def = "station", Body = b.Id, Seed = q.Next(), Ground = id, Faction = fac, Companies = new[] { trade[k % 2], "Sunfall Power" }, Extra = Leaning(s, c, "Outpost", b, false) });
+            s.Sites.Add(new SiteDef { Id = s.Ref($"op{k}"), Name = s.Fresh(Naming.Camp(fac, ref q, b.Name)), Type = "Outpost", Def = "station", Body = b.Id, Seed = q.Next(), Ground = id, Faction = fac, Companies = new[] { trade[k % 2], "Sunfall Power" }, Extra = Leaning(s, c, "Outpost", b, false) });
         }
 
         // ---- cities on the worlds with air: big in the core and on farm worlds, a sealed town in a mining system, a small one on the frontier

@@ -13,7 +13,7 @@ public static class SensorPlot
     /// <summary>A contact's mark: a square outline for a ship, a filled dot for a place.</summary>
     public static void Mark(CanvasItem c, Vector2 q, string kind, Color col, float s = 10) { if (Boxed(kind)) c.DrawRect(new(q - Vector2.One * s / 2, Vector2.One * s), col, false, 2); else c.DrawCircle(q, s / 2, col, true, -1, true); }
     /// <summary>The name without its kind before it: "Calonith-85" for "Rock cluster Calonith-85".</summary>
-    public static string Short(string n) { foreach (var p in new[] { "Rock cluster ", "Rich seam ", "Derelict: ", "Distress: ", "Hauler ", "Patrol " }) if (n.StartsWith(p)) return n[p.Length..]; return n; }
+    public static string Short(string n) { foreach (var p in new[] { "Rock cluster ", "Rich seam ", "Derelict: ", "Distress: ", "Hauler ", "Patrol " }) if (n.StartsWith(p)) return p is "Derelict: " or "Distress: " ? n[p.Length..].Split(", ")[0] : n[p.Length..]; return n; }   /* "Derelict: Fair Copy, Caleisil" is "Fair Copy" here: the plot is always of the system one is in */
     /// <summary>The sensors' reach in this mode, which the outer ring stands for (m).</summary>
     public static double Reach(ScanMode m) => World.ShipRange * World.Gain(m) * World.PlaceTimes;
     static string Dist(double d) => d < 10000 ? $"{d:0} m" : d < 1e7 ? $"{d / 1000:0} km" : d < 3e10 ? $"{d / 1e6:0.#} million km" : $"{d / StarSystem.AU:0.0} AU";

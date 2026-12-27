@@ -3,7 +3,7 @@ namespace ColdBlack.Sim;
 
 /// <summary>Star names, and finding a star by its name anywhere in the galaxy.
 /// Every star has a catalogue name that spells out where it is: its sector (a column of space <see cref="Sector"/> cubes across, named by three syllables) and its cube and number in that sector, "Voskarin KX-B 301-4". Reading one back gives the star's id, so any star is found by its catalogue name without making any other.
-/// Stars in claimed space also have a given name, rolled from their seed, and those are found through an index of claimed space made the first time somebody searches (<see cref="Find"/>).</summary>
+/// Stars in claimed space also have a given name, unique in the galaxy (<see cref="GivenName"/>), and those are found through an index of claimed space made the first time somebody searches (<see cref="Find"/>).</summary>
 public sealed partial class Galaxy
 {
     /// <summary>A sector's side, in cubes (so 1,000 ly); and how many sectors there are each way.</summary>
@@ -48,8 +48,6 @@ public sealed partial class Galaxy
     static readonly string[] PA = { "Ker", "Vos", "Tal", "Mor", "Ish", "Cal", "Den", "Ori", "Sab", "Hel", "Nar", "Umb", "Ast", "Bel", "Cor", "Dra", "Esk", "Fal", "Gal", "Hal", "Ith", "Jor", "Kael", "Lor", "Mir", "Nev", "Ost", "Pel", "Quel", "Rav", "Sel", "Tor", "Ul", "Var", "Wyr", "Zar" };
     static readonly string[] PB = { "a", "o", "i", "u", "ae", "e", "ei", "ou" };
     static readonly string[] PC = { "rin", "dax", "meth", "lune", "sk", "thane", "vex", "ros", "quay", "nith", "mar", "dun", "vel", "kesh", "lor", "phis", "tor", "ven", "gard", "sil", "wen", "mund", "rath", "zon", "bel", "cairn", "dell", "fell", "holm", "more", "nyx", "pell", "rook", "stead", "tarn", "wick" };
-    /// <summary>A given name for a star in claimed space, from its seed.</summary>
-    public static string ProperName(ulong seed) { var r = new Rng(Rng.Hash(seed, "name")); return r.Pick(PA) + r.Pick(PB) + r.Pick(PC); }
 
     /// <summary>The claimed-space cubes, made on first use: given names, lowercased, to the ids of the stars that bear them.</summary>
     Dictionary<string, List<string>>? _names; readonly object _nameLock = new();
@@ -73,8 +71,8 @@ public sealed partial class Galaxy
             Add(Home); Add(Next); return _names = d;
         }
     }
-    /// <summary>Makes the index of given names now, if it is not made yet: about half a second, so a client does it on a worker when a game starts rather than on the first search.</summary>
-    public void WarmNames() => NameIndex();
+    /// <summary>Numbers claimed space and makes the index of given names now, if not done yet: most of a second, so a client does it on a worker when a game starts rather than on the first search.</summary>
+    public void WarmNames() { Ranks(); NameIndex(); }
     /// <summary>Stars whose name, catalogue name or id is the text, or (for given names) starts with it: nearest to a place first, at most so many. Finds any star in the galaxy by its catalogue name or id, and any in claimed space by its given name.</summary>
     public List<Star> Find(string text, D3 near, int most = 20)
     {

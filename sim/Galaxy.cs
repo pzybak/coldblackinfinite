@@ -94,7 +94,7 @@ public sealed partial class Galaxy
         var r = new Rng(Rng.Hash(Seed, (ulong)Key(x, y, z), (ulong)k + 1)); var at = new D3((x + r.Unit()) * Cell, (y + r.Unit()) * Cell, (z + r.Unit()) * Cell);
         if ((at - D3.Zero).Length < MinSep || Next != null && (at - Next.Ly).Length < MinSep || (at - Centre).LengthSq < ColdBlack.Sim.Hole.Clear * ColdBlack.Sim.Hole.Clear) return null;   /* nothing made on top of the black hole at the middle */
         var id = IdOf(x, y, z, k); var seed = SystemSeed(World, id); Shape(at, out double arm, out double core); var kind = StarKind.Roll(ref r, arm, core); var claim = ClaimAt(at); var cat = CatalogName(x, y, z, k);
-        return new(id, claim.IsWild ? cat : ProperName(seed), at, seed) { Kind = kind, Claim = claim, Catalog = cat };
+        return new(id, claim.IsWild ? cat : GivenName(x, y, z, k), at, seed) { Kind = kind, Claim = claim, Catalog = cat };
     }
     /// <summary>Every star in a cube, made once and kept (the cache is let go of past a few hundred thousand cubes; a cube made again is the same).</summary>
     public Star[] InCell(int x, int y, int z)

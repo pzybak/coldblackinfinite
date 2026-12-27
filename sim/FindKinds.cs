@@ -34,26 +34,28 @@ public partial class World
     /// <summary>What can be short aboard a ship in trouble: fuel, air, a part from her hold (with the item), or her drive gone so only taking her crew off will do.</summary>
     static readonly string[] Parts = { "machine", "patch", "cable", "sealant" };
 
-    /// <summary>Names a find and sets what it holds, from its own dice.</summary>
+    /// <summary>Whether a find in the system being worked on already bears the name.</summary>
+    bool FindNamed(string name) => Finds.Any(f => f.Site.Name == name && SysOf(f.Id) == Sys.Id);
+    /// <summary>Names a find and sets what it holds, from its own dice: after its system, unique there among its sites and finds, so unique in the galaxy.</summary>
     void Dress(Find f, ref Rng r)
     {
-        var x = f.Site; string lost = r.Pick(Naming.Lost), word = StarSystem.Word(ref r); var law = Sys.Sites.Where(y => y.Def == "station" && y.Faction != "" && Civ.Of(y.Faction).Lawful).ToList();
+        var x = f.Site; string lost = r.Pick(Naming.Lost); StarSystem.Word(ref r); var law = Sys.Sites.Where(y => y.Def == "station" && y.Faction != "" && Civ.Of(y.Faction).Lawful).ToList();
         if (f.Kind == "beacon" && !Sys.Sites.Any(y => y.Def == "station") && r.Chance(35)) { f.Kind = "wreck"; f.Old = true; }   /* out where nobody passes, a call can go unanswered too long */
         switch (f.Kind)
         {
             case "beacon":
                 {
-                    f.Faction = law.Count > 0 ? r.Pick(law).Faction : ""; int roll = (int)r.Int(0, 99); string name = r.Pick(SosNames); x.Name = $"Distress: {name}"; x.Type = "Distress beacon"; x.Def = "beacon"; f.Ship = name;
+                    f.Faction = law.Count > 0 ? r.Pick(law).Faction : ""; int roll = (int)r.Int(0, 99); string name = r.Pick(SosNames); x.Name = Sys.Fresh($"Distress: {name}, {Sys.Name}", f.Id, FindNamed); x.Type = "Distress beacon"; x.Def = "beacon"; f.Ship = name;
                     if (roll < 40) { f.Need = "fuel"; f.Qty = (int)r.Int(15, 35); f.Pay = 220 + f.Qty * FuelPrice * 3; }
                     else if (roll < 58) { f.Need = "air"; f.Qty = (int)r.Int(6, 15) * 10; f.Pay = 250 + f.Qty * 3; }
                     else if (roll < 85) { f.Need = r.Pick(Parts); f.Qty = (int)r.Int(1, f.Need == "machine" ? 2 : 3); f.Pay = 200 + Items.Get(f.Need).Price * f.Qty * 2; }
                     else { f.Need = "evac"; f.Qty = (int)r.Int(2, 4); f.Pay = 350 + f.Qty * 150; }
                     break;
                 }
-            case "wreck": x.Name = f.Old ? $"Old beacon: {lost}" : $"Derelict: {lost}"; x.Type = f.Old ? "Old distress beacon" : "Drifting wreck"; x.Def = "wreck"; break;
-            case "pod": x.Name = $"Cargo pod {word}-{r.Int(10, 99)}"; x.Type = "Cargo pod"; x.Def = "pod"; break;
-            case "seam": x.Name = $"Rich seam {word}-{r.Int(10, 99)}"; x.Type = FindSeam; x.Def = "field"; break;
-            default: f.Kind = "cache"; x.Name = $"Lost probe {r.Pick(Probes)} {r.Int(2, 19)}"; x.Type = "Data cache"; x.Def = "cache"; break;
+            case "wreck": x.Name = Sys.Wreck(f.Old ? "Old beacon" : "Derelict", Array.IndexOf(Naming.Lost, lost), f.Id, FindNamed); x.Type = f.Old ? "Old distress beacon" : "Drifting wreck"; x.Def = "wreck"; break;
+            case "pod": x.Name = Sys.Numbered($"Cargo pod {Sys.Name}", r.Int(10, 99), f.Id, FindNamed); x.Type = "Cargo pod"; x.Def = "pod"; break;
+            case "seam": x.Name = Sys.Numbered($"Rich seam {Sys.Name}", r.Int(10, 99), f.Id, FindNamed); x.Type = FindSeam; x.Def = "field"; break;
+            default: f.Kind = "cache"; x.Name = Sys.Fresh($"Lost probe {r.Pick(Probes)} {r.Int(2, 19)}, {Sys.Name}", f.Id, FindNamed); x.Type = "Data cache"; x.Def = "cache"; break;
         }
     }
     /// <summary>What lies at a find once it is placed: the ship in distress, a pod's crates (some contraband here, some with an owner's mark), a probe's core.</summary>

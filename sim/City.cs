@@ -62,12 +62,12 @@ public partial class StarSystem
         }
     }
     /// <summary>Founds a city of so many people on a body, as city k of its system, if there is somewhere for it: the city, its port's site, and the ground levelled under the port.
-    /// Named in a power's manner (<see cref="Naming.City"/>), or with the old neutral syllables for none.</summary>
+    /// Named after its system and then a word in a power's manner (<see cref="Naming.City"/>), or in the old neutral syllables for none.</summary>
     static City? Found(StarSystem s, Body b, double pop, int k, string faction, string? culture, ref Rng r)
     {
         var land = b.Land; double reach = 700 * DMath.Pow(pop / 1e4, 0.38); if (Spot(s, b, land, reach, ref r) is not var (c, zax, portZ)) return null;
         var city = new City { Id = s.Ref($"ct{k}"), Body = b.Id, Seed = r.Next(), C = c, Z = zax, X = c.Cross(zax), Pop = pop, Reach = reach, Sealed = !Air.Fit(b), PortZ = portZ, Land = land, G = b.SurfaceG };
-        city.Tall = Math.Clamp((25 + 45 * DMath.Log10(pop / 1e4)) * Math.Clamp(DMath.Pow(9.81 / b.SurfaceG, 0.6), 0.5, 2.2) * (city.Sealed ? 0.6 : 1), 18, 420); city.Name = culture == null ? Word(ref r) : Naming.City(culture, ref r);
+        city.Tall = Math.Clamp((25 + 45 * DMath.Log10(pop / 1e4)) * Math.Clamp(DMath.Pow(9.81 / b.SurfaceG, 0.6), 0.5, 2.2) * (city.Sealed ? 0.6 : 1), 18, 420); var word = culture == null ? Word(ref r) : Naming.City(culture, ref r); city.Name = $"{s.Name} {word}"; for (int i = 2; s.Sites.Any(x => x.Name == $"{city.Name} Port"); i++) city.Name = $"{s.Name} {word} {i}";   /* after its system, unique in the galaxy, with its founders' word */
         var port = city.Dir(City.PortX, portZ); var id = World.GroundId(b.Id, port, -zax); double hb = 0; int n = 0; foreach (var (u, v) in Ring) { hb += land.Height(city.Dir(City.PortX + u * PortFlat, portZ + v * PortFlat), 4); n++; } land.Flats.Add((Unpack(id), PortFlat, hb / n));
         land.Cities.Add(city); s.Cities.Add(city);
         s.Sites.Add(new SiteDef { Id = city.Id, Name = $"{city.Name} Port", Type = "City", Def = "station", Body = b.Id, Seed = city.Seed, Ground = id, Faction = faction, Companies = new[] { r.Pick(Companies), r.Pick(Companies), "Sunfall Power" } }); return city;

@@ -80,13 +80,14 @@ public partial class StarSystem
         for (int i = 0; i < 4; i++)
         {
             var b = order[i % order.Count]; string[] suffix = { "Exchange", "Smelter", "Gardens", "Works" };
-            s.Sites.Add(Site(ref r, s.Ref($"st{i}"), $"{Word(ref r)} {suffix[i]}", types[i], "station", b, r.Int(14, 22) / 10.0)); var st = s.Sites[^1]; st.Faction = factions[i == 0 ? 0 : owner]; st.Companies = new[] { comp[i], comp[i + 4], comp[(i + 8) % 10] };
+            string w = Word(ref r); s.Sites.Add(Site(ref r, s.Ref($"st{i}"), $"{w} {suffix[i]}", types[i], "station", b, r.Int(14, 22) / 10.0)); var st = s.Sites[^1]; st.Faction = factions[i == 0 ? 0 : owner]; st.Companies = new[] { comp[i], comp[i + 4], comp[(i + 8) % 10] };
         }
+        /* home and the first neighbour keep the stations' names they were always given (their words are kept from every other star's name, Galaxy.GivenName); the neighbour's wrecks and fields are after its star, as every other system's are, or it would share home's wrecks */
         string[] ships = { "Patient Margin", "Ninth Invoice", "Low Tithe", "Saint of Ballast", "Quiet Collateral", "Iron Remittance" };
-        for (int i = 0; i < 3; i++) { var b = i == 0 ? home : r.Pick(planets); s.Sites.Add(Site(ref r, s.Ref($"wk{i}"), $"Derelict: {ships[(i * 2 + (int)r.Int(0, 1)) % 6]}", "Derelict", "wreck", b, r.Int(24, 33) / 10.0)); }
-        for (int i = 0; i < 3; i++) { var b = i == 0 ? home : r.Pick(planets); s.Sites.Add(Site(ref r, s.Ref($"fd{i}"), $"Rock cluster {Word(ref r)}-{r.Int(10, 99)}", "Asteroids", "field", b, r.Int(36, 45) / 10.0)); }
+        for (int i = 0; i < 3; i++) { var b = i == 0 ? home : r.Pick(planets); var ship = ships[(i * 2 + (int)r.Int(0, 1)) % 6]; s.Sites.Add(Site(ref r, s.Ref($"wk{i}"), id != Galaxy.Neighbour ? $"Derelict: {ship}" : s.Wreck("Derelict", Array.IndexOf(Naming.Lost, ship)), "Derelict", "wreck", b, r.Int(24, 33) / 10.0)); }
+        for (int i = 0; i < 3; i++) { var b = i == 0 ? home : r.Pick(planets); string w = Word(ref r); s.Sites.Add(Site(ref r, s.Ref($"fd{i}"), s.Numbered($"Rock cluster {(id != Galaxy.Neighbour ? w : s.Name)}", r.Int(10, 99)), "Asteroids", "field", b, r.Int(36, 45) / 10.0)); }
         // the Warren has a roll of its own, so systems made before there was one keep everything else where it was
-        { var q = new Rng(Rng.Hash(seed, "warren")); var b = order[^1]; var st = Site(ref q, s.Ref("st4"), $"{Word(ref q)} Warren", "Habitat", "station", b, q.Int(14, 22) / 10.0); double gap = Math.Abs((st.Sma - s.Sites.Where(x => x.Body == b.Id).Select(x => x.Sma).DefaultIfEmpty(0).MinBy(x => Math.Abs(x - st.Sma))) / b.R); if (gap < 0.02) st.Sma += b.R * 0.05; st.Faction = factions[2]; st.Companies = new[] { comp[3], comp[6], comp[9] }; s.Sites.Insert(4, st); }
+        { var q = new Rng(Rng.Hash(seed, "warren")); var b = order[^1]; string ww = Word(ref q); var st = Site(ref q, s.Ref("st4"), $"{ww} Warren", "Habitat", "station", b, q.Int(14, 22) / 10.0); double gap = Math.Abs((st.Sma - s.Sites.Where(x => x.Body == b.Id).Select(x => x.Sma).DefaultIfEmpty(0).MinBy(x => Math.Abs(x - st.Sma))) / b.R); if (gap < 0.02) st.Sma += b.R * 0.05; st.Faction = factions[2]; st.Companies = new[] { comp[3], comp[6], comp[9] }; s.Sites.Insert(4, st); }
         Air.Fill(s); Outposts(s, seed); PlaceCities(s, seed); s.Sun = KindFrom(s.Bodies[0]); return s;
     }
     public static readonly string[] Lost = { "Patient Margin", "Ninth Invoice", "Low Tithe", "Saint of Ballast", "Quiet Collateral", "Iron Remittance", "Second Mortgage", "Fair Copy", "Widow's Portion", "Net Thirty", "Honest Weight", "Cold Comfort", "Late Amendment", "Paid in Kind", "Long Division", "Small Print", "Good Faith", "Final Draft", "Kindly Remit", "Tare Weight", "Plain Tobacco", "Without Prejudice", "Salt and Iron", "Further Notice" };
@@ -94,7 +95,8 @@ public partial class StarSystem
     public SiteDef Wander(string kind, int slot, int turn, string local)
     {
         if (turn == 0 && Sites.FirstOrDefault(s => Local(s.Id) == local) is { } first) return first; var r = new Rng(Rng.Hash(Seed, $"{kind}{slot}-{turn}")); var planets = Bodies.Where(b => b.Parent == 0 && b.Kind != BodyKind.Star).ToList(); var b = r.Pick(planets); bool wreck = kind == "wk";
-        var s = Site(ref r, Ref(local), wreck ? $"Derelict: {Lost[(slot * 7 + turn * 5 + (int)r.Int(0, 2)) % Lost.Length]}" : $"Rock cluster {Word(ref r)}-{r.Int(10, 99)}", wreck ? "Derelict" : "Asteroids", wreck ? "wreck" : "field", b, (wreck ? r.Int(24, 33) : r.Int(36, 45)) / 10.0);
+        string name; if (wreck) name = Wreck("Derelict", (slot * 7 + turn * 5 + (int)r.Int(0, 2)) % Lost.Length, Ref(local)); else { Word(ref r); name = Numbered($"Rock cluster {Name}", r.Int(10, 99), Ref(local)); }   /* the old word still rolled, so nothing after it moves */
+        var s = Site(ref r, Ref(local), name, wreck ? "Derelict" : "Asteroids", wreck ? "wreck" : "field", b, (wreck ? r.Int(24, 33) : r.Int(36, 45)) / 10.0);
         for (int k = 0; k < 40 && Sites.Any(o => o.Body == b.Id && o.Id != s.Id && Math.Abs(o.Sma - s.Sma) < b.R * 0.02); k++) s.Sma += b.R * 0.023; return s;
     }
     static SiteDef Site(ref Rng r, string id, string name, string type, string def, Body b, double radii) => new() { Id = id, Name = name, Type = type, Def = def, Body = b.Id, Sma = b.R * radii, Incl = r.Int(-250, 250) / 1000.0, Lan = r.Int(0, 6283) / 1000.0, M0 = r.Int(0, 6283) / 1000.0, Seed = r.Next() };

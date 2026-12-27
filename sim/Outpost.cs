@@ -83,8 +83,8 @@ public partial class StarSystem
         string[] trade = { "Orecore Extraction", "Halden Metals" }; string[] what = { "Camp", "Diggings", "Claim", "Pit" };
         for (int k = 0; k < pick.Count; k++)
         {
-            var b = pick[k]; var id = CampSpot(b, ref r);
-            s.Sites.Add(new SiteDef { Id = s.Ref($"op{k}"), Name = $"{Word(ref r)} {r.Pick(what)}", Type = "Outpost", Def = "station", Body = b.Id, Seed = r.Next(), Ground = id, Faction = owner, Companies = new[] { trade[k % 2], "Sunfall Power" } });
+            var b = pick[k]; var id = CampSpot(b, ref r); Word(ref r);   /* the old made-up name, still rolled: a camp is named after its world */
+            s.Sites.Add(new SiteDef { Id = s.Ref($"op{k}"), Name = s.Fresh($"{b.Name} {r.Pick(what)}"), Type = "Outpost", Def = "station", Body = b.Id, Seed = r.Next(), Ground = id, Faction = owner, Companies = new[] { trade[k % 2], "Sunfall Power" } });
         }
     }
     /// <summary>Where a camp stands on a body: the flattest of 32 places tried, above any sea; the ground there is levelled for it. Its ground id (home's form).</summary>

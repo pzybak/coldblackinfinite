@@ -19,6 +19,19 @@ static class GalaxyTests
 
     public static void All(Action<string, Action> T, Action<bool, string> Is)
     {
+        T("names are unique in the galaxy: every claimed star's given name, and every station, camp, city, wreck, field and world in home, the first neighbour and the 400 charted systems nearest them (six of them whole, with camps and cities), finds and ground places included", () =>
+        {
+            var w = World.Create(7, "Tester", false); w.Stars.WarmNames(); var idx = (Dictionary<string, List<string>>)typeof(Galaxy).GetField("_names", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w.Stars)!;
+            Is(idx.All(x => x.Value.Count == 1) && idx.Count > 50000, $"stars sharing a given name: {idx.Count(x => x.Value.Count > 1)} of {idx.Count}");
+            var names = new List<(string n, string at)>(); void Add(StarSystem sy, bool ground) { foreach (var x in sy.Sites) if (ground || x.Ground == "") names.Add((x.Name, sy.Id + "/" + x.Id)); foreach (var b in sy.Bodies) names.Add((b.Name, sy.Id + "/b" + b.Id)); }
+            Add(w.Sys, true); Add(StarSystem.Of(w.Stars.Next), true);
+            foreach (var st in w.Stars.Within(w.Stars.Home.Ly, 30).Where(x => !x.Claim.IsWild && x.Id != w.Stars.Next.Id).OrderBy(x => x.Ly.Length).Take(400)) Add(StarSystem.Of(st, true), true); foreach (var st in w.Stars.Within(w.Stars.Home.Ly, 30).Where(x => !x.Claim.IsWild && x.Id != w.Stars.Next.Id).OrderBy(x => x.Ly.Length).Take(6)) Add(StarSystem.Of(st), true);   /* six whole, with their camps and cities */
+            var dw = World.Create(7, "Tester", false, true); var sh = dw.Ships[0]; sh.Dock = DockState.Free; sh.Pos = new D3(0.3, 2.2, 0.1) * StarSystem.AU; sh.Vel = sh.RefVel = D3.Zero; dw.Moved(sh); dw.Players[0].Frame = sh.Id;
+            foreach (var k in Enumerable.Repeat(new[] { "beacon", "wreck", "pod", "seam", "cache" }, 12).SelectMany(x => x)) { dw.Submit(dw.Players[0].Id, new CCheat("find " + k)); dw.Tick(); }
+            Is(dw.Finds.Count >= 30, $"finds made: {dw.Finds.Count}"); foreach (var f in dw.Finds) names.Add((f.Site.Name, f.Id));
+            foreach (var b0 in w.Sys.Bodies.Where(b => b.Landable).Take(3)) foreach (var p in w.PlacesNear(b0.Id, D3.Up, b0.R * 0.15)) names.Add((p.Name, p.Id));
+            var twice = names.GroupBy(x => x.n).Where(g => g.Select(x => x.at).Distinct().Count() > 1).ToList(); Is(twice.Count == 0, $"{names.Count} names, borne twice: {string.Join("; ", twice.Take(5).Select(g => $"{g.Key} at {string.Join(", ", g.Select(x => x.at).Distinct())}"))}");
+        });
         T("galaxy: the chart is the same every time, home in the middle and the neighbour a few light years off", () =>
         {
             for (ulong sd = 1; sd <= 40; sd++)

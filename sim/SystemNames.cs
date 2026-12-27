@@ -1,6 +1,6 @@
 namespace ColdBlack.Sim;
 
-/// <summary>Names for what is built in a generated system, in the manner of whoever built it: the Authority numbers and files its stations, the Charter names them after its companies,
+/// <summary>Names for what is built in a generated system, after the system or world it is in (unique in the galaxy), in the manner of whoever built it: the Authority numbers and files its stations, the Charter names them after its companies,
 /// the Republics after people and hard luck, the Protectorate after forts. Each culture has its own syllables, so two powers' places do not sound alike.</summary>
 public static class Naming
 {
@@ -20,24 +20,24 @@ public static class Naming
     /// <summary>The company a kind of station belongs to most naturally, if one does.</summary>
     public static string? CompanyFor(string type) => type switch { "Refinery" => "Halden Metals", "Foundry" => "Tessaract Shipworks", "Agri-ring" => "Saint Clair Biomedical", "Trade hub" => "Ansel Freight", "Habitat" => "Sunfall Power", _ => null };
 
-    /// <summary>An orbital station's name in its owner's manner.</summary>
-    public static string Station(string faction, string type, ref Rng r)
+    /// <summary>An orbital station's name in its owner's manner, after its system (place): the owner's own word is still rolled, so nothing rolled after it moves.</summary>
+    public static string Station(string faction, string type, ref Rng r, string place)
     {
-        string w = Word(faction, ref r), n = Noun(type);
+        Word(faction, ref r); string w = place, n = Noun(type);
         return faction switch
         {
             "Concord Authority" => r.Chance(50) ? $"{w} {n} {r.Int(2, 19)}" : $"{w} Registry {n}",
             "Halcyon Charter" => r.Chance(55) && CompanyFor(type) is { } c ? $"{c.Split(' ')[0]} {w} {n}" : $"{w} {n}",
             "Hollow Republics" => r.Pick(new[] { $"{w} {n}", $"Free {w}", $"{w} Cooperative", $"Union {n} {w}" }),
             "Vanguard Protectorate" => r.Pick(new[] { $"Bastion {w}", $"Picket {w}", $"Fort {w} {n}", $"{w} Garrison" }),
-            "The Drift" => r.Pick(new[] { $"{w}", $"The {w}", $"{w}'s Den" }),
+            "The Drift" => r.Pick(new[] { $"{w} Squat", $"The {w} Hulk", $"{w}'s Den" }),   /* never the bare name: the star bears it */
             _ => $"{w} {n}",
         };
     }
-    /// <summary>A camp on the ground in its owner's manner.</summary>
-    public static string Camp(string faction, ref Rng r)
+    /// <summary>A camp on the ground in its owner's manner, after the world it stands on (place).</summary>
+    public static string Camp(string faction, ref Rng r, string place)
     {
-        string w = Word(faction, ref r);
+        Word(faction, ref r); string w = place;
         return faction switch
         {
             "Concord Authority" => $"{w} Licence {r.Int(10, 99)}",
@@ -47,8 +47,8 @@ public static class Naming
             _ => $"{w} {r.Pick(new[] { "Camp", "Diggings", "Claim", "Pit" })}",
         };
     }
-    /// <summary>A lone station out at the edge of a system.</summary>
-    public static string Edge(string faction, ref Rng r) => $"{Word(faction, ref r)} {r.Pick(new[] { "Waystation", "Farpoint", "Lighthouse", "Last Stop" })}";
+    /// <summary>A lone station out at the edge of a system, after the system (place).</summary>
+    public static string Edge(string faction, ref Rng r, string place) { Word(faction, ref r); return $"{place} {r.Pick(new[] { "Waystation", "Farpoint", "Lighthouse", "Last Stop" })}"; }
     /// <summary>A city's name in its founders' manner.</summary>
     public static string City(string faction, ref Rng r) => Word(faction, ref r);
 
