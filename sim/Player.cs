@@ -136,7 +136,7 @@ public partial class World
         if (pull > (p.Boots && p.SuitOn ? 30 : 7)) { p.Swept = 0.5; p.AtTerminal = false; }  // a person can brace against a little; magnetic boots hold against an airlock, not against a whole ship
         p.Thrusting = false; var i = p.In; if (p.Dead || p.Asleep) return; if (p.Blackout > 0) { p.Blackout -= dt; i = new(); }
         if (p.Rides != "") { Drive(p, i, dt); return; }
-        var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.Heavy(room) : InStation(p); int gb = GroundBody(p.Frame); if (gb >= 0) grav = true;   /* on a body's ground, in a landed ship or out of it, there is weight everywhere */
+        var (ship, room) = RoomOf(p); bool grav = ship != null ? ship.Heavy(room) || room < 0 && ship.Dock == DockState.Docked : InStation(p);   /* past a docked ship's outer door but not yet out of her envelope is the station's dock, with its weight: without it the floor went from under the feet for a tick at the lock's sill, and the eye jumped */ int gb = GroundBody(p.Frame); if (gb >= 0) grav = true;   /* on a body's ground, in a landed ship or out of it, there is weight everywhere */
         if (gb < 0 && Site(p.Frame) is { Ground: not "" } gst) { gb = GroundOf(gst); grav = true; } double gee = gb < 0 || ship != null && room >= 0 && ship.GravityOn ? 9.81 : GroundG(gb);
         if (p.Seated)
         {

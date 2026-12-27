@@ -36,7 +36,7 @@ public partial class Ui
     void StarsFill(MapSide side)
     {
         var here = W.StarOf(W.SysHere); var ship = W.Mine(P); var id = StarSel != "" ? StarSel : ship is { JumpDest.Length: > 0 } ? ship.JumpDest : here.Id; if (W.Stars.Get(id) is not { } to) return; bool isHere = to.Id == here.Id;
-        long pt = MapCost.Start(); side.Kicker(StarHead(to.Kind)); side.Title(to.Name, 21); side.Gap(16);
+        long pt = MapCost.Start(); side.Kicker(StarHead(to.Kind)); side.Title(to.Name, 21); side.Gap(16); if (FoundAt(to.Id) is { Length: > 0 } found) side.Row("Search found", found, MapLook.AmberLight);
         side.Row("Distance", isHere ? "You are here" : $"{here.To(to):#,0.0} ly".Replace(".0 ly", " ly"));
         var facts = StarFacts(to) ?? (W.Stars.Fuelled(to), false); side.Row("Fuel sold", to.Kind.BlackHole ? "None" : facts.fuel ? "Yes" : "No");
         var pr = W.Piracy.TryGetValue(to.Id, out var x) && W.Now - x.At < World.PirateFor ? $"{x.Seen} · last {MapLook.Ago(W.Now - x.At)}" : "None"; side.Row("Pirate reports", pr == "None" && facts.choke ? "None · busy fuel stop" : pr, pr == "None" ? null : MapLook.Bad);

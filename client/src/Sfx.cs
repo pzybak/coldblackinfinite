@@ -39,7 +39,9 @@ public partial class Sfx : Node
         int b = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(b, "Behind"); AudioServer.SetBusSend(b, "World"); AudioServer.AddBusEffect(b, new AudioEffectLowPassFilter { CutoffHz = 520, Resonance = 0.5f });   // through a shut door or a bulkhead: only the low part arrives
         Guns(); Aboard = new(this);
     }
-    public void Loop(string n, float v, float pitch = 1) { if (!_loops.TryGetValue(n, out var p)) return; if (_files.ContainsKey(n)) v *= SoundBank.All[n].Vol; float db = v <= 0.001f ? -80 : Mathf.LinearToDb(v); p.VolumeDb = Mathf.Lerp(p.VolumeDb, db, 0.15f); p.PitchScale = pitch; }
+    readonly Dictionary<string, float> _lin = new();
+    /// <summary>Sets a looping sound's volume and pitch, eased in decibels from what it was. With fade (seconds) it is eased instead in plain loudness, at a steady pace, so a sound going away is heard dying over that time rather than cut short in a tenth of a second (going aboard or ashore).</summary>
+    public void Loop(string n, float v, float pitch = 1, float fade = 0) { if (!_loops.TryGetValue(n, out var p)) return; if (_files.ContainsKey(n)) v *= SoundBank.All[n].Vol; p.PitchScale = pitch; if (fade > 0) { float l = Mathf.MoveToward(_lin.GetValueOrDefault(n, Mathf.DbToLinear(p.VolumeDb)), v, (float)GetProcessDeltaTime() / fade * Mathf.Max(Mathf.Max(v, _lin.GetValueOrDefault(n)), 0.02f)); _lin[n] = l; p.VolumeDb = l <= 0.001f ? -80 : Mathf.LinearToDb(l); return; } _lin.Remove(n); float db = v <= 0.001f ? -80 : Mathf.LinearToDb(v); p.VolumeDb = Mathf.Lerp(p.VolumeDb, db, 0.15f); }
     /// <summary>The stream for a sound with its volume and pitch: a recorded take at random when there are files, else the synthesised one.</summary>
     AudioStream? Pick(string n, ref float v, ref float pitch)
     {

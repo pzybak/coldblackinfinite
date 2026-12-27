@@ -73,6 +73,8 @@ public sealed partial class Galaxy
             Add(Home); Add(Next); return _names = d;
         }
     }
+    /// <summary>Makes the index of given names now, if it is not made yet: about half a second, so a client does it on a worker when a game starts rather than on the first search.</summary>
+    public void WarmNames() => NameIndex();
     /// <summary>Stars whose name, catalogue name or id is the text, or (for given names) starts with it: nearest to a place first, at most so many. Finds any star in the galaxy by its catalogue name or id, and any in claimed space by its given name.</summary>
     public List<Star> Find(string text, D3 near, int most = 20)
     {

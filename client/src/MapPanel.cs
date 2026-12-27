@@ -55,7 +55,7 @@ public partial class Ui
     public string MapSig()
     {
         var sh = W.Mine(P); var lv = MapS.Shown; string common = $"{lv}|{Sel}|{Good}|{Tracking}|{sh?.Target}|{P.Seated}|{string.Join(",", MapMarks.Hide)}";
-        if (lv == 4) return common + StarsSig(); if (lv == 1) return common + DeckSig();
+        if (lv == 4) return common + StarsSig() + FoundAt(StarSel); if (lv == 1) return common + DeckSig();
         return common + MapS.Orbit.Focus?.Id + "|" + (int)(W.Now / 60) + "|" + P.Jobs.Count + "|" + string.Join(",", W.Prices.Select(p => (int)(p.Value.At / 60))) + "|" + W.Charted.Count;
     }
     /// <summary>Fills the panel for the level shown.</summary>

@@ -16,6 +16,15 @@ static class AbroadTests
         static World Debug() { var w = World.Create(7, "Tester", false, true); Quiet(w); return w; }
         static void Do(World w, string c) { w.Submit(w.Players[0].Id, new CCheat(c)); w.Tick(); }
         static string Name(World w, string id) => w.Site(id)!.Name;
+        T("contracts say where a place is: the world a wreck orbits and its system, a moon's planet, a camp's world, and a station in another system by its own star", () =>
+        {
+            var w = New(); var wk = w.Sys.Sites.First(x => x.Def == "wreck" && !World.IsFind(x.Id)); var star = w.StarOf(w.SysHere).Name; var at = w.WhereIs(wk.Id);
+            Is(at == (w.Sys.Bodies[wk.Body].Parent < 0 ? $"orbiting the star · {star} system" : $"orbiting {w.Sys.Bodies[wk.Body].Name} · {star} system"), "a wreck: " + at);
+            var moon = w.Sys.Bodies.First(b => b.Parent > 0); Is(w.WhereIs(w.Sys.Ref(moon)) == $"moon of {w.Sys.Bodies[moon.Parent].Name} · {star} system", "a moon: " + w.WhereIs(w.Sys.Ref(moon)));
+            if (w.Sys.Sites.FirstOrDefault(x => x.Ground != "") is { } camp) Is(w.WhereIs(camp.Id).StartsWith("on " + w.Sys.Bodies[camp.Body].Name), "on the ground: " + w.WhereIs(camp.Id));
+            var far = w.Stars.Within(w.Stars.Home.Ly, 25).First(x => x.Id != w.SysHere && !x.Claim.IsWild); var fs = w.Chart(far.Id)!.Sites.First(x => x.Def == "station"); Is(w.WhereIs(fs.Id).EndsWith($"· {far.Name} system"), "another system: " + w.WhereIs(fs.Id));
+            Is(w.WhereIs("") == "", "nowhere names nothing");
+        });
         T("abroad: boards in orbit and on the ground (city ports, camps) keep jobs to the next star beside their own, priced for the jumps, with time for them, and the ordinary board unchanged", () =>
         {
             var w = New(); Quiet(w); Run(w, 61); int far = 0, ground = 0;

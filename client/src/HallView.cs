@@ -4,7 +4,7 @@ namespace ColdBlack.Client;
 /// <summary>A station with its own halls: the rooms are models; this gives them light, living boards, signs, doors that open by themselves and cameras that watch. Rooms are numbered as in the layout, with the bays after them.</summary>
 public abstract partial class HallView : StationView
 {
-    protected const float Pi = Mathf.Pi; protected Node3D[] _room = null!; protected bool[] _seen = null!; ReflectionProbe[] _probe = null!; int[] _settle = null!;
+    protected const float Pi = Mathf.Pi; protected Node3D[] _room = null!; protected bool[] _seen = null!; ReflectionProbe[] _probe = null!; int _warm;
     protected readonly List<(Live l, int room)> _screens = new(); protected readonly List<(Node3D head, MeshInstance3D led, Vector3 fwd, int room)> _cams = new();
     protected readonly List<(Node3D l, Node3D r, Vector3 at, int a, int b, float w)> _doors = new(); readonly List<float> _open = new(); float _tick; protected int _turn; protected string _who = "";
 
@@ -22,11 +22,11 @@ public abstract partial class HallView : StationView
     protected virtual void Live_(float dt, Player p, bool near, Vector3 eye) { }
     protected override void Interior()
     {
-        int n = Rooms.Length; _room = new Node3D[n]; _seen = new bool[n]; _probe = new ReflectionProbe[n]; _settle = new int[n]; for (int i = 0; i < n; i++) { _in.AddChild(_room[i] = new Node3D()); Models.Make(Rooms[i], _room[i]); _seen[i] = true; }
+        int n = Rooms.Length; _room = new Node3D[n]; _seen = new bool[n]; _probe = new ReflectionProbe[n]; for (int i = 0; i < n; i++) { _in.AddChild(_room[i] = new Node3D()); Models.Make(Rooms[i], _room[i]); _seen[i] = true; }
         Furnish();
         for (int i = 0; i < n; i++)
         {
-            var b = D.Rooms[i].Box; var (tint, e, at) = Bounce(i); var c = b.Center.V(); var p = new ReflectionProbe { Position = c, Size = b.Size.V() + new Vector3(0.5f, 0.3f, 0.5f), OriginOffset = at - c, Interior = true, BoxProjection = true, UpdateMode = ReflectionProbe.UpdateModeEnum.Once, AmbientMode = ReflectionProbe.AmbientModeEnum.Color, AmbientColor = new(tint), AmbientColorEnergy = e, MaxDistance = 60 }; Reflect(i, p); _room[i].AddChild(p); _probe[i] = p;
+            var b = D.Rooms[i].Box; foreach (var d in D.Doors) if (d.A == i || d.B == i) b = new(new(Math.Min(b.Min.X, d.Box.Min.X), Math.Min(b.Min.Y, d.Box.Min.Y), Math.Min(b.Min.Z, d.Box.Min.Z)), new(Math.Max(b.Max.X, d.Box.Max.X), Math.Max(b.Max.Y, d.Box.Max.Y), Math.Max(b.Max.Z, d.Box.Max.Z)));   /* over the sill of each of its doors, so no strip of floor between two rooms is left out of both */ var (tint, e, at) = Bounce(i); var c = b.Center.V(); var p = new ReflectionProbe { Position = c, Size = b.Size.V() + new Vector3(0.5f, 0.3f, 0.5f), OriginOffset = at - c, Interior = true, BoxProjection = true, UpdateMode = ReflectionProbe.UpdateModeEnum.Once, AmbientMode = ReflectionProbe.AmbientModeEnum.Color, AmbientColor = new(tint), AmbientColorEnergy = e, MaxDistance = 60 }; Reflect(i, p); _in.AddChild(p); _probe[i] = p;   /* not in the room: a probe hidden with its room let its light go, and caught it again a few frames after the room came into view */
         }
     }
     readonly List<int> _idx = new();
@@ -46,11 +46,13 @@ public abstract partial class HallView : StationView
     {
         int n = _room.Length, at = D.RoomAt(new(e.X, e.Y, e.Z)); var see = new bool[n]; if (at >= 0 && at < n) see[at] = true; See(e, at, see);
         for (int i = 0; i < _doors.Count; i++) if (_open[i] > 0.001f) { var d = _doors[i]; if (d.a < 0 || d.b < 0 || d.a >= n || d.b >= n) continue; if (see[d.a]) see[d.b] = true; else if (at == d.b) see[d.a] = true; }
-        for (int i = 0; i < n; i++) { if (_seen[i] != see[i]) { _seen[i] = see[i]; _room[i].Visible = see[i]; } if (see[i] && _settle[i] < 3 && ++_settle[i] == 3) _probe[i].OriginOffset += new Vector3(0, 0.001f, 0); }
+        foreach (var d in D.Doors) if (d.A >= 0 && d.B >= 0 && d.A < n && d.B < n && (at == d.A || at == d.B) && d.Box.Grow(4).Has(new(e.X, e.Y, e.Z))) see[d.A] = see[d.B] = true;   /* the room beyond a door is drawn, lit, before one gets to it, not as it opens */
+        if (_warm < 4) { if (++_warm == 3) foreach (var pr in _probe) pr.OriginOffset += new Vector3(0, 0.001f, 0); Array.Fill(see, true); }   /* the first frames inside: every room drawn while the probes take their light, once, so none of them takes it again in view */
+        for (int i = 0; i < n; i++) if (_seen[i] != see[i]) { _seen[i] = see[i]; _room[i].Visible = see[i]; }
     }
     protected override void Busy(float dt, Player p, bool near)
     {
-        if (!_in.Visible) return; _who = p.Name; var eye = Eye_; Look(eye);
+        if (!_in.Visible) { _warm = 0; return; } _who = p.Name; var eye = Eye_; Look(eye);
         for (int i = 0; i < _doors.Count; i++) { var d = eye - new Vector3(0, 1.6f, 0) - _doors[i].at; float want = Held(_idx[i]) ?? (near && Mathf.Abs(d.Y) < 1.5f && new Vector2(d.X, d.Z).Length() < 2.9f ? 1 : 0), o = Mathf.MoveToward(_open[i], want, dt * 2.6f); if (o != _open[i]) { if (_open[i] == 0) Sound?.Invoke("door", 0.5f); _open[i] = o; Leaves(i, Mathf.SmoothStep(0, 1, o)); } }
         // every camera in the room turns to follow whoever is in it, as far as its arm allows
         if (near) foreach (var (head, led, fwd, room) in _cams) if (_seen[room])
