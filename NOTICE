@@ -2,6 +2,7 @@ coldblackinfinite
 Copyright 2026 the coldblackinfinite authors
 
 Materials in client/textures are scans from ambientCG, released under CC0 1.0 (see client/textures/CREDITS.txt).
+The people (client/models/fig_*.glb and client/textures/fig_*) are built on bodies, skins, eyes and hair from the MakeHuman system assets, released under CC0 1.0, prepared with the MPFB add-on for Blender (a tool only; none of it is in the game).
 Typefaces in client/fonts are under the SIL Open Font License 1.1; their licence texts are beside them.
 Network transport: LiteNetLib, MIT licence.
 Portable maths (sim/DMath*.cs): ported from musl libc (MIT) and fdlibm (Sun Microsystems, permissive); see licences/musl-fdlibm.txt.

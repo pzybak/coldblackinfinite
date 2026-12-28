@@ -5,7 +5,7 @@ obj/
 *.import
 !client/textures/*.import
 art/.cache/
-art/__pycache__/
+__pycache__/
 saves/
 server-data/
 dist/

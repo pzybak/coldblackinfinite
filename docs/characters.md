@@ -1,6 +1,6 @@
 # People: looks, customization and crowds
 
-A plan (28 December 2026), not built. The user's call: the MakeHuman-based bodies are a big step up, the outfits must read as hard science fiction (working gear, not uniforms), players must be able to tell one another apart, and stations and cities need many more kinds of people.
+A plan (28 December 2026), being built. The user's call: the MakeHuman-based bodies are a big step up, the outfits must read as hard science fiction (working gear, not uniforms), players must be able to tell one another apart, and stations and cities need many more kinds of people.
 
 One parts kit serves all three. A player picks parts by hand, a station's staff have theirs chosen by trade, and a city's people get theirs from a hash of who they are.
 
@@ -9,8 +9,8 @@ One parts kit serves all three. A player picks parts by hand, a station's staff 
 | Choice | From |
 | --- | --- |
 | Body | build, height, age, two base shapes |
-| Face | a set of heads, then skin tone, eyes, brows, marks |
-| Hair | style and colour, or none; beards |
+| Head | a set of semi-finished heads, then skin tone, eyes, brows, marks |
+| Hair | separate from the head: style and colour, or none; beards |
 | Undersuit, legs, top layer, boots | the kit |
 | Hard parts | shoulders, chest, forearms, shins, back |
 | Head gear | visor, eyepiece, mask, hood, cap, helmet |
@@ -56,14 +56,18 @@ Folds and seams go into textures. Clothes hide the body under them, so what is c
 
 ## Order of work
 
-1. One player figure and suit, with a skeleton, walking, sitting and working in the game in place of `crew_plain` and `crew_suit`. This proves the cost and the movement before anything is multiplied.
+1. **Built 28 December, unplayed.** One player figure and suit, with a skeleton, walking, sitting and working in the game (`art/figures`, `client/src/Figure.cs`, `client/shaders/figure.gdshader`). About 40,000 triangles and 8 draw calls each against 130,000 and up to 53 before; with 40 people in view a frame takes the same GPU time as with the old bodies (25.6 against 26.8 ms at 1600x900 on the desktop card), with a third fewer draw calls. Not measured on a Steam Deck. The head, eyes and hair are parts of their own, ready to be swapped. Still to come: fingers that close round what is held, and a middle level of detail.
 2. `Look`: the simulation, the save, the network, and a look from the id for everybody.
 3. Mockups of the character and suit menus, then the menus.
 4. Station staff rebuilt from the kit.
 5. City crowds.
 
-## Open
+## Decided (28 December 2026)
 
-- Whether a look is free to change at any time, or clothes are things one buys.
-- How far faces go: a set of finished heads to pick from (simple, always looks right), or sliders as well.
-- Whether some parts are earned (a guild's cloak, a syndicate's colours).
+- **All sixteen designs are approved** (space suit, player, dock worker, medic, broker, security, and city people A to J).
+- **Changing a look** is free when a character is made and later at a locker aboard the ship. A few special pieces are earned.
+- **Faces are semi-finished heads** to pick from. Hair and accessories are separate parts, chosen on their own.
+
+## To fix on the city people before they go in
+
+Seen from behind (28 December): the undersuit shows through at the belt, elbows or hem of City B, E, G and H, and the goggles of F and I float above the hair. City A was fixed the same day (`sling`, `tuck` in `art/figures`).
