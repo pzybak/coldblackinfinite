@@ -90,6 +90,7 @@ for hi,(m,kind,tg) in enumerate([] if "hands" in sys.argv else HEADS):
     V={}
     for k,(age,fat) in dict(old=(OLD,0),fat=(YOUNG,.42),base=(YOUNG,0)).items(): P,X,J=make(m,age,fat,tg,hi==0 and k=="base"); V[k]=(X,J)
     X,J=V["base"]; e=X["eyes"].mean(0); place=lambda x,j:(x-j["neck_01"])@FLIP.T+NK; SH={k:{n:place(x,j) for n,x in v.items()} for k,(v,j) in V.items()}; beard,scalp=marks(X["skin"],e,J)
+    k=np.clip((SH["base"]["skin"][:,2]-1.5)/.045,0,1)[:,None]; SH["fat"]["skin"]=SH["base"]["skin"]+(SH["fat"]["skin"]-SH["base"]["skin"])*k*k*(3-2*k)   # a heavy neck stays as it was under the collar, or it comes through the back of it
     geo={n:(polys(P[n]),uvs(P[n])) for n in P}; hairs=[(n,geo[n],SH["base"][n],image(P[n]).filepath) for n in P if n.startswith("hair")]; imgs={n:image(P[n]) for n in P if n!="skin"}
     if hi==0:
         for i in range(3): save(load(imgs[f"brows{i}"],size=256),f"brows{i}.png")

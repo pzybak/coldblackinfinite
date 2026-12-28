@@ -11,6 +11,10 @@ uniform float stubble = 0.0;
 uniform float scalp = 0.0;
 uniform bool head = true;
 
+/* how far the scalp is drawn in under hair or a hat, in metres: they were shaped on the first head, and others come through at the back */
+uniform float tuck = 0.0;
+void vertex() { if (head) VERTEX -= NORMAL * tuck * smoothstep(0.25, 0.9, COLOR.b); }
+
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void fragment() {
 	vec3 y = texture(young, UV).rgb; vec3 c = y;

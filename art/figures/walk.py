@@ -48,7 +48,9 @@ def load(f):
     for o in [o for o in bpy.data.objects if o not in was]:
         if o.type=="ARMATURE" and rig is None: rig=o
         if o.type!="MESH" or not o.parent: continue
-        if o.data.shape_keys: o.shape_key_clear()
+        if o.data.shape_keys:
+            K=o.data.shape_keys.key_blocks; on=[k for k in (f"on{head}",f"hair{6 if hair is None else hair}") if k in K]; on=[v.co+sum((K[k].data[i].co-v.co for k in on),Vector()) for i,v in enumerate(o.data.vertices)] if on else None; o.shape_key_clear()   # hair and goggles as they lie on this head
+            if on: [setattr(v,"co",c) for v,c in zip(o.data.vertices,on)]
         r[o.name.split(".")[0]]=o
     return r
 from mathutils import Matrix
@@ -83,7 +85,13 @@ def cloth(f,part,kind,fitted=False):
     if fitted: o.data.transform(o.matrix_world.inverted()@fit@o.matrix_world)
     o.data.materials.clear(); o.data.materials.append(mat(f,"cloth",f"wr_{f}_col.jpg")); light(o,part,f,SIZE[kind])
 cloth(top,"wk_top","top"); cloth(legs,"wk_legs","legs"); cloth(boots,"wk_shoe","boots")
-r=load(f"head{head}"); o=r["skin"]; o.data.materials.clear(); o.data.materials.append(mat("skin","skin",f"skin_{H['skin']}_young.jpg",.214)); light(o,"wk_skin","head",SIZE["head"])
+r=load(f"head{head}"); o=r["skin"]; o.data.materials.clear(); o.data.materials.append(mat("skin","skin",f"skin_{H['skin']}_young.jpg",.214)); 
+if hair is not None:   # the scalp drawn in under the hair, as skin.gdshader does it
+    ca=o.data.color_attributes[0]; at=[0.]*len(o.data.vertices)
+    for l in o.data.loops: at[l.vertex_index]=(ca.data[l.index] if ca.domain=="CORNER" else ca.data[l.vertex_index]).color[2]
+    NN=[v.normal.copy() for v in o.data.vertices]
+    for v,n_,a in zip(o.data.vertices,NN,at): k=max(0,min(1,(a-.25)/.65)); v.co-=n_*.014*k*k*(3-2*k)
+light(o,"wk_skin","head",SIZE["head"])
 if "eyes" in r: e=r["eyes"]; alpha(e,"eyes0.png"); e.data.materials.clear(); e.data.materials.append(mat("eyes","skin","eyes0.png",.3)); highs.append(e)
 if "brows1" in r: e=r["brows1"]; alpha(e,"brows1.png",.35); e.data.materials.clear(); e.data.materials.append(mat("brows","flat",mean=.1)); highs.append(e)
 r=load("hands"); o=r["skin"]; o.data.materials.clear(); o.data.materials.append(mat("hands","skin","hands.jpg",.214)); light(o,"wk_skin","hands",SIZE["hands"])

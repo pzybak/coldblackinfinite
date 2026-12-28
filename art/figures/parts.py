@@ -46,7 +46,10 @@ def take(f,want,base=None):
         if k=="base" and base:
             if base=="up": waist=dyed("waist",DARK,.05,.7,.85,dirt=.3); waist["own"]=2; around(On(o),(0,0,z-.012),UP,[(-.034,.002),(-.028,.011),(.026,.011),(.03,.002)],waist,.004,ease=6)["part"]="top"   # a band over the join with the trousers
             bm=bmesh.new(); bm.from_mesh(o.data); bmesh.ops.bisect_plane(bm,geom=[*bm.verts,*bm.edges,*bm.faces],plane_co=(0,0,z-(.022 if base=="up" else .029)),plane_no=(0,0,1)); bm.to_mesh(o.data); bm.free()   # a clean line, not the edges of whole triangles
-            cutout(o,(lambda c:c.z<z-.022 and not sleeve(c)) if base=="up" else (lambda c:c.z>z-.029 or sleeve(c))); continue
+            if base!="up":   # the trousers go on up behind the top, drawn in a little, so that no light shows between them
+                nn=[(v,v.normal.copy()) for v in o.data.vertices if v.co.z>z-.029+1e-5]
+                for v,n_ in nn: v.co-=Vector((n_.x,n_.y,0))*.007
+            cutout(o,(lambda c:c.z<z-.022 and not sleeve(c)) if base=="up" else (lambda c:c.z>z+.02 or sleeve(c))); continue
         if k not in want: o.hide_render=True
     return f
 V1=dict(v0=1,vs1=-1); CIV=(GREY,GREY,GREY,GREY)
