@@ -1,4 +1,5 @@
 """Makes a figure light enough for the game. usage: blender -b -P light.py -- FIGURE.blend OUTDIR NAME [triangles] [texture size]
+With PIECE=1 in the environment it makes one piece of clothing (parts.py): no head and no rough body, and a mask of what can be dyed.
 What nobody can see is dropped, whatever lies flat on the cloth (seams, webbing, labels, bolts) is baked into textures, the rest is thinned out and bound to a small skeleton.
 The clothes are one mesh with one material; the head and hands, the eyes and the hair stay meshes of their own, so that heads and hair can be changed for others. A rough body of about a thousand triangles casts the shadows and stands in far off.
 Every bone's rest turn is none at all, so the game only has to say where a limb points. The figure stands on y = 0 and looks along -z."""
@@ -6,11 +7,11 @@ import bpy,bmesh,sys,os,math,time,random
 import numpy as np
 from mathutils import Vector,Matrix
 from mathutils.bvhtree import BVHTree
-src,out,name,*r=sys.argv[sys.argv.index("--")+1:]; TRIS=int(r[0]) if r else 26000; SIZE=int(r[1]) if len(r)>1 else 2048; EYE=1.65; t0=time.time(); random.seed(1)
+src,out,name,*r=sys.argv[sys.argv.index("--")+1:]; TRIS=int(r[0]) if r else 26000; SIZE=int(r[1]) if len(r)>1 else 2048; SUIT=bool(os.environ.get("SUIT")); PIECE=bool(os.environ.get("PIECE")); EYE=1.65; t0=time.time(); random.seed(1)
 def say(*a): print("LIGHT",round(time.time()-t0,1),*a,flush=True)
 bpy.ops.wm.open_mainfile(filepath=src); sc=bpy.context.scene; dg=bpy.context.evaluated_depsgraph_get(); rig=next(o for o in bpy.data.objects if o.type=="ARMATURE"); col=bpy.data.objects["col"]
 keep=[o for o in bpy.data.objects if o.type=="MESH" and not o.hide_render and not o.name.startswith("fl")]; own=[o for o in keep if o.name.startswith("Human")]; worn=[o for o in keep if o not in own]
-J={b.name:rig.matrix_world@b.head for b in rig.pose.bones}; eyes=next(o for o in own if "high-poly" in o.name).evaluated_get(dg); ez=np.mean([(eyes.matrix_world@v.co).z for v in eyes.data.vertices]); K=EYE/ez; TURN=Matrix.Scale(K,4)@Matrix.Rotation(math.pi,4,"Z"); say("eyes at",round(ez,3),"scale",round(K,4))
+J={b.name:rig.matrix_world@b.head for b in rig.pose.bones}; eyes=next(o for o in bpy.data.objects if "high-poly" in o.name).evaluated_get(dg); ez=np.mean([(eyes.matrix_world@v.co).z for v in eyes.data.vertices]); K=EYE/ez; TURN=Matrix.Scale(K,4)@Matrix.Rotation(math.pi,4,"Z"); say("eyes at",round(ez,3),"scale",round(K,4))
 # ---- the bones, and who follows which
 BONES=[("hips",None,"pelvis"),("spine","hips","spine_01"),("chest","spine","spine_03"),("neck","chest","neck_01"),("head","neck","head")]+[x for s in "lr" for x in ((f"arm_{s}","chest",f"upperarm_{s}"),(f"fore_{s}",f"arm_{s}",f"lowerarm_{s}"),(f"hand_{s}",f"fore_{s}",f"hand_{s}"),(f"thigh_{s}","hips",f"thigh_{s}"),(f"shin_{s}",f"thigh_{s}",f"calf_{s}"),(f"foot_{s}",f"shin_{s}",f"foot_{s}"))]
 def bone(g):
@@ -31,6 +32,7 @@ def weigh(p):
     a,b,c=tris[h[2]]; q=h[0]; A,B,C=CV[a],CV[b],CV[c]; n=(B-A).cross(C-A); d=max(n.dot(n),1e-12); u=max(0,(C-B).cross(q-B).dot(n)/d); v=max(0,(A-C).cross(q-C).dot(n)/d); w=max(0,1-u-v); return u*W[a]+v*W[b]+w*W[c]
 SOFT=("coverall","jacket","coat","cloak","quilt","glove","collar","scarf","belt","strap","band","patch","tube","boot")
 def bake_only(o):
+    if name.startswith(("wr_gear","wr_neck")): return False   # there is no cloth of its own under it to bake a strap into
     k=o.name.split(".")[0]; m=o.data.materials[0].name.split(".")[0] if o.data.materials else ""; d=max(o.dimensions)
     return k in("strap","band","bolt","stripe") or m in("white","label") or d<.03 or "seam" in m
 def world(o,sub=None):
@@ -136,11 +138,14 @@ def emit(which):
             if i.links: l.new(i.links[0].from_socket,e.inputs[0])
             else: v=i.default_value; e.inputs[0].default_value=tuple(v) if hasattr(v,"__len__") else (v,v,v,1)
         elif which=="hit": e.inputs[0].default_value=(1,1,1,1)
-        elif which=="mask": v=1. if m.name.split(".")[0] in("orgc","band") else 0.; e.inputs[0].default_value=(v,v,v,1)
+        elif which=="mask": k=int(m.get("own",0)); v=1. if m.name.split(".")[0] in("orgc","band") else 0.; e.inputs[0].default_value=(k==1,k==2,0,1) if PIECE else (v,v,v,1)
+        elif which in("id1","id2"): e.inputs[0].default_value=dict(id1=dict(beta=(1,0,0,1),cer=(0,1,0,1),orgc=(0,0,1,1)),id2=dict(orgp=(1,0,0,1),lampg=(0,1,0,1)))[which].get(m.name.split(".")[0],(0,0,0,1))
+        elif which=="at":
+            q=n.get("bkp") or n.new("ShaderNodeNewGeometry"); q.name="bkp"; a=n.get("bka") or n.new("ShaderNodeVectorMath"); a.name="bka"; a.operation="MULTIPLY_ADD"; a.inputs[1].default_value=(.25,)*3; a.inputs[2].default_value=(.5,)*3; l.new(q.outputs["Position"],a.inputs[0]); l.new(a.outputs[0],e.inputs[0])
         elif which=="glow": g=str(m.get("cbi","")).startswith("glow"); e.inputs[0].default_value=tuple(b.inputs["Base Color"].default_value) if g and b else (0,0,0,1)
         l.new(e.outputs[0],o.inputs[0])
 def bake(kind,size,samples,which=None,cage=.016,ray=.034,margin=6):
-    im=bpy.data.images.new(f"{name}_{which or kind}",size,size,alpha=False,float_buffer=False); im.colorspace_settings.name="sRGB" if which in("Base Color","glow") else "Non-Color"; imn.image=im; sc.cycles.samples=samples
+    im=bpy.data.images.new(f"{name}_{which or kind}",size,size,alpha=False,float_buffer=which=="at"); im.colorspace_settings.name="sRGB" if which in("Base Color","glow") else "Non-Color"; imn.image=im; sc.cycles.samples=samples
     if which: emit(which)
     bpy.ops.object.bake(type=kind,use_selected_to_active=True,cage_extrusion=cage,max_ray_distance=ray,margin=margin,normal_space="TANGENT"); a=np.empty(size*size*4,np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im); return a.reshape(size,size,4)
 def restore():
@@ -158,11 +163,27 @@ def full(kind,samples,which=None,rest=(0,0,0,1)):
     a=bake(kind,SIZE,samples,which,margin=0); a,k=spread(a,H1); a[~k]=rest; say("baked",which or kind); return a
 restore(); nrm=full("NORMAL",6,rest=(.5,.5,1,1)); ao=bake("AO",SIZE//2,24); ao=np.repeat(np.repeat(ao,2,0),2,1)[...,:1]
 base=full("EMIT",3,"Base Color"); rough=full("EMIT",1,"Roughness",(.8,.8,.8,1)); metal=full("EMIT",1,"Metallic"); mask=full("EMIT",1,"mask"); glow=bake("EMIT",SIZE//2,1,"glow")
-base[...,:3]*=.5+.5*np.clip(ao,0,1); orm=np.concatenate([mask[...,:1],rough[...,:1],metal[...,:1],np.ones_like(ao)],2)
+base[...,:3]*=.5+.5*np.clip(ao,0,1); orm=np.concatenate([ao if PIECE else mask[...,:1],rough[...,:1],metal[...,:1],np.ones_like(ao)],2)
 T=out+"/textures"; os.makedirs(T,exist_ok=True)
 def save(a,k,q=92):
     s=a.shape[0]; im=bpy.data.images.new("s",s,s,alpha=False); im.colorspace_settings.name="Non-Color"; im.pixels.foreach_set(a.astype(np.float32).ravel()); im.filepath_raw=f"{T}/{name}_{k}.jpg"; im.file_format="JPEG"; sc.render.image_settings.quality=q; im.save(quality=q)
-for a,k in ((base,"col"),(nrm,"nrm"),(orm,"orm"),(glow,"glow")): save(a,k)
+for a,k in ((base,"col"),(nrm,"nrm"),(orm,"orm"),(mask[::2,::2],"msk") if PIECE else (glow,"glow")): save(a,k)
+if PIECE and glow[...,:3].max()>.05: save(glow,"glow")
+def paint():
+    """What of a pressure suit can be painted, and the patterns there are for it, worked out from where on the suit each texel is."""
+    def step(v,a,b): return (v>a)&(v<b)
+    q=(full("EMIT",1,"at",(0,0,0,1))[...,:3]-.5)*4; i1=full("EMIT",1,"id1"); i2=full("EMIT",1,"id2"); hd=(q[...,2]>J["neck_01"].z-.03)&(q[...,1]<J["head"].y+.165); x,y,z=q[...,0],q[...,1],q[...,2]; hc=J["head"]+Vector((0,-.01,.09)); up=(z>hc.z-.02)|(y>hc.y); arc=np.arctan2(y-hc.y,z-hc.z)*.16
+    shell=np.clip(i1[...,1]+i1[...,2],0,1)*hd; save(np.stack([i1[...,0],i1[...,1]*~hd,i1[...,2]*~hd,np.ones_like(x)],2),"id1"); save(np.stack([shell,i2[...,0],i2[...,1]*(x>0),np.ones_like(x)],2),"id2"); save(np.stack([i2[...,1]*(x<=0),x*0,x*0,np.ones_like(x)],2)[::2,::2],"id3")
+    on=(shell>.5)&up; ax=np.abs(x); save(np.stack([on&(ax<.02),on&step(ax,.012,.032),on&(ax<.034)&((np.floor(x/.0113+100)+np.floor(arc/.0113+100))%2<1),np.ones_like(x)],2)[::2,::2],"crest")
+    s1,s2,s3,t1,t2=[np.zeros(x.shape,bool) for _ in range(5)]; soft=i1[...,0]>.5
+    for s,sg in (("l",1),("r",-1)):
+        def along(a,b,reach):
+            a,b=np.array(J[a]),np.array(J[b]); u=b-a; L=np.linalg.norm(u); u/=L; d=q-a; t=d@u; r=d-t[...,None]*u; return t,L,r,(np.linalg.norm(r,axis=2)<reach)&(t>-.02)&(t<L+.02)
+        t,L,r,near=along("upperarm_"+s,"lowerarm_"+s,.14); near&=soft&(ax>.16); out=np.array([sg,0,.35]); u=np.array(J["lowerarm_"+s])-np.array(J["upperarm_"+s]); u/=np.linalg.norm(u); out=out-u*(out@u); out/=np.linalg.norm(out); an=np.arccos(np.clip((r@out)/np.maximum(np.linalg.norm(r,axis=2),1e-6),-1,1))
+        s1|=near&step(t,.085,.103); s2|=near&(step(t,.075,.09)|step(t,.102,.117)); s3|=near&(an<1.15)&(step(t-.03*(1-an),.05,.065)|step(t-.03*(1-an),.08,.095))
+        t,L,r,near=along("lowerarm_"+s,"hand_"+s,.12); t1|=near&soft&step(t/L,.5,.6); t,L,r,near=along("calf_"+s,"foot_"+s,.16); t2|=near&soft&step(t/L,.3,.37); t,L,r,near=along("thigh_"+s,"calf_"+s,.18); t2|=near&soft&step(t/L,.52,.58)
+    save(np.stack([s1,s2,s3,np.ones_like(x)],2)[::2,::2],"stripe"); save(np.stack([t1,t2,x*0,np.ones_like(x)],2)[::2,::2],"tape"); say("painted parts",[round(float(k.mean()),4) for k in (soft,shell,s1,s2,s3,t1,t2)])
+if SUIT: paint()
 # ---- the head and hands, the eyes, the hair: as they come, without what is covered
 P=[]
 def tex(o):
@@ -183,24 +204,29 @@ for o in own:
     P.append(x); say(k,sum(len(p.vertices)-2 for p in me.polygons),"triangles",im and im.name)
 if glass: g=join(glass,"glass"); m=bpy.data.materials.new("fig_glass"); g.data.materials.clear(); g.data.materials.append(m); [setattr(p,"use_smooth",True) for p in g.data.polygons]; thin(g,min(1,1500/max(1,len(g.data.polygons)))); P.append(g)
 # ---- the rough body: a coarse skin over everything, its colours from the textures
-bm=bmesh.new()
-for o in [L]+[x for x in P if x.name in("skin","hair","glass")]: bm.from_mesh(o.data)
-fm=bpy.data.meshes.new("far"); bm.to_mesh(fm); bm.free(); F=bpy.data.objects.new("far",fm); sc.collection.objects.link(F); bpy.context.view_layer.objects.active=F; fm.materials.clear()
-s=F.modifiers.new("s","SOLIDIFY"); s.thickness=.02; s.offset=-1; m=F.modifiers.new("r","REMESH"); m.mode="VOXEL"; m.voxel_size=.02; m=F.modifiers.new("d","DECIMATE"); m.ratio=1; bpy.ops.object.modifier_apply(modifier="s"); bpy.ops.object.modifier_apply(modifier="r"); m.ratio=2600/max(2600,sum(len(p.vertices)-2 for p in F.data.polygons)); bpy.ops.object.modifier_apply(modifier="d"); fm=F.data
-bmesh_=bmesh.new(); bmesh_.from_mesh(fm); parts=[]; bmesh.ops.triangulate(bmesh_,faces=bmesh_.faces); bmesh_.to_mesh(fm); bmesh_.free(); bind(F,True)
-src_=[(x,x.data) for x in [L]+[x for x in P if x.name in("skin","hair","glass")]]; ca=fm.color_attributes.new("Col","FLOAT_COLOR","POINT"); trees=[(BVHTree.FromPolygons([v.co for v in m.vertices],[p.vertices[:] for p in m.polygons]),o,m) for o,m in src_]
-def average(f): im=bpy.data.images.load(f); n=im.size[0]; a=np.empty(n*n*4,np.float32); im.pixels.foreach_get(a); a=a.reshape(-1,4); k=a[:,3]>.5; return a[k][:,:3].mean(0)
-sk=average(f"{T}/{name}_skin.jpg")
-hr=average(f"{T}/{name}_hair.png") if os.path.exists(f"{T}/{name}_hair.png") else sk
-for v in fm.vertices:
-    b=min(((t.find_nearest(v.co),o,m) for t,o,m in trees),key=lambda q:q[0][3]); h,o,m=b; c=(.05,.045,.04) if o.name=="glass" else sk if o.name=="skin" else hr; tint=0.
-    if o==L: p=m.polygons[h[2]]; uv=m.uv_layers[0].data; u=sum((uv[i].uv for i in p.loop_indices),Vector((0,0)))/len(p.loop_indices); x_,y_=(min(SIZE-1,max(0,int(q*SIZE))) for q in u); c=base[max(0,y_-3):y_+4,max(0,x_-3):x_+4,:3].mean((0,1)); tint=float(mask[y_,x_,0])
-    c=[q/12.92 if q<=.04045 else ((q+.055)/1.055)**2.4 for q in map(float,c)]; ca.data[v.index].color=(*c,1-tint)
-fm.materials.append(bpy.data.materials.new("fig_far")); [setattr(p,"use_smooth",True) for p in fm.polygons]; P.append(F); say("far",len(fm.polygons),"triangles")
+def rough_body():
+    global F,bm
+    bm=bmesh.new()
+    for o in [L]+[x for x in P if x.name in("skin","hair","glass")]: bm.from_mesh(o.data)
+    fm=bpy.data.meshes.new("far"); bm.to_mesh(fm); bm.free(); F=bpy.data.objects.new("far",fm); sc.collection.objects.link(F); bpy.context.view_layer.objects.active=F; fm.materials.clear()
+    s=F.modifiers.new("s","SOLIDIFY"); s.thickness=.02; s.offset=-1; m=F.modifiers.new("r","REMESH"); m.mode="VOXEL"; m.voxel_size=.02; m=F.modifiers.new("d","DECIMATE"); m.ratio=1; bpy.ops.object.modifier_apply(modifier="s"); bpy.ops.object.modifier_apply(modifier="r"); m.ratio=2600/max(2600,sum(len(p.vertices)-2 for p in F.data.polygons)); bpy.ops.object.modifier_apply(modifier="d"); fm=F.data
+    bmesh_=bmesh.new(); bmesh_.from_mesh(fm); parts=[]; bmesh.ops.triangulate(bmesh_,faces=bmesh_.faces); bmesh_.to_mesh(fm); bmesh_.free(); bind(F,True)
+    src_=[(x,x.data) for x in [L]+[x for x in P if x.name in("skin","hair","glass")]]; ca=fm.color_attributes.new("Col","FLOAT_COLOR","POINT"); trees=[(BVHTree.FromPolygons([v.co for v in m.vertices],[p.vertices[:] for p in m.polygons]),o,m) for o,m in src_]
+    def average(f): im=bpy.data.images.load(f); n=im.size[0]; a=np.empty(n*n*4,np.float32); im.pixels.foreach_get(a); a=a.reshape(-1,4); k=a[:,3]>.5; return a[k][:,:3].mean(0)
+    sk=average(f"{T}/{name}_skin.jpg")
+    hr=average(f"{T}/{name}_hair.png") if os.path.exists(f"{T}/{name}_hair.png") else sk
+    for v in fm.vertices:
+        b=min(((t.find_nearest(v.co),o,m) for t,o,m in trees),key=lambda q:q[0][3]); h,o,m=b; c=(.05,.045,.04) if o.name=="glass" else sk if o.name=="skin" else hr; tint=0.
+        if o==L: p=m.polygons[h[2]]; uv=m.uv_layers[0].data; u=sum((uv[i].uv for i in p.loop_indices),Vector((0,0)))/len(p.loop_indices); x_,y_=(min(SIZE-1,max(0,int(q*SIZE))) for q in u); c=base[max(0,y_-3):y_+4,max(0,x_-3):x_+4,:3].mean((0,1)); tint=float(mask[y_,x_,0])
+        c=[q/12.92 if q<=.04045 else ((q+.055)/1.055)**2.4 for q in map(float,c)]; ca.data[v.index].color=(*c,1-tint)
+    fm.materials.append(bpy.data.materials.new("fig_far")); [setattr(p,"use_smooth",True) for p in fm.polygons]; P.append(F); say("far",len(fm.polygons),"triangles")
+if not PIECE: rough_body()
 # ---- the skeleton, and out
 ad=bpy.data.armatures.new("rig"); A=bpy.data.objects.new("rig",ad); sc.collection.objects.link(A); bpy.ops.object.select_all(action="DESELECT"); bpy.context.view_layer.objects.active=A; A.select_set(True); bpy.ops.object.mode_set(mode="EDIT")
 for b,p,j in BONES: e=ad.edit_bones.new(b); e.head=TURN@J[j]; e.tail=e.head+Vector((0,0,.08)); e.roll=0; e.parent=ad.edit_bones[p] if p else None
-bpy.ops.object.mode_set(mode="OBJECT"); ALL=[L]+P
+bpy.ops.object.mode_set(mode="OBJECT"); ALL=[L]+[x for x in P if not SUIT or x.name in("glass","far")]   # the head in a suit is the wearer's own (heads.py)
+if SUIT:
+    for n,a,d in (("chest",(.115,-1,J["upperarm_l"].z-.055),(0,1,0)),("pack",(0,1,J["upperarm_l"].z+.0),(0,-1,0)),("name",(0,1,J["upperarm_l"].z-.115),(0,-1,0))): h=hide.ray_cast(Vector(a),Vector(d)); p_=TURN@h[0]; n_=TURN.to_3x3()@h[1]; say("PLACE",n,[round(c,4) for c in (p_.x,p_.z,-p_.y)],"facing",[round(c,3) for c in (n_.x,n_.z,-n_.y)])
 for o in ALL: o.data.transform(TURN); o.parent=A; m=o.modifiers.new("a","ARMATURE"); m.object=A
 bpy.ops.object.select_all(action="DESELECT"); [o.select_set(True) for o in ALL+[A]]
 for o in ALL:   # only names: the game gives the surfaces

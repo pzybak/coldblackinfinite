@@ -57,7 +57,7 @@ Folds and seams go into textures. Clothes hide the body under them, so what is c
 ## Order of work
 
 1. **Built 28 December, unplayed.** One player figure and suit, with a skeleton, walking, sitting and working in the game (`art/figures`, `client/src/Figure.cs`, `client/shaders/figure.gdshader`). About 40,000 triangles and 8 draw calls each against 130,000 and up to 53 before; with 40 people in view a frame takes the same GPU time as with the old bodies (25.6 against 26.8 ms at 1600x900 on the desktop card), with a third fewer draw calls. Not measured on a Steam Deck. The head, eyes and hair are parts of their own, ready to be swapped. Still to come: fingers that close round what is held, and a middle level of detail.
-2. `Look`: the simulation, the save, the network, and a look from the id for everybody.
+2. **Built 28 December, unplayed.** `Style`: the simulation, the save, the network, and a look from the id for everybody; the pieces that mix.
 3. Mockups of the character and suit menus, then the menus.
 4. Station staff rebuilt from the kit.
 5. City crowds.
@@ -80,4 +80,7 @@ Seen from behind (28 December): the undersuit shows through at the belt, elbows 
 - **The data** (`sim/Styles.cs`, tests in `tests/Styles.cs`): a `Style` is one small number for each choice in `Sty`, plus the name on the suit. The lists only grow at the end; `Styles.Mend` makes an older look whole. `Styles.Special` says what is bought and what is earned. `CStyle` sets, buys, saves and wears. Saves are version 7 (old players get a look from their id), the protocol is 31.
 - Outfitters stock about two thirds of the sold pieces each, always the same ones for a station.
 - Earned so far: contracts finished (10 and 25), a ship paid off, a system charted first, and being trusted by the Authority or the Protectorate. Prices are 120 to 720 credits. **None of these numbers has been played.**
-- **Not built yet:** the pieces as separate models, and the menus. The game does not show a chosen look until then.
+- **The pieces** (`art/figures/parts.py`, `heads.py`; `client/src/FigureParts.cs`): 12 tops, 3 legs, 3 boots, 4 kinds of gear, 5 hats, a respirator, a scarf and a work tag, 12 heads, 6 hair styles, beards. Everybody else in the game is now drawn from their look, near and far. Cloth is baked grey and dyed by a shader; its seams keep their own shade.
+- **Gear needs room:** none is drawn over the plate vest, half cloak, poncho, dock harness or armour vest (`Figure.GearOn`).
+- **The pressure suit** takes paint from masks (`client/shaders/suit.gdshader`): fabric, hard parts, bands, helmet, crest, stripes, tank, tape, lamps, visor; the syndicate's emblem on chest and pack, a name and a number on the pack.
+- **Cost:** with 40 others in the Exchange's hall a frame takes 18.7 ms of GPU time at 1600x900 on the desktop card, against 25.6 with one body for all. Not measured on a Steam Deck.

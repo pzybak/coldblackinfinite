@@ -7,7 +7,11 @@ Scripts that build the people of the game, clothed and on a skeleton. Plan and d
 - `cast.py`, `kit2.py`, `cast2.py`: straps, plates, hoses, helmets and the like. The figures in `cast.py` and `cast2.py` are the first two rounds, which were turned down; their parts are still used.
 - `cast3.py`: the sixteen approved figures.
 - `light.py`: makes one light enough for the game: drops what is hidden, bakes small things into textures, binds it to 17 bones, and makes a rough body for shadows and distance.
-- `figures.sh`: runs all this.
+- `parts.py`: the approved clothes as single pieces on one body, in neutral grey where they can be dyed, so that any goes with any.
+- `heads.py`: the twelve heads, with hair, beards, brows, eyes and hands, and the skins they share.
+- `fars.py`: the rough bodies for shadows and distance, coloured in the game from the look.
+- `install.py`: copies the finished pieces into `client/`.
+- `figures.sh`: runs all this. For everything from nothing: `pieces`, `heads`, `install`, then `game` for the pressure suit.
 
 ## What to fetch first
 
