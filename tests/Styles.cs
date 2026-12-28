@@ -16,6 +16,20 @@ static class StyleTests
             var p = new Player(); Is(Styles.Check(p, p.Style) == null, "the plain look is refused"); var seen = new HashSet<string>(); for (ulong i = 0; i < 400; i++) { var s = Styles.Random(i); Is(Styles.Check(p, s) == null, $"look {i}: {Styles.Check(p, s)}"); seen.Add(Styles.Text(s)); Is(Styles.Parse(Styles.Text(s)) is { } b && b.Same(s), "the text form"); } Is(seen.Count > 390, $"only {seen.Count} looks of 400");
             var on = Enumerable.Range(0, 40).Select(i => "st" + i).ToList(); foreach (var x in Styles.Special.Where(x => x.Price > 0)) Is(on.Any(s => Styles.Sells(s, x)) && on.Any(s => !Styles.Sells(s, x)), $"{x.Key} is sold everywhere or nowhere");
         });
+        T("looks: everybody on every station has a job with a wardrobe and a look within the rules, the same each time, and neighbours do not share a face", () =>
+        {
+            var bad = new List<string>(); foreach (var (type, d) in new[] { ("Exchange", StructureDef.Exchange), ("Refinery", StructureDef.Smelter), ("Foundry", StructureDef.Works), ("Agri-ring", StructureDef.Gardens), ("Habitat", StructureDef.Warren), ("Outpost", StructureDef.Outpost), ("City", StructureDef.Port) }) foreach (ulong seed in new ulong[] { 1, 77, 4242 })
+            {
+                var npc = d.Fixtures.Where(f => f.Kind == Fx.Npc).ToList(); var look = new Dictionary<int, Style>(); if (npc.Count == 0) bad.Add(d.Id + " has nobody");
+                foreach (var f in npc)
+                {
+                    if (!Trades.Known(f.Name)) bad.Add($"{d.Id}: nobody knows what a {f.Name} wears"); int i = int.Parse(f.Id[3..]); var s = look[i] = Trades.Look(type, seed, i, f.Name); if (!s.Same(Trades.Look(type, seed, i, f.Name))) bad.Add($"{d.Id}: {f.Name} changes");
+                    for (int k = 0; k < Styles.All; k++) if (s.N[k] < 0 || s.N[k] >= Styles.Choices((Sty)k)) bad.Add($"{d.Id}: {f.Name} has {(Sty)k} {s.N[k]}");
+                }
+                foreach (var (i, a) in look) foreach (var (j, b) in look) if (j > i && j - i < 12 && a[Sty.Head] == b[Sty.Head]) bad.Add($"{d.Id}: {i} and {j} have one face");
+            }
+            Is(bad.Count == 0, string.Join("; ", bad.Distinct().Take(6)));
+        });
         T("looks: every station has an outfitter with room to stand before it, every ship a clothes locker, and both open", () =>
         {
             var bad = new List<string>(); foreach (var d in new[] { StructureDef.Exchange, StructureDef.Smelter, StructureDef.Works, StructureDef.Gardens, StructureDef.Warren, StructureDef.Outpost, StructureDef.Port })

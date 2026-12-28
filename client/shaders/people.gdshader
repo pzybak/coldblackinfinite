@@ -1,13 +1,15 @@
 // People walking round a city's blocks (client/src/PeopleView.cs). Each instance is a slot on one stretch of one stream of walkers: its frame X the way round the block, Y up, Z inward, at the start of the stretch, on the stream's line.
 // COLOR: the stretch's slope; lane * 3 + stream (whole part) and how built up the city is there (fraction); where along the stretch a shelter and a pillar stand (m; far off for none).
 // INSTANCE_CUSTOM: where the stretch starts round the block (m) + 1024 * the slot; its length; the way round the block; the block's salt.
-// From the clock: which walker is in the slot, if any, where they are, and the stride; from a hash of who they are, their looks. The bodies stand on y = 0 and look along -z (art/walkers.py).
+// From the clock: which walker is in the slot, if any, where they are, and the stride; from a hash of who they are, their looks. The bodies stand on y = 0 and look along -z (art/walkers.py, art/figures/walk.py).
+// UV2 x: the part. CUSTOM0: how much a corner goes with the arm, the forearm, the leg, the shin. The sheet: red how light it is against its own colour (0.4 is even), green the straps, blue what is not dyed.
 shader_type spatial;
 render_mode ambient_light_disabled;
 uniform float tau = 0.0;   // seconds into the clock's cycle (PeopleView.T)
 uniform int cyc = 0;       // which cycle
 uniform vec3 sky_light = vec3(0.0); uniform float eye_sun = 1.0; uniform float night = 0.0;
-varying flat vec3 c_skin; varying flat vec3 c_hair; varying flat vec3 c_top; varying flat vec3 c_legs; varying flat vec3 c_shoe; varying flat vec3 c_trim; varying flat float part; varying float sun_vis;
+uniform sampler2D col : filter_linear_mipmap_anisotropic; uniform sampler2D nrm : hint_normal, filter_linear_mipmap_anisotropic;
+varying flat vec3 c_skin; varying flat vec3 c_hair; varying flat vec3 c_top; varying flat vec3 c_legs; varying flat vec3 c_shoe; varying flat vec3 c_trim; varying flat vec3 c_helm; varying flat float part; varying float sun_vis;
 vec3 lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 uint hsh(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
 float rn(uint h, uint k) { return float(hsh(h ^ (k * 0x9e3779b9u)) & 65535u) / 65535.0; }
@@ -30,10 +32,12 @@ void vertex() {
 	if (lane < 2 && !stand) { lat += (lane == 0 ? 1.45 : 0.9) * smoothstep(3.8, 2.6, ds); lat += (lane == 0 ? -0.35 : 0.8) * smoothstep(1.7, 0.7, dp); }
 	// the stride: legs about the hips, the lower legs about the knees, arms about the shoulders, the body bobbing
 	float ph = (s * dir) * 6.2831853 / 1.45 + rn(h, 4u) * 6.28; vec3 p = VERTEX, nn = NORMAL; float q = sign(p.x + 1e-5);
-	float leg = smoothstep(0.96, 0.82, p.y) * smoothstep(0.0, 0.04, abs(p.x)), arm = smoothstep(0.185, 0.215, abs(p.x)) * step(p.y, 1.45);
+	float leg = CUSTOM0.b * smoothstep(0.0, 0.05, abs(p.x)), shin = CUSTOM0.a * smoothstep(0.0, 0.05, abs(p.x)), arm = CUSTOM0.r, fore = CUSTOM0.g;
 	float go = stand ? 0.0 : 1.0, idle = TIME * (0.35 + 0.3 * rn(h, 13u)) + rn(h, 14u) * 6.28;   // standing: a slow shift of weight, the arms hardly moving
-	float a = q * 0.42 * sin(ph) * leg * go, kb = max(0.0, -q * cos(ph)) * 0.75 * smoothstep(0.56, 0.44, p.y) * leg * go, aa = (-q * 0.32 * sin(ph) * go + (1.0 - go) * 0.05 * sin(idle * 1.3 + q)) * arm;
-	if (sit) { float lean = 0.08 * rn(h, 15u); a = -(1.5708 - lean) * leg; kb = (1.5708 - lean) * smoothstep(0.56, 0.44, p.y) * leg; aa = (-0.7 + 0.04 * sin(idle * 1.3 + q)) * arm; }   // thighs along the seat, shins down, hands in the lap
+	float a = q * 0.42 * sin(ph) * leg * go, kb = max(0.0, -q * cos(ph)) * 0.75 * shin * go, aa = (-q * 0.32 * sin(ph) * go + (1.0 - go) * 0.05 * sin(idle * 1.3 + q)) * arm;
+	if (sit) { float lean = 0.08 * rn(h, 15u); a = -(1.5708 - lean) * leg; kb = (1.5708 - lean) * shin; aa = (-0.7 + 0.04 * sin(idle * 1.3 + q)) * arm; }   // thighs along the seat, shins down, hands in the lap
+	float eb = (sit ? 0.75 : 0.22 + 0.2 * rn(h, 16u) + 0.16 * max(0.0, -q * sin(ph)) * go) * fore;   // the elbows, a little bent, more as the arm comes forward
+	p = swing(p, vec2(1.165, 0.0), -eb); nn = swing(nn, vec2(0.0), -eb);
 	p = swing(p, vec2(0.5, 0.0), -kb); nn = swing(nn, vec2(0.0), -kb); p = swing(p, vec2(0.93, 0.0), -a); nn = swing(nn, vec2(0.0), -a); p = swing(p, vec2(1.41, 0.01), -aa); nn = swing(nn, vec2(0.0), -aa);
 	p.y += 0.025 * abs(cos(ph)) * (rn(h, 5u) * 0.4 + 0.8) * go; p.x += (1.0 - go) * p.y * (sit ? 0.004 : 0.012) * sin(idle); if (sit) p.y -= 0.41; p *= mix(0.94, 1.06, rn(h, 6u));
 	// facing the way they walk: the body's -z along +X times dir
@@ -41,18 +45,24 @@ void vertex() {
 	VERTEX = (o + vec3(rel, rel * COLOR.r, lat)) * show; NORMAL = on;
 	// their looks
 	vec3 skins[6] = { vec3(0.95, 0.78, 0.66), vec3(0.85, 0.64, 0.5), vec3(0.7, 0.5, 0.36), vec3(0.55, 0.37, 0.25), vec3(0.4, 0.27, 0.18), vec3(0.28, 0.19, 0.13) };
-	vec3 hairs[6] = { vec3(0.06, 0.05, 0.04), vec3(0.18, 0.12, 0.07), vec3(0.4, 0.28, 0.15), vec3(0.75, 0.62, 0.42), vec3(0.62, 0.62, 0.62), vec3(0.45, 0.12, 0.08) };
-	vec3 tops[10] = { vec3(0.88, 0.87, 0.84), vec3(0.18, 0.19, 0.21), vec3(0.16, 0.22, 0.36), vec3(0.12, 0.42, 0.44), vec3(0.62, 0.3, 0.18), vec3(0.74, 0.66, 0.52), vec3(0.36, 0.4, 0.26), vec3(0.45, 0.12, 0.16), vec3(0.55, 0.57, 0.6), vec3(0.8, 0.62, 0.2) };
-	vec3 lows[6] = { vec3(0.12, 0.12, 0.13), vec3(0.2, 0.22, 0.27), vec3(0.32, 0.3, 0.27), vec3(0.5, 0.48, 0.44), vec3(0.08, 0.09, 0.12), vec3(0.78, 0.77, 0.74) };
-	vec3 trims[6] = { vec3(0.9, 0.9, 0.88), vec3(0.1, 0.1, 0.11), vec3(0.85, 0.42, 0.1), vec3(0.2, 0.55, 0.75), vec3(0.6, 0.62, 0.65), vec3(0.75, 0.2, 0.25) };
-	c_skin = lin(skins[int(rn(h, 7u) * 5.99)]); c_hair = lin(hairs[int(rn(h, 8u) * 5.99)]); c_top = lin(tops[int(rn(h, 9u) * 9.99)]); c_legs = lin(lows[int(rn(h, 10u) * 5.99)]); c_shoe = lin(rn(h, 11u) < 0.7 ? vec3(0.07) : vec3(0.85, 0.84, 0.82)); c_trim = lin(trims[int(rn(h, 12u) * 5.99)]);
-	part = UV.x;
+	vec3 hairs[6] = { vec3(0.06, 0.05, 0.04), vec3(0.18, 0.12, 0.07), vec3(0.4, 0.28, 0.15), vec3(0.75, 0.62, 0.42), vec3(0.62, 0.62, 0.62), vec3(0.38, 0.17, 0.1) };
+	vec3 tops[12] = { vec3(0.35, 0.38, 0.37), vec3(0.36, 0.29, 0.23), vec3(0.22, 0.31, 0.42), vec3(0.54, 0.44, 0.26), vec3(0.31, 0.38, 0.27), vec3(0.235, 0.25, 0.27), vec3(0.66, 0.64, 0.59), vec3(0.5, 0.27, 0.18), vec3(0.18, 0.36, 0.38), vec3(0.37, 0.18, 0.21), vec3(0.8, 0.79, 0.75), vec3(0.62, 0.48, 0.18) };
+	vec3 lows[6] = { vec3(0.17, 0.18, 0.19), vec3(0.23, 0.25, 0.3), vec3(0.36, 0.3, 0.24), vec3(0.5, 0.48, 0.44), vec3(0.14, 0.15, 0.18), vec3(0.3, 0.34, 0.27) };
+	vec3 trims[6] = { vec3(0.17, 0.17, 0.16), vec3(0.17, 0.17, 0.16), vec3(0.29, 0.25, 0.2), vec3(0.42, 0.42, 0.37), vec3(0.54, 0.35, 0.16), vec3(0.2, 0.25, 0.31) };
+	vec3 helms[4] = { vec3(0.82, 0.6, 0.12), vec3(0.8, 0.79, 0.75), vec3(0.75, 0.34, 0.12), vec3(0.82, 0.6, 0.12) }; c_helm = lin(helms[int(rn(h, 17u) * 3.99)]);
+	c_skin = lin(skins[int(rn(h, 7u) * 5.99)]); c_hair = lin(hairs[int(rn(h, 8u) * 5.99)]); c_top = lin(tops[int(rn(h, 9u) * 11.99)]); c_legs = lin(lows[int(rn(h, 10u) * 5.99)]); c_shoe = lin(rn(h, 11u) < 0.75 ? vec3(0.12, 0.12, 0.115) : vec3(0.32, 0.25, 0.18)); c_trim = lin(trims[int(rn(h, 12u) * 5.99)]);
+	c_top = mix(c_top, vec3(dot(c_top, vec3(0.25, 0.65, 0.1))), 0.35); c_legs = mix(c_legs, vec3(dot(c_legs, vec3(0.25, 0.65, 0.1))), 0.35); c_trim = mix(c_trim, vec3(dot(c_trim, vec3(0.25, 0.65, 0.1))), 0.25);   // old cloth has lost some of its colour
+	part = UV2.x;
 }
 void fragment() {
-	vec3 col = part < 0.5 ? c_skin : part < 1.5 ? c_hair : part < 2.5 ? c_top : part < 3.5 ? c_legs : part < 4.5 ? c_shoe : c_trim; float rough = part < 0.5 ? 0.55 : part < 1.5 ? 0.6 : 0.85;
+	vec3 col_ = part < 0.5 ? c_skin : part < 1.5 ? c_hair : part < 2.5 ? c_top : part < 3.5 ? c_legs : part < 4.5 ? c_shoe : part < 6.5 ? c_trim : c_helm; float rough = part < 0.5 ? 0.55 : part < 1.5 ? 0.6 : 0.85;
+	if (UV.x >= 0.0) {
+		vec3 s = texture(col, UV).rgb; float even = s.r / 0.4; vec3 dyed = part > 1.5 && part < 6.5 ? mix(col_, c_trim, smoothstep(0.3, 0.7, s.g)) : col_; col_ = (part < 6.5 ? mix(dyed, vec3(0.24), smoothstep(0.3, 0.7, s.b)) : dyed) * min(even, 2.2);
+		NORMAL_MAP = texture(nrm, UV).rgb;
+	}
 	vec3 n = NORMAL; vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	sun_vis = 1.0 / max(eye_sun, 0.002); ALBEDO = col; ROUGHNESS = rough; METALLIC = 0.0; SPECULAR = 0.35;
-	EMISSION = col * (0.0025 + sky_light * (0.55 + 0.45 * max(dot(n, up), 0.0)) + vec3(1.0, 0.82, 0.62) * 0.3 * night);   // the street lamps, which light the pavement in the ground shader rather than as lights
+	sun_vis = 1.0 / max(eye_sun, 0.002); ALBEDO = col_; ROUGHNESS = rough; METALLIC = 0.0; SPECULAR = 0.35;
+	EMISSION = col_ * (0.0025 + sky_light * (0.55 + 0.45 * max(dot(n, up), 0.0)) + vec3(1.0, 0.82, 0.62) * 0.3 * night);   // the street lamps, which light the pavement in the ground shader rather than as lights
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT); if (nl > 0.0) DIFFUSE_LIGHT += LIGHT_COLOR / PI * nl * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sun_vis : 1.0);

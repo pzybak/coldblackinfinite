@@ -20,3 +20,5 @@ Nothing here is needed to build or play the game: the finished models are in `cl
 1. Blender 5.3.
 2. The MPFB add-on from extensions.blender.org, installed into `art/.cache/figures/blender` (set `BLENDER_USER_RESOURCES` to that folder when installing). It is GPL and is only a tool: none of its code is in the game.
 3. The "MakeHuman system assets" pack from the MakeHuman community site, unpacked into `art/.cache/figures/makehuman`. It is CC0.
+
+`walk.py` (`figures.sh walk`) puts the finished pieces together into the twelve light bodies of the city crowds and bakes their shared sheet. Run it again after changing a piece, and retake the menu pictures (`look-icons`, see docs/characters.md).

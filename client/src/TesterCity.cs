@@ -58,6 +58,7 @@ public partial class Tester
         foreach (var (tn, fr) in new[] { ("a", 60), ("b", 90), ("c", 120) }) await Shot($"pt-turn-{tn}", (w, p, s) => Near(w, p, s, new(48, 14, -78), new(33, 0, -122)), fr, Seed);
         await Shot("pt-avenue", (w, p, s) => Near(w, p, s, new(33, 40, -420), new(33, 8, -30)), 60, Seed);
         await Shot("pt-street", (w, p, s) => Near(w, p, s, new(40, 3, -75), new(33, 4, -24)), 60, Seed);
+        foreach (var (n, back) in new[] { ("ct-bodies", false), ("ct-bodies-back", true) }) await Shot(n, (w, p, s) => { Docked(w, s, p); Stand(p, 25.6, 1.2); Aim2(p, new(28, 1.0, 1.2)); }, 40, 7, () => { var v = M.FindChildren("*", "", true, false).OfType<ExchangeView>().First(); for (int i = 0; i < 2; i++) { var r = PeopleView.Row(0.62f, 11 + (uint)i * 90); v.AddChild(r); r.Position = new(28.6f + i * 1.1f, 0.02f, 1.2f + i * 0.3f); r.Rotation = new(0, back ? -Mathf.Pi / 2 : Mathf.Pi / 2, 0); } });
         await Shot("ct-street", (w, p, s) => Afoot(w, p, s, 4, -700, 0, -2000, 0.6), 60, Seed);
         await Shot("ct-corner", (w, p, s) => Afoot(w, p, s, 128, -350, 600, -520, 0.4), 60, Seed);
         /* a bench on the pavement, from the road side: the n-th found going out from the port */

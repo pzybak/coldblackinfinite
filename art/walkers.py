@@ -1,4 +1,4 @@
-"""People walking a city's pavements: light bodies, drawn by the thousand by client/src/PeopleView.cs and walked by client/shaders/people.gdshader.
+"""People walking a city's pavements, seen from some way off (near ones: art/figures/walk.py): rough bodies, drawn by the thousand by client/src/PeopleView.cs and walked by client/shaders/people.gdshader.
 Built from the same distance fields as the station people (art/people.py) on a coarse grid, then decimated. They stand on y = 0 and look along -z, arms at their sides,
 so the shader can swing the legs about the hips (y 0.93, x = +-0.09) and the arms about the shoulders (y 1.41, x = +-0.17): nothing but an arm reaches out past |x| = 0.19 above the hips.
 The materials name the parts the shader colours, each person's own from a hash: wk_skin, wk_hair, wk_top, wk_legs, wk_shoe, wk_trim (a second colour on the top)."""
@@ -36,21 +36,6 @@ def head(s, hair="short"):
     else: f = both(grow(ell((0, 1.69, 0.012), (0.082, 0.085, 0.098)), 0.012), lambda Q: 1.665 - Q[:, 1] - np.clip(Q[:, 2], -0.06, 0.1) * 0.3, 0.008)   # a close cap
     part(s, f, (-0.12, 1.4, -0.14), (0.12, 1.8, 0.2), "wk_hair" if hair != "cap" else "wk_trim", 0.016, 0.12)
 
-def jacket():
-    """Trousers, a short jacket with a contrasting yoke, short hair."""
-    s = new("wk_a", 701); legs(s); body(s, 0.9); part(s, both(grow(U(ell((0, 1.36, 0.0), (0.165, 0.1, 0.125)), cap((-0.13, 1.4, 0.012), (0.13, 1.4, 0.012), 0.062), k=0.05), 0.006), lambda Q: np.maximum(1.3 - Q[:, 1], np.abs(Q[:, 0]) - 0.17), 0.01), (-0.22, 1.25, -0.18), (0.22, 1.5, 0.18), "wk_trim")
-    head(s, "short"); return s
-def tunic():
-    """Slim trousers, a long flared tunic to below the hips, long hair."""
-    s = new("wk_b", 702); legs(s, 0.92); body(s, 0.74, 0.95, flare=0.03); part(s, both(grow(ell((0, 0.98, 0.002), (0.17, 0.05, 0.135)), 0.004), lambda Q: np.abs(Q[:, 1] - 0.98) - 0.02, 0.004), (-0.22, 0.93, -0.18), (0.22, 1.03, 0.18), "wk_trim", 0.016)
-    head(s, "long"); return s
-def suit():
-    """A one-piece work suit, a pack on the back, a close cap."""
-    s = new("wk_c", 703); legs(s, 1.04, "wk_top"); body(s, 0.88, 1.04)
-    part(s, U(ell((0, 1.22, 0.17), (0.13, 0.17, 0.07)), k=0.02), (-0.16, 1.0, 0.08), (0.16, 1.42, 0.27), "wk_trim", 0.02)
-    for q in (-1, 1): s.cyl((q * 0.1, 1.42, 0.1), (q * 0.11, 1.08, 0.14), 0.018, "wk_trim", 6, 0)
-    head(s, "cap"); return s
-
 def far():
     """Anyone further off: one rough body, coloured as the near ones are."""
     s = new("wk_far", 704); fs = [ell((0, 0.97, 0.005), (0.165, 0.12, 0.125))]
@@ -68,4 +53,4 @@ def dot():
     s.box(-0.18, 0.18, 0.9, 1.46, -0.12, 0.12, "wk_top", 0); s.box(-0.08, 0.08, 1.47, 1.76, -0.095, 0.095, "wk_skin", 0)
     return s
 
-ALL = {"wk_a": jacket, "wk_b": tunic, "wk_c": suit, "wk_far": far, "wk_dot": dot}
+ALL = {"wk_far": far, "wk_dot": dot}

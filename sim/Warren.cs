@@ -63,7 +63,7 @@ public partial class StructureDef
         void Npc(int i, double x, double y, double z, D3 face, int room, string n) => d.Prop($"npc{i}", Fx.Npc, Box.Of(x - 0.3, x + 0.3, y, y + 1.8, z - 0.3, z + 0.3), face, n, room, i);
         var (hand, hr, hf) = d.Dockside(); Npc(0, hand.X, 0, hand.Z, hf, hr, "Dockhand"); Npc(1, 14.5, 0, -10.2, PX, 1, "Stallkeeper"); Npc(2, 9.6, 0, 6.2, NZ, 9, "Cook"); Npc(3, -16.8, 0, -8.4, PX, 2, "Block warden"); Npc(4, 11.6, 0, 1.5, PZ, 9, "Drunk"); Npc(5, -8.2, 0, 17, NX, 11, "Loan officer"); Npc(6, 16.5, 0, 4.9, PX, 1, "Customer");
         Npc(7, -9.1, 0, -6.4, NX, 10, "Dentist"); Npc(8, -4.3, 0, -5.4, PX, 0, "Tile player"); Npc(9, -14.4, 0, -16.2, NX, 2, "Berth clerk"); Npc(10, 5.6, 0, -19, PX, 12, "Repairer"); Npc(11, 4.2, 0, 10.9, NZ, 0, "Water carrier"); Npc(12, 6.55, U, 8.8, NX, 0, "Neighbour"); Npc(13, 10.6, U, 4.2, NX, 13, "Tenant"); Npc(14, -10.2, V, 1.5, NZ, 14, "Lodger"); Npc(15, -6.3, 0, 26.6, PZ, 4, "Off-shift hauler");
-        Npc(16, 6.5, V, 8.6, NX, 0, "Man asleep on his feet"); Npc(17, 8.4, 0, -26.6, NZ, 3, "Scrap sorter"); Npc(18, -3.2, 0, 3.2, NX, 0, "Shrine keeper");
+        Npc(16, 6.5, V, 8.6, NX, 0, "Asleep on their feet"); Npc(17, 8.4, 0, -26.6, NZ, 3, "Scrap sorter"); Npc(18, -3.2, 0, 3.2, NX, 0, "Shrine keeper");
 
         // ---- outside: the first frame is still there, and the housing has grown through, over and under it
         void Ext(double x0, double x1, double y0, double y1, double z0, double z1) => d.Exterior.Add(new(Box.Of(x0, x1, y0, y1, z0, z1), "station_hull"));

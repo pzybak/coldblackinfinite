@@ -33,12 +33,19 @@ def kind(o,z,nz):
 def take(f,want,base=None):
     """Hides all but one piece. base: which half of the overalls goes with it, "up", "down" or neither."""
     z=f.j("pelvis").z+.1; nz=f.neckplane()[0].z; bpy.context.view_layer.update()
+    arms=[(f.j("lowerarm_"+q),f.j("hand_"+q),f.j("thigh_"+q)) for q in "lr"]
+    def sleeve(c):
+        """Whether a bit of the overalls is round a forearm or a hand: those hang below the waist, and belong to the top all the same."""
+        for e,h,t in arms:
+            d=h-e; k=max(0,min(1.5,(c-e).dot(d)/d.dot(d)))
+            if (c-e-d*k).length<.12 and abs(c.x)>(abs(t.x)+abs((e+d*k).x))/2+.01: return True
+        return False
     for o in list(bpy.data.objects):
         if o.type!="MESH": continue
         k="body" if o.name.startswith("Human") or o==f.body or o==f.cut else kind(o,z,nz)
         if k=="base" and base:
             if base=="up": waist=dyed("waist",DARK,.05,.7,.85,dirt=.3); waist["own"]=2; around(On(o),(0,0,z-.012),UP,[(-.034,.002),(-.028,.011),(.026,.011),(.03,.002)],waist,.004,ease=6)["part"]="top"   # a band over the join with the trousers
-            cutout(o,(lambda c:c.z<z-.03) if base=="up" else (lambda c:c.z>z-.004)); continue
+            cutout(o,(lambda c:c.z<z-.03 and not sleeve(c)) if base=="up" else (lambda c:c.z>z-.004 or sleeve(c))); continue
         if k not in want: o.hide_render=True
     return f
 V1=dict(v0=1,vs1=-1); CIV=(GREY,GREY,GREY,GREY)

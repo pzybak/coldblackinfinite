@@ -39,7 +39,7 @@ Worn industrial realism, as in `docs/style.md`: clothes are equipment somebody w
 
 - **Staff** keep a trade's outfit and colours, but the face, build, hair and small gear follow the person's seed. No two dockhands on one station share a face.
 - **Culture:** each faction and station type leans the choice of parts and colours: Concord navy and pressed coats, the Warren's cloaks and masks, the Gardens' pale tunics.
-- **City crowds** have three near bodies now (`art/walkers.py`). The kit gives finished outfits, each reduced to a light body the crowd shader can still walk; the shader already picks skin, hair and clothing colours for each person.
+- **City crowds** had three near bodies (`art/walkers.py`). The kit gives finished outfits, each reduced to a light body the crowd shader can still walk; the shader already picks skin, hair and clothing colours for each person.
 
 ## Cost
 
@@ -59,8 +59,8 @@ Folds and seams go into textures. Clothes hide the body under them, so what is c
 1. **Built 28 December, unplayed.** One player figure and suit, with a skeleton, walking, sitting and working in the game (`art/figures`, `client/src/Figure.cs`, `client/shaders/figure.gdshader`). About 40,000 triangles and 8 draw calls each against 130,000 and up to 53 before; with 40 people in view a frame takes the same GPU time as with the old bodies (25.6 against 26.8 ms at 1600x900 on the desktop card), with a third fewer draw calls. Not measured on a Steam Deck. The head, eyes and hair are parts of their own, ready to be swapped. Still to come: fingers that close round what is held, and a middle level of detail.
 2. **Built 28 December, unplayed.** `Style`: the simulation, the save, the network, and a look from the id for everybody; the pieces that mix.
 3. Mockups of the character and suit menus, then the menus.
-4. Station staff rebuilt from the kit.
-5. City crowds.
+4. **Built 28 December, unplayed.** Station staff rebuilt from the kit.
+5. **Built 28 December, unplayed.** City crowds.
 
 ## Decided (28 December 2026)
 
@@ -88,7 +88,11 @@ Seen from behind (28 December): the undersuit shows through at the belt, elbows 
   - *Outfitter*: a stand in all seven kinds of station (`Fx.Outfitter`, `art/outfit.py`), marked on the station maps. What is bought is only a look: it takes no room and is kept after death.
   - A controller walks the tiles, its triggers change page and its right stick turns and zooms the person.
   - The pictures on the tiles are photographs of the pieces (`client/textures/looks`). After changing a piece take them again with `--tour DIR look-icons`, then import. Other shots start with `look-`; `look-flow` clicks through all of it and prints `ok` lines.
-- **Not yet:** joining somebody's server for the first time gives a look from the player's id, to be changed at a locker; station staff and crowds still use the old figures.
+- **Not yet:** joining somebody's server for the first time gives a look from the player's id, to be changed at a locker.
+- **Station staff** (`sim/Trades.cs`, `client/src/People.cs`, `art/staff.py`): 28 wardrobes cover every job. A wardrobe lists the pieces and colours it picks from; the station's number and the person's place choose which, and whose face. Twelve people in a row have twelve faces. People without a uniform lean towards their station's colours, and in the Warren many wear scarves, hoods and masks. Their arms are placed by where the wrists go (`Person.Ways`), so they hold slates, trays, mugs and furnace rods, lean on counters, and work with their hands. Beyond 18 m they are the rough body.
+- **City crowds** (`art/figures/walk.py`, `client/src/PeopleView.cs`, `client/shaders/people.gdshader`): twelve whole outfits made from the finished pieces, 2,100 to 2,800 triangles each, folds and straps baked into one shared sheet (`client/textures/walk_*.png`). Colours come from a hash of who they are, as before. Rebuild with `art/figures/figures.sh walk` after changing a piece. Legs under long coats are left out, and arms under cloaks keep still, or they come through. At a busy corner people cost 6.7 ms of 25.6 on the desktop card, 1.2 ms more than the old bodies.
+- **Trousers under a long coat** are drawn slimmer down to its hem (`Slim` in `client/src/FigureParts.cs`), for players too.
+- **Sleeves belong to the top** (`sleeve` in `art/figures/parts.py`). Overalls are cut at the waist, and hands hang below it, so forearms used to go with the trousers.
 - **Gear needs room:** none is drawn over the plate vest, half cloak, poncho, dock harness or armour vest (`Figure.GearOn`).
 - **The pressure suit** takes paint from masks (`client/shaders/suit.gdshader`): fabric, hard parts, bands, helmet, crest, stripes, tank, tape, lamps, visor; the syndicate's emblem on chest and pack, a name and a number on the pack.
 - **Cost:** with 40 others in the Exchange's hall a frame takes 18.7 ms of GPU time at 1600x900 on the desktop card, against 25.6 with one body for all. Not measured on a Steam Deck.
