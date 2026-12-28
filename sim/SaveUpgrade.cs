@@ -8,8 +8,14 @@ public static class SaveUpgrade
     {
         if (JsonNode.Parse(json) is not JsonObject d) throw new InvalidDataException("empty save"); int v = (int?)d["Version"] ?? 0;
         if (v < 1 || v > SaveData.Current) throw new InvalidDataException($"save version {v} is not supported");
-        if (v < 2) Addresses(d); if (v < 3) Ledgers(d); if (v < 4) Owners(d); if (v < 5) Records(d); if (v < 6) Badges(d); d["Version"] = SaveData.Current;
+        if (v < 2) Addresses(d); if (v < 3) Ledgers(d); if (v < 4) Owners(d); if (v < 5) Records(d); if (v < 6) Badges(d); if (v < 7) Looks(d); d["Version"] = SaveData.Current;
         return d.Deserialize<SaveData>(World.Json) ?? throw new InvalidDataException("empty save");
+    }
+
+    /// <summary>6 to 7: players have a look. Whoever is in an old save gets the one a new player of their id would (<see cref="Styles.First"/>). What they own, their outfits and their counts start empty.</summary>
+    static void Looks(JsonObject d)
+    {
+        ulong seed = (ulong?)d["Seed"] ?? 0; foreach (var p in (d["Players"] as JsonArray)?.OfType<JsonObject>() ?? Enumerable.Empty<JsonObject>()) p["Style"] = JsonSerializer.SerializeToNode(Styles.First(seed, (string?)p["Id"] ?? ""), World.Json);
     }
 
     /// <summary>5 to 6: syndicates have an emblem, and the owner's settings say who may change it. An old syndicate gets the emblem a new one of its name would (<see cref="Emblems.Default"/>), changed by the owner only.

@@ -4,7 +4,7 @@ namespace ColdBlack.Sim;
 
 public partial class SaveData
 {
-    public const int Current = 6; public int Version = Current;
+    public const int Current = 7; public int Version = Current;
     /// <summary>Which floor plans the save was made with. Older ones have their people and ships moved to the same place in the new plan.</summary>
     public const int Plan = 1; public int Layout;
     public ulong Seed; public double Now; public bool Permadeath, Debug; public Rng Rand; public List<Player> Players = new(); [System.Text.Json.Serialization.JsonConverter(typeof(ShipsAtOnce))] public List<Ship> Ships = new(); public List<WreckState> Wrecks = new(); public Economy Econ = new();
@@ -74,7 +74,7 @@ public partial class World
         foreach (var x in Running.ToList()) { if (x.Id == StarSystem.Home) continue; _here = x; Hooks(); while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); } }   /* every other system with somebody in it */
         Enter(StarSystem.Home); if (!Ticking(StarSystem.Home)) { if (_scan % 3600 == 0) { if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); } }   /* home asleep: only what is everybody's runs, once a minute */
         else { Hooks(); while (Econ.NextTick <= Now) { Econ.Tick(Sys, Econ.NextTick); Econ.NextTick += 60; News(); if (Drops.RemoveAll(d => d.Expires < Now) > 0) _nDrops = -1; Contracts(); } }
-        if (_scan % 30 == 0) Inspect(); if (_scan % 60 == 0) Brief(); if (_scan % 60 == 29) Cover(); if (_scan % 60 == 17) { Civics(); Trespasses(); FactionWork(); Hunts(); Runs(); } if (_scan % 60 == 41) Ferries();
+        if (_scan % 30 == 0) Inspect(); if (_scan % 60 == 0) Brief(); if (_scan % 60 == 29) Cover(); if (_scan % 60 == 17) { Civics(); Trespasses(); FactionWork(); Hunts(); Runs(); } if (_scan % 60 == 41) Ferries(); if (_scan % 60 == 53) Unlocks();
         foreach (var p in People)
         {
             var d = p.Loan; if (d.Debt <= 0) d.NextDue = Math.Max(d.NextDue, Now + Loan.Period);  // a debt taken on later starts with a full day to pay
@@ -202,7 +202,7 @@ public partial class World
     {
         if (cmd is CRespawn) { Respawn(p); return; } if (cmd is CCheat ch) { Cheat(p, ch.Line); return; } if (cmd is CTell dm) { Direct(p, dm.To, dm.Text); return; }   /* sim/Comms.cs */
         if (cmd is CInput ci) { var m = ci.In; static double F(double v, double l) => double.IsFinite(v) ? Math.Clamp(v, -l, l) : 0; p.In = m with { X = F(m.X, 1), Y = F(m.Y, 1), Z = F(m.Z, 1), Roll = F(m.Roll, 1), LookX = F(m.LookX, 1.5), LookY = F(m.LookY, 1.5) }; return; }
-        if (p.Dead || p.Asleep) { if (cmd is CSay cs) Chat(p, cs.Text); else if (cmd is CItem { What: "wake" }) p.Asleep = false; return; } var ship = RoomOf(p).ship; if (cmd is CShip { What: "target" or "course" }) ship ??= ShipAt(p) ?? Mine(p);
+        if (p.Dead || p.Asleep) { if (cmd is CSay cs) Chat(p, cs.Text); else if (cmd is CStyle ds) StyleCmd(p, ds); else if (cmd is CItem { What: "wake" }) p.Asleep = false; return; } var ship = RoomOf(p).ship; if (cmd is CShip { What: "target" or "course" }) ship ??= ShipAt(p) ?? Mine(p);
         switch (cmd)
         {
             case CFly f when p.Seated && ship != null: Steer(ship, f); break;
@@ -215,7 +215,7 @@ public partial class World
                     case "auto": if (ship.Dock == DockState.Free) { if (ship.D("flight").Powered) SetAutopilot(ship, (int)c.V); else Say(ship, "Flight controls have no power"); } break; case "target": if (Targets().Any(t => t.id == c.S)) { ship.Target = c.S; ship.Cleared = false; if (ship.Autopilot == 2) ship.Autopilot = 0; } break;
                     case "tow": if (ship.Dock == DockState.Free && ship.Super == Sc.Off) { var st = Sys.Sites.Where(s => s.Def == "station").MinBy(s => (SiteNow[s.Id].pos - ship.Pos).Length)!; (Who(ship.Owner) ?? p).Loan.Debt += RescueFee; Moor(ship, st.Id); Say(ship, $"Ansel Freight tow: delivered to {st.Name}. {RescueFee} cr added to your debt"); } break;
                 } break;
-            case CItem c: ItemCmd(p, c, ship); Tidy(); break; case CCrew c: if (Who(c.Id) is { } mate && mate != p) { if (c.On) p.Crew.Add(c.Id); else p.Crew.Remove(c.Id); Tell(mate, $"{p.Name} {(c.On ? "lets you use their ship and machines" : "no longer lets you use their ship and machines")}"); } break; case CSay c: Chat(p, c.Text); break; case CSyn c: SynCmd(p, c); break; case CSensor c: SensorCmd(p, c); break; case CGun c: GunCmd(p, c); break; case CHail c: HailCmd(p, c); break;
+            case CItem c: ItemCmd(p, c, ship); Tidy(); break; case CCrew c: if (Who(c.Id) is { } mate && mate != p) { if (c.On) p.Crew.Add(c.Id); else p.Crew.Remove(c.Id); Tell(mate, $"{p.Name} {(c.On ? "lets you use their ship and machines" : "no longer lets you use their ship and machines")}"); } break; case CSay c: Chat(p, c.Text); break; case CSyn c: SynCmd(p, c); break; case CSensor c: SensorCmd(p, c); break; case CGun c: GunCmd(p, c); break; case CHail c: HailCmd(p, c); break; case CStyle c: StyleCmd(p, c); break;
             case CSlot c: SlotCmd(p, c); break;
             case CTrade t: Trade(p, t); Tidy(); break;   // the hold's grid follows what was bought or sold at once, so a save between ticks is whole
             case CKey k: if (TermOf(p) is { } tc && tc.Term.Keys.Count < 256) { tc.Term.Keys.Enqueue(k.Ch); tc.Cpu.Raise(2); } break;
@@ -288,7 +288,7 @@ public partial class World
         foreach (var s in w.Ships) s.Refit();   /* devices, priorities and hardpoints added since the save was made */
         foreach (var s in w.Ships.Where(s => !s.Destroyed && w.Players.Any(p => p.Id == s.Owner))) { if (!s.DrillTaken) AddCargo(s, "drill", 1); if (!s.PatchTaken) AddCargo(s, "patch", 1); s.DrillTaken = s.PatchTaken = true; }   /* saves from when the suit locker also held a drill and a hull patch: they go to the hold */
         foreach (var s in w.Ships) foreach (var f in s.Faults) f.Pos = s.Def.Repairable(f.Room, f.Pos, f.Kind == "breach");  // saves from before damage was kept in reach
-        if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) { w.Enter(s.SysId); if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.Held(s); s.GearT = s.Gear || s.Landed ? 1 : 0; } foreach (var p in w.Players) { w.Enter(w.SysOf(p)); w.Unstick(p); } w.Enter(StarSystem.Home);
+        foreach (var p in w.Players) Styles.Mend(p.Style); if (d.Layout < SaveData.Plan) { w.Rebuilt(d.Layout); w.Traffic(true); } foreach (var s in w.Ships) { w.Enter(s.SysId); if (s.Dock is not (DockState.Free or DockState.Stored)) s.Pos = w.Held(s); s.GearT = s.Gear || s.Landed ? 1 : 0; } foreach (var p in w.Players) { w.Enter(w.SysOf(p)); w.Unstick(p); } w.Enter(StarSystem.Home);
         foreach (var s in w.Sys.Sites) if (s.Def == "station" && w.Econ.Stations.All(x => x.Id != s.Id)) w.Econ.Open(s, w.Sys.CityOf(s.Id)?.Trade ?? 1); else if (s.Def == "station") w.Econ.Shelve(w.Econ.St(s.Id), s.Type, w.Sys.CityOf(s.Id)?.Trade ?? 1); w.Tidy(); if (w.Prices.Count == 0) w.News();
         foreach (var p in w.Players) if (p.Left >= 0) p.Online = false; foreach (var p in w.Players.ToList()) w.Connect(p, host && p == ((key == "" ? null : w.Players.FirstOrDefault(q => q.Key == key)) ?? w.Players[0])); return w;
     }

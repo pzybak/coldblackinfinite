@@ -129,7 +129,7 @@ public sealed class NetServer
         }
         { var rv = W.Rovers.Where(x => W.SysOf(x.Frame) == W.SysHere && (W.RoverPose(x).pos - v.At).LengthSq < RoverSight * RoverSight).ToList(); if (rv.Count > 0 || c.Has.ContainsKey("v:" + p.Id)) Put("v:" + p.Id, true, w => Codec<List<Rover>>.Write(w, rv)); }
         { var bm = W.Modules.Where(x => W.SysOf(x.Frame) == W.SysHere).Where(x => x.Frame == p.Frame || W.Spot(x.Frame) is { } g && (W.GroundPose(g).pos + W.GroundPose(g).rot * x.Pos - v.At).LengthSq < RoverSight * RoverSight).ToList(); if (bm.Count > 0 || c.Has.ContainsKey("u:" + p.Id)) Put("u:" + p.Id, true, w => Codec<List<Module>>.Write(w, bm)); }   /* base modules in sight */
-        foreach (var q in v.People) Put("l:" + q.Id, true, w => Codec<Looks>.Write(w, new Looks { Id = q.Id, Load = q.Load, Env = Math.Round(q.Env, 1), Held = q.Hold > 0 ? q.HoldId : "", Hand = q.InHand }));
+        foreach (var q in v.People) Put("l:" + q.Id, true, w => Codec<Looks>.Write(w, new Looks { Id = q.Id, Style = q.Style, Load = q.Load, Env = Math.Round(q.Env, 1), Held = q.Hold > 0 ? q.HoldId : "", Hand = q.InHand }));
         if (p.AtTerminal && W.Ship_(p.TermAt) is { } ts && W.May(p, ts.Owner)) Put("c:" + ts.Id, true, w => { foreach (var k in ts.Computers) { Codec<Cpu>.Write(w, k.Cpu); Codec<HashSet<int>>.Write(w, k.Cpu.Breaks); } });
         foreach (var k in c.Has.Keys.Where(k => !seen.Contains(k)).ToList()) { c.Has.Remove(k); _w.Byte(3); _w.Str(k); } if (_w.Length > start) Send(c, _w.Span, true); if (!c.Ready) { c.Ready = true; p.Listening = true; Send(c, new[] { (byte)Msg.Ready }, true); }
     }

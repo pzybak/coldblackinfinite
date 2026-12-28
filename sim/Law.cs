@@ -81,6 +81,7 @@ public partial class World
     /// <summary>A faction's own job paid: standing with it, and a little less with its rival. Ordinary contracts are the companies' business and earn none.</summary>
     void Earned(Player p, Contract c)
     {
+        Deed(p, "jobs");
         var f = c.Faction; if (f == "") return; Repute(p, f, Civ.FactionJobRep, $"work done for {Civ.Of(f).Short}");
         if (Civ.Of(f).Rival is { Length: > 0 } rival) Repute(p, rival, -Civ.RivalCut, $"working for {Civ.Of(f).Short}");
     }

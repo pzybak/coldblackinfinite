@@ -67,7 +67,17 @@ Folds and seams go into textures. Clothes hide the body under them, so what is c
 - **All sixteen designs are approved** (space suit, player, dock worker, medic, broker, security, and city people A to J).
 - **Changing a look** is free when a character is made and later at a locker aboard the ship. A few special pieces are earned.
 - **Faces are semi-finished heads** to pick from. Hair and accessories are separate parts, chosen on their own.
+- **The look menus are approved** as mocked up (new pilot, ship's locker, suit rack; `Look*` on the UI canvas). The locker can change everything, head and skin included.
+- **Special pieces come two ways:** some are unlocked by what a player has done, and some are bought with credits.
+- **All ten look screens are approved** (28 December; `Look*` on the UI canvas), among them the outfitter, a station terminal that sells pieces.
+- **Looks are not items.** What somebody owns is a list on the person: no pack space, never dropped, stolen, traded or lost on death.
 
 ## To fix on the city people before they go in
 
 Seen from behind (28 December): the undersuit shows through at the belt, elbows or hem of City B, E, G and H, and the goggles of F and I float above the hair. City A was fixed the same day (`sling`, `tuck` in `art/figures`).
+
+## Built so far (28 December)
+- **The data** (`sim/Styles.cs`, tests in `tests/Styles.cs`): a `Style` is one small number for each choice in `Sty`, plus the name on the suit. The lists only grow at the end; `Styles.Mend` makes an older look whole. `Styles.Special` says what is bought and what is earned. `CStyle` sets, buys, saves and wears. Saves are version 7 (old players get a look from their id), the protocol is 31.
+- Outfitters stock about two thirds of the sold pieces each, always the same ones for a station.
+- Earned so far: contracts finished (10 and 25), a ship paid off, a system charted first, and being trusted by the Authority or the Protectorate. Prices are 120 to 720 credits. **None of these numbers has been played.**
+- **Not built yet:** the pieces as separate models, and the menus. The game does not show a chosen look until then.
