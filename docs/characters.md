@@ -1,0 +1,69 @@
+# People: looks, customization and crowds
+
+A plan (28 December 2026), not built. The user's call: the MakeHuman-based bodies are a big step up, the outfits must read as hard science fiction (working gear, not uniforms), players must be able to tell one another apart, and stations and cities need many more kinds of people.
+
+One parts kit serves all three. A player picks parts by hand, a station's staff have theirs chosen by trade, and a city's people get theirs from a hash of who they are.
+
+## A person is a list of choices
+
+| Choice | From |
+| --- | --- |
+| Body | build, height, age, two base shapes |
+| Face | a set of heads, then skin tone, eyes, brows, marks |
+| Hair | style and colour, or none; beards |
+| Undersuit, legs, top layer, boots | the kit |
+| Hard parts | shoulders, chest, forearms, shins, back |
+| Head gear | visor, eyepiece, mask, hood, cap, helmet |
+| Colours | main, second, accent, light |
+
+The same body scale limits as now apply, so every pose, seat and door still fits: height changes a drawn body by a few percent only and never the solid one the simulation uses.
+
+## The look
+
+Worn industrial realism, as in `docs/style.md`: clothes are equipment somebody works in.
+
+- **Yes:** heavy folded cloth, visible seams, webbing and buckles, quilted joints, hose fittings, strapped mag boots, pockets with a purpose, patches, dirt, bare metal where paint has gone.
+- **No:** two-tone uniforms, smooth moulded shells, tall stiff collars, epaulettes, lit piping.
+- **Lights** only where a machine has one: a lamp, a small screen, a status light.
+- **The first-aid mark is a white cross on green.** The red cross on white is a protected emblem.
+
+## Players
+
+- **A `Look` on the player** (`sim/Look.cs`): small whole numbers only, about 24 bytes. It is checked on the server like an emblem is (`Emblems.Check`): an unknown part becomes the plain one, so an old or changed client cannot break others.
+- **Sent once** on joining and again when it changes, not with every position. It is a normal part of the save. Existing characters get a look from their id, so nobody is identical on the first day. This needs a new protocol version and a save step.
+- **Suits need it most.** In a vacuum there are no faces, so the suit has its own colours, helmet crest and shoulder marks, and the syndicate's emblem on chest and back. Today a player's only mark is one of ten band colours, worked out from their id.
+- **Nothing here changes how the game plays.** Looks carry no numbers, so no outfit hides or protects anybody better.
+- **Where it is changed:** when a character is made, and later at a locker aboard the ship. Suit colours at the ship's suit rack. Both menus need an approved mockup before they are built.
+
+## Stations and cities
+
+- **Staff** keep a trade's outfit and colours, but the face, build, hair and small gear follow the person's seed. No two dockhands on one station share a face.
+- **Culture:** each faction and station type leans the choice of parts and colours: Concord navy and pressed coats, the Warren's cloaks and masks, the Gardens' pale tunics.
+- **City crowds** have three near bodies now (`art/walkers.py`). The kit gives finished outfits, each reduced to a light body the crowd shader can still walk; the shader already picks skin, hair and clothing colours for each person.
+
+## Cost
+
+The approval figures are far too heavy to ship: 180,000 to 700,000 triangles. Working targets, to be measured on the Steam Deck before the kit grows:
+
+| Distance | Triangles | Moves by |
+| --- | --- | --- |
+| Under 4 m, players and staff | 25,000 to 35,000 | a skeleton |
+| 4 to 18 m | 8,000 | a skeleton |
+| Beyond, and shadows | 1,000 | limbs, as now |
+| City walkers, near | 1,500 to 2,500 | the crowd shader |
+
+Folds and seams go into textures. Clothes hide the body under them, so what is covered is never drawn. Parts that share a material are joined into one mesh when a person is put together, to keep draw calls down.
+
+## Order of work
+
+1. One player figure and suit, with a skeleton, walking, sitting and working in the game in place of `crew_plain` and `crew_suit`. This proves the cost and the movement before anything is multiplied.
+2. `Look`: the simulation, the save, the network, and a look from the id for everybody.
+3. Mockups of the character and suit menus, then the menus.
+4. Station staff rebuilt from the kit.
+5. City crowds.
+
+## Open
+
+- Whether a look is free to change at any time, or clothes are things one buys.
+- How far faces go: a set of finished heads to pick from (simple, always looks right), or sliders as well.
+- Whether some parts are earned (a guild's cloak, a syndicate's colours).
