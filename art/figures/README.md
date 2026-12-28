@@ -10,6 +10,8 @@ Scripts that build the people of the game, clothed and on a skeleton. Plan and d
 - `parts.py`: the approved clothes as single pieces on one body, in neutral grey where they can be dyed, so that any goes with any.
 - `heads.py`: the twelve heads, with hair, beards, brows, eyes and hands, and the skins they share.
 - `fars.py`: the rough bodies for shadows and distance, coloured in the game from the look.
+- `fingers.py`: teaches finished hands and gloves to close on things. `figures.sh heads` and `game` run it.
+- `mids.py`: light twins of all pieces for a few metres off. `figures.sh install` runs it.
 - `install.py`: copies the finished pieces into `client/`.
 - `figures.sh`: runs all this. For everything from nothing: `pieces`, `heads`, `install`, then `game` for the pressure suit.
 

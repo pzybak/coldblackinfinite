@@ -45,7 +45,8 @@ def take(f,want,base=None):
         k="body" if o.name.startswith("Human") or o==f.body or o==f.cut else kind(o,z,nz)
         if k=="base" and base:
             if base=="up": waist=dyed("waist",DARK,.05,.7,.85,dirt=.3); waist["own"]=2; around(On(o),(0,0,z-.012),UP,[(-.034,.002),(-.028,.011),(.026,.011),(.03,.002)],waist,.004,ease=6)["part"]="top"   # a band over the join with the trousers
-            cutout(o,(lambda c:c.z<z-.03 and not sleeve(c)) if base=="up" else (lambda c:c.z>z-.004 or sleeve(c))); continue
+            bm=bmesh.new(); bm.from_mesh(o.data); bmesh.ops.bisect_plane(bm,geom=[*bm.verts,*bm.edges,*bm.faces],plane_co=(0,0,z-(.022 if base=="up" else .029)),plane_no=(0,0,1)); bm.to_mesh(o.data); bm.free()   # a clean line, not the edges of whole triangles
+            cutout(o,(lambda c:c.z<z-.022 and not sleeve(c)) if base=="up" else (lambda c:c.z>z-.029 or sleeve(c))); continue
         if k not in want: o.hide_render=True
     return f
 V1=dict(v0=1,vs1=-1); CIV=(GREY,GREY,GREY,GREY)
@@ -61,14 +62,15 @@ def gear(kind_,top):
     f,on,z,n0,S,y=host(top); M=C.M_; web=_cloth("gw",GREY,.05,.7,.85,dirt=.3); web["own"]=1; dk=_cloth("gd",DARK,.05,.7,.85,dirt=.3); dk["own"]=1; low=z-(.05 if top=="jacket" else .02)
     if kind_=="1": C.harness(f,on,z,web,M["alu"],legs=False); [C.pouch(on,low,x,web,w,h,d) for x,w,h,d in ((-.17,.07,.12,.04),(.17,.05,.09,.03))]
     if kind_=="2":
-        C.sling(f,("coverall","jacket","coat"),(.105,y,S.z+.06),(-.185,y,z-.05),.038,web); p=on.ray((-1,.0,z-.1),(1,0,0))[0]; bm_=_cloth("gb",GREY,.07,.8,.92,dirt=.6); bm_["own"]=1; box(p+Vector((-.05,.02,-.05)),(.09,.26,.2),bm_,.028); box(p+Vector((-.058,.02,.02)),(.09,.268,.08),bm_,.022); [box(p+Vector((-.104,.02+k,-.02)),(.004,.022,.1),dk,.001) for k in (-.07,.07)]
+        C.sling(f,("coverall","jacket","coat"),(.105,y,S.z+.06),(-.185,y,z-.05),.038,web); p=on.ray((0,.0,z-.1),(-1,0,0))[0]; bm_=_cloth("gb",GREY,.07,.8,.92,dirt=.6); bm_["own"]=1; box(p+Vector((-.05,.02,-.05)),(.09,.26,.2),bm_,.028); box(p+Vector((-.058,.02,.02)),(.09,.268,.08),bm_,.022); [box(p+Vector((-.104,.02+k,-.02)),(.004,.022,.1),dk,.001) for k in (-.07,.07)]
     if kind_ in "34":
         C.harness(f,on,z,web,M["alu"],x=.115,legs=False)
         if kind_=="3":
             for x in (-.095,-.032,.032,.095): p,_=on.ray((x,-1,z+.16),(0,1,0)); box(p+Vector((0,-.02,0)),(.056,.036,.11),web,.009); box(p+Vector((0,-.022,.036)),(.059,.039,.044),dk,.008); box(p+Vector((0,-.043,.02)),(.014,.002,.03),dk,.0006)
         else:
             [C.pouch(on,low,x,web,w,h,d) for x,w,h,d in ((-.17,.09,.14,.05),(.17,.09,.14,.05),(-.1,.06,.1,.035))]
-            p=on.ray((1,-.06,z-.02),(-1,0,0))[0]; bar(p+Vector((.03,-.02,.02)),p+Vector((.03,-.02,-.2)),.022,.014,M["gun"],.004); box(p+Vector((.03,-.02,-.21)),(.03,.05,.04),M["blu"],.006); p,_=on.ray((.1,-1,S.z-.14),(0,1,0)); lathe([(0,.013),(.1,.013),(.105,.017),(.125,.017),(.127,.013),(.127,0)],p+Vector((0,-.022,-.06)),UP,M["gun"],24)
+            p=on.ray((0,-.06,z-.02),(1,0,0))[0];   # from within, as a sleeve hangs outside
+            bar(p+Vector((.03,-.02,.02)),p+Vector((.03,-.02,-.2)),.022,.014,M["gun"],.004); box(p+Vector((.03,-.02,-.21)),(.03,.05,.04),M["blu"],.006); p,_=on.ray((.1,-1,S.z-.14),(0,1,0)); lathe([(0,.013),(.1,.013),(.105,.017),(.125,.017),(.127,.013),(.127,0)],p+Vector((0,-.022,-.06)),UP,M["gun"],24)
     for o in bpy.data.objects:
         if o.type=="MESH" and o.get("part")=="none": o.hide_render=True
     return f

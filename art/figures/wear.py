@@ -120,7 +120,22 @@ def drape_(o,body,pin,waist=None,grow=.05,frames=36,move=20,stiff=12,bend=.4,gap
     m.collision_settings.distance_min=gap; m.collision_settings.collision_quality=2; m.collision_settings.use_self_collision=False; m.point_cache.frame_end=frames; sc.frame_start=1; sc.frame_end=frames
     for f in range(1,frames+1): sc.frame_set(f)
     dg=bpy.context.evaluated_depsgraph_get(); me=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); o.shape_key_clear(); o.data=me; print("draped",o.name,len(me.vertices),"verts",round(time.time()-t,1),"s"); sc.frame_set(1); return o
+def follows(o,body):
+    """Notes for each corner of a garment which bones it goes with, while the arms are still held out as it was cut. Once it hangs, a skirt is as near to the hand as to the leg. light.py reads the groups called "w:"."""
+    from mathutils.kdtree import KDTree
+    A=body.data.shape_keys.key_blocks["Basis"].data; names={g.index:g.name for g in body.vertex_groups if g.name.split("_")[0] in("pelvis","spine","clavicle","neck","head","upperarm","lowerarm","hand","thigh","calf","foot","ball","thumb","index","middle","ring","pinky")}; own=[[(names[g.group],g.weight) for g in v.groups if g.group in names and g.weight>.01] for v in body.data.vertices]; kd=KDTree(len(A)); [kd.insert(v.co,i) for i,v in enumerate(A) if own[i]]; kd.balance(); L=[]
+    for v in o.data.vertices:
+        d={}; h=kd.find_n(v.co,8); q=[1/(x+.004)**2 for *_,x in h]; t=sum(q)
+        for (_,i,_),w in zip(h,q):
+            for n,x in own[i]: d[n]=d.get(n,0)+x*w/t
+        L.append(d)
+    return L
 def drape(o,body,pin,**k):
+    L=follows(o,body); n=len(L); o=drape__(o,body,pin,**k); assert len(o.data.vertices)==n; o.vertex_groups.clear(); G={}
+    for i,d in enumerate(L):
+        for b,w in d.items(): (G.get(b) or G.setdefault(b,o.vertex_groups.new(name="w:"+b))).add([i],w,"REPLACE")
+    return o
+def drape__(o,body,pin,**k):
     """The same cloth on the same body is only simulated once: kept with what went in, and used again when that matches to a tenth of a millimetre."""
     import hashlib
     def co(m): a=np.empty(len(m)*3,np.float32); m.foreach_get("co",a); return a

@@ -26,7 +26,26 @@ for v in col.data.vertices:
         b=G.get(g.group)
         if b: W[v.index,NB.index(b)]+=g.weight
 some=W.sum(1)>.2; W[some]/=W[some].sum(1)[:,None]; tris=[t.vertices[:] for t in (col.data.calc_loop_triangles() or col.data.loop_triangles) if all(some[i] for i in t.vertices)]; CV=[col.matrix_world@v.co for v in col.data.vertices]; tree=BVHTree.FromPolygons(CV,tris)
-def weigh(p):
+# garments know themselves whom they follow (wear.py, follows); what lies on them follows them
+def noted(me,groups):
+    """The bones each corner of a garment goes with, as noted when it was cut."""
+    g={x.index:bone(x.name[2:]) for x in groups if x.name.startswith("w:")}; w=np.zeros((len(me.vertices),len(NB)))
+    for v in me.vertices:
+        for e in v.groups:
+            if g.get(e.group): w[v.index,NB.index(g[e.group])]+=e.weight
+    s=w.sum(1,keepdims=True); return w/np.maximum(s,1e-6),s[:,0]>.2
+GP=[];GW=[];GT=[]
+for o in bpy.data.objects:
+    if o.type=="MESH" and any(x.name.startswith("w:") for x in o.vertex_groups):
+        w,ok=noted(o.data,o.vertex_groups); k=len(GP); GP+=[o.matrix_world@v.co for v in o.data.vertices]; GW.append(w); GT+=[tuple(i+k for i in t.vertices) for t in (o.data.calc_loop_triangles() or o.data.loop_triangles) if all(ok[i] for i in t.vertices)]
+gtree=BVHTree.FromPolygons(GP,GT) if GT else None; GW=np.concatenate(GW) if GW else None; say("cloth that knows whom it follows",len(GP))
+LIMB=[i for i,n_ in enumerate(NB) if n_.split("_")[0] in("arm","fore","hand")]; sides=[]
+if gtree:
+    al=GW[:,LIMB].sum(1); part_=[[t for t in GT if (al[list(t)].mean()>.5)==q] for q in (False,True)]; sides=[(BVHTree.FromPolygons(GP,t),t) if t else None for t in part_]
+def weigh(p,side=None):
+    if gtree:
+        tr,T_=(gtree,GT) if side is None or not sides[side] else sides[side]; h=tr.find_nearest(p,.05 if side is None else .3)
+        if h[2] is not None: return GW[list(T_[h[2]])].mean(0)
     h=tree.find_nearest(p)
     if h[2] is None: say('NO SKIN NEAR',tuple(p)); return np.eye(len(NB))[NB.index('chest')]
     a,b,c=tris[h[2]]; q=h[0]; A,B,C=CV[a],CV[b],CV[c]; n=(B-A).cross(C-A); d=max(n.dot(n),1e-12); u=max(0,(C-B).cross(q-B).dot(n)/d); v=max(0,(A-C).cross(q-C).dot(n)/d); w=max(0,1-u-v); return u*W[a]+v*W[b]+w*W[c]
@@ -85,11 +104,14 @@ for o in worn:
     k=o.name.split(".")[0]; thin=[m for m in o.modifiers if m.type=="SOLIDIFY"]
     if k in("coverall","jacket","coat","cloak","boot","glove","quilt"): [setattr(m,"show_viewport",False) for m in thin]
     me=world(o,0); outward(me); [setattr(m,"show_viewport",True) for m in thin]; mw=o.matrix_world.copy(); bm=bmesh.new(); bm.from_mesh(me); bm.transform(mw); bmesh.ops.delete(bm,geom=[v for v in bm.verts if any(math.isnan(c) for c in v.co)],context='VERTS'); bm.normal_update(); bmesh.ops.triangulate(bm,faces=bm.faces)
-    cloth=k in("coverall","jacket","coat","cloak","boot","glove","quilt"); kill=[f for f in bm.faces if not seen(f.calc_center_median()+f.normal*(.004 if cloth else 0),f.normal)]
+    cloth=k in("coverall","jacket","coat","cloak","boot","glove","quilt"); under=cloth and k!="cloak" and any(x.name.startswith("cloak") for x in worn); kill=[f for f in bm.faces if not seen(f.calc_center_median()+f.normal*(.004 if cloth else 0),f.normal)]
     if len(kill)<len(bm.faces):
-        if cloth:   # keep a margin of what is only just covered
+        if cloth and not under:   # keep a margin of what is only just covered
             K_=set(kill); kill=[f for f in kill if all(g in K_ for v in f.verts for g in v.link_faces)]
         bmesh.ops.delete(bm,geom=kill,context="FACES"); done=set(); crumbs=[]
+        if under:   # sleeves under a cloak are drawn in, or they come through it when it moves
+            bm.normal_update(); IN=[(v,v.normal.copy()) for v in bm.verts if hide.ray_cast(v.co+v.normal*.004,v.normal,.06)[0] is not None]; say("drawn in under the cloak",len(IN),"of",len(bm.verts))
+            for v,n_ in IN: v.co-=n_*.016
         for f in list(bm.faces):   # crumbs seen through a crack
             if f in done: continue
             st=[f]; done.add(f); isl=[]
@@ -102,11 +124,17 @@ for o in worn:
         bmesh.ops.delete(bm,geom=crumbs,context="FACES")
         if not bm.faces: bm.free(); continue
     else: say('hidden whole:',o.name,m_:=o.data.materials[0].name,[round(x,3) for x in o.dimensions]); bm.free(); continue
-    bm.to_mesh(me); bm.free(); x=bpy.data.objects.new("low",me); sc.collection.objects.link(x); x["src"]=k; low.append(x)
+    bm.to_mesh(me); bm.free(); x=bpy.data.objects.new("low",me); sc.collection.objects.link(x); x["src"]=k; low.append(x); [x.vertex_groups.new(name=g.name) for g in o.vertex_groups]
 n0=sum(len(o.data.polygons) for o in low); say("seen",n0,"triangles in",len(low),"parts")
 # ---- weights: cloth follows the skin under it; a hard thing follows one bone, whole
 def bind(o,soft):
-    P=[v.co.copy() for v in o.data.vertices]; w=np.array([weigh(p) for p in P])
+    P=[v.co.copy() for v in o.data.vertices]
+    if any(x.name.startswith("w:") for x in o.vertex_groups): w,ok=noted(o.data,o.vertex_groups); say(o["src"],"follows as noted:",int(ok.sum()),"of",len(ok)); w[~ok]=[weigh(P[i]) for i in np.where(~ok)[0]] if (~ok).any() else 0
+    else:
+        w=np.array([weigh(p) for p in P])
+        if gtree:   # a pocket on the hip does not follow the sleeve hanging beside it: each thing is on the arm or on the body, whole
+            a=w[:,LIMB].sum(1); q=a.mean()>.5
+            for i in np.where((a>.5)!=q)[0]: w[i]=weigh(P[i],int(q))
     if not soft: m=w.mean(0); j=m.argmax(); w[:]=0; w[:,j]=1
     o.vertex_groups.clear(); g=[o.vertex_groups.new(name=n) for n in NB]
     for i in range(len(P)):

@@ -50,7 +50,13 @@ public sealed partial class Figure
     MeshInstance3D? Put(string file, string mesh, Material mat, Transform3D? fit = null, bool shadow = false)
     {
         if (!Kit(file).TryGetValue(mesh, out var k)) return null; var g = new MeshInstance3D { Name = mesh, Mesh = k.mesh, Skin = Fitted(k.skin, fit, file.StartsWith("wr_legs") ? Worn![Sty.Top] : -1), MaterialOverride = mat, CustomAabb = Room, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
-        _sk.AddChild(g); g.Skeleton = new NodePath(".."); _parts.Add(g); _near.Add(g); if (_far) g.Visible = false; g.SetMeta("file", file); return g;
+        _sk.AddChild(g); g.Skeleton = new NodePath(".."); _parts.Add(g); _near.Add(g); g.Visible = _lod == 0; g.SetMeta("file", file); if (!file.StartsWith("far_")) Twin(g, "mid_" + file, mesh, fit); return g;
+    }
+    /// <summary>The light piece that stands in for a whole one from a few metres off, if there is one, in the same colours.</summary>
+    void Twin(MeshInstance3D of, string file, string mesh, Transform3D? fit)
+    {
+        if (!Kit(file).TryGetValue(mesh, out var k)) return; var g = new MeshInstance3D { Name = mesh + "_mid", Mesh = k.mesh, Skin = Fitted(k.skin, fit, file.StartsWith("mid_wr_legs") ? Worn![Sty.Top] : -1), MaterialOverride = of.MaterialOverride, CustomAabb = Room, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = _lod == 1 };
+        _sk.AddChild(g); g.Skeleton = new NodePath(".."); _light.Add(g); _twin[of] = g;
     }
     /// <summary>Hides or shows the head and hair alone, for a picture of clothes.</summary>
     public void ShowHead(bool on) { foreach (var g in _parts) if (g.GetMeta("file").AsString() is var f && (f.StartsWith("head") || f.StartsWith("hair"))) g.Visible = on; }
@@ -66,14 +72,14 @@ public sealed partial class Figure
     public void Wear(Style s)
     {
         bool suit = _suit;
-        if (Worn != null && Worn.Same(s)) return; foreach (var g in _parts) { _near.Remove(g); g.QueueFree(); } _parts.Clear(); Worn = s.Copy();
+        if (Worn != null && Worn.Same(s)) return; foreach (var g in _parts) { _near.Remove(g); if (_twin.Remove(g, out var t)) { _light.Remove(t); t.QueueFree(); } g.QueueFree(); } _parts.Clear(); Worn = s.Copy();
         var (kind, fit) = Heads()[s[Sty.Head]]; float age = s[Sty.Age] / 100f, fat = Mathf.Clamp((s[Sty.Weight] - 42) / 58f, -0.6f, 1), grey = s[Sty.Grey] / 100f; var hair = HairColours[s[Sty.HairColour]]; var tone = SkinTones[s[Sty.Skin]]; int hat = suit ? 0 : s[Sty.Hat], style = s[Sty.Hair]; bool bare = hat >= 3 || suit && style is 1 or 3 or 4;
-        var hf = "head" + s[Sty.Head]; void Shape(MeshInstance3D? g) { if (g == null) return; for (int i = 0; i < g.GetBlendShapeCount(); i++) g.SetBlendShapeValue(i, i == g.FindBlendShapeByName("old") ? age : fat); }
+        var hf = "head" + s[Sty.Head]; void Shape(MeshInstance3D? g) { if (g == null) return; if (_twin.TryGetValue(g, out var t)) Shape(t); for (int i = 0; i < g.GetBlendShapeCount(); i++) g.SetBlendShapeValue(i, i == g.FindBlendShapeByName("old") ? age : fat); }
         var sk = Sheeted("skin", ("young", $"skin_{kind}_young.jpg"), ("grown", $"skin_{kind}_middleage.jpg"), ("aged", $"skin_{kind}_old.jpg")); void Set(ShaderMaterial m, string k, Variant v) => m.SetShaderParameter(Sn.Of(k), v); var dull = hair.Lerp(new Color(hair.Luminance, hair.Luminance, hair.Luminance), 0.3f).Lerp(new Color("adadaf"), grey * 0.9f); Set(sk, "tone", tone); Set(sk, "hair", dull); Set(sk, "age", age); int beard = s[Sty.Beard]; Set(sk, "stubble", beard == 0 ? 0f : 0.8f); Set(sk, "scalp", style == 6 ? 0f : bare ? 0.8f : style is 2 or 5 ? 0.45f : 0.3f);
         Shape(Put(hf, "skin", sk)); var eye = $"eyes{s[Sty.Eyes]}"; if (!Shared.TryGetValue(eye, out var em)) Shared[eye] = em = new StandardMaterial3D { AlbedoTexture = Sheet(eye + ".png"), Roughness = 0.14f, MetallicSpecular = 0.3f, Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor, AlphaScissorThreshold = 0.4f }; Shape(Put(hf, "eyes", em));
         ShaderMaterial Hair(string t, bool flat, float cut) { var m = Sheeted("hair", ("tex", t)); Set(m, "hair", hair); Set(m, "grey", grey); Set(m, "flat_", flat); Set(m, "cut", cut); return m; } Shape(Put(hf, "brows" + s[Sty.Brows], Hair($"brows{s[Sty.Brows]}.png", true, 0.35f))); var la = Hair("lashes.png", true, 0.35f); Set(la, "hair", new Color("1a1412")); Set(la, "grey", 0f); Shape(Put(hf, "lashes", la));
         if (style < 6 && !bare) Put("hair" + style, "hair", Hair($"hair{style}.png", false, 0.4f), fit); if (beard > 1) { var bm = new ShaderMaterial { Shader = Mats.Sh("beard") }; Set(bm, "hair", dull); Set(bm, "grey", grey * 0.5f); Set(bm, "len", beard == 2 ? 0.006f : 0.024f); Shape(Put(hf, "beard", bm)); }
-        if (suit) { Paint(s); return; } var hm = Sheeted("skin", ("young", "hands.jpg")); Set(hm, "tone", tone); Set(hm, "head", false); Put("hands", "skin", hm);
+        if (suit) { Paint(s); return; } var hm = Sheeted("skin", ("young", "hands.jpg")); Set(hm, "tone", tone); Set(hm, "head", false); Put("hands", "skin", hm); Fingers(0); Fingers(1);
         int top = s[Sty.Top]; Color C(Sty k) => Cloths[s[k]]; Color S(Sty k) => Straps[s[k]]; Cloth("top" + top, C(Sty.TopMain), S(Sty.TopStraps)); Cloth("legs" + s[Sty.Legs], C(Sty.LegsMain), S(Sty.LegsStraps)); Cloth("boots" + s[Sty.Boots], S(Sty.BootsMain), S(Sty.BootsMain));
         var body = new ShaderMaterial { Shader = Mats.Sh("figure_far") }; Set(body, "top", C(Sty.TopMain)); Set(body, "legs", C(Sty.LegsMain)); Set(body, "skin", tone); Set(body, "hair", style == 6 ? tone : hair); Set(body, "boots", S(Sty.BootsMain)); if (_farBody != null) _farBody.QueueFree();
         _farBody = Put("far_" + (top is 3 or 7 ? "c" : top is 4 or 5 or 6 or 11 ? "b" : "a"), "far", body)!; _parts.Remove(_farBody); _near.Remove(_farBody); _farBody.Visible = true; _farBody.CastShadow = _far ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.ShadowsOnly;
@@ -92,7 +98,7 @@ public sealed partial class Figure
     {
         var m = new ShaderMaterial { Shader = Mats.Sh("suit") }; foreach (var t in new[] { "col", "nrm", "orm", "glow", "id1", "id2", "id3", "crest", "stripe", "tape" }) m.SetShaderParameter(t, Tex($"fig_suit_{t}.jpg")); m.SetShaderParameter("weave", Tex("fabric_nrm.jpg")); void Set(string k, Variant v) => m.SetShaderParameter(Sn.Of(k), v); Vector3 One(int k) => k == 0 ? default : new(k == 1 ? 1 : 0, k == 2 ? 1 : 0, k == 3 ? 1 : 0);
         Set("fabric", Paints[s[Sty.Suit]]); Set("hard", Paints[s[Sty.Hard]]); Set("bands", Bands[s[Sty.Bands]]); Set("shell", Paints[s[Sty.Shell]]); Set("tank", Tanks[s[Sty.Tank]]); Set("crest_c", Bands[s[Sty.CrestColour]]); Set("stripe_c", StripeColours[s[Sty.StripesColour]]); Set("lamp", Lamps[s[Sty.LampColour]]);
-        Set("crest_on", One(s[Sty.Crest])); Set("stripe_on", One(s[Sty.Stripes])); Set("tape_on", new Vector2(s[Sty.Tape] > 0 ? 1 : 0, s[Sty.Tape] > 1 ? 1 : 0)); Set("lamps", s[Sty.Lamps] switch { 1 => new Vector2(1, 0), 2 => new Vector2(0, 1), _ => Vector2.One }); _outfit!.MaterialOverride = m; _glass!.MaterialOverride = Glass(s[Sty.Visor]);
+        Set("crest_on", One(s[Sty.Crest])); Set("stripe_on", One(s[Sty.Stripes])); Set("tape_on", new Vector2(s[Sty.Tape] > 0 ? 1 : 0, s[Sty.Tape] > 1 ? 1 : 0)); Set("lamps", s[Sty.Lamps] switch { 1 => new Vector2(1, 0), 2 => new Vector2(0, 1), _ => Vector2.One }); _outfit!.MaterialOverride = _twin[_outfit].MaterialOverride = m; _glass!.MaterialOverride = _twin[_glass].MaterialOverride = Glass(s[Sty.Visor]);
         var far = new ShaderMaterial { Shader = Mats.Sh("suit_far") }; far.SetShaderParameter(Sn.Of("fabric"), Paints[s[Sty.Suit]]); far.SetShaderParameter(Sn.Of("bands"), Bands[s[Sty.Bands]]); _farBody!.MaterialOverride = far; Marks(s);
     }
     /// <summary>The syndicate's emblem and the name on a suit. Which syndicate they are in is not part of the look, so it is told separately; null for none.</summary>
