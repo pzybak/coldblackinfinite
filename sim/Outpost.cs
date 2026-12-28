@@ -37,6 +37,7 @@ public partial class StructureDef
         foreach (var z in OpLockers) S(R + 7.3, R + 8, 0, 2.1, z - 1.2, z + 1.2);
         foreach (var z in new[] { -24.0, -10.0, 10.0, 24.0 }) S(R + 5.6, R + 6.2, 0, 0.46, z - 1.4, z + 1.4); foreach (var z in new[] { 4.7, -4.9 }) S(R + 5.95, R + 6.0, 1.15, 1.57, z - 0.32, z + 0.32); foreach (var z in new[] { -2.2, 9.0, 29.5 }) S(R, R + 0.22, 1.2, 1.75, z - 0.2, z + 0.2);
         d.Prop("yard", Fx.Shipyard, Box.Of(R + 5.6, R + 6.4, 0, 1.15, -6.4, -3.4), NX, "Fuel & repairs", 0);
+        d.Prop("outfitter", Fx.Outfitter, Box.Of(R + 8.4, R + 9, 0, 2.2, 7, 8.4), PX, "Outfitter", 1);
         // ---- the mess: the store's counter and shelves at the north end, the board by the door, two long tables, the galley
         d.Prop("market", Fx.Market, Box.Of(M - 2.6, M - 1.8, 0, 1.1, -8.6, -3.0), NX, "Camp store", 1); S(M - 0.4, M, 0, 2.4, -9, -2.6); S(M - 2.25, M - 2.2, 1.1, 1.52, -6.12, -5.48);
         d.Prop("board", Fx.Board, Box.Of(R + 8.4, R + 8.6, 0.8, 2.4, 3, 6), PX, "Contract board", 1);

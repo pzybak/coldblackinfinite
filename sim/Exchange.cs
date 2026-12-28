@@ -49,6 +49,7 @@ public partial class StructureDef
         d.Prop("market", Fx.Market, Box.Of(px - 2.2, px + 2.2, 0, 2.5, -2.2, 2.2), NX, "Commodity market", 2, 0, false);
         d.Prop("board", Fx.Board, Box.Of(39.8, 44.6, 0, 2.8, -12, -11.2), PZ, "Contract board", 2);
         d.Prop("yard", Fx.Shipyard, Box.Of(27.4, 32.2, 0, 2.8, 11.2, 12), NZ, "Shipyard & services", 2);
+        d.Prop("outfitter", Fx.Outfitter, Box.Of(33.8, 35.2, 0, 2.2, -12, -11.4), PZ, "Outfitter", 2);
         foreach (var x in new[] { 35.9, 45.9 }) Sides(x - 0.95, x + 0.95, 0, 0.46, 8.0, 8.7);   // benches between the columns
         foreach (var x in new[] { 36.6, 47 }) S(x - 0.4, x + 0.4, 0, 2, -11.9, -11.5); S(35.2, 36, 0, 2, 11.5, 11.9); S(45.6, 46.4, 0, 2, 11.5, 11.9);   // notice cases
         foreach (var x in new[] { 39.2, 45.2 }) S(x - 0.06, x + 0.06, 0, 0.95, -10.9, -9.5);   // ropes either side of the contract desk

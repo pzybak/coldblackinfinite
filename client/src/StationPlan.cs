@@ -7,7 +7,7 @@ public partial class PlanView : Control
 {
     public Ui U = null!;
     static readonly Color Ink = new("e9e1cf"), Dim = new(0.91f, 0.88f, 0.81f, 0.5f), Amber = new("ffae3d"), Cyan = new("6fc7d8");
-    static readonly HashSet<Fx> Counters = new() { Fx.Market, Fx.Board, Fx.Finance, Fx.Shipyard, Fx.Clinic, Fx.Berths };
+    static readonly HashSet<Fx> Counters = new() { Fx.Market, Fx.Board, Fx.Finance, Fx.Shipyard, Fx.Clinic, Fx.Berths, Fx.Outfitter };
     public override void _Ready() => ClipContents = true;
     public override void _Process(double d) => QueueRedraw();
     readonly List<Rect2> _taken = new();

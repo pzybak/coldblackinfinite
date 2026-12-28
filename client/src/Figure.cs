@@ -15,11 +15,11 @@ public sealed partial class Figure
     readonly Skeleton3D _sk; readonly Dictionary<string, int> _b = new(); readonly Transform3D[] _rest, _at; readonly int[] _dad; readonly Quaternion[] _set = new Quaternion[8]; readonly Vector3 _mid; readonly List<MeshInstance3D> _near = new(); MeshInstance3D? _farBody, _glass, _outfit; readonly bool _suit; static readonly Aabb Room = new(new(-1.3f, -1.2f, -1.3f), new(2.6f, 3.4f, 2.6f)); bool _far;
     static Texture2D Tex(string n) => GD.Load<Texture2D>("res://textures/" + n);
     /// <summary>A person as they chose to look, in a pressure suit or in their clothes.</summary>
-    public Figure(Node3D parent, bool suit, Style s) : this(suit ? "fig_suit" : "people/far_a", parent, s) { _suit = suit; Wear(s); }
+    public Figure(Node3D parent, bool suit, Style s, string called = "") : this(suit ? "fig_suit" : "people/far_a", parent, s) { _suit = suit; Called = called; Wear(s); }
     Figure(string name, Node3D parent, Style style)
     {
         var m = GD.Load<PackedScene>($"res://models/{name}.glb").Instantiate<Node3D>(); parent.AddChild(Root); Root.AddChild(m); _sk = m.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().First();
-        _level = new(Vector3.Right, -0.34f); int n = _sk.GetBoneCount(); _rest = new Transform3D[n]; _at = new Transform3D[n]; _dad = new int[n]; for (int i = 0; i < n; i++) { _b[_sk.GetBoneName(i)] = i; _rest[i] = _sk.GetBoneGlobalRest(i); _dad[i] = _sk.GetBoneParent(i); }
+        _level = new(Vector3.Right, -0.17f); int n = _sk.GetBoneCount(); _rest = new Transform3D[n]; _at = new Transform3D[n]; _dad = new int[n]; for (int i = 0; i < n; i++) { _b[_sk.GetBoneName(i)] = i; _rest[i] = _sk.GetBoneGlobalRest(i); _dad[i] = _sk.GetBoneParent(i); }
         Build(style); foreach (var g in m.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
         {
             var part = g.Name.ToString(); if (name != "fig_suit") { g.QueueFree(); continue; } g.Skin = Fitted(g.Skin, null); g.CustomAabb = Room;

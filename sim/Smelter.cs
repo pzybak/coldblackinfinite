@@ -43,6 +43,7 @@ public partial class StructureDef
         // ---- counters, one in each corner of the ring
         d.Prop("market", Fx.Market, Box.Of(16.8, 20.2, 0, 2.8, H - 0.9, H), NZ, "Commodity market", 0); d.Prop("board", Fx.Board, Box.Of(-20.2, -16.8, 0, 2.8, H - 0.9, H), NZ, "Contract board", 0);
         d.Prop("yard", Fx.Shipyard, Box.Of(16.8, 20.2, 0, 2.8, -H, -H + 0.9), PZ, "Shipyard & services", 0); d.Prop("berths", Fx.Berths, Box.Of(-20.2, -16.8, 0, 2.8, -H, -H + 0.9), PZ, "Berth desk", 0);
+        d.Prop("outfitter", Fx.Outfitter, Box.Of(14.2, 15.6, 0, 2.2, -H, -H + 0.6), PZ, "Outfitter", 0);
         foreach (var (x, z) in new[] { (11.2, 20.3), (-11.2, 20.3), (11.2, -20.3), (-11.2, -20.3) }) { S(x - 1.1, x + 1.1, 0, 0.46, Math.Min(z, z + Math.Sign(z) * 0.7), Math.Max(z, z + Math.Sign(z) * 0.7)); S(Math.Min(z, z + Math.Sign(z) * 0.7), Math.Max(z, z + Math.Sign(z) * 0.7), 0, 0.46, x - 1.1, x + 1.1); }   // benches against the bay walls
         // ---- the casting floor: the spout and its runner, a line of moulds, the slag trench, ingots, pumps
         S(-0.5, 0.5, L, L + 1.5, V, 10.9); S(MouldX0, MouldX1, L, L + 0.95, 11, 12.8); d.Hot.Add(Box.Of(-0.4, 0.4, L + 1.2, L + 2.2, V, 11)); d.Hot.Add(Box.Of(MouldX0, MouldX1, L + 0.7, L + 1.6, 11.1, 12.7));

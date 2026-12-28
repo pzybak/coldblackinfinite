@@ -38,16 +38,17 @@ public partial class Ui
     });
     void NewGame()
     {
-        var name = "Hauler"; var seed = Roll(); bool perm = false, debug = false; static string Roll() => (Random.Shared.Next(1000000)).ToString(); static ulong Num(string t) => ulong.TryParse(t, out var v) ? v : Rng.Hash(0, t);
+        Style? look = null; var name = "Hauler"; var seed = Roll(); bool perm = false, debug = false; static string Roll() => (Random.Shared.Next(1000000)).ToString(); static ulong Num(string t) => ulong.TryParse(t, out var v) ? v : Rng.Hash(0, t);
         string Tell() { var s = StarSystem.Generate(Num(seed)); int n = s.Bodies.Count(b => b.Parent == 0), m = s.Bodies.Count(b => b.Parent > 0); return $"{s.Name}: {n} planets, {(m == 1 ? "1 moon" : m + " moons")}, {s.Sites.Count(x => x.Def == "station")} stations"; }
-        void Start() { var nm = name.Trim() == "" ? "Hauler" : name.Trim(); var file = string.Concat(nm.Where(char.IsLetterOrDigit)); int i = 1; string path; do path = System.IO.Path.Combine(Main.SaveDir, $"{(file == "" ? "save" : file)}-{i++}.json"); while (System.IO.File.Exists(path)); ulong sd = Num(seed); M.Open($"{nm}, a new life", () => World.Create(sd, nm, perm, debug), path, () => M.SaveNow()); }
+        void Next() { if (debug) Start(); else M.Ui.NewPilot(name, (n, s) => { name = n; look = s; Start(); }, NewGame); }
+        void Start() { var nm = name.Trim() == "" ? "Hauler" : name.Trim(); var file = string.Concat(nm.Where(char.IsLetterOrDigit)); int i = 1; string path; do path = System.IO.Path.Combine(Main.SaveDir, $"{(file == "" ? "save" : file)}-{i++}.json"); while (System.IO.File.Exists(path)); ulong sd = Num(seed); M.Open($"{nm}, a new life", () => { var w = World.Create(sd, nm, perm, debug); if (look != null) w.Players[0].Style = look; return w; }, path, () => M.SaveNow()); }
         Show("new", "New game", 0, 0, () =>
         {
             _esc = MainMenu; Section(_body, "New game"); Ux.Space(_body, 6); var rows = Ux.Col(_body, 0);
-            Fld(SetRow(rows, "Name", "", 330, 12), "Hauler", name, t => name = t, 24).TextSubmitted += _ => Start();
+            Fld(SetRow(rows, "Name", "", 330, 12), "Hauler", name, t => name = t, 24).TextSubmitted += _ => Next();
             Label sys = null!; var sr = SetRow(rows, "Seed", Tell(), 420, 12); sys = (Label)((Container)((Container)sr.GetParent()).GetChild(0)).GetChild(1); LineEdit se = null!; se = Fld(sr, "", seed, t => { seed = t; sys.Text = Tell(); }, 24); Act(sr, "Randomize", () => { seed = Roll(); se.Text = seed; sys.Text = Tell(); }, Ux.Kind.Secondary, true, false);
             Sw(SetRow(rows, "Permadeath", "The save is deleted when you die"), perm, v => perm = v); Sw(SetRow(rows, "Debug mode", "A sound ship, no debt and no tutorial; ` or F1 opens a console"), debug, v => debug = v);
-            Act((Container)_foot, "Start game", Start);
+            Act((Container)_foot, "Start game", Next);
         });
     }
 

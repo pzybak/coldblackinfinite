@@ -16,6 +16,16 @@ static class StyleTests
             var p = new Player(); Is(Styles.Check(p, p.Style) == null, "the plain look is refused"); var seen = new HashSet<string>(); for (ulong i = 0; i < 400; i++) { var s = Styles.Random(i); Is(Styles.Check(p, s) == null, $"look {i}: {Styles.Check(p, s)}"); seen.Add(Styles.Text(s)); Is(Styles.Parse(Styles.Text(s)) is { } b && b.Same(s), "the text form"); } Is(seen.Count > 390, $"only {seen.Count} looks of 400");
             var on = Enumerable.Range(0, 40).Select(i => "st" + i).ToList(); foreach (var x in Styles.Special.Where(x => x.Price > 0)) Is(on.Any(s => Styles.Sells(s, x)) && on.Any(s => !Styles.Sells(s, x)), $"{x.Key} is sold everywhere or nowhere");
         });
+        T("looks: every station has an outfitter with room to stand before it, every ship a clothes locker, and both open", () =>
+        {
+            var bad = new List<string>(); foreach (var d in new[] { StructureDef.Exchange, StructureDef.Smelter, StructureDef.Works, StructureDef.Gardens, StructureDef.Warren, StructureDef.Outpost, StructureDef.Port })
+            {
+                var f = d.Fixtures.Single(f => f.Kind == Fx.Outfitter); var c = f.Box.Center; bool x = f.Face.X != 0; double deep = x ? f.Box.Size.X : f.Box.Size.Z; var at = c + f.Face * (deep / 2 + 0.6); var stand = Box.At(new(at.X, 1, at.Z), x ? 1.0 : 1.4, 1.8, x ? 1.4 : 1.0); if (!d.Rooms[f.Room].Box.Has(new(at.X, 1, at.Z))) bad.Add($"{d.Id}: its front is not in {d.Rooms[f.Room].Name}");
+                static bool Hits(Box a, Box b) => a.Min.X < b.Max.X - 0.02 && b.Min.X < a.Max.X - 0.02 && a.Min.Y < b.Max.Y - 0.02 && b.Min.Y < a.Max.Y - 0.02 && a.Min.Z < b.Max.Z - 0.02 && b.Min.Z < a.Max.Z - 0.02;
+                foreach (var s in d.Solids.Where(s => !s.Box.Equals(f.Box)).Select(s => s.Box).Concat(d.Doors.Select(q => q.Box)).Concat(d.Fixtures.Where(q => q != f).Select(q => q.Box))) if (Hits(s, f.Box) || Hits(s, stand)) bad.Add($"{d.Id}: {s.Min} to {s.Max} is in the way");
+            }
+            Is(bad.Count == 0, string.Join("\n", bad)); foreach (var d in new[] { StructureDef.Kestrel, StructureDef.Merlin, StructureDef.Pelican }) Is(d.Fixtures.Count(f => f.Kind == Fx.Wardrobe) == 1, d.Id + " has no clothes locker");
+        });
         T("looks: set within the rules, even asleep; bad ones and pieces not owned are refused with the reason", () =>
         {
             var w = World.Create(7, "Ada", false); var a = w.Players[0]; Is(a.Style.Same(Styles.First(7, a.Id)), "a new player has no look of their own"); a.Asleep = true; Do(w, a, new("set", "", With(a, Sty.Head, 5))); Is(a.Style[Sty.Head] == 5, "asleep: could not choose"); a.Asleep = false;

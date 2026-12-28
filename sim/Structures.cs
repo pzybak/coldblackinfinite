@@ -7,7 +7,11 @@ public enum Fx
     Container, Log, Recorder, Ore, Strip, Part, Clamp, Isolator,
     Market, Board, Finance, Shipyard, Clinic, Npc, Berths, Seal, Sensors,
     /// <summary>The engineer's console in the engine room.</summary>
-    Engineer
+    Engineer,
+    /// <summary>The clothes locker in a ship's cabin.</summary>
+    Wardrobe,
+    /// <summary>A station's terminal that sells clothes and suit parts.</summary>
+    Outfitter
 }
 /// <summary>Something in the world a player can look at and use. Face = direction its front points.</summary>
 public record Fixture(string Id, Fx Kind, int Idx, Box Box, D3 Face, string Name, int Room);
@@ -105,6 +109,7 @@ public partial class StructureDef
         d.Solids.Add(new(Box.Of(-1.6, 1.6, 0, 1.0, -9, -8.0), "prop")); foreach (var s in new[] { -1, 1 }) d.Solids.Add(new(Box.Of(Math.Min(s * 0.62, s * 1.6), Math.Max(s * 0.62, s * 1.6), 0, 0.6, -8.0, -7.6), "prop"));
         // cabin
         d.Prop("bunk", Fx.Bunk, Box.Of(-2.4, -1.5, 0, 0.6, -5.9, -3.9), PX, "Bunk", 1);
+        d.Prop("wardrobe", Fx.Wardrobe, Box.Of(-2.4, -1.76, 0, 2.1, -1.74, -1.21), PX, "Clothes locker", 1, 0, false);
         d.Prop("galley", Fx.Galley, Box.Of(1.75, 2.4, 0, 1.3, -5.9, -4.5), NX, "Galley", 1);
         d.Prop("term0", Fx.Terminal, Box.Of(1.7, 2.4, 0, 1.5, -3.6, -2.4), NX, "Ship computer", 1, 0);
         d.Prop("plc1", Fx.Plc, Box.Of(-2.4, -2.25, 1.2, 1.6, -2.4, -1.9), PX, "Door interlock PLC", 1, 1);

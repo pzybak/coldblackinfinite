@@ -26,10 +26,12 @@ public sealed partial class Figure
     public float Size { get; private set; } = 1; public Style? Worn { get; private set; }
     readonly List<MeshInstance3D> _parts = new(); readonly Dictionary<string, Vector3> _girth = new();
 
+    /// <summary>How tall a choice of height makes somebody, against the usual.</summary>
+    public static float Tallness(int height) => 1 + (height - 55) / 45f * 0.045f;
     /// <summary>How wide and deep each part of the body is, from the build. Told to the skins, not the skeleton, so it stays with its own bone.</summary>
     void Build(Style s)
     {
-        float n = s[Sty.Shape], w = (s[Sty.Weight] - 42) / 58f, m = (s[Sty.Muscle] - 50) / 50f, sh = 1 - 0.085f * n + 0.05f * m + 0.03f * w, arm = 1 - 0.1f * n + 0.11f * m + 0.08f * w, leg = 1 - 0.04f * n + 0.05f * m + 0.1f * w; Size = 1 + (s[Sty.Height] - 55) / 45f * 0.045f;
+        float n = s[Sty.Shape], w = (s[Sty.Weight] - 42) / 58f, m = (s[Sty.Muscle] - 50) / 50f, sh = 1 - 0.085f * n + 0.05f * m + 0.03f * w, arm = 1 - 0.1f * n + 0.11f * m + 0.08f * w, leg = 1 - 0.04f * n + 0.05f * m + 0.1f * w; Size = Tallness(s[Sty.Height]);
         _girth["hips"] = new(1 + 0.01f * n + 0.1f * w, 1, 1 + 0.14f * w); _girth["spine"] = new(1 - 0.06f * n + 0.14f * w, 1, 1 - 0.03f * n + 0.22f * w); _girth["chest"] = new(sh, 1, 1 - 0.04f * n + 0.05f * m + 0.1f * w);
         foreach (var k in new[] { "_l", "_r" }) { _girth["arm" + k] = _girth["fore" + k] = new(arm, 1, arm); _girth["hand" + k] = Vector3.One * (1 - 0.07f * n); _girth["thigh" + k] = new(leg, 1, leg); _girth["shin" + k] = new(1 + (leg - 1) * 0.7f, 1, 1 + (leg - 1) * 0.7f); }
         foreach (var k in new[] { "arm_l", "fore_l", "hand_l", "arm_r", "fore_r", "hand_r" }) { int i = _b[k]; var t = _rest[i]; t.Origin += new Vector3(_rest[_b["arm" + k[^2..]]].Origin.X * (sh - 1), 0, 0); _wide[i] = t; }
@@ -46,8 +48,10 @@ public sealed partial class Figure
     MeshInstance3D? Put(string file, string mesh, Material mat, Transform3D? fit = null, bool shadow = false)
     {
         if (!Kit(file).TryGetValue(mesh, out var k)) return null; var g = new MeshInstance3D { Name = mesh, Mesh = k.mesh, Skin = Fitted(k.skin, fit), MaterialOverride = mat, CustomAabb = Room, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
-        _sk.AddChild(g); g.Skeleton = new NodePath(".."); _parts.Add(g); _near.Add(g); if (_far) g.Visible = false; return g;
+        _sk.AddChild(g); g.Skeleton = new NodePath(".."); _parts.Add(g); _near.Add(g); if (_far) g.Visible = false; g.SetMeta("file", file); return g;
     }
+    /// <summary>Hides or shows the head and hair alone, for a picture of clothes.</summary>
+    public void ShowHead(bool on) { foreach (var g in _parts) if (g.GetMeta("file").AsString() is var f && (f.StartsWith("head") || f.StartsWith("hair"))) g.Visible = on; }
     static ShaderMaterial Sheeted(string shader, params (string, string)[] t) { var m = new ShaderMaterial { Shader = Mats.Sh(shader) }; foreach (var (k, f) in t) m.SetShaderParameter(k, Sheet(f)); return m; }
     void Cloth(string piece, Color main, Color straps, Transform3D? fit = null)
     {
@@ -63,7 +67,7 @@ public sealed partial class Figure
         if (Worn != null && Worn.Same(s)) return; foreach (var g in _parts) { _near.Remove(g); g.QueueFree(); } _parts.Clear(); Worn = s.Copy();
         var (kind, fit) = Heads()[s[Sty.Head]]; float age = s[Sty.Age] / 100f, fat = Mathf.Clamp((s[Sty.Weight] - 42) / 58f, -0.6f, 1), grey = s[Sty.Grey] / 100f; var hair = HairColours[s[Sty.HairColour]]; var tone = SkinTones[s[Sty.Skin]]; int hat = suit ? 0 : s[Sty.Hat], style = s[Sty.Hair]; bool bare = hat >= 3 || suit && style is 1 or 3 or 4;
         var hf = "head" + s[Sty.Head]; void Shape(MeshInstance3D? g) { if (g == null) return; for (int i = 0; i < g.GetBlendShapeCount(); i++) g.SetBlendShapeValue(i, i == g.FindBlendShapeByName("old") ? age : fat); }
-        var sk = Sheeted("skin", ("young", $"skin_{kind}_young.jpg"), ("grown", $"skin_{kind}_middleage.jpg"), ("aged", $"skin_{kind}_old.jpg")); void Set(ShaderMaterial m, string k, Variant v) => m.SetShaderParameter(Sn.Of(k), v); Set(sk, "tone", tone); Set(sk, "hair", hair); Set(sk, "age", age); int beard = s[Sty.Beard]; Set(sk, "stubble", beard == 0 ? 0f : 0.8f); Set(sk, "scalp", style == 6 ? 0f : style is 2 or 5 ? 0.45f : 0.3f);
+        var sk = Sheeted("skin", ("young", $"skin_{kind}_young.jpg"), ("grown", $"skin_{kind}_middleage.jpg"), ("aged", $"skin_{kind}_old.jpg")); void Set(ShaderMaterial m, string k, Variant v) => m.SetShaderParameter(Sn.Of(k), v); Set(sk, "tone", tone); Set(sk, "hair", hair); Set(sk, "age", age); int beard = s[Sty.Beard]; Set(sk, "stubble", beard == 0 ? 0f : 0.8f); Set(sk, "scalp", style == 6 ? 0f : bare ? 0.8f : style is 2 or 5 ? 0.45f : 0.3f);
         Shape(Put(hf, "skin", sk)); var eye = $"eyes{s[Sty.Eyes]}"; if (!Shared.TryGetValue(eye, out var em)) Shared[eye] = em = new StandardMaterial3D { AlbedoTexture = Sheet(eye + ".png"), Roughness = 0.14f, MetallicSpecular = 0.3f, Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor, AlphaScissorThreshold = 0.4f }; Shape(Put(hf, "eyes", em));
         ShaderMaterial Hair(string t, bool flat, float cut) { var m = Sheeted("hair", ("tex", t)); Set(m, "hair", hair); Set(m, "grey", grey); Set(m, "flat_", flat); Set(m, "cut", cut); return m; } Shape(Put(hf, "brows" + s[Sty.Brows], Hair($"brows{s[Sty.Brows]}.png", true, 0.35f))); var la = Hair("lashes.png", true, 0.35f); Set(la, "hair", new Color("1a1412")); Set(la, "grey", 0f); Shape(Put(hf, "lashes", la));
         if (style < 6 && !bare) Put("hair" + style, "hair", Hair($"hair{style}.png", false, 0.4f), fit); if (beard > 1) { var bm = new ShaderMaterial { Shader = Mats.Sh("beard") }; Set(bm, "hair", hair); Set(bm, "grey", grey); Set(bm, "len", beard == 2 ? 0.006f : 0.024f); Shape(Put(hf, "beard", bm)); }
@@ -91,12 +95,14 @@ public sealed partial class Figure
     }
     /// <summary>The syndicate's emblem and the name on a suit. Which syndicate they are in is not part of the look, so it is told separately; null for none.</summary>
     public void Emblem(Texture2D? t) { if (!_suit || t == _emblem) return; _emblem = t; if (Worn != null) Marks(Worn); }
+    /// <summary>Their own name, for a suit whose look gives no other.</summary>
+    public string Called = "";
     void Marks(Style s)
     {
         foreach (var g in _marks) g.QueueFree(); _marks.Clear(); if (_chest == null) { _chest = new Node3D(); _sk.AddChild(_chest); }
         void Add(GeometryInstance3D g, Vector3 at, Vector3 face) { var z = face.Normalized(); var x = Vector3.Up.Cross(z).Normalized(); g.Transform = new Transform3D(new Basis(x, z.Cross(x), z), at + z * 0.0025f); g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; g.Visible = !_far; _chest!.AddChild(g); _marks.Add(g); }
         void Badge(float size, Vector3 at, Vector3 face) => Add(new Sprite3D { Texture = _emblem, PixelSize = size / _emblem!.GetWidth(), Shaded = true, AlphaCut = SpriteBase3D.AlphaCutMode.Discard, TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic }, at, face);
-        if (_emblem != null && s[Sty.EmblemChest] == 1) Badge(0.07f, ChestAt, ChestFace); if (_emblem != null && s[Sty.EmblemPack] == 1) Badge(0.11f, PackAt, Vector3.Back); var word = s[Sty.NameBack] == 1 ? s.Label : ""; if (s[Sty.Number] > 0) word = $"{word} {s[Sty.Number]:00}".Trim(); if (word == "") return;
+        if (_emblem != null && s[Sty.EmblemChest] == 1) Badge(0.07f, ChestAt, ChestFace); if (_emblem != null && s[Sty.EmblemPack] == 1) Badge(0.11f, PackAt, Vector3.Back); var word = s[Sty.NameBack] == 1 ? s.Label != "" ? s.Label : Styles.Label(Called) : ""; if (s[Sty.Number] > 0) word = $"{word} {s[Sty.Number]:00}".Trim(); if (word == "") return;
         Add(new Label3D { Text = word, Font = Type.Stencil, FontSize = 48, PixelSize = Mathf.Min(0.00045f, 0.19f / (word.Length * 42f)), OutlineSize = 0, Modulate = Paints[s[Sty.Hard]].Luminance > 0.35f ? new Color("1b1d1f") : new Color("e8e6de"), Shaded = true, AlphaCut = Label3D.AlphaCutMode.Discard, DoubleSided = false }, NameAt, Vector3.Back);
     }
     static readonly Vector3 ChestAt = new(-0.1134f, 1.3462f, -0.151f), ChestFace = new(-0.356f, 0.377f, -0.839f), PackAt = new(0, 1.41f, 0.258f), NameAt = new(0, 1.318f, 0.258f);

@@ -35,7 +35,7 @@ public partial class Ui
     Action? _esc; string _lit = "", _placed = "", _colKey = "", _colMode = ""; bool _confirmFront; double _savedAt;
     /// <summary>The pages drawn in the frame.</summary>
     static readonly HashSet<string> MenuPages = new() { "main", "pause", "options", "binds", "help", "death", "host", "hosting", "players", "playtest", "rejoining", "new", "load", "multi", "joining", "lost", "error" };
-    public bool Front => M.W == null || MenuPages.Contains(Current) || Current == "confirm" && _confirmFront; bool InGame => M.W != null;
+    public bool Front => !InLook && (M.W == null || MenuPages.Contains(Current) || Current == "confirm" && _confirmFront); bool InGame => M.W != null;
     /// <summary>Which column shows: the title screen's, the pause menu's, the settings' categories, or the death screen.</summary>
     string Mode => Current == "confirm" && _colMode != "" ? _colMode : Current is "options" or "binds" ? "settings" : Current == "death" ? "death" : InGame ? "pause" : "title";
     /// <summary>Where the open page goes, on the 1600x900 canvas (from the mockups).</summary>
@@ -142,7 +142,7 @@ public partial class Ui
     }
     void FrontInput(InputEvent e)
     {
-        if (!Open) return; if (!Front) { if (Pad.On && GetViewport().GuiGetFocusOwner() == null && (e.IsActionPressed("ui_down") || e.IsActionPressed("ui_up") || e.IsActionPressed("ui_left") || e.IsActionPressed("ui_right"))) FirstFocus("any"); return; }
+        if (!Open || LookInput(e)) return; if (!Front) { if (Pad.On && GetViewport().GuiGetFocusOwner() == null && (e.IsActionPressed("ui_down") || e.IsActionPressed("ui_up") || e.IsActionPressed("ui_left") || e.IsActionPressed("ui_right"))) FirstFocus("any"); return; }
         if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F11 }) { M.Set.Full = !M.Set.Full; M.Set.Apply(M); if (Current == "options") Refill(); return; }
         if (Current == "help" && (e.IsActionPressed("ui_down", true) || e.IsActionPressed("ui_up", true))) { GetViewport().SetInputAsHandled(); _scroll.ScrollVertical += e.IsAction("ui_down") ? 70 : -70; return; } /* the controls page has nothing to choose: the D-pad reads down it */
         if (e.IsActionPressed("ui_cancel") && _esc != null) { GetViewport().SetInputAsHandled(); Ux.Clicked?.Invoke(); _esc(); }
@@ -172,7 +172,7 @@ public partial class Ui
         var host = InHub ? _hubContent : Front ? _menuArea : _mid; if (_panel.GetParent() != host) _panel.Reparent(host, false); M.Hud.Visible = !Front && !InHub;
         _panel.Theme = InHub || Front || Current == "jot" ? Ux.Theme : null; _title.AddThemeColorOverride("font_color", Current == "jot" ? Ux.Muted : Amber); _title.AddThemeFontOverride("font", Current == "jot" ? Ux.Wide(12, 0.16f) : Type.Bold); _title.AddThemeFontSizeOverride("font_size", Current == "jot" ? 12 : 32);
         _scroll.VerticalScrollMode = ScrollContainer.ScrollMode.Auto; var ft = (HBoxContainer)_foot; ft.Alignment = Current == "jot" ? BoxContainer.AlignmentMode.End : BoxContainer.AlignmentMode.Begin; ft.AddThemeConstantOverride("separation", Current == "jot" ? 10 : 4); _panel.Modulate = Colors.White;
-        HubPlace(); TermPlace(); MenuPlace(); if (!Front) _placed = ""; if (Current == "jot") _panel.AddThemeStyleboxOverride("panel", new CutBox { Fill = Ux.Top, Fill2 = Ux.Bottom, Grad = true, Edge = Ux.Edge, Diag = true, Scan = true, CutTL = Ux.BigCut, CutBR = Ux.BigCut, ContentMarginLeft = 30, ContentMarginRight = 30, ContentMarginTop = 24, ContentMarginBottom = 24 });
+        HubPlace(); TermPlace(); LookPlace(); MenuPlace(); if (!Front) _placed = ""; if (Current == "jot") _panel.AddThemeStyleboxOverride("panel", new CutBox { Fill = Ux.Top, Fill2 = Ux.Bottom, Grad = true, Edge = Ux.Edge, Diag = true, Scan = true, CutTL = Ux.BigCut, CutBR = Ux.BigCut, ContentMarginLeft = 30, ContentMarginRight = 30, ContentMarginTop = 24, ContentMarginBottom = 24 });
     }
 
     // ---- parts of the pages

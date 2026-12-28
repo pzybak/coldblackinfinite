@@ -39,6 +39,7 @@ public partial class StructureDef
         foreach (var z in new[] { -52.0, 52 }) S(-2.2, 2.2, 0, 0.46, z - 0.3, z + 0.3);   // benches on the end decks
         // ---- counters, on the walls between the bays; lockers, machines and benches opposite
         d.Prop("market", Fx.Market, Box.Of(-X, -X + 0.9, 0, 2.6, 21.4, 24.8), PX, "Commodity market", 0); d.Prop("board", Fx.Board, Box.Of(-X, -X + 0.9, 0, 2.6, 12.2, 15.6), PX, "Contract board", 0); d.Prop("yard", Fx.Shipyard, Box.Of(X - 0.9, X, 0, 2.6, -24.8, -21.4), NX, "Shipyard & services", 0); d.Prop("berths", Fx.Berths, Box.Of(X - 0.9, X, 0, 2.6, -15.6, -12.2), NX, "Berth desk", 0);
+        d.Prop("outfitter", Fx.Outfitter, Box.Of(-X, -X + 0.6, 0, 2.2, 8, 9.4), PX, "Outfitter", 0);
         S(-X, -X + 0.6, 0, 2.0, -25, -20.2); S(-X, -X + 0.6, 0, 0.46, -17.4, -14.6); S(-X, -X + 0.8, 0, 2.0, -13.4, -11.2); S(X - 0.6, X, 0, 0.46, 12.4, 15.2); S(X - 0.8, X, 0, 2.0, 16.6, 18.8); S(X - 0.6, X, 0, 1.0, 20.4, 24.6);
         // ---- the mess: three long tables, the counter, the hatch
         foreach (var x in WkTables) { S(x - 0.42, x + 0.42, 0, 0.76, -61.4, -57.2); foreach (var q in new[] { -0.78, 0.78 }) S(x + q - 0.16, x + q + 0.16, 0, 0.45, -61.4, -57.2); } S(-14.6, -5, 0, 1.06, -64.6, -63.9); S(-15, -4.6, 0, 1.0, -66.4, -65.9); S(-2.7, -2, 0, 2.0, -64, -62.6);

@@ -38,6 +38,7 @@ public partial class StructureDef
         // ---- the concourse: the berth desk and the fuel and repairs desk against the hall wall, benches down the middle, a departures board over the openings
         d.Prop("berths", Fx.Berths, Box.Of(C1 - 2.4, C1 - 1.6, 0, 1.15, 3, 6), NX, "Berth desk", 0);
         d.Prop("yard", Fx.Shipyard, Box.Of(C1 - 2.4, C1 - 1.6, 0, 1.15, -6, -3), NX, "Fuel & repairs", 0);
+        d.Prop("outfitter", Fx.Outfitter, Box.Of(23, 24.4, 0, 2.2, N - 0.6, N), NZ, "Outfitter", 1);
         foreach (var z in new[] { -36.0, -26.0, 26.0, 36.0, -60.0, 60.0 }) Sd(12.2, 13.8, 0, 0.46, z - 2.4, z + 2.4);
         foreach (var z in new[] { -33.6, 0.0, 33.6 }) Sd(C1 - 0.5, C1, 0, 2.2, z - 1.2, z + 1.2);   // lockers for baggage against the hall wall
         // ---- the hall: the market counter and its shelves on the east wall, the board on the north wall, rows of seats, a planter, customs by the lock

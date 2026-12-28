@@ -54,6 +54,7 @@ public partial class StructureDef
         d.Prop("finance", Fx.Finance, Box.Of(-10, -9.1, 0, 2.6, 15.8, 18.2), NX, "Loan officer", 11); S(-9.9, -9.3, 0, 2.8, 13.4, 15.8); S(-9.9, -9.3, 0, 2.8, 18.2, 20.6); S(-7.2, -6.6, 0, 2.4, 13.4, 20.6); S(-12.6, -11.9, 0, 1.9, 13.4, 15.6); S(-12.6, -11.9, 0, 1.9, 18.6, 20.6);
         // ---- repair shop
         d.Prop("yard", Fx.Shipyard, Box.Of(7.2, 8.1, 0, 1.15, -20.6, -17.4), PX, "Shipyard & services", 12); S(2.8, 3.6, 0, 2.4, -23, -14.6); S(3.6, 12.6, 0, 1.0, -23, -22.2); S(3.6, 12.6, 0, 1.0, -15.4, -14.6); S(7.3, 8.0, 0, 1.15, -17.4, -16.4); S(4.8, 6, 0, 0.9, -18.8, -16.6);
+        d.Prop("outfitter", Fx.Outfitter, Box.Of(-11.6, -10.2, 0, 2.2, 20, 20.6), NZ, "Outfitter", 11);
         // ---- the flat: everything a family owns in fourteen square metres
         S(9.8, 12.6, U, U + 0.9, 7.4, 8.4); S(7.4, 9.4, U, U + 0.92, 7.7, 8.4); S(11.8, 12.6, U, U + 0.75, 3, 4.6); S(7.9, 9.4, U, U + 2.1, 3, 3.5); S(9.6, 10.6, U, U + 0.42, 5.4, 6.2);
         // ---- cage homes: bunks behind wire, three high, along both walls

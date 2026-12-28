@@ -111,7 +111,7 @@ public partial class Ui
             s.Row("Customs", f.Law.Scan <= 0 ? "None" : step <= Standing.Distrusted ? $"Always · you are {step}" : step >= Standing.Trusted ? $"{(f.Law.TrustedScan <= 0 ? "Waived" : "Light")} · you are {step}" : "Random checks");
             s.Row("Prices", W.Prices.TryGetValue(st.Id, out var bl) ? bl.Live ? "Live" : $"Updated {MapLook.Ago(W.Now - bl.At)}" : "Not heard");
             if (Good != "" && bl != null && bl.P.ContainsKey(Good)) { s.Row($"{Items.Get(Good).Name}: pays", $"{bl.Bid(Good)}"); s.Row($"{Items.Get(Good).Name}: asks", bl.Stock(Good) > 0 ? $"{bl.Ask(Good)} · {bl.Stock(Good)} in stock" : "None in stock"); }
-            var fx = W.DefOf(st).Fixtures.Select(x => x.Kind).ToHashSet(); var chips = new List<string>(); foreach (var (k, w) in new[] { (Fx.Market, "Market"), (Fx.Board, "Contracts"), (Fx.Shipyard, "Shipyard"), (Fx.Finance, "Credit office"), (Fx.Berths, "Berths"), (Fx.Clinic, "Clinic") }) if (fx.Contains(k)) chips.Add(w);
+            var fx = W.DefOf(st).Fixtures.Select(x => x.Kind).ToHashSet(); var chips = new List<string>(); foreach (var (k, w) in new[] { (Fx.Market, "Market"), (Fx.Board, "Contracts"), (Fx.Shipyard, "Shipyard"), (Fx.Finance, "Credit office"), (Fx.Berths, "Berths"), (Fx.Clinic, "Clinic"), (Fx.Outfitter, "Outfitter") }) if (fx.Contains(k)) chips.Add(w);
             if (chips.Count > 0) { s.Section("SERVICES"); s.Chips(chips); }
         }
         else if (st.Def == "field")

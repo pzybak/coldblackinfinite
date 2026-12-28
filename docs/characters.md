@@ -81,6 +81,14 @@ Seen from behind (28 December): the undersuit shows through at the belt, elbows 
 - Outfitters stock about two thirds of the sold pieces each, always the same ones for a station.
 - Earned so far: contracts finished (10 and 25), a ship paid off, a system charted first, and being trusted by the Authority or the Protectorate. Prices are 120 to 720 credits. **None of these numbers has been played.**
 - **The pieces** (`art/figures/parts.py`, `heads.py`; `client/src/FigureParts.cs`): 12 tops, 3 legs, 3 boots, 4 kinds of gear, 5 hats, a respirator, a scarf and a work tag, 12 heads, 6 hair styles, beards. Everybody else in the game is now drawn from their look, near and far. Cloth is baked grey and dyed by a shader; its seams keep their own shade.
+- **The menus** (`client/src/LookUi.cs`, `LookRig.cs`, `TermOutfit.cs`), as mocked up:
+  - *New pilot*, after "Start game" (not in debug mode): name, head, hair, body, clothes, accessories; starts from a random look.
+  - *Clothes locker* aboard each ship (`Fx.Wardrobe`; in the Kestrel the tall corner locker, in the Merlin and Pelican the cupboards over the bunk): the same pages and saved outfits. Pieces not owned can be tried on but not worn.
+  - *Suit rack*: the second action at the suit locker. Colours, markings, helmet.
+  - *Outfitter*: a stand in all seven kinds of station (`Fx.Outfitter`, `art/outfit.py`), marked on the station maps. What is bought is only a look: it takes no room and is kept after death.
+  - A controller walks the tiles, its triggers change page and its right stick turns and zooms the person.
+  - The pictures on the tiles are photographs of the pieces (`client/textures/looks`). After changing a piece take them again with `--tour DIR look-icons`, then import. Other shots start with `look-`; `look-flow` clicks through all of it and prints `ok` lines.
+- **Not yet:** joining somebody's server for the first time gives a look from the player's id, to be changed at a locker; station staff and crowds still use the old figures.
 - **Gear needs room:** none is drawn over the plate vest, half cloak, poncho, dock harness or armour vest (`Figure.GearOn`).
 - **The pressure suit** takes paint from masks (`client/shaders/suit.gdshader`): fabric, hard parts, bands, helmet, crest, stripes, tank, tape, lamps, visor; the syndicate's emblem on chest and pack, a name and a number on the pack.
 - **Cost:** with 40 others in the Exchange's hall a frame takes 18.7 ms of GPU time at 1600x900 on the desktop card, against 25.6 with one body for all. Not measured on a Steam Deck.

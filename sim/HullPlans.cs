@@ -62,7 +62,7 @@ public partial class StructureDef
         d.Doors.Add(new("Engineering", 1, 4, Box.Of(-w, w, 0, h, 3, 3.2)));
         d.Doors.Add(new("Cargo hold", 4, 5, Box.Of(-w, w, 0, h, 7, 7.2)));
         // the cabin: bunk to port under a locker, galley and the ship computer to starboard, the interlock by the aft door
-        d.Prop("bunk", Fx.Bunk, Box.Of(-1.2, -0.5, 0, 0.6, -3.68, -1.66), PX, "Bunk", 1);
+        d.Prop("bunk", Fx.Bunk, Box.Of(-1.2, -0.5, 0, 0.6, -3.68, -1.66), PX, "Bunk", 1); d.Prop("wardrobe", Fx.Wardrobe, Box.Of(-1.2, -0.78, 1.5, 2.07, -3.72, -2.1), PX, "Clothes locker", 1, 0, false);
         d.Prop("galley", Fx.Galley, Box.Of(0.55, 1.2, 0, 1.3, -3.68, -2.28), NX, "Galley", 1);
         d.Prop("term0", Fx.Terminal, Box.Of(0.5, 1.2, 0, 1.5, -1.7, -0.5), NX, "Ship computer", 1, 0);
         d.Prop("plc1", Fx.Plc, Box.Of(-1.2, -1.05, 1.2, 1.6, 2.2, 2.7), PX, "Door interlock PLC", 1, 1);
@@ -101,6 +101,7 @@ public partial class StructureDef
         d.Doors.Add(new("Cargo hold", 6, 7, Box.Of(-0.6, 0.6, 0, h, 7, 7.2)));
         // quarters: two bunks, one each side, galley and the ship computer forward
         d.Prop("bunk", Fx.Bunk, Box.Of(-2.4, -1.5, 0, 0.6, -6.2, -4.16), PX, "Bunk", 1);
+        d.Prop("wardrobe", Fx.Wardrobe, Box.Of(-2.4, -1.98, 1.5, 2.07, -6.2, -4.58), PX, "Clothes locker", 1, 0, false);
         d.Prop("bunk2", Fx.Bunk, Box.Of(1.5, 2.4, 0, 0.6, -6.22, -4.2), NX, "Bunk", 1, 1);
         d.Prop("galley", Fx.Galley, Box.Of(-2.4, -1.75, 0, 1.3, -8.4, -7.0), PX, "Galley", 1);
         d.Prop("term0", Fx.Terminal, Box.Of(1.7, 2.4, 0, 1.5, -8.2, -7.0), NX, "Ship computer", 1, 0);

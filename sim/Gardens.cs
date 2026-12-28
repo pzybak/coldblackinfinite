@@ -27,6 +27,7 @@ public partial class StructureDef
         foreach (var q in new[] { -1, 1 }) { S(q * 2.6, q * 10.8, 0, 0.5, -29.2, -26.4); S(q * 2.6, q * 10.8, 0, 2.3, 26.6, 28.0); S(q * 2.6, q * 10.8, 0, 2.3, 28.6, 29.6); }
         // ---- counters
         d.Prop("board", Fx.Board, Box.Of(-I - 0.8, -I, 0, 2.6, 6.2, 9.6), NX, "Contract board", 0); d.Prop("yard", Fx.Shipyard, Box.Of(I, I + 0.8, 0, 2.6, -9.6, -6.2), PX, "Shipyard & services", 2); d.Prop("berths", Fx.Berths, Box.Of(-1.7, 1.7, 0, 2.6, -J - 0.8, -J), NZ, "Berth desk", 1);
+        d.Prop("outfitter", Fx.Outfitter, Box.Of(-I - 0.6, -I, 0, 2.2, 2.6, 4), NX, "Outfitter", 0);
         foreach (var (x, z) in new[] { (-I - 0.6, -6.5), (-I - 0.6, 20.2), (-I - 0.6, -20.2), (I, 6.0), (I, 20.2), (I, -20.2) }) S(x, x + 0.6, 0, 0.46, z - 1.2, z + 1.2);   // benches along the inside walls
         S(-1.7, 1.7, 0, 1.0, J, J + 0.9);   // a potting bench
         // ---- the court: the pool with the tree on its island, planted corners, a gallery round the walls and its stair

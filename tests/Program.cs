@@ -142,7 +142,7 @@ T("mass lock says how far is left and stays out of the log", () =>
 });
 T("the airlock locker holds only the suit; the drill and the spare patches are in the hold", () =>
 {
-    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.Bag.Clear(); p.Walking = true; p.Up = D3.Up; p.Pos = new(1.4, 0.05, 0.5); var f = s.Def.Fix("locker"); FaceTo(w, p, f.Box.Center); Is(w.Look(p)?.Key == "locker", "aim " + w.Look(p)); Is(w.Look(p)!.Alt == "", "an alt use: " + w.Look(p)!.Alt);
+    var w = New(); Quiet(w); var s = w.Ships[0]; var p = w.Players[0]; p.Bag.Clear(); p.Walking = true; p.Up = D3.Up; p.Pos = new(1.4, 0.05, 0.5); var f = s.Def.Fix("locker"); FaceTo(w, p, f.Box.Center); Is(w.Look(p)?.Key == "locker", "aim " + w.Look(p)); Is(w.Look(p)!.Alt == "{key:alt} paint your suit", "the alt use: " + w.Look(p)!.Alt);   /* opens a page and hands nothing out */
     for (int i = 0; i < 2; i++) { w.Submit("p1", new CInput(new() { Alt = true })); Run(w, 0.1); w.Submit("p1", new CInput(default)); Run(w, 0.1); } Is(!p.Has("patch"), "a patch from the locker"); Is(s.Cargo.GetValueOrDefault("drill") == 1 && s.Cargo.GetValueOrDefault("patch") == 3, $"hold: {s.Cargo.GetValueOrDefault("drill")} drill, {s.Cargo.GetValueOrDefault("patch")} patches");
 });
 T("cheat commands do nothing outside debug mode", () => { var w = New(); var p = w.Players[0]; int c = p.Credits; foreach (var l in new[] { "money 5000", "god", "debt 0", "dock" }) w.Submit("p1", new CCheat(l)); w.Tick(); Is(p.Credits == c && !p.God && w.Players[0].Loan.Debt == 48000 && w.Ships[0].Dock == DockState.Free, "changed"); });

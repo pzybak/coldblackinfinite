@@ -6,13 +6,13 @@ namespace ColdBlack.Client;
 public partial class MapDeck : Control
 {
     public Ui U = null!; World W => U.M.W!; Player P => U.M.P;
-    static readonly HashSet<Fx> Counters = new() { Fx.Market, Fx.Board, Fx.Finance, Fx.Shipyard, Fx.Clinic, Fx.Berths };
+    static readonly HashSet<Fx> Counters = new() { Fx.Market, Fx.Board, Fx.Finance, Fx.Shipyard, Fx.Clinic, Fx.Berths, Fx.Outfitter };
     public static readonly Color Room = new("0f1720"), Wall = new("2a3646"), Lit = new("231c10"), Bar = new("4f9a7c");
     /// <summary>The deck shown (0 the lowest), the zoom over the fitted view, and the pan, in pixels.</summary>
     public int Deck_; float _zoom = 1; Vector2 _pan; bool _drag; Vector2 _press; readonly List<(Rect2 r, int deck)> _decks = new();
     string _for = ""; readonly List<(Rect2 r, string id)> _marks = new();
     /// <summary>What a counter is for, in a word or two, and its icon: a hall's own name (the Grain hall) does not say that the contracts are in it.</summary>
-    public static (string name, string icon) Job(Fixture f) => f.Kind switch { Fx.Market => ("Market", "cargo"), Fx.Board => ("Contracts", "contract"), Fx.Finance => ("Credit office", "credit"), Fx.Shipyard => (f.Name.StartsWith("Fuel") ? "Fuel & repairs" : "Shipyard & fuel", "fuel"), Fx.Clinic => ("Medical bay", "plus"), _ => ("Berth desk", "ship") };
+    public static (string name, string icon) Job(Fixture f) => f.Kind switch { Fx.Market => ("Market", "cargo"), Fx.Board => ("Contracts", "contract"), Fx.Finance => ("Credit office", "credit"), Fx.Outfitter => ("Outfitter", "person"), Fx.Shipyard => (f.Name.StartsWith("Fuel") ? "Fuel & repairs" : "Shipyard & fuel", "fuel"), Fx.Clinic => ("Medical bay", "plus"), _ => ("Berth desk", "ship") };
     // this frame's mapping from the station's floor to the screen
     float _px; double _cx, _cz; bool _turn; Vector2 _mid;
     public override void _Ready() { ClipContents = true; MouseFilter = MouseFilterEnum.Stop; }
@@ -123,7 +123,7 @@ public partial class Ui
         if (site.Faction != "") s.Row("Standing", W.StandingOf(P, site.Faction).ToString());
         s.Row("People aboard", $"{d.Fixtures.Count(f => f.Kind == Fx.Npc) + W.People.Count(o => o.Frame == site.Id && !o.Dead)}");
         var ways = new List<(string id, string icon, string name, int deck, double m)>();
-        foreach (var f in d.Fixtures.Where(f => f.Kind is Fx.Market or Fx.Board or Fx.Finance or Fx.Shipyard or Fx.Clinic or Fx.Berths)) { var (n, ic) = MapDeck.Job(f); if (ways.Any(w => w.name == n)) continue; ways.Add(("deck:" + f.Id, ic, n, dk.FloorOf(f.Box.Center.Y), inside ? dk.Way(me, f.Box.Center).len : -1)); }
+        foreach (var f in d.Fixtures.Where(f => f.Kind is Fx.Market or Fx.Board or Fx.Finance or Fx.Shipyard or Fx.Clinic or Fx.Berths or Fx.Outfitter)) { var (n, ic) = MapDeck.Job(f); if (ways.Any(w => w.name == n)) continue; ways.Add(("deck:" + f.Id, ic, n, dk.FloorOf(f.Box.Center.Y), inside ? dk.Way(me, f.Box.Center).len : -1)); }
         if (docked) { var bay = W.BayOf(mine!); ways.Add(("deck:bay", "berth", "Your ship", dk.FloorOf(bay.At.Y), inside ? dk.Way(me, bay.At).len : -1)); }
         if (ways.Count > 0) { s.Section("SHOW THE WAY"); foreach (var w in ways.OrderBy(w => w.icon == "berth" ? 1 : 0).ThenBy(w => w.m).Take(7)) s.Item(w.icon, w.icon == "berth" ? MapLook.AmberLight : MapLook.Good, w.name, w.m >= 0 ? $"deck {w.deck + 1} · {w.m:0} m" : $"deck {w.deck + 1}", () => { MapPick(w.id); MapS.Deck.Deck_ = w.deck; }, Sel == w.id); }
         s.Fill(); var tid = Sel.StartsWith("deck:") ? "deck:" + site.Id + "|" + Sel[5..] : ""; s.Button(tid != "" && Tracking == tid ? "TRACKED ON HUD" : "TRACK ON HUD", "track", false, tid != "", () => Track(tid));

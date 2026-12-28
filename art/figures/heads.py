@@ -41,7 +41,7 @@ def even(a,known):
 # ---- the first head: joints, scale, and which part of the base mesh is wanted
 P,X,J0=make(CANON,.6); eyez=X["eyes"][:,2].mean(); K=1.65/eyez; FLIP=np.array([[-1,0,0],[0,-1,0],[0,0,1]])*K; b=P["skin"]; N=len(b.data.vertices); G={g.index:g.name for g in b.vertex_groups}; W=[{G[g.group]:g.weight for g in v.groups} for v in b.data.vertices]
 body=np.array(["body" in w for w in W]); neck=np.array([w.get("neck_01",0)+w.get("head",0) for w in W]); chest_=np.array([w.get("spine_03",0)+w.get("clavicle_l",0)+w.get("clavicle_r",0) for w in W]); hand=np.array([sum(v for k,v in w.items() if k.split("_")[0] in("hand","thumb","index","middle","ring","pinky")) for w in W])
-FA=polys(b); UV=uvs(b); keep=body&((neck>.02)|(chest_>.3)&(X["skin"][:,2]>J0["neck_01"][2]-.06)&(np.abs(X["skin"][:,0])<.11)); HF=[i for i,f in enumerate(FA) if all(keep[v] for v in f)]
+FA=polys(b); UV=uvs(b); keep=body&((neck>.5)|((neck>.02)|(chest_>.3))&(X["skin"][:,2]>J0["neck_01"][2]-.06)&(np.abs(X["skin"][:,0])<.078)); HF=[i for i,f in enumerate(FA) if all(keep[v] for v in f)]
 q=np.array([p for i in HF for p in UV[i]]); BOX=(max(0,q[:,0].min()-.004),max(0,q[:,1].min()-.004),min(1,q[:,0].max()+.004),min(1,q[:,1].max()+.004)); say("head faces",len(HF),"texture box",[round(x,3) for x in BOX])
 def moved(targets):   # which corners a shape of the base moves: how the lips and the jaw are found
     clear(); a=co(human(1,.6,.5,.5,C_)); clear(); c=co(human(1,.6,.5,.5,C_,targets=targets)); d=np.linalg.norm(c-a,axis=1); return d/d.max()
