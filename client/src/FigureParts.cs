@@ -41,7 +41,7 @@ public sealed partial class Figure
     public static bool SameBuild(Style a, Style b) => a[Sty.Shape] == b[Sty.Shape] && a[Sty.Height] == b[Sty.Height] && a[Sty.Weight] == b[Sty.Weight] && a[Sty.Muscle] == b[Sty.Muscle];
     readonly Dictionary<int, Transform3D> _wide = new();
     /// <summary>Trousers under a long coat are drawn slimmer, down to the coat's hem, so that they do not come through it.</summary>
-    static float Slim(int top, string bone) => top is not (4 or 5 or 11) ? 1 : bone.StartsWith("thigh") ? 0.84f : bone == "hips" ? 0.93f : top == 5 && bone.StartsWith("shin") ? 0.84f : 1;
+    static float Slim(int top, string bone) => top == 6 ? bone.StartsWith("thigh") ? 0.9f : bone == "hips" ? 0.95f : 1 : top is not (4 or 5 or 11) ? 1 : bone.StartsWith("thigh") ? 0.84f : bone == "hips" ? 0.93f : top == 5 && bone.StartsWith("shin") ? 0.84f : 1;
     Skin Fitted(Skin a, Transform3D? fit, int under = -1)
     {
         var s = new Skin(); for (int i = 0; i < a.GetBindCount(); i++) { var n = a.GetBindName(i).ToString(); if (n == "") n = _sk.GetBoneName(a.GetBindBone(i)); var at = a.GetBindPose(i); if (fit is { } f) at *= f; if (_girth.TryGetValue(n, out var g)) at = new Transform3D(Basis.FromScale(g), Vector3.Zero) * at; if (Slim(under, n) is < 1 and var k) at = new Transform3D(Basis.FromScale(new(k, 1, k)), Vector3.Zero) * at; s.AddNamedBind(n, at); }
@@ -65,8 +65,16 @@ public sealed partial class Figure
     static ShaderMaterial Sheeted(string shader, params (string, string)[] t) { var m = new ShaderMaterial { Shader = Mats.Sh(shader) }; foreach (var (k, f) in t) m.SetShaderParameter(k, Sheet(f)); return m; }
     void Cloth(string piece, Color main, Color straps, Transform3D? fit = null)
     {
-        var f = "wr_" + piece; var m = Sheeted("wear", ("col", f + "_col.jpg"), ("nrm", f + "_nrm.jpg"), ("orm", f + "_orm.jpg"), ("msk", f + "_msk.jpg")); m.SetShaderParameter("weave", Tex("fabric_nrm.jpg")); m.SetShaderParameter(Sn.Of("main"), main); m.SetShaderParameter(Sn.Of("straps"), straps); var g = Put(f, "outfit", m, fit, true); if (piece.StartsWith("hat")) Lies(g);
+        var f = "wr_" + piece; var m = Sheeted("wear", ("col", f + "_col.jpg"), ("nrm", f + "_nrm.jpg"), ("orm", f + "_orm.jpg"), ("msk", f + "_msk.jpg")); m.SetShaderParameter("weave", Tex("fabric_nrm.jpg")); m.SetShaderParameter(Sn.Of("main"), main); m.SetShaderParameter(Sn.Of("straps"), straps); var g = Put(f, "outfit", m, fit, true); if (piece.StartsWith("hat")) Lies(g); if (piece.StartsWith("boots") && Worn![Sty.Top] == 5 && g != null) { g.Mesh = Shoes(f, g.Mesh); if (_twin.TryGetValue(g, out var t)) t.Mesh = Shoes("mid_" + f, t.Mesh); }
         Put(f, "glass", Glass(2), fit);
+    }
+    static readonly Dictionary<string, Mesh> Lows = new();
+    /// <summary>Boots as they are worn under a robe to the ankles: without the shafts, whose plates would come through it.</summary>
+    static Mesh Shoes(string file, Mesh boots)
+    {
+        if (Lows.TryGetValue(file, out var made)) return made; var a = boots.SurfaceGetArrays(0); var at = a[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var ix = a[(int)Mesh.ArrayType.Index].AsInt32Array(); var left = new List<int>();
+        for (int i = 0; i + 2 < ix.Length; i += 3) if (Mathf.Min(at[ix[i]].Y, Mathf.Min(at[ix[i + 1]].Y, at[ix[i + 2]].Y)) < 0.24f) { left.Add(ix[i]); left.Add(ix[i + 1]); left.Add(ix[i + 2]); }
+        a[(int)Mesh.ArrayType.Index] = left.ToArray(); var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a); return Lows[file] = m;
     }
     /// <summary>Whether a top leaves room for gear on it: which make of it lies on that top, or none.</summary>
     public static string GearOn(int top) => top switch { 0 or 10 => "a", 1 => "b", 4 or 5 or 6 or 11 => "c", _ => "" };
@@ -82,7 +90,7 @@ public sealed partial class Figure
         ShaderMaterial Hair(string t, bool flat, float cut) { var m = Sheeted("hair", ("tex", t)); Set(m, "hair", hair); Set(m, "grey", grey); Set(m, "flat_", flat); Set(m, "cut", cut); return m; } Shape(Put(hf, "brows" + s[Sty.Brows], Hair($"brows{s[Sty.Brows]}.png", true, 0.35f))); var la = Hair("lashes.png", true, 0.35f); Set(la, "hair", new Color("1a1412")); Set(la, "grey", 0f); Shape(Put(hf, "lashes", la));
         if (style < 6 && !bare) Lies(Put("hair" + style, "hair", Hair($"hair{style}.png", false, 0.4f), fit));   /* as it lies on this head: art/figures/fithair.py */ if (beard > 1) { var bm = new ShaderMaterial { Shader = Mats.Sh("beard") }; Set(bm, "hair", dull); Set(bm, "grey", grey * 0.5f); Set(bm, "len", beard == 2 ? 0.006f : 0.024f); Shape(Put(hf, "beard", bm)); }
         if (suit) { Paint(s); return; } var hm = Sheeted("skin", ("young", "hands.jpg")); Set(hm, "tone", tone); Set(hm, "head", false); Put("hands", "skin", hm); Fingers(0); Fingers(1);
-        int top = s[Sty.Top]; Color C(Sty k) => Cloths[s[k]]; Color S(Sty k) => Straps[s[k]]; Cloth("top" + top, C(Sty.TopMain), S(Sty.TopStraps)); Cloth("legs" + s[Sty.Legs], C(Sty.LegsMain), S(Sty.LegsStraps)); Cloth("boots" + s[Sty.Boots], S(Sty.BootsMain), S(Sty.BootsMain));
+        int top = s[Sty.Top]; Color C(Sty k) => Cloths[s[k]]; Color S(Sty k) => Straps[s[k]]; Cloth("top" + top, C(Sty.TopMain), S(Sty.TopStraps)); if (top != 5) Cloth("legs" + s[Sty.Legs], C(Sty.LegsMain), S(Sty.LegsStraps));   /* nobody sees them under a robe, but knees and pockets came through it */ Cloth("boots" + s[Sty.Boots], S(Sty.BootsMain), S(Sty.BootsMain));
         var body = new ShaderMaterial { Shader = Mats.Sh("figure_far") }; Set(body, "top", C(Sty.TopMain)); Set(body, "legs", C(Sty.LegsMain)); Set(body, "skin", tone); Set(body, "hair", style == 6 ? tone : hair); Set(body, "boots", S(Sty.BootsMain)); if (_farBody != null) _farBody.QueueFree();
         _farBody = Put("far_" + (top is 3 or 7 ? "c" : top is 4 or 5 or 6 or 11 ? "b" : "a"), "far", body)!; _parts.Remove(_farBody); _near.Remove(_farBody); _farBody.Visible = true; _farBody.CastShadow = _far ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.ShadowsOnly;
         if (s[Sty.Gear] > 0 && GearOn(top) is { Length: > 0 } on) Cloth($"gear{s[Sty.Gear]}{on}", S(Sty.GearMain), S(Sty.GearMain)); if (hat > 0) Cloth("hat" + hat, C(Sty.TopMain), S(Sty.TopStraps), fit); if (s[Sty.Face] > 0) Cloth("face1", C(Sty.TopMain), S(Sty.TopStraps), fit); if (s[Sty.Neck] == 2 || s[Sty.Neck] == 1 && top is not (3 or 7)) Cloth("neck" + s[Sty.Neck], C(Sty.NeckMain), S(Sty.TopStraps));

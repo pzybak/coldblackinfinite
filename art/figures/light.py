@@ -10,7 +10,8 @@ from mathutils.bvhtree import BVHTree
 src,out,name,*r=sys.argv[sys.argv.index("--")+1:]; TRIS=int(r[0]) if r else 26000; SIZE=int(r[1]) if len(r)>1 else 2048; SUIT=bool(os.environ.get("SUIT")); PIECE=bool(os.environ.get("PIECE")); EYE=1.65; t0=time.time(); random.seed(1)
 def say(*a): print("LIGHT",round(time.time()-t0,1),*a,flush=True)
 bpy.ops.wm.open_mainfile(filepath=src); sc=bpy.context.scene; dg=bpy.context.evaluated_depsgraph_get(); rig=next(o for o in bpy.data.objects if o.type=="ARMATURE"); col=bpy.data.objects["col"]
-keep=[o for o in bpy.data.objects if o.type=="MESH" and not o.hide_render and not o.name.startswith("fl")]; own=[o for o in keep if o.name.startswith("Human")]; worn=[o for o in keep if o not in own]
+# a poncho is closed all round and the arms hang in it: nothing of the jacket under it is kept, or its sleeves come through and are printed on it
+keep=[o for o in bpy.data.objects if o.type=="MESH" and not o.hide_render and not o.name.startswith("fl") and (name!="wr_top7" or o.name.split(".")[0] in("cloak","scarf","collar"))]; own=[o for o in keep if o.name.startswith("Human")]; worn=[o for o in keep if o not in own]
 J={b.name:rig.matrix_world@b.head for b in rig.pose.bones}; eyes=next(o for o in bpy.data.objects if "high-poly" in o.name).evaluated_get(dg); ez=np.mean([(eyes.matrix_world@v.co).z for v in eyes.data.vertices]); K=EYE/ez; TURN=Matrix.Scale(K,4)@Matrix.Rotation(math.pi,4,"Z"); say("eyes at",round(ez,3),"scale",round(K,4))
 # ---- the bones, and who follows which
 BONES=[("hips",None,"pelvis"),("spine","hips","spine_01"),("chest","spine","spine_03"),("neck","chest","neck_01"),("head","neck","head")]+[x for s in "lr" for x in ((f"arm_{s}","chest",f"upperarm_{s}"),(f"fore_{s}",f"arm_{s}",f"lowerarm_{s}"),(f"hand_{s}",f"fore_{s}",f"hand_{s}"),(f"thigh_{s}","hips",f"thigh_{s}"),(f"shin_{s}",f"thigh_{s}",f"calf_{s}"),(f"foot_{s}",f"shin_{s}",f"foot_{s}"))]
@@ -54,6 +55,7 @@ def bake_only(o):
     if name.startswith(("wr_gear","wr_neck")): return False   # there is no cloth of its own under it to bake a strap into
     k=o.name.split(".")[0]; m=o.data.materials[0].name.split(".")[0] if o.data.materials else ""; d=max(o.dimensions)
     if k=="strap" and any(x.type=="SOLIDIFY" and abs(x.thickness)>=.006 for x in o.modifiers): return False   # a thick strap stands too far off the cloth: painted on to it, its edges are torn
+    if PIECE and k=="band" and (m=="orgc" or m!="waist" and o.dimensions.x>.28 and o.dimensions.y>.15): return False   # armbands, and sashes round the waist: folds tear a painted one
     return k in("strap","band","bolt","stripe") or m in("white","label") or d<.03 or "seam" in m
 def world(o,sub=None):
     for m in o.modifiers:
@@ -136,6 +138,9 @@ def bind(o,soft):
         if gtree:   # a pocket on the hip does not follow the sleeve hanging beside it: each thing is on the arm or on the body, whole
             a=w[:,LIMB].sum(1); q=a.mean()>.5
             for i in np.where((a>.5)!=q)[0]: w[i]=weigh(P[i],int(q))
+            if not q:   # and below the armpits nothing on the body goes with the arms even a little, or a belt is pulled out at the sides
+                for i,p in enumerate(P):
+                    if p.z<J['upperarm_l'].z-.16: w[i,LIMB]=0; s=w[i].sum(); w[i]=w[i]/s if s>.05 else np.eye(len(NB))[NB.index('spine')]
     if not soft: m=w.mean(0); j=m.argmax(); w[:]=0; w[:,j]=1
     o.vertex_groups.clear(); g=[o.vertex_groups.new(name=n) for n in NB]
     for i in range(len(P)):

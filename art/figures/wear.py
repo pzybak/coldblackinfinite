@@ -198,11 +198,18 @@ class On:
     def __init__(s,*obs):
         so=[m for o in obs for m in o.modifiers if m.type=="SOLIDIFY"]
         for m in so: m.show_viewport=False
-        dg=bpy.context.evaluated_depsgraph_get(); dg.update(); V=[];F=[]
+        dg=bpy.context.evaluated_depsgraph_get(); dg.update(); V=[];F=[];A=[]
         for o in obs:
-            me=o.evaluated_get(dg).to_mesh(); k=len(V); V+=[o.matrix_world@v.co for v in me.vertices]; F+=[tuple(i+k for i in p.vertices) for p in me.polygons]
-        s.t=BVHTree.FromPolygons(V,F)
+            me=o.evaluated_get(dg).to_mesh(); k=len(V); V+=[o.matrix_world@v.co for v in me.vertices]; F+=[tuple(i+k for i in p.vertices) for p in me.polygons]; g={x.index for x in o.vertex_groups if x.name.startswith(("w:upperarm","w:lowerarm","w:hand"))}; a=[sum(e.weight for e in v.groups if e.group in g)>.5 for v in me.vertices] if g else None; A+=[bool(a) and all(a[i] for i in p.vertices) for p in me.polygons]
+        s.V,s.F,s.A=V,F,A; s.t=BVHTree.FromPolygons(V,F)
         for m in so: m.show_viewport=True
+    def also(s,*obs):
+        """The same with more things on it, as thick as they are."""
+        o=On(*obs); k=len(s.V); r=On.__new__(On); r.V=s.V+o.V; r.F=s.F+[tuple(i+k for i in f) for f in o.F]; r.A=s.A+o.A; r.t=BVHTree.FromPolygons(r.V,r.F); return r
+    def armless(s):
+        """The same without the sleeves: they hang beside the waist, and a belt does not go round them."""
+        if not any(s.A): return s
+        r=On.__new__(On); r.V=s.V; r.F=[f for f,a in zip(s.F,s.A) if not a]; r.A=[False]*len(r.F); r.t=BVHTree.FromPolygons(r.V,r.F); return r
     def ray(s,p,d): h=s.t.ray_cast(Vector(p),Vector(d).normalized()); return h[0],h[1]
 def new(name,bm,mat,thick=0,bevel=0,sub=0,smooth=True,offset=1):
     me=bpy.data.meshes.new(name); bm.normal_update(); bm.to_mesh(me); bm.free(); o=bpy.data.objects.new(name,me); bpy.context.scene.collection.objects.link(o); me.materials.append(mat)
@@ -253,16 +260,51 @@ def strap(on,pts,w,mat,thick=.003,lift=.001,step=.008,name="strap",smooth=3,clos
     bm.normal_update()
     if sum(f.normal.dot(L[min(k//(len(fs)-1),m-1)][1]) for k,f in enumerate(bm.faces))<0: bmesh.ops.reverse_faces(bm,faces=bm.faces)
     return new(name,bm,mat,thick,min(.0012,thick*.35))
+def taut(on,way,w,mat,thick=.003,lift=.004,name="strap",near=4,reach=.6):
+    """A flat strap pulled tight over whatever lies in its way: it bridges creases and padding, and does not dip into them. way: for each step a point inside, the way out from there, and the way across the strap."""
+    n=max(4,int(w/.009)+1); fs=[j/(n-1)-.5 for j in range(n)]; m=len(way); H=[]
+    for A,d,u in way:
+        r=[]
+        for f in fs:
+            p=A+u*f*w; q=on.ray(p+d*reach,-d)[0]; r.append((q-p).dot(d) if q else None)
+        H.append(r)
+    for j in range(n):   # where a ray missed, as the last that did not
+        last=next(r[j] for r in H if r[j] is not None)
+        for r in H: last=r[j]=last if r[j] is None else r[j]
+    ix=lambda i:min(max(i,0),m-1); K=range(-near,near+1)
+    for j in range(n):
+        c=[r[j] for r in H]; hi=[max(c[ix(i+k)] for k in K) for i in range(m)]; hi=[min(hi[ix(i+k)] for k in K) for i in range(m)]
+        for i in range(m): H[i][j]=hi[i]
+    ab=[]; ff=sum(f*f for f in fs)
+    for r in H: a=sum(r)/n; b=max(-.5*w,min(.5*w,sum(f*q for f,q in zip(fs,r))/ff)); ab.append([a+max(0,max(q-a-b*f for f,q in zip(fs,r))),b])   # flat from edge to edge, resting on the highest
+    top=[x[0] for x in ab]
+    for _ in range(12): ab=[[(ab[ix(i-1)][k]+2*ab[i][k]+ab[ix(i+1)][k])/4 for k in (0,1)] for i in range(m)]
+    ab=[[max(x[0],t-.0015),x[1]] for x,t in zip(ab,top)]; bm=bmesh.new(); R=[[bm.verts.new(A+u*f*w+d*(a+b*f+lift)) for f in fs] for (A,d,u),(a,b) in zip(way,ab)]
+    for p,q in zip(R,R[1:]): [bm.faces.new((p[j],q[j],q[j+1],p[j+1])) for j in range(n-1)]
+    bm.normal_update()
+    if sum(f.normal.dot(way[i//(n-1)][1]) for i,f in enumerate(bm.faces))<0: bmesh.ops.reverse_faces(bm,faces=bm.faces)
+    return new(name,bm,mat,thick,min(.0012,thick*.35))
+def overway(c,front,back,step=.008):
+    """The way of a strap from the front of the waist over the shoulder to the back of it, for taut. c: (y, z) of the middle of the shoulder; front and back: (x, z) of either end; at the shoulder it is front's third number across."""
+    (xf,zf,xs),(xb,zb)=front,back; y,z=c; out=[]; across=Vector((1,0,0)); n=int((z-zf)/step)
+    for i in range(n): k=i/n; k=k*k*(3-2*k); out.append((Vector((xf+(xs-xf)*k,y,zf+(z-zf)*i/n)),Vector((0,-1,0)),across))
+    n=int(math.pi*.12/step)
+    for i in range(n): a=math.pi*i/n; out.append((Vector((xs,y,z)),Vector((0,-math.cos(a),math.sin(a))),across))
+    n=int((z-zb)/step)
+    for i in range(n+1): k=i/n; out.append((Vector((xs+(xb-xs)*k,y,z+(zb-z)*k)),Vector((0,1,0)),across))
+    return out
 def around(on,c,ax,rows,mat,thick=.003,n=72,name="band",ease=2,maxr=.4,inside=True):
     """A band round a limb or trunk: rows of (along the axis, how far off the surface)."""
     c,ax=Vector(c),Vector(ax).normalized(); x=ax.cross(Vector((0,1,0)) if abs(ax.y)<.9 else Vector((1,0,0))).normalized(); y=ax.cross(x); bm=bmesh.new(); R=[]
+    if maxr>.3 and abs(ax.z)>.9: on=on.armless()
     for h,o in rows:
         rad=[]
         for i in range(n):
             a=i/n*math.tau; d=x*math.cos(a)+y*math.sin(a); p,_=on.ray(c+ax*h,d) if inside else on.ray(c+ax*h+d*maxr,-d); 
-            for _ in range(8 if p and inside and maxr>.3 and abs(ax.z)>.9 else 0):   # round the waist: over the outermost of folded cloth
+            waist_=maxr>.3 and abs(ax.z)>.9
+            for _ in range(8 if p and inside else 0):   # over the outermost of folded cloth: round the waist whatever hangs there, round a limb only small folds, or it would jump to what is beside it
                 q,_n=on.ray(p+d*.001,d)
-                if not q or (q-p).dot(d)>.03: break
+                if not q or (q-p).dot(d)>(.03 if waist_ else .012): break
                 p=q
             w=(p-c-ax*h).dot(d) if p else None; rad.append(w if w and 0<w<maxr else None)
         good=sorted(r for r in rad if r is not None) or [.05]; med=good[len(good)//2]; rad=[med if r is None or r>med*1.7 or r<med*.45 else r for r in rad]

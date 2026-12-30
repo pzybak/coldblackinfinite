@@ -20,13 +20,13 @@ def quilt(on,c0,c1,way,half,mat,n=7,amp=.0045,lift=.002,**k):
         t=(i//L)/(n*9); e=min(1,min(i%L,L-1-i%L)/3); r=v.co-Vector(c0); r=r-ax*r.dot(ax); v.co+=r.normalized()*amp*abs(math.sin(t*n*math.pi))**.55*e
     me.update(); return o
 def buckle(on,p,ray,mat,w=.034,h=.026,rz=0): q,n=on.ray(p,ray); q and box(q-Vector(ray).normalized()*.007,(w,.007,h),mat,.002,(0,0,rz)); q and box(q-Vector(ray).normalized()*.0105,(w*.55,.004,h*.5),M_["dk"],.001)
-def harness(f,on,z,web,met,x=.1,cross=False,legs=True,w=.04):
-    """A recovery harness: shoulder and leg loops in webbing, with real buckles and a ring to clip a line to."""
-    zz,n0,S,y=trunk(f)
+def harness(f,on,z,web,met,x=.1,legs=True,w=.04,belt=(0,.55,.003)):
+    """A recovery harness: shoulder and leg loops in webbing, with real buckles and a ring to clip a line to. belt: how far up it sits, half its width for the webbing's, and how far off the cloth."""
+    zz,n0,S,y=trunk(f); bz=z+belt[0]; B=[]
     for s,q in Q:
-        strap(on,[(q*x*(1 if not cross else -.3),-.5,z+.0),(q*x,-.5,z+.12),(q*x*1.03,-.5,S.z-.1)],w,web,.003,.002,ray=(0,1,0)); strap(on,[(q*x*1.03,-.16,S.z-.08),(q*x*1.05,-.1,S.z+.02),(q*x*1.05,.0,S.z+.07),(q*x*1.02,.1,S.z+.03),(q*x*.8,.17,S.z-.1),(q*x*.35,.2,S.z-.2)],w,web,.003,.002,smooth=16); strap(on,[(q*x*.35,.5,S.z-.18),(q*x*.6,.5,z+.12),(q*x*.8,.5,z)],w,web,.003,.002,ray=(0,-1,0)); buckle(on,(q*x,-1,S.z-.16),(0,1,0),met); buckle(on,(q*x,-1,z+.1),(0,1,0),met,.03,.018)
+        B.append(taut(on,overway((y,S.z-.06),(q*x,bz,q*x*1.05),(q*x*.4,bz)),w,web))
         if legs: hp=limbs(f,s)[3]; kn=limbs(f,s)[4]; around(on,hp.lerp(kn,.36),(kn-hp).normalized(),[(-w*.45,.002),(w*.45,.002)],web,.003,maxr=.18,ease=5); strap(on,[Vector((q*.4,hp.y-.03,z)),Vector((q*.4,hp.y-.03,hp.lerp(kn,.36).z))],w*.8,web,.003,.002,ray=(-q,0,0)); buckle(on,hp.lerp(kn,.36)+Vector((q*.02,-.5,0)),(0,1,0),met,.03,.022)
-    around(on,(0,0,z),UP,[(-w*.55,.003),(w*.55,.003)],web,.004,ease=7,name="belt"); buckle(on,(0,-1,z),(0,1,0),met,.05,.04); strap(on,[(-x,-.5,S.z-.115),(0,-.5,S.z-.12),(x,-.5,S.z-.115)],w*.6,web,.003,.0045,ray=(0,1,0)); p,_=on.ray((0,-1,S.z-.12),(0,1,0)); ringD(p+Vector((0,-.014,-.012)),met)
+    B.append(around(on.also(*B),(0,0,bz),UP,[(-w*belt[1],belt[2]),(w*belt[1],belt[2])],web,.004,ease=7,name="belt")); all_=on.also(*B); n=int(2*x/.008); h=S.z-.12; bar_=taut(all_,[(Vector((-x-.012+(2*x+.024)*i/n,y,h)),Vector((0,-1,0)),UP) for i in range(n+1)],w*.6,web,lift=.0005); [buckle(all_,(q*x*1.02,-1,S.z-.16),(0,1,0),met) for q in (-1,1)]; [buckle(all_,(q*x,-1,z+.1),(0,1,0),met,.03,.018) for q in (-1,1)]; buckle(all_,(0,-1,bz),(0,1,0),met,.05+.3*belt[0],.04+.3*belt[0]); p,_=all_.also(bar_).ray((0,-1,h),(0,1,0)); ringD(p+Vector((0,-.007,-.012)),met)
 def ringD(p,met,r=.017): tube([p+Vector((math.sin(a)*r,-.003*math.cos(a),math.cos(a)*r)) for a in [i/14*math.tau for i in range(15)]],.0028,met)
 def port(p,n,met,dark,r=.017,led=None):
     """A hose fitting: a locking ring and a cap."""
@@ -50,7 +50,7 @@ def mag(f,mat,strapm,met,top=.27,off=.012):
         for yy in (y0+.075,y1-.05): box((c.x,yy,.0195),(.112,.07,.026),M_["blu"],.004); [box((c.x+k*.057,yy,.022),(.008,.03,.016),met,.002) for k in (-1,1)]
 def softcollar(f,on,mat,h=.04): return collar(f,on,mat,h=h,flare=.008,gap=.009)
 def scarf(f,mat,z=0,fat=1.):
-    n0=f.neckplane()[0]; o=around(On(f.body),n0+Vector((0,.0,-.028+z)),(0,-.32,1),[(-.03,.022*fat),(-.018,.046*fat),(.0,.052*fat),(.014,.042*fat),(.022,.03*fat),(.03,.038*fat),(.044,.034*fat),(.052,.018*fat)],mat,.004,ease=14,name="scarf",n=110)
+    n0=f.neckplane()[0]; o=around(On(f.body),n0+Vector((0,.0,-.028+z)),(0,-.32,1),[(-.03,.022*fat),(-.018,.046*fat),(.0,.052*fat),(.014,.042*fat),(.022,.03*fat),(.03,.038*fat),(.044,.034*fat),(.052,.018*fat),(.049,.006*fat),(.03,.003),(.01,.002)],mat,.004,ease=14,name="scarf",n=110)
     for v in o.data.vertices: a=math.atan2(v.co.x,-v.co.y); v.co.z+=.007*math.sin(a*2+.6)+.003*math.sin(a*5); r=1+.03*math.sin(a*9+v.co.z*90); v.co.x*=r; v.co.y*=r
 def label(on,x,z,w=.075,h=.018,back=False,mat=None): tag(on,x,z,mat or M_["white"],w,h,back)
 def cover(f,m,**k):
@@ -78,7 +78,7 @@ def suit3():
         w=wr-v*.03; lathe([(-.024,.04),(-.024,.05),(-.01,.053),(-.008,.057),(.004,.057),(.006,.052),(.018,.052),(.018,.04)],w,v,M["alu"]); glove(f.body,f.rig,s,M["rub"],.0065,3,.045); k_=wr+v*.055; around(On(*[o for o in bpy.data.objects if o.name.startswith("glove")]),wr+v*.03,v,[(-.008,.002),(.008,.002)],M["web"],.003,maxr=.07,ease=6)
         flap(on,hp.lerp(kn,.48)+Vector((q*.4,-.02,0)),(-q,0,0),.14,.17,W,G,.02); p,nn=on.ray(hp.lerp(kn,.3)+Vector((q*.03,-.5,0)),(0,1,0))
         for t in (.3,.72): around(on,hp.lerp(kn,t),kn-hp,[(-.013,.002),(.013,.002)],M["web"],.003,maxr=.19,ease=5)
-    harness(f,on,z,M["web"],M["alu"],x=.115,w=.046)
+    harness(f,on.also(*[o for o in bpy.data.objects if o.name.startswith("quilt")]),z,M["web"],M["alu"],x=.115,w=.046)
     # the chest unit: a cast case of valves and gauges, nothing on it that has no use
     p,_=on.ray((0,-1,S.z-.21),(0,1,0)); c=Vector((0,p.y-.03,S.z-.205)); box(c,(.27,.056,.1),M["gun"],.016); box(c+Vector((0,-.005,-.062)),(.2,.05,.036),M["dk"],.008); f0=c.y-.028
     box((-.045,f0-.002,c.z+.006),(.12,.007,.058),M["dk"],.004); box((-.045,f0-.006,c.z+.006),(.108,.002,.046),M["glassy"],.0006); [box((-.07+.004*(i%2)+.0*i,f0-.0073,c.z+.021-.0095*i),(.044-.012*(i%2),.0006,.0022),M["ink"],.0002) for i in range(4)]; [box((-.018+.007*i,f0-.0073,c.z-.008+(.004+.003*(i%3))/2),(.0035,.0006,.004+.003*(i%3)),M["ink"],.0002) for i in range(4)]
@@ -207,7 +207,7 @@ def civ3(sex,age,skn,hair,brow,race,top,cols,kit=(),muscle=.5,weight=.5,height=.
         for b in range(n_): h=z-.03+b*(top_-z+.03)/n_; [quilt(on,(0,y,h),(0,y,h+(top_-z+.03)/n_),(0,k,0),w_[b],c3,1,.011,lift=.002,nu=60,corner=.006) for k in (-1,1)]
         strap(On(v,*[o for o in bpy.data.objects if o.name.startswith("quilt")]),[(0,-.6,n0.z-.05),(0,-.6,S.z-.1),(0,-.6,z-.03)],.022,s1,.004,.003,ray=(0,1,0)); around(on,(0,0,z-.05),UP,[(-.018,.002),(.018,.003)],s1,.004,ease=10)
     if top in("coat","smock"): x_=-.03; seam(on,[(x_,-.5,n0.z-.05),(x_,-.5,S.z-.1),(x_,-.5,z),(x_,-.6,z-dict(coat=.5,smock=.27)[top])],s1,(0,1,0),.026); [flap(on,(q*.125,-.5,z-.11),(0,1,0),.12,.12,c1,s1,.01) for q in (-1,1)]; "belt" in kit and (around(on,(0,0,z+.02),UP,[(-.022,.002),(.022,.002)],wb,.004,ease=8),buckle(on,(0,-1,z+.02),(0,1,0),M["blu"],.05,.038))
-    if top=="robe": around(on,(0,0,z+.02),UP,[(-.03,.003),(-.01,.008),(.012,.006),(.03,.003)],c3,.004,ease=14); seam(on,[(-.06,-.5,n0.z-.05),(.0,-.5,S.z-.14),(.08,-.5,z+.06)],c3,(0,1,0),.045)
+    if top=="robe": around(on,(0,0,z+.02),UP,[(-.03,.003),(-.01,.008),(.012,.006),(.03,.003)],c3,.004,ease=14); seam(on,[(-.052,-.5,n0.z-.008),(-.045,-.5,n0.z-.05),(.0,-.5,S.z-.14),(.08,-.5,z+.06)],c3,(0,1,0),.045)
     if top=="vest": 
         for b_ in (False,True): chest(f,on,c3,b_,rim=s1,lift=.006,thick=.014,bot=.0,top=.09,half=((0,76),(.5,70),(1,34)),corner=.02,bevel=.005)
         oo=On(*[o for o in bpy.data.objects if o.name.startswith("shell")]); [flap(oo,(q*.085,-.6,z+.07),(0,1,0),.1,.1,c3,wb,.014) for q in (-1,1)]; [flap(oo,(q*.08,-.6,S.z-.13),(0,1,0),.075,.075,c3,wb,.01) for q in (-1,1)]; strap(oo,[(0,-.6,S.z-.1),(0,-.6,z+.1),(0,-.6,z+.02)],.016,s1,.002,.001,ray=(0,1,0)); [strap(on,[(q*.095,-.2,S.z-.07),(q*.1,-.11,S.z+.03),(q*.1,0,S.z+.085),(q*.095,.12,S.z+.04),(q*.09,.2,S.z-.03)],.05,c3,.01,.004,smooth=30) for q in (-1,1)]

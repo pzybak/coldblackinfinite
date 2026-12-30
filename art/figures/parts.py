@@ -60,14 +60,14 @@ def coveralls(own,want):   # the crew's, for gear to be made on
     return recipe(C.crew3,own,want)
 def host(top):
     """A body dressed in a coverall, a jacket or a coat, for gear that has to lie on it; the clothes are hidden afterwards."""
-    OWN.clear(); f=C.crew3() if top=="coverall" else C.civ3(1,.6,"","","",C_,top,CIV,()); z,n0,S,y=trunk(f); [o.__setitem__("part","none") for o in bpy.data.objects if o.type=="MESH"]; on=On(*[o for o in bpy.data.objects if o.type=="MESH" and o.name.split(".")[0] in("coverall","jacket","coat")]); return f,on,z,n0,S,y
+    OWN.clear(); f=C.crew3() if top=="coverall" else C.civ3(1,.6,"","","",C_,top,CIV,()); z,n0,S,y=trunk(f); [o.__setitem__("part","none") for o in bpy.data.objects if o.type=="MESH"]; on=On(*[o for o in bpy.data.objects if o.type=="MESH" and o.name.split(".")[0] in("coverall","jacket","coat","quilt")]); return f,on,z,n0,S,y
 def gear(kind_,top):
-    f,on,z,n0,S,y=host(top); M=C.M_; web=_cloth("gw",GREY,.05,.7,.85,dirt=.3); web["own"]=1; dk=_cloth("gd",DARK,.05,.7,.85,dirt=.3); dk["own"]=1; low=z-(.05 if top=="jacket" else .02)
-    if kind_=="1": C.harness(f,on,z,web,M["alu"],legs=False); [C.pouch(on,low,x,web,w,h,d) for x,w,h,d in ((-.17,.07,.12,.04),(.17,.05,.09,.03))]
+    f,on,z,n0,S,y=host(top); M=C.M_; web=_cloth("gw",GREY,.05,.7,.85,dirt=.3); web["own"]=1; dk=_cloth("gd",DARK,.05,.7,.85,dirt=.3); dk["own"]=1; low=z-(.05 if top=="jacket" else .02); w=.05 if top=="coverall" else .04; belt=(.02,.76,.0125) if top=="coat" else (0,.6,.007) if top=="coverall" else (0,.55,.003)   # over the belt, and the straps, that some tops have themselves
+    if kind_=="1": C.harness(f,on,z,web,M["alu"],legs=False,belt=belt,w=w); [C.pouch(on,low,x,web,w,h,d) for x,w,h,d in ((-.17,.07,.12,.04),(.17,.05,.09,.03))]
     if kind_=="2":
-        C.sling(f,("coverall","jacket","coat"),(.105,y,S.z+.06),(-.185,y,z-.05),.038,web); p=on.ray((0,.0,z-.1),(-1,0,0))[0]; bm_=_cloth("gb",GREY,.07,.8,.92,dirt=.6); bm_["own"]=1; box(p+Vector((-.05,.02,-.05)),(.09,.26,.2),bm_,.028); box(p+Vector((-.058,.02,.02)),(.09,.268,.08),bm_,.022); [box(p+Vector((-.104,.02+k,-.02)),(.004,.022,.1),dk,.001) for k in (-.07,.07)]
+        C.sling(f,("coverall","jacket","coat","quilt"),(.105,y,S.z+.06),(-.185,y,z-.05),.038,web); p=on.ray((0,.0,z-.1),(-1,0,0))[0]; bm_=_cloth("gb",GREY,.07,.8,.92,dirt=.6); bm_["own"]=1; box(p+Vector((-.05,.02,-.05)),(.09,.26,.2),bm_,.028); box(p+Vector((-.058,.02,.02)),(.09,.268,.08),bm_,.022); [box(p+Vector((-.104,.02+k,-.02)),(.004,.022,.1),dk,.001) for k in (-.07,.07)]
     if kind_ in "34":
-        C.harness(f,on,z,web,M["alu"],x=.115,legs=False)
+        C.harness(f,on,z,web,M["alu"],x=.103 if top=="coverall" else .115,legs=False,belt=belt,w=w)
         if kind_=="3":
             for x in (-.095,-.032,.032,.095): p,_=on.ray((x,-1,z+.16),(0,1,0)); box(p+Vector((0,-.02,0)),(.056,.036,.11),web,.009); box(p+Vector((0,-.022,.036)),(.059,.039,.044),dk,.008); box(p+Vector((0,-.043,.02)),(.014,.002,.03),dk,.0006)
         else:
