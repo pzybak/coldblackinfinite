@@ -240,22 +240,31 @@ def strap(on,pts,w,mat,thick=.003,lift=.001,step=.008,name="strap",smooth=3,clos
         if q[0]: L.append([q[0],-q[1] if ray and q[1].dot(Vector(ray))>0 else q[1]])
     m=len(L); ix=(lambda i:i%m) if closed else (lambda i:min(max(i,0),m-1))
     for _ in range(smooth): L=[[(L[ix(i-1)][0]+L[i][0]*2+L[ix(i+1)][0])/4,(L[ix(i-1)][1]+L[i][1]*2+L[ix(i+1)][1]).normalized()] for i in range(m)]
+    wide=w>.02; k_=max(4,int(w/.007)+1) if wide else 4; fs=[j/(k_-1)-.5 for j in range(k_)] if wide else (-.5,-.17,.17,.5); lift+=.002*wide   # a wide strap follows the cloth closely and lies on its ridges, or they come through it
     bm=bmesh.new(); R=[]
     for i,(p,nn) in enumerate(L):
         t=(L[ix(i+1)][0]-L[ix(i-1)][0]).normalized(); s=t.cross(nn).normalized(); row=[]
-        for f in (-.5,-.17,.17,.5): e=p+s*f*w; q=on.t.find_nearest(e); h=(q[0]-e).dot(nn); row.append(bm.verts.new(e+nn*(max(-.006,min(.012,h))+lift)))
+        
+        for f in fs:
+            e=p+s*f*w; q=on.t.ray_cast(e+nn*.013,-nn,.02) if wide else (None,); q=q if q[0] else on.t.find_nearest(e); h=(q[0]-e).dot(nn); row.append(bm.verts.new(e+nn*(max(-.006,min(.012,h))+lift)))
         R.append(row)
     for i in range(m if closed else m-1):
-        for j in range(3): bm.faces.new((R[i][j],R[ix(i+1)][j],R[ix(i+1)][j+1],R[i][j+1]))
+        for j in range(len(fs)-1): bm.faces.new((R[i][j],R[ix(i+1)][j],R[ix(i+1)][j+1],R[i][j+1]))
     bm.normal_update()
-    if sum(f.normal.dot(L[min(k//3,m-1)][1]) for k,f in enumerate(bm.faces))<0: bmesh.ops.reverse_faces(bm,faces=bm.faces)
+    if sum(f.normal.dot(L[min(k//(len(fs)-1),m-1)][1]) for k,f in enumerate(bm.faces))<0: bmesh.ops.reverse_faces(bm,faces=bm.faces)
     return new(name,bm,mat,thick,min(.0012,thick*.35))
 def around(on,c,ax,rows,mat,thick=.003,n=72,name="band",ease=2,maxr=.4,inside=True):
     """A band round a limb or trunk: rows of (along the axis, how far off the surface)."""
     c,ax=Vector(c),Vector(ax).normalized(); x=ax.cross(Vector((0,1,0)) if abs(ax.y)<.9 else Vector((1,0,0))).normalized(); y=ax.cross(x); bm=bmesh.new(); R=[]
     for h,o in rows:
         rad=[]
-        for i in range(n): a=i/n*math.tau; d=x*math.cos(a)+y*math.sin(a); p,_=on.ray(c+ax*h,d) if inside else on.ray(c+ax*h+d*maxr,-d); w=(p-c-ax*h).dot(d) if p else None; rad.append(w if w and 0<w<maxr else None)
+        for i in range(n):
+            a=i/n*math.tau; d=x*math.cos(a)+y*math.sin(a); p,_=on.ray(c+ax*h,d) if inside else on.ray(c+ax*h+d*maxr,-d); 
+            for _ in range(8 if p and inside and maxr>.3 and abs(ax.z)>.9 else 0):   # round the waist: over the outermost of folded cloth
+                q,_n=on.ray(p+d*.001,d)
+                if not q or (q-p).dot(d)>.03: break
+                p=q
+            w=(p-c-ax*h).dot(d) if p else None; rad.append(w if w and 0<w<maxr else None)
         good=sorted(r for r in rad if r is not None) or [.05]; med=good[len(good)//2]; rad=[med if r is None or r>med*1.7 or r<med*.45 else r for r in rad]
         for _ in range(ease): rad=[max(rad[i],(rad[i-1]+rad[i]*2+rad[(i+1)%n])/4) if o>=0 else rad[i] for i in range(n)]
         R.append([bm.verts.new(c+ax*h+(x*math.cos(i/n*math.tau)+y*math.sin(i/n*math.tau))*(rad[i]+o)) for i in range(n)])

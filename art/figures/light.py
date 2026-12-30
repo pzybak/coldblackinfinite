@@ -53,6 +53,7 @@ SOFT=("coverall","jacket","coat","cloak","quilt","glove","collar","scarf","belt"
 def bake_only(o):
     if name.startswith(("wr_gear","wr_neck")): return False   # there is no cloth of its own under it to bake a strap into
     k=o.name.split(".")[0]; m=o.data.materials[0].name.split(".")[0] if o.data.materials else ""; d=max(o.dimensions)
+    if k=="strap" and any(x.type=="SOLIDIFY" and abs(x.thickness)>=.006 for x in o.modifiers): return False   # a thick strap stands too far off the cloth: painted on to it, its edges are torn
     return k in("strap","band","bolt","stripe") or m in("white","label") or d<.03 or "seam" in m
 def world(o,sub=None):
     for m in o.modifiers:
@@ -179,12 +180,13 @@ def bake(kind,size,samples,which=None,cage=.016,ray=.034,margin=6):
 def restore():
     for m in HM: n=m.node_tree.nodes; m.node_tree.links.new(next(x for x in n if x.type=="BSDF_PRINCIPLED").outputs[0],next(x for x in n if x.type=="OUTPUT_MATERIAL").inputs[0])
 H1=bake("EMIT",SIZE,1,"hit",margin=0)[...,0]>.5; say("texels",round(H1.mean(),3))
-def spread(a,known,n=10):
+def spread(a,known,n=60):
     """What no ray reached takes after its neighbours."""
     a=a.copy(); k=known.copy()
     for _ in range(n):
         S=np.zeros_like(a); c=np.zeros(k.shape)
         for ax,d in ((0,1),(0,-1),(1,1),(1,-1)): q=np.roll(k,d,ax); S+=np.roll(a,d,ax)*q[...,None]; c+=q
+        if k.all(): break
         w=~k&(c>0); a[w]=S[w]/c[w][:,None]; k|=w
     return a,k
 def full(kind,samples,which=None,rest=(0,0,0,1)):
@@ -195,7 +197,10 @@ base[...,:3]*=.5+.5*np.clip(ao,0,1); orm=np.concatenate([ao if PIECE else mask[.
 T=out+"/textures"; os.makedirs(T,exist_ok=True)
 def save(a,k,q=92):
     s=a.shape[0]; im=bpy.data.images.new("s",s,s,alpha=False); im.colorspace_settings.name="Non-Color"; im.pixels.foreach_set(a.astype(np.float32).ravel()); im.filepath_raw=f"{T}/{name}_{k}.jpg"; im.file_format="JPEG"; sc.render.image_settings.quality=q; im.save(quality=q)
-for a,k in ((base,"col"),(nrm,"nrm"),(orm,"orm"),(mask[::2,::2],"msk") if PIECE else (glow,"glow")): save(a,k)
+for a,k in ((base,"col"),(nrm,"nrm"),(orm,"orm"))+(() if PIECE else ((glow,"glow"),)): save(a,k)
+if PIECE:   # the dye mask by magick: Blender's jpegs keep red and green at half the sharpness
+    import subprocess; h=SIZE//2; q=mask[...,:3].reshape(h,2,h,2,3).mean((1,3))[::-1]; q=np.stack([q[...,0]+q[...,1],q[...,1],q[...,2]*0],2);   # red: dyed at all, green: a strap. Kept as main against strap, the card's compression breaks their edges into blocks
+    subprocess.run(["magick","-size",f"{h}x{h}","-depth","8","rgb:-","-sampling-factor","4:4:4","-quality","92",f"{T}/{name}_msk.jpg"],input=(np.clip(q,0,1)*255+.5).astype(np.uint8).tobytes(),check=True)
 if PIECE and glow[...,:3].max()>.05: save(glow,"glow")
 def paint():
     """What of a pressure suit can be painted, and the patterns there are for it, worked out from where on the suit each texel is."""

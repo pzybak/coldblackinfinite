@@ -29,7 +29,7 @@ def mat(name,kind,f=None,mean=.24):
     if kind=="flat": v=mean
     else: t.links.new(tex(f),lum.inputs[0]); v=op("MULTIPLY",lum.outputs[0],EVEN/mean)
     if kind=="cloth":
-        s=split(tex(f.replace("_col","_msk"),True)); g=s[1]; b=op("SUBTRACT",1,op("ADD",s[0],s[1])); shade=op("MULTIPLY",shade,op("ADD",op("MULTIPLY",split(tex(f.replace("_col","_orm"),True))[0],.5),.5)); nm=n("ShaderNodeNormalMap"); t.links.new(tex(f.replace("_col","_nrm"),True),nm.inputs["Color"])
+        s=split(tex(f.replace("_col","_msk"),True)); g=s[1]; b=op("SUBTRACT",1,s[0]); shade=op("MULTIPLY",shade,op("ADD",op("MULTIPLY",split(tex(f.replace("_col","_orm"),True))[0],.5),.5)); nm=n("ShaderNodeNormalMap"); t.links.new(tex(f.replace("_col","_nrm"),True),nm.inputs["Color"])
     c=n("ShaderNodeCombineColor"); t.links.new(op("MULTIPLY",v,shade),c.inputs[0])
     for i,v in ((1,g),(2,b)):
         if isinstance(v,float): c.inputs[i].default_value=v
