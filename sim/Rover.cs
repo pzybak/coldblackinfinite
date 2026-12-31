@@ -20,7 +20,9 @@ public partial class World
     /// <summary>The grip of the tyres (times the weight). The rest of how each kind drives is in <see cref="VehicleDef"/>.</summary>
     public const double RoverGrip = 0.9;
     /// <summary>The hardest a vehicle can turn at speed however light it is, m/s²: its cleated tyres dig into loose ground. On grip alone a rover on a small moon needed a circle 200 m across at full speed.</summary>
-    public const double RoverCorner = 4;
+    public const double RoverCorner = 8;
+    /// <summary>What a turn as hard as the tyres hold takes off the speed, m/s², over what the motors give: on full lock it slows until it comes round. Only above <see cref="RoverBrisk"/>, m/s: below that it needs its run for the next rise (a bike was left in a crater without it).</summary>
+    public const double RoverScrub = 5, RoverBrisk = 9;
     /// <summary>How fast (m/s) a vehicle climbs ground steeper than its <see cref="VehicleDef"/> Slope: only at a crawl, and no steeper than its tyres hold (<see cref="RoverGrip"/>, 42°).</summary>
     public const double Crawl = 1.2;
     /// <summary>The rover's driver's eye over its middle at the ground, in its axes.</summary>
@@ -77,7 +79,7 @@ public partial class World
             double slope = (p.Rot * D3.Forward).Y; bool go = th != 0 && !i.Jump; a -= g * slope; if (!go) a -= Math.Sign(sp) * 0.15; double was = sp; sp += a * dt;
             if (Math.Abs(g * slope) < grip && (was != 0 && (!go || Math.Sign(th) != Math.Sign(was)) && Math.Sign(sp) != Math.Sign(was) || was == 0 && !go)) sp = 0;   /* brakes and rolling bring it to a stop and hold it there, unless the slope is too steep for the tyres */
             if (slope * Math.Sign(sp) > DMath.Sin(k.Slope * Math.PI / 180) && Math.Abs(sp) > Crawl) sp -= Math.Sign(sp) * Math.Min(Math.Abs(sp) - Crawl, k.Brake * dt);   /* climbing steeper than it climbs at speed: down to its lowest gear, at a crawl, as far as the tyres hold. A dip it rolled or jumped into it can always climb out of */
-            double yaw = sp * DMath.Tan(steer * 0.55 / (1 + Math.Abs(sp) / 6)) / (2 * k.HalfBase), corner = Math.Max(grip, RoverCorner); if (Math.Abs(sp * yaw) > corner) yaw = Math.Sign(yaw) * corner / Math.Max(0.1, Math.Abs(sp));   /* round a bend only as fast as the tyres hold */
+            double yaw = sp * DMath.Tan(steer * 0.55 / (1 + Math.Abs(sp) / 6)) / (k.FourSteer ? k.HalfBase : 2 * k.HalfBase), corner = Math.Max(grip, RoverCorner); if (Math.Abs(sp * yaw) > corner) { yaw = Math.Sign(yaw) * corner / Math.Max(0.1, Math.Abs(sp)); if (Math.Abs(sp) > RoverBrisk) sp -= Math.Sign(sp) * RoverScrub * dt; }   /* round a bend only as fast as the tyres hold */
             side -= Math.Sign(side) * Math.Min(Math.Abs(side), grip * dt); rot0 = p.Rot; p.Rot = (Quat.Axis(D3.Up, yaw * dt) * p.Rot).Norm(); f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up);
             if (yaw != 0 && TurnTraps(p, k, rot0, f, right)) { p.Rot = rot0; f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up); }   /* not round to face up or down a slope steeper than the tyres hold: there it could neither climb nor, past the brink, go down (day 1.10 of a career on seed 7) */
         }

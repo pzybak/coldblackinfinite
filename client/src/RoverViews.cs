@@ -1,7 +1,7 @@
 using Godot; using ColdBlack.Sim;
 namespace ColdBlack.Client;
 
-/// <summary>A rover as drawn: its body, its wheels turning as it rolls and the front pair steered, its headlights while somebody drives it, and the screen on its dash.</summary>
+/// <summary>A rover as drawn: its body, its wheels turning as it rolls and the front pair steered (the rear pair against it, where they steer too), its headlights while somebody drives it, and the screen on its dash.</summary>
 public partial class RoverView : Node3D
 {
     public Rover V = null!; Node3D _m = null!; Node3D[] _wheel = null!; SpotLight3D[] _lamp = null!; float _lean; int _steered; OmniLight3D? _cab; Label3D _screen = null!; float _roll, _steer, _next; Vector3 _was; Quaternion _wasQ = Quaternion.Identity; bool _has; Node3D? _tray; string _trayWas = "";
@@ -23,11 +23,11 @@ public partial class RoverView : Node3D
         var at = GlobalPosition; var q = GlobalTransform.Basis.GetRotationQuaternion(); var fwd = q * Vector3.Forward;
         if (_has && dt > 0)
         {
-            float run = (at - _was).Dot(fwd); _roll += run / (V.Kind == "hauler" ? 0.56f : V.Kind == "bike" ? 0.36f : 0.42f); float yaw = (_wasQ.Inverse() * q).GetEuler().Y / dt, sp = run / dt; float want = mine ? -(float)me.In.X * 0.55f / (1 + Mathf.Abs(sp) / 6) : Mathf.Abs(sp) > 0.5f ? Mathf.Clamp(Mathf.Atan(yaw * 2.4f / sp), -0.55f, 0.55f) : _steer;
+            float run = (at - _was).Dot(fwd); _roll += run / (V.Kind == "hauler" ? 0.56f : V.Kind == "bike" ? 0.36f : 0.42f); float yaw = (_wasQ.Inverse() * q).GetEuler().Y / dt, sp = run / dt; float want = mine ? -(float)me.In.X * 0.55f / (1 + Mathf.Abs(sp) / 6) : Mathf.Abs(sp) > 0.5f ? Mathf.Clamp(Mathf.Atan(yaw * (float)(V.Def.FourSteer ? V.Def.HalfBase : 2 * V.Def.HalfBase) / sp), -0.55f, 0.55f) : _steer;
             _steer = Mathf.Lerp(_steer, want, 1 - Mathf.Exp(-dt * 8)); if (V.Kind == "bike") _lean = Mathf.Lerp(_lean, Mathf.Clamp(Mathf.Atan(yaw * sp / 9.81f), -0.6f, 0.6f), 1 - Mathf.Exp(-dt * 6));   /* a bike leans into a bend as far as the bend asks */
         }
         _was = at; _wasQ = q; _has = true; Tray();
-        int front = _steered; for (int i = 0; i < _wheel.Length; i++) _wheel[i].Basis = (i < front ? new Basis(Vector3.Up, _steer) : Basis.Identity) * new Basis(Vector3.Right, -_roll);
+        int front = _steered; for (int i = 0; i < _wheel.Length; i++) _wheel[i].Basis = (i < front ? new Basis(Vector3.Up, _steer) : V.Def.FourSteer && i >= _wheel.Length - 2 ? new Basis(Vector3.Up, -_steer) : Basis.Identity) * new Basis(Vector3.Right, -_roll);
         if (V.Kind == "bike") _m.Basis = new Basis(Vector3.Forward, -_lean);
         foreach (var l in _lamp) l.Visible = driven; if (_cab != null) _cab.Visible = driven; if ((_next -= dt) > 0) return; _next = 0.25f; _screen.Visible = driven;
         if (driven) _screen.Text = mine ? Readout(w, me) : $"BAT {V.Battery:0}%";

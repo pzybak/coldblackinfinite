@@ -38,9 +38,16 @@ static class Notes30Tests
             w.Submit(p.Id, new CTrade("setout", "rover")); w.Tick(); Is(w.Rovers.Count == 1 && s.Cargo.GetValueOrDefault("rover") == 0 && w.Rovers[0].Frame == camp.Ground, "not set out: " + string.Join(" / ", w.Events.Select(e => e.Text)));
             var v = w.Rovers[0]; Is(w.DefOf(camp).RoomAt(v.Pos + D3.Up * 0.5) < 0 && w.ParkedHere(p, camp.Id) == v, "not where the crane reaches"); w.Submit(p.Id, new CTrade("takein")); w.Tick(); Is(w.Rovers.Count == 0 && s.Cargo.GetValueOrDefault("rover") == 1, "not loaded again");
         });
-        T("rovers: on a small moon one turns at full speed in a circle it can be driven in", () =>
+        T("rovers: turned right round in a few seconds on a small moon, slow or at full speed", () =>
         {
-            var w = AtCamp(out var p, out var s, out var camp); s.Cargo.Clear(); s.Cargo["rover"] = 1; w.Submit(p.Id, new CTrade("setout", "rover")); w.Tick(); double g = w.GroundG(w.GroundBody(camp.Ground)), r = 12 * 12 / Math.Max(World.RoverCorner, World.RoverGrip * g); Is(g < 4 && r < 45, $"{r:0} m at {g:0.0} m/s²");
+            foreach (var (kind, top) in new[] { ("rover", 2.0), ("rover", 6), ("rover", 12), ("bike", 12) })
+            {
+                var w = AtCamp(out var p, out var s, out var camp); s.Cargo.Clear(); s.Cargo[kind] = 1; w.Submit(p.Id, new CTrade("setout", kind)); w.Tick(); var v = w.Rovers[0]; int gb = w.GroundBody(camp.Ground); double g = w.GroundG(gb);
+                v.Pos += new D3(0, 0, -150); v.Pos = v.Pos.With(1, w.Floor(v.Frame, v.Pos)); p.Frame = v.Frame; p.Pos = v.Pos; p.Rot = v.Rot; p.Vel = (v.Rot * D3.Forward).With(1, 0).Norm() * top; p.Rides = v.Id; v.Rider = p.Id; p.Walking = false; p.Grounded = 3; p.SuitOn = true;
+                double turned = 0, t = 0, far = 0, air = 0; var at = p.Pos; var f = (p.Rot * D3.Forward).With(1, 0).Norm();
+                for (; t < 20 && turned < Math.PI; t += World.Dt) { double sp = p.Vel.With(1, 0).Length; w.Submit(p.Id, new CInput(new() { X = 1, Z = sp < top ? -1 : 0 })); w.Tick(); var n = (p.Rot * D3.Forward).With(1, 0).Norm(); if (p.Grounded == 0) air += World.Dt; turned += Math.Acos(Math.Clamp(f.Dot(n), -1, 1)); f = n; far = Math.Max(far, (p.Pos - at).With(1, 0).Length); }
+                Console.WriteLine($"        {kind}, {top:0} m/s at {g:0.0} m/s²: right round in {t:0.0} s, {far:0} m across, {air:0.0} s of it off the ground"); Is(p.Rides == v.Id && t < 7, $"{t:0.0} s to turn round at {top} m/s");
+            }
         });
     }
 }

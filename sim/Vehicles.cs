@@ -13,12 +13,14 @@ public record VehicleDef(string Kind, string Name, string IdTag, double HalfBase
     public D3 Gap { get; init; } = new(0.54, 0, 0);
     /// <summary>The cargo tray or bed: how long it is, where it starts behind the middle and its floor, m. Things go on it one behind the other.</summary>
     public double TrayLength { get; init; } = 0.9; public double TrayFront { get; init; } = 0.72; public double TrayFloor { get; init; } = 0.7;
+    /// <summary>Whether the rear wheels steer too, against the front ones, so that it turns in half the circle.</summary>
+    public bool FourSteer { get; init; }
     /// <summary>Whether its tail lift loads freight crates from the hold of a ship beside it.</summary>
     public bool Lift { get; init; }
-    public static readonly VehicleDef Rover = new("rover", "Ground rover", "rv", 1.2, 0.85, 12, 4, 2.6, 5, 0.45, 32, 60000, new(-0.27, 1.72, 0.2), 2, true, Box.Of(-0.85, 0.85, 0.2, 1.4, -1.5, 1.5), 1.05);
+    public static readonly VehicleDef Rover = new("rover", "Ground rover", "rv", 1.2, 0.85, 12, 4, 2.6, 5, 0.45, 32, 60000, new(-0.27, 1.72, 0.2), 2, true, Box.Of(-0.85, 0.85, 0.2, 1.4, -1.5, 1.5), 1.05) { FourSteer = true };
     public static readonly VehicleDef Bike = new("bike", "Ground bike", "bk", 0.72, 0.12, 24, 2, 4.2, 6, 0.3, 26, 90000, new(0, 1.52, 0.18), 1, false, Box.Of(-0.32, 0.32, 0.15, 1.15, -1.1, 1.1), 0.86);
     public static readonly VehicleDef Hauler = new("hauler", "Ground hauler", "hl", 2.0, 1.1, 10, 3, 1.8, 4, 0.5, 24, 120000, new(-0.55, 2.62, -1.75), 2, true, Box.Of(-1.3, 1.3, 0.3, 3.2, -3.1, 3.1), 1.95)
-        { Gap = new(1.1, 0, 0), TrayLength = 3.0, TrayFront = -0.15, TrayFloor = 1.2, Lift = true };
+        { Gap = new(1.1, 0, 0), TrayLength = 3.0, TrayFront = -0.15, TrayFloor = 1.2, Lift = true, FourSteer = true };
     /// <summary>What it is called in a sentence: "rover", "bike", "hauler"; capitalised to start one.</summary>
     public string Noun(bool cap = false) => Name.Split(' ')[^1] is var n && cap ? char.ToUpper(n[0]) + n[1..] : n;
     public static readonly VehicleDef[] All = { Rover, Bike, Hauler };
