@@ -86,19 +86,58 @@ def outward(me):
             if vol<0: bad+=isl
     if bad: bmesh.ops.reverse_faces(bm,faces=bad); bm.to_mesh(me)
     bm.free(); return len(bad)
-HV=[];HF=[]; hi=[]; glass=[]; turned=0
+HV=[];HF=[];HA=[]; HW=[]; hi=[]; glass=[]; turned=0
+ARM=[i for i,n_ in enumerate(NB) if n_.split("_")[0] in("arm","fore","hand")]
+def armw(o,me,mw):
+    """How far each corner goes with the arms, 0 to 1."""
+    if any(x.name.startswith("w:") for x in o.vertex_groups) and len(me.vertices): w,ok=noted(me,o.vertex_groups); return w[:,ARM].sum(1)
+    if o.name.startswith("Human"): return np.array([weigh(mw@v.co)[ARM].sum() for v in me.vertices])
+    p=[mw@v.co for v in me.vertices]; return np.full(len(p),float(np.mean([weigh(x)[ARM].sum() for x in p[::max(1,len(p)//40)]])>.5) if p else 0.)
+def onarm(o,me,mw): return armw(o,me,mw)>.5
+AWAY=name.startswith("wr_top") and name not in("wr_top3","wr_top7")
+def swing(co,w):
+    """Where a corner is with the arms held off the body, as they are while the textures are taken: a sleeve lies in the folds of a coat, and each was printed with the other."""
+    co.x+=(1 if co.x>0 else -1)*.14*w*max(0,min(1,(J["upperarm_l"].z-co.z)/.4))
 for o in keep:
     me=world(o); turned+=outward(me); mw=o.matrix_world.copy(); g=o.data.materials and isglass(o.data.materials[0])
-    if not g and not (o in worn and bake_only(o)): k=len(HV); HV+=[mw@v.co for v in me.vertices]; HF+=[tuple(i+k for i in p.vertices) for p in me.polygons]
-    if o in worn and not g: hi.append(put(me,"hi",mw))
-hide=BVHTree.FromPolygons(HV,HF); say("made of",sum(len(f)-2 for f in HF),"triangles,",turned,"faces turned round")
+    if not g and not (o in worn and bake_only(o)): k=len(HV); HV+=[mw@v.co for v in me.vertices]; HF+=[tuple(i+k for i in p.vertices) for p in me.polygons]; a_=onarm(o,me,mw); HA+=[2 if o.name.startswith("cloak") else int(a_[list(p.vertices)].mean()>.5) for p in me.polygons]
+    if o in worn and not g: hi.append(put(me,"hi",mw)); hi[-1]["flat"]=int(bake_only(o)); HW.append(armw(o,me,Matrix()) if AWAY else None); hi[-1]["cloak"]=int(o.name.split(".")[0] in("cloak","scarf","collar"))
+hide=BVHTree.FromPolygons(HV,HF); HA=np.array(HA)
+# an arm hides nothing of the body for long, nor the body of an arm: what is dropped must be hidden by its own side, or there is a torn hole under every arm that moves
+apart=[BVHTree.FromPolygons(HV,[f for f,a in zip(HF,HA) if a in(q,2)]) if ((HA==q)|(HA==2)).any() else hide for q in (0,1)]
+CP=[];CF=[]
+for o in worn:
+    if o.name.split(".")[0] in("coverall","jacket","coat","cloak","quilt"): me=world(o); k=len(CP); CP+=[o.matrix_world@v.co for v in me.vertices]; CF+=[tuple(i+k for i in p.vertices) for p in me.polygons]
+cloth_=BVHTree.FromPolygons(CP,CF) if CF else hide
+for o in hi:   # what is painted on to the cloth is lifted clear of its folds first, or its edges come out ragged
+    if o["flat"]:
+        for v in o.data.vertices:
+            h=cloth_.find_nearest(v.co,.03)
+            if h[2] is not None: n_=h[1] if (v.co-h[0]).dot(h[1])>=-.004 else -h[1]; v.co+=n_*(.005 if hide.ray_cast(h[0]+n_*.0015,n_,.02)[0] is None else -.005)   # not what runs under a strap or a belt
+KP=[];KF=[]
+for o in worn:
+    if o.name.startswith("cloak"):
+        th=[m for m in o.modifiers if m.type=="SOLIDIFY"]; [setattr(m,"show_viewport",False) for m in th]; me=world(o); [setattr(m,"show_viewport",True) for m in th]; k=len(KP); KP+=[o.matrix_world@v.co for v in me.vertices]; KF+=[tuple(i+k for i in p.vertices) for p in me.polygons]
+ktree=BVHTree.FromPolygons(KP,KF) if KF else None
+def under_cloak(p):
+    """Where a point of the clothes under a cloak has to be so as not to come through it."""
+    q,n_,_,d=ktree.find_nearest(p,.05)
+    if q is None: return p
+    if (q-Vector((0,0,q.z))).dot(n_)<0: n_=-n_
+    s=(p-q).dot(n_); return p-n_*(s+.024) if s>-.024 and abs(s)>.7*d else p
+if ktree:
+    for o in hi:
+        if o.name.startswith("hi") and not o["cloak"]:
+            for v in o.data.vertices: v.co=under_cloak(v.co)
+say("on the arms",int((HA==1).sum())); say("made of",sum(len(f)-2 for f in HF),"triangles,",turned,"faces turned round")
 R=[]
 while len(R)<22: d=Vector((random.gauss(0,1),random.gauss(0,1),random.gauss(0,1))).normalized(); R.append(d)
-def seen(c,n,two=False):
+def seen(c,n,two=False,by=None):
+    by=by or hide
     for d in R:
         if d.dot(n)<0: d=-d
         for e in ((d,-d) if two else (d,)):
-            if hide.ray_cast(c+e*.0012,e,.45)[0] is None: return True
+            if by.ray_cast(c+e*.0012,e,.45)[0] is None: return True
     return False
 low=[]; rough=[]
 for o in worn:
@@ -106,11 +145,18 @@ for o in worn:
     if bake_only(o): continue
     k=o.name.split(".")[0]; thin=[m for m in o.modifiers if m.type=="SOLIDIFY"]
     if k in("coverall","jacket","coat","cloak","boot","glove","quilt"): [setattr(m,"show_viewport",False) for m in thin]
-    me=world(o,0); outward(me); [setattr(m,"show_viewport",True) for m in thin]; mw=o.matrix_world.copy(); bm=bmesh.new(); bm.from_mesh(me); bm.transform(mw); bmesh.ops.delete(bm,geom=[v for v in bm.verts if any(math.isnan(c) for c in v.co)],context='VERTS'); bm.normal_update(); bmesh.ops.triangulate(bm,faces=bm.faces)
-    cloth=k in("coverall","jacket","coat","cloak","boot","glove","quilt"); under=cloth and k!="cloak" and any(x.name.startswith("cloak") for x in worn); kill=[f for f in bm.faces if not seen(f.calc_center_median()+f.normal*(.004 if cloth else 0),f.normal)]
+    me=world(o,0); outward(me); [setattr(m,"show_viewport",True) for m in thin]; mw=o.matrix_world.copy(); bm=bmesh.new(); bm.from_mesh(me); bm.transform(mw); bmesh.ops.delete(bm,geom=[v for v in bm.verts if any(math.isnan(c) for c in v.co)],context='VERTS'); bm.normal_update(); cloth=k in("coverall","jacket","coat","cloak","boot","glove","quilt")
+    if cloth and thin:   # as smooth as it was drawn, and its outer face where the thickness puts it, or cuffs and belts sink into it
+        bmesh.ops.smooth_vert(bm,verts=[v for v in bm.verts if not v.is_boundary],factor=.5,use_axis_x=True,use_axis_y=True,use_axis_z=True); bm.normal_update(); IN=[(v,v.normal.copy()) for v in bm.verts]; up_=sum(m.thickness*(m.offset+1)/2 for m in thin)
+        for v,n_ in IN: v.co+=n_*up_
+    bmesh.ops.triangulate(bm,faces=bm.faces)
+    under=cloth and k!="cloak" and any(x.name.startswith("cloak") for x in worn); L_=bm.verts.layers.deform.active; AG={x.index for x in o.vertex_groups if x.name.startswith("w:") and (bone(x.name[2:]) or "").split("_")[0] in("arm","fore","hand")}; TG={x.index for x in o.vertex_groups if x.name.startswith("w:")}; whole=None if TG and L_ else onarm(o,me,mw).mean()>.5
+    def side(f): return whole if whole is not None else sum(w for v in f.verts for g,w in v[L_].items() if g in AG)>.5*sum(w for v in f.verts for g,w in v[L_].items() if g in TG)
+    kill=[] if os.environ.get("NOCULL") or name.startswith("wr_face") else [f for f in bm.faces if not seen(f.calc_center_median()+f.normal*(.004 if cloth else 0),f.normal,by=hide if under else apart[int(side(f))])]
+    if cloth or k=="collar": kill=[f for f in kill if f.calc_center_median().z<J["neck_01"].z-.13]   # nothing is cut away about the neck: collars stand off it
     if len(kill)<len(bm.faces):
-        if cloth and not under:   # keep a margin of what is only just covered
-            K_=set(kill); kill=[f for f in kill if all(g in K_ for v in f.verts for g in v.link_faces)]
+        if (cloth or k=="patch") and not under:   # keep a margin of what is only just covered
+            for _ in range(3 if cloth else 1): K_=set(kill); kill=[f for f in kill if all(g in K_ for v in f.verts for g in v.link_faces)]
         bmesh.ops.delete(bm,geom=kill,context="FACES"); done=set(); crumbs=[]
         if under:   # sleeves under a cloak are drawn in, or they come through it when it moves
             bm.normal_update(); IN=[(v,v.normal.copy()) for v in bm.verts if hide.ray_cast(v.co+v.normal*.004,v.normal,.06)[0] is not None]; say("drawn in under the cloak",len(IN),"of",len(bm.verts))
@@ -127,6 +173,8 @@ for o in worn:
         bmesh.ops.delete(bm,geom=crumbs,context="FACES")
         if not bm.faces: bm.free(); continue
     else: say('hidden whole:',o.name,m_:=o.data.materials[0].name,[round(x,3) for x in o.dimensions]); bm.free(); continue
+    if ktree and k not in("cloak","scarf","collar"):
+        for v in bm.verts: v.co=under_cloak(v.co)
     bm.to_mesh(me); bm.free(); x=bpy.data.objects.new("low",me); sc.collection.objects.link(x); x["src"]=k; low.append(x); [x.vertex_groups.new(name=g.name) for g in o.vertex_groups]
 n0=sum(len(o.data.polygons) for o in low); say("seen",n0,"triangles in",len(low),"parts")
 # ---- weights: cloth follows the skin under it; a hard thing follows one bone, whole
@@ -155,7 +203,13 @@ def thin(o,ratio):
     if ratio<1: m=o.modifiers.new("d","DECIMATE"); m.ratio=ratio; bpy.context.view_layer.objects.active=o; bpy.ops.object.modifier_apply(modifier="d")
 for o in low:
     bm=bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=.0002); bm.to_mesh(o.data); bm.free(); thin(o,rc if o in cl else rh)
-L=join(low,"outfit"); me=L.data; say("outfit",len(me.polygons),"triangles")
+L=join(low,"outfit"); me=L.data
+if AWAY:
+    for o,w in zip(hi,HW):
+        for v,q in zip(o.data.vertices,w): swing(v.co,q)
+    ag={g.index for g in L.vertex_groups if NB.index(g.name) in ARM}; HOME=[v.co.copy() for v in me.vertices]
+    for v in me.vertices: swing(v.co,sum(e.weight for e in v.groups if e.group in ag))
+if 1: say("outfit",len(me.polygons),"triangles")
 for p in me.polygons: p.use_smooth=True
 bpy.context.view_layer.objects.active=L; [me.uv_layers.remove(u) for u in list(me.uv_layers)]; me.uv_layers.new(name="UVMap"); bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(62),island_margin=.0025,area_weight=.2); bpy.ops.object.mode_set(mode="OBJECT"); say("laid flat")
 # ---- the textures
@@ -196,7 +250,7 @@ def spread(a,known,n=60):
     return a,k
 def full(kind,samples,which=None,rest=(0,0,0,1)):
     a=bake(kind,SIZE,samples,which,margin=0); a,k=spread(a,H1); a[~k]=rest; say("baked",which or kind); return a
-restore(); nrm=full("NORMAL",6,rest=(.5,.5,1,1)); ao=bake("AO",SIZE//2,24); ao=np.repeat(np.repeat(ao,2,0),2,1)[...,:1]
+restore(); nrm=full("NORMAL",6,rest=(.5,.5,1,1)); ao=bake("AO",SIZE//2,24); ao=np.repeat(np.repeat(ao,2,0),2,1); ao=spread(ao,H1&(ao[...,0]>.06),40)[0][...,:1]   # a ray that landed inside something saw no light at all
 base=full("EMIT",3,"Base Color"); rough=full("EMIT",1,"Roughness",(.8,.8,.8,1)); metal=full("EMIT",1,"Metallic"); mask=full("EMIT",1,"mask"); glow=bake("EMIT",SIZE//2,1,"glow")
 base[...,:3]*=.5+.5*np.clip(ao,0,1); orm=np.concatenate([ao if PIECE else mask[...,:1],rough[...,:1],metal[...,:1],np.ones_like(ao)],2)
 T=out+"/textures"; os.makedirs(T,exist_ok=True)
@@ -222,6 +276,9 @@ def paint():
         t,L,r,near=along("lowerarm_"+s,"hand_"+s,.12); t1|=near&soft&step(t/L,.5,.6); t,L,r,near=along("calf_"+s,"foot_"+s,.16); t2|=near&soft&step(t/L,.3,.37); t,L,r,near=along("thigh_"+s,"calf_"+s,.18); t2|=near&soft&step(t/L,.52,.58)
     save(np.stack([s1,s2,s3,np.ones_like(x)],2)[::2,::2],"stripe"); save(np.stack([t1,t2,x*0,np.ones_like(x)],2)[::2,::2],"tape"); say("painted parts",[round(float(k.mean()),4) for k in (soft,shell,s1,s2,s3,t1,t2)])
 if SUIT: paint()
+if AWAY:
+    for v,c in zip(L.data.vertices,HOME): v.co=c
+    L.data.update()
 # ---- the head and hands, the eyes, the hair: as they come, without what is covered
 P=[]
 def tex(o):

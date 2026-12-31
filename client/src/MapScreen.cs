@@ -136,7 +136,7 @@ public partial class MapChrome : Control
             cx += ws[i]; if (i < n - 1) { DrawString(MapLook.Text, new(cx + 2, y + 32), "›", HorizontalAlignment.Left, -1, 14, MapLook.Edge); cx += 12; }
         }
         // the layer toggles
-        var lays = Layers[(shown == 5 ? 2 : shown) - 1]; float ly = 110, lh = lays.Length * 40 + 10; MapLook.Panel(this, new Rect2(24, ly, 50, lh), 10, new(0.039f, 0.055f, 0.078f, 0.8f), new(0.039f, 0.055f, 0.078f, 0.8f), MapLook.Rule);
+        var lays = Layers[(shown == 5 ? 2 : shown) - 1]; if (U.M.Alone) lays = lays.Where(l => !l.layer.EndsWith("syndicate") && !l.layer.EndsWith("waypoints")).ToArray(); float ly = 110, lh = lays.Length * 40 + 10; MapLook.Panel(this, new Rect2(24, ly, 50, lh), 10, new(0.039f, 0.055f, 0.078f, 0.8f), new(0.039f, 0.055f, 0.078f, 0.8f), MapLook.Rule);
         for (int i = 0; i < lays.Length; i++) { var (l, ic, tip) = lays[i]; var r = new Rect2(30, ly + 6 + i * 40, 38, 38); bool on = !MapMarks.Hide.Contains(l); _ly.Add((r, l, tip)); if (on) DrawRect(r, new Color(MapLook.Amber, 0.1f)); else if (_hoverLy == l) DrawRect(r, new Color(1, 1, 1, 0.04f)); MapLook.Draw(this, ic, r.GetCenter(), 19, on ? MapLook.Amber : _hoverLy == l ? MapLook.Muted : MapLook.Off); }
         // the date and credits
         var cr = $"{U.M.P.Credits:#,0}"; float cw = MapLook.Len(MapLook.Semi, cr, 24), rx = Size.X - 28 - cw; DrawString(MapLook.Semi, new(rx, 58), cr, HorizontalAlignment.Left, -1, 24, MapLook.Amber); MapLook.Draw(this, "credit", new(rx - 18, 49), 20, MapLook.Amber); var date = MapLook.Date(W.Now); DrawString(MapLook.Text, new(rx - 36 - MapLook.Len(MapLook.Text, date, 15), 54), date, HorizontalAlignment.Left, -1, 15, MapLook.Muted);

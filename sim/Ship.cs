@@ -84,7 +84,7 @@ public partial class Ship
     /// <summary>Gas coming into a room, and how foul it is: the room's foulness becomes the mixture's.</summary>
     static void Mix(RoomState r, double g, double foul) { if (g <= 0) return; double t = r.Gas + g; r.Foul = t > 1e-9 ? (r.Foul * Math.Max(0, r.Gas) + foul * g) / t : foul; r.Gas = t; }
     /// <summary>How much of a room's air can be breathed, as a pressure in atm.</summary>
-    public double Good(int room) => room < 0 ? (OutFoul ? 0 : ExtP) : Rooms[room].Foul > 0.15 ? 0 : P(room) * (1 - Rooms[room].Foul);   /* past a little of it, the outside air poisons whatever good air is left */
+    public double Good(int room) => room < 0 ? (OutFoul && Dock == DockState.Free ? 0 : ExtP) : Rooms[room].Foul > 0.15 ? 0 : P(room) * (1 - Rooms[room].Foul);   /* past a little of it, the outside air poisons whatever good air is left */
     /// <summary>What pumping the airlock out brings it to: docked, nothing, the old way; on a world, the pressure of its air.</summary>
     [JsonIgnore] public double LockTo => Dock == DockState.Docked ? 0 : ExtP;
     public double P(int room) => room < 0 ? ExtP : Rooms[room].Gas / Def.Rooms[room].Box.Volume;

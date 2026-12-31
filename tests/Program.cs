@@ -1778,7 +1778,7 @@ Console.WriteLine("the fleet away: stored parts, ships sent for, insurance anywh
 Console.WriteLine("emblems and chat"); CommsTests.All(T, Is);
 Console.WriteLine("looks"); StyleTests.All(T, Is);
 Console.WriteLine("engine room"); EngineerTests.All(T, Is);
-Console.WriteLine("ground in every system"); GroundSysTests.All(T, Is);
+Console.WriteLine("ground in every system"); GroundSysTests.All(T, Is); Notes30Tests.All(T, Is);
 Console.WriteLine("rough moons"); RoughDriveTests.All(T, Is);
 Console.WriteLine("gaps"); GapsTests.All(T, Is);
 Console.WriteLine("generated systems"); SystemGenTests.All(T, Is);

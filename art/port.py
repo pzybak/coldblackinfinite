@@ -166,7 +166,8 @@ def outer():
         s.box(-29.4, -21.4, -0.6, 0.0, z + GZ0 - 1.2, z + GZ1 + 1.2, "concrete_pale", 0.02); s.box(-21.6, -21.4, 0, 0.012, z + GZ0, z + GZ1, "hazard", 0)
     roof = [(-21.4, C0 + 0.2, -Z - 0.6, Z + 0.6)]; [s.box(a, b, 14.5, 14.9, c, d, "hull_pale", 0.02) for a, b, c, d in cut(roof, pads)]
     for a, b, c, d in pads:
-        s.box(a, b, 14.5, 14.98, c, d, "pad_deck", 0.01); ring_(s, a, b, c, d, 1.0, 14.9, 15.1, "hull_slate", 0.04); ring_(s, a + 1.2, b - 1.2, c + 1.2, d - 1.2, 0.3, 14.98, 15.02, "line_big", 0.01)
+        for q in cut([(a, b, c, d)], [(C0 - 16.4 - 9, C0 - 16.4 + 9, c + 2, d - 2)]): s.box(q[0], q[1], 14.5, 14.98, q[2], q[3], "pad_deck", 0.01)   # open over the lift, which carries its own deck: a ship going down passed through a solid one
+        ring_(s, a, b, c, d, 1.0, 14.9, 15.1, "hull_slate", 0.04); ring_(s, a + 1.2, b - 1.2, c + 1.2, d - 1.2, 0.3, 14.98, 15.02, "line_big", 0.01)
         for x, z in ((a + 0.6, c + 0.6), (b - 0.6, c + 0.6), (a + 0.6, d - 0.6), (b - 0.6, d - 0.6)): s.box(x - 0.15, x + 0.15, 15, 17.6, z - 0.15, z + 0.15, "hull_slate", 0.02); s.box(x - 0.3, x + 0.3, 17.6, 17.8, z - 0.3, z + 0.3, "glow_panel", 0.02)
     # the concourse: a low glazed band along the hangar
     skin(s, C0, C1 + 0.6, -Z - 0.6, Z + 0.6, 6.6, sides="fb"); u0, u1 = on(s, "l", C1 + 0.6, -Z - 0.6, Z + 0.6)

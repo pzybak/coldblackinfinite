@@ -22,7 +22,9 @@ public partial class World
     /// <summary>Whether a parked vehicle stands where a ship can load it or its lift can reach her hold: beside her, or for one docked in a bay with a gate, just outside that gate.</summary>
     bool Reaches(Ship s, Rover v)
     {
-        var (vp, _) = RoverPose(v); if (EnvGap(s, vp) < RoverLoad) return true; if (s.Dock != DockState.Docked || GateOut(s, v.Def) is not var (at, _) || Site(s.DockedAt) is not { } st) return false;
+        var (vp, _) = RoverPose(v); if (EnvGap(s, vp) < RoverLoad) return true; if (s.Dock != DockState.Docked || Site(s.DockedAt) is not { Ground.Length: > 0 } st) return false;
+        if (DefOf(st) is { Gates.Count: 0, OutLock: >= 0 } cd) { var (cp, _, cr, _) = FramePose(st.Id); return (cr.Inv() * (vp - cp) - cd.Doors[cd.OutOut].Box.Center).With(1, 0).Length < 25; }   /* a camp's crane reaches the ground before its airlock */
+        if (GateOut(s, v.Def) is not var (at, _)) return false;
         var (gp, _, gr, _) = FramePose(st.Ground); return (gp + gr * at - vp).With(1, 0).Length < 8;
     }
     static Drop Crate() => new() { Big = "crate", Items = new() { ["crate"] = 1 } };

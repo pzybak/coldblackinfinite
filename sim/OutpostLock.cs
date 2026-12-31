@@ -27,7 +27,7 @@ public partial class World
     int? LockGoal(string frame, int panel) { if (LockOf(frame) is not { } l || l.Goal != 0) return null; if (panel == 1) return l.In ? null : 1; return l.In || !l.Out && l.P >= 0.5 ? -1 : 1; }
     Aim LockPanel(Player p, string key, string frame, int panel)
     {
-        var l = LockOf(frame)!; var g = LockGoal(frame, panel); string state = $"Airlock  {l.P * 100:0}% atm{(l.Goal < 0 ? ", pumping out" : l.Goal > 0 ? ", filling" : l.Out ? ", outer door open" : l.In ? ", inner door open" : "")}";
+        var l = LockOf(frame)!; var g = LockGoal(frame, panel); string state = "Airlock control";   /* its pressure is on the display over it (LockBoards) */
         return new(key, state, g is null ? "" : g < 0 ? "pump out and open the outer door" : "fill and open the inner door", 0, g < 0 && !SuitWorks(p) ? "vacuum outside: you have no suit on" : "");
     }
     /// <summary>Runs every outpost's airlock: one door shuts, the air goes in or out, the other door opens.</summary>

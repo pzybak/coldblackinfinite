@@ -19,6 +19,7 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 void fragment() {
 	vec3 y = texture(young, UV).rgb; vec3 c = y;
 	if (head) { c = age < 0.5 ? mix(y, texture(grown, UV).rgb, age * 2.0) : mix(texture(grown, UV).rgb, texture(aged, UV).rgb, age * 2.0 - 1.0); }
+	if (head) { c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.6); c = mix(c, vec3(0.2), smoothstep(0.05, 0.8, COLOR.a) * 0.9); }   /* the sheets have cropped hair of their own on the scalp, and the colour of the skin they came from */
 	c = min(tone * 0.86 * c / 0.214, vec3(0.8));
 	if (head) {
 		c = mix(c, c * vec3(1.0, 0.72, 0.7), COLOR.g * 0.6);

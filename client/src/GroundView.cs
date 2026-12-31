@@ -32,6 +32,8 @@ public partial class GroundView : Node3D
     readonly Dictionary<int, (Image a, Image n)?> _maps = new(); readonly ConcurrentQueue<(int id, Image a, Image n)> _baked = new();
     D3 _relA, _relB; Quat _rotA, _rotB; double _tick = -1; string _frameId = ""; D3 _sunL;
     /// <summary>Chunks waiting to be built or being built, for pictures that wait until the ground has settled.</summary>
+    /// <summary>Behind the loading screen: ground is put up as fast as it is built.</summary>
+    public static bool Rush;
     public static int Busy; public static double BuildMs, LastBuildMs; public static int Built, Shown;
     /// <summary>For the check in TesterNotes.cs: every chunk redrawn all the time as if the sun raced, and the times one that should be in view was hidden as the frame was drawn.</summary>
     public static bool Watch; public static int Holes, Redrawn;
@@ -71,10 +73,10 @@ public partial class GroundView : Node3D
         // the quadtree
         _want.Clear(); foreach (var r in _roots) Walk(r, camL, true);
         bool ready = _roots.All(r => r.Mesh != null); _space.Under = ready ? _body : -1;
-        foreach (var p in _want.OrderBy(p => p.Level).ThenBy(p => (p.Mid - camL).Length / p.Size)) { if (_running >= Workers) break; Start(p); }
+        foreach (var p in _want.OrderBy(p => p.Level).ThenBy(p => (p.Mid - camL).Length / p.Size)) { if (_running >= (Rush ? 160 : Workers)) break; Start(p); }
         _rocks.Sync(body, camL, _sunL, rel, rot); _city.Sync(body, camL, rel, rot); { _traffic.Parked.Clear(); var key = new System.Text.StringBuilder(); foreach (var sh in _w.Ships) if (sh.Landed && !sh.Destroyed && _w.Spot(sh.LandedAt) is { } sg && sg.Body == body.Id) { var e = sh.Def.Envelope; double r = Math.Max(Math.Max(-e.Min.X, e.Max.X), Math.Max(-e.Min.Z, e.Max.Z)); _traffic.Parked.Add(((sg.Origin + sg.Rot * sh.LandPos).Norm(), r)); key.Append(sh.Id).Append((int)sh.LandPos.X).Append(','); } _traffic.ParkedKey = key.ToString(); }
         _traffic.Sync(body, camL, rel, rot, _w.Now); _people.Sync(body, camL, rel, rot, _w.Now); _signs.Sync(body, camL, rel, rot); _street.Sync(body, camL, rel, rot); _front.Sync(body, camL, rel, rot); _roof.Sync(body, camL, rel, rot); _domes.Sync(body, camL, rel, rot); _city.Front(_front.GlobalPosition, _front.Live ? (float)FrontView.Reach : 0); { float nt = (float)Math.Clamp((0.1 - camL.Norm().Dot(_sunL)) / 0.2, 0, 1); _city.Light(_sky, nt); _traffic.Light(_sky, nt); _people.Light(_sky, nt); _street.Light(nt); _front.Light(nt); } Busy = _want.Count + _running + _rocks.Busy + _city.Busy;
-        for (int k = 0; k < ApplyPerFrame && _done.TryDequeue(out var j); k++) Apply(j);
+        for (int k = 0; k < (Rush ? 160 : ApplyPerFrame) && _done.TryDequeue(out var j); k++) Apply(j);
         if (Watch) Holes += Missing();
         // scale: the far ground is pulled in toward the eye so that it ends inside the depth range, and everything else in the sky is pushed out behind it
         double dc = camL.Length, rin = body.R - _t.Relief, far = Math.Sqrt(Math.Max(0, dc * dc - rin * rin)) + Math.Sqrt(Math.Max(0, DMath.Pow(body.R + _t.Relief, 2) - rin * rin)); double squeeze = far > FarFit ? (FarFit - Near) / (far - Near) : 1; Squeeze = squeeze;

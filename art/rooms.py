@@ -215,7 +215,7 @@ def workshop(name="workshop", P="paint_blue", floor="dplate", extra=None):
 def engineering(name="engineering", P="paint_grey", floor="dplate", extra=None):
     """The engine room: switchboard, drive, reactor, batteries, gravity generator. Other hulls keep them where they are and change the paint, the floor and what is fitted round them (extra)."""
     s = Set(name, 71); shell(s, -2.4, 2.4, 3.2, 7)
-    end(s, wf(3.2)); wall(s, -2.36, -0.7, 0, "metal", True, P); wall(s, 0.7, 2.4, 1, "metal", True, P); end(s, wb(7)); back(s, 0.7, 2.4); s.plate(0.76, 2.3, 1.26, 1.94, 0.006, 0.02, P, 0.03, 0.005, (5, 2), 0.03); back(s, -2.4, -0.7); s.plate(-1.5, -0.74, 1.06, 1.94, 0.006, 0.02, P, 0.03, 0.005, (3, 2), 0.03); s.louvres(0.95, 1.7, 1.4, 1.8, 0.02, "paint_dark", 0.03, 0.016)
+    end(s, wf(3.2)); wall(s, -2.36, -0.7, 0, "metal", True, P); wall(s, 0.7, 2.4, 1, "metal", True, P); end(s, wb(7)); back(s, 0.7, 2.4); s.plate(1.0, 2.3, 1.26, 1.94, 0.006, 0.02, P, 0.03, 0.005, (5, 2), 0.03); back(s, -2.4, -0.7); s.plate(-1.62, -1.0, 1.06, 1.94, 0.006, 0.02, P, 0.03, 0.005, (3, 2), 0.03); s.louvres(0.95, 1.7, 1.4, 1.8, 0.02, "paint_dark", 0.03, 0.016)
     # switchboard. One column per circuit: breaker, name plate, socket. Below: the outlets.
     s.at = wl(-2.4); back(s, -7, -3.2); A, B = -6.18, -3.27; s.box(A, B, 0.44, 2.15, 0.0, 0.03, "paint_dark", 0.006); ring(s, A, B, 0.44, 2.15, 0.035, 0.0, 0.068, "paint_dark", 0.01); s.box(A + 0.035, B - 0.035, 2.074, 2.115, 0.03, 0.055, "hazard", 0.004)
     for i in range(6):

@@ -13,7 +13,15 @@ public partial class OutpostView : HallView
     protected override void Furnish()
     {
         (Night, Bar_, Row_, Rule, Cream, Amber) = (new("0a0d10"), new("3a2a14"), new("151a1f"), new("d8b48a"), new("efe6d6"), new("ffb347")); (Frame_, Edge, NumberInk) = ("paint_slate", "paint_signal", "ffd08a");
-        Door(0, "op_leaf"); Door(1, "op_leaf_s"); Door(2, "op_leaf_s"); Door(D.OutIn, "op_leaf_l"); Door(D.OutOut, "op_leaf_l"); Models.Make("op_lock", Home(Ready)); Lights(); Boards(); Signs();
+        Door(0, "op_leaf"); Door(1, "op_leaf_s"); Door(2, "op_leaf_s"); Door(D.OutIn, "op_leaf_l"); Door(D.OutOut, "op_leaf_l"); Models.Make("op_lock", Home(Ready)); Lights(); Boards(); Signs(); Lockers();
+    }
+    /// <summary>A suit hung in each half of every locker of the ready room: the same figure people wear, in its light form.</summary>
+    void Lockers()
+    {
+        int k = 0; foreach (var z in new[] { -30f, -26.8f, -19, -15.8f, 15.8f, 19, 26.8f, 30 }) foreach (var q in new[] { -0.6f, 0.6f })
+        {
+            var f = new Figure(Home(Ready), true, Styles.Random(Site.Seed + (ulong)k++)); f.Empty(); f.Level(1); f.Root.Position = new(R + 8 - 0.4f, 0.1f, z + q); f.Root.Rotation = new(0, Pi / 2, 0); f.Pose();
+        }
     }
     void Lights()
     {
@@ -57,7 +65,7 @@ public partial class OutpostView : HallView
     });
     protected override void Outside()
     {
-        Models.Make("op_out", _out); Models.Make("op_lock", _out); foreach (var x in new[] { -2.4f, 1.85f }) { var ch = Models.Make("op_charger", _out); ch.Position = new(x, 0, -34.66f); ch.Rotation = new(0, Pi, 0); }   /* where rovers charge (World.Charger): on the hangar's front wall beside the airlock's porch, where no bank is */   /* seen through the open outer door from outside */ { var b = D.Doors[D.OutOut].Box; var n = new Node3D { Position = new((float)b.Center.X, (float)b.Min.Y, (float)b.Center.Z) }; _out.AddChild(n); _outL = Models.Make("op_leaf_l", n); _outR = Models.Make("op_leaf_l", n); _outR.Rotation = new(0, Pi, 0); }
+        Models.Make("op_out", _out); Models.Make("op_lock", _out); foreach (var x in new[] { -2.4f, 1.85f }) { var ch = Models.Make("op_charger", _out); ch.Position = new(x, 0, -34.66f); ch.Rotation = new(0, Pi, 0); }   /* where rovers charge (World.Charger): on the hangar's front wall beside the airlock's porch, where no bank is */   /* seen through the open outer door from outside */ { var b = D.Doors[D.OutOut].Box; var n = new Node3D { Position = new((float)b.Center.X, (float)b.Min.Y, (float)b.Center.Z) }; _out.AddChild(n); _outL = Models.Make("op_leaf_l", n); _outR = Models.Make("op_leaf_l", n); _outR.Rotation = new(0, Pi, 0); var q = D.Doors[D.OutIn].Box; foreach (var sd in new[] { -1, 1 }) { var lf = Models.Make("op_leaf_l", _out); lf.Position = new((float)q.Center.X + sd * 0.4f, (float)q.Min.Y, (float)q.Center.Z); if (sd > 0) lf.Rotation = new(0, Pi, 0); } /* the inner door, always shut while the outer is open: the rooms behind it are not drawn from out here */ }
         // the banks are the moon's own dust pushed up: the colour of the ground they came off
         if (W.Spot(Site.Ground) is { } g) { var bd = W.Sys.Bodies[g.Body]; var n = g.Origin.Norm(); var m = (ShaderMaterial)Models.Mat("rock").Duplicate(); m.SetShaderParameter(Sn.Of("tint"), GroundView.Paint(bd.Land.At(n), 0, 0, bd.Land, n)); m.SetShaderParameter(Sn.Of("dirt"), 0.2f); void Walk(Node x) { if (x is MeshInstance3D { Mesh: { } me } mi) for (int i = 0; i < me.GetSurfaceCount(); i++) if (me.SurfaceGetMaterial(i)?.ResourceName == "rock") mi.SetSurfaceOverrideMaterial(i, m); foreach (var c in x.GetChildren()) Walk(c); } Walk(_out); }
         foreach (var bth in D.Berths) { Art.Put(_out, Art.Bay($"{D.Berths.IndexOf(bth) + 1:00}", Tint), bth.Place(new D3(13.4 + 0.9, 17.4, 1)).V(), -Pi / 2 + bth.Turn * Pi / 2, 3.4f, 2.19f, 0.2f, 1.2f); foreach (var (x, z) in new[] { (-12.4, -14.4), (12.4, -14.4), (-12.4, 16.4), (12.4, 16.4) }) Beacons((bth.Place(new D3(x, 19.2, z)).V(), "ffb040")); }

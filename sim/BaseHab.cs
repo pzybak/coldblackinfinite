@@ -75,17 +75,20 @@ public partial class World
             if (h.Kind != "hab") continue;
             if (h.Goal == 0 && !h.Out && People.Any(p => !p.Dead && p.Frame == h.Frame && Local(h, p.Pos) is var q && Math.Abs(q.X) < 1.2 && q.Z > 2.45 && q.Z < 3.6 && q.Y > -1 && q.Y < 2)) { Ask(h, -1); }
             if (h.Goal == 0) continue; var core = CoreOf(h); var b = core != null ? BaseOf(core) : new() { h }; bool powered = Stored(b).kwh > 0;
-            if (!powered) { h.Goal = 0; continue; }   /* the lock's pumps need power */
             if (h.Goal > 0)
             {
-                h.Out = false; double want = Math.Min(1 - h.LockP, dt / LockTime); double got = Draw_(b, want * LockV); h.LockP += got / LockV;
-                if (got < want * LockV * 0.5 && want > 1e-6) { h.Goal = 0; foreach (var p in People) if (InHab(p.Frame, p.Pos + p.Up * 0.6)?.hab == h) Tell(p, "The base's air tanks are empty"); }
+                h.Out = false; double want = Math.Min(1 - h.LockP, dt / LockTime); double got = powered ? Draw_(b, want * LockV) : 0; h.LockP += got / LockV;
+                if (got < want * LockV * 0.5 && want > 1e-6)
+                {   /* nothing from the tanks, or no power for the pumps: a hand valve lets the room's own air through until the two are level, and then the door opens on whatever there is. Nobody is ever shut in */
+                    double level = (h.Gas + h.LockP * LockV) / (RoomV + LockV), by = Math.Clamp(level - h.LockP, -dt / LockTime, dt / LockTime); h.LockP += by; h.Gas = Math.Max(0, h.Gas - by * LockV);
+                    if (Math.Abs(level - h.LockP) < 0.01) { h.Gas += h.LockP * LockV; h.In = true; h.LockP = RoomP(h); h.Goal = 0; Event("door", h.Frame, 1); foreach (var p in People) if (InHab(p.Frame, p.Pos + p.Up * 0.6)?.hab == h) Tell(p, RoomP(h) < 0.45 ? $"{(powered ? "The base's air tanks are empty" : "The base has no power")}: there is no air to breathe in the hab. Keep your suit on" : "Lock levelled with the hab by hand"); }
+                }
                 else if (h.LockP >= 0.999) { h.LockP = 1; h.In = true; h.Gas += LockV; h.Goal = 0; Event("door", h.Frame, 1); }
             }
             else
             {
                 if (h.In) { h.In = false; double share = LockV / (RoomV + LockV); h.Gas = Math.Max(0, h.Gas - share * h.Gas); h.LockP = Math.Min(1, h.Gas / RoomV); }   /* the inner door shuts on the lock's share of the air */
-                double d = Math.Min(h.LockP, dt / LockTime); h.LockP -= d; Draw_(b, -d * LockV * LockSave); if (h.LockP <= 0.001) { h.LockP = 0; h.Out = true; h.Goal = 0; Event("door", h.Frame, 1); }
+                double d = Math.Min(h.LockP, dt / LockTime); h.LockP -= d; if (powered) Draw_(b, -d * LockV * LockSave); /* without power it is let out by hand, and lost */ if (h.LockP <= 0.001) { h.LockP = 0; h.Out = true; h.Goal = 0; Event("door", h.Frame, 1); }
             }
         }
     }

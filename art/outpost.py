@@ -29,15 +29,11 @@ def fitting(s, x0, x1, z, y):
     s.box(x0, x1, y - 0.06, y, z - 0.09, z + 0.09, "paint_grey", 0.006); s.box(x0 + 0.04, x1 - 0.04, y - 0.075, y - 0.06, z - 0.06, z + 0.06, "glow_lamp_cold", 0)
     n = max(2, round((x1 - x0) / 0.15)); [s.box(x0 + (x1 - x0) * i / n - 0.004, x0 + (x1 - x0) * i / n + 0.004, y - 0.1, y - 0.06, z - 0.08, z + 0.08, "iron", 0) for i in range(1, n)]
 def locker(s, x, z, h=2.1, w=2.4, d=0.7, open_=False):
-    """A suit locker against the +x wall: two doors of mesh over a hanging suit, helmet on the shelf, boots below."""
+    """A suit locker against the +x wall: two doors of mesh, each over a hanging suit."""
     x1 = x; x0 = x - d; z0, z1 = z - w / 2, z + w / 2; s.box(x0, x1, 0, 0.1, z0, z1, "iron", 0.004); s.box(x0 + 0.03, x1, h - 0.04, h, z0, z1, "paint_slate", 0.006)
     for q in (z0, z1 - 0.04, z0 + w / 2 - 0.02): s.box(x0, x1, 0, h, q, q + 0.04, "paint_slate", 0.004)
     for a, b in ((z0 + 0.04, z0 + w / 2 - 0.02), (z0 + w / 2 + 0.02, z1 - 0.04)):
-        c = (a + b) / 2; m = x0 + 0.34; s.box(x1 - 0.12, x1 - 0.04, 0.6, 1.5, c - 0.22, c + 0.22, "suit_shell", 0.03)   # the pack, against the back
-        s.soft(m - 0.15, m + 0.15, 1.0, 1.52, c - 0.24, c + 0.24, "suit_cloth", 0.08, 0.03, 8); s.box(m - 0.17, m + 0.17, 1.4, 1.56, c - 0.27, c + 0.27, "suit_shell", 0.04)   # torso and the yoke the helmet seals to
-        for q in (-1, 1): s.soft(m - 0.09, m + 0.09, 0.12, 1.02, c + q * 0.13 - 0.085, c + q * 0.13 + 0.085, "suit_cloth", 0.06, 0.02, 6); s.soft(m - 0.07, m + 0.07, 0.85, 1.48, c + q * 0.31 - 0.065, c + q * 0.31 + 0.065, "suit_cloth", 0.05, 0.02, 6); s.box(m - 0.07, m + 0.07, 0.8, 0.9, c + q * 0.31 - 0.06, c + q * 0.31 + 0.06, "suit_glove", 0.03)
-        s.lathe((x0 + 0.33, 1.72, c), (0, 1, 0), [(0, 0.06), (0.02, 0.15), (0.12, 0.16), (0.26, 0.12), (0.3, 0.02)], "suit_shell", 18)
-        s.box(x0 + 0.1, x0 + 0.45, 0.1, 0.32, a + 0.15, c - 0.03, "rubber", 0.04); s.box(x0 + 0.1, x0 + 0.45, 0.1, 0.32, c + 0.03, b - 0.15, "rubber", 0.04); s.box(x0 + 0.08, x1 - 0.06, 1.7, 1.72, a, b, "steel", 0.002)
+        c = (a + b) / 2; s.box(x1 - 0.05, x1 - 0.02, 1.52, 1.6, c - 0.3, c + 0.3, "steel", 0.004); [s.tube([(x1 - 0.04, 1.56, c + q * 0.2), (x1 - 0.2, 1.56, c + q * 0.2), (x1 - 0.22, 1.6, c + q * 0.2)], 0.012, "steel", 8, 0.02) for q in (-1, 1)]   # the hooks its pack hangs on; the client hangs the suit, the same figure people wear
         if not open_: n = int((b - a) / 0.07); [s.box(x0 - 0.016, x0 - 0.004, 0.12, h - 0.06, a + (b - a) * (k + 0.5) / n - 0.008, a + (b - a) * (k + 0.5) / n + 0.008, "steel", 0) for k in range(n)]; [s.box(x0 - 0.02, x0, y0, y0 + 0.02, a, b, "steel", 0) for y0 in (0.6, 1.2)]; [s.box(x0 - 0.03, x0, y0, y0 + 0.04, a, b, "paint_slate", 0.003) for y0 in (0.12, h - 0.1)]
         s.box(x0 - 0.05, x0 - 0.01, 0.9, 1.2, b - 0.12, b - 0.09, "steel", 0.004)
     s.box(x0 + 0.1, x1 - 0.1, h - 0.03, h + 0.002, z0 + 0.1, z1 - 0.1, "label_pale", 0)
@@ -82,17 +78,18 @@ def ready():
     for z in (-2.2, 9.0, 29.5): s.box(-z - 0.2, -z + 0.2, 1.2, 1.75, 0.02, 0.2, "paint_orange", 0.02); s.cyl((-z, 1.25, 0.11), (-z, 1.68, 0.11), 0.07, "red", 14)
     off(s); s.at = frame((R + 8, 0, 0), (0, 0, 1), (-1, 0, 0)); s.box(7.0, 9.4, 1.1, 2.4, 0.02, 0.05, "plastic_white", 0.01); [s.box(7.1 + i * 0.36, 7.38 + i * 0.36, 1.2, 2.3, 0.05, 0.055, "label", 0) for i in range(6)]; off(s)   # beside the door to the hab, not across it
     # the airlock's control beside its inner door: a steel box, a gauge, a lamp
-    s.box(OX + 1.3, OX + 1.7, 1.15, 1.65, -Z, -Z + 0.05, "paint_dark", 0.01); s.lathe((OX + 1.5, 1.45, -Z + 0.05), (0, 0, 1), [(0, 0.08), (0.01, 0.085), (0.02, 0.08)], "label", 20); s.box(OX + 1.42, OX + 1.58, 1.22, 1.28, -Z + 0.05, -Z + 0.06, "glow_green", 0)
+    s.box(OX + 1.3, OX + 1.7, 1.15, 1.65, -Z, -Z + 0.05, "paint_dark", 0.01); s.box(OX + 1.42, OX + 1.58, 1.22, 1.28, -Z + 0.05, -Z + 0.06, "glow_green", 0)
     return s
 def lock():
     """The airlock out onto the moon: a steel box with a grating floor, benches to sit on while it cycles, a lamp over each door and the gauge between them."""
     s = new("op_lock", 110); hole = [(OX - 0.8, OX + 0.8, 0, 2.2)]
-    shell(s, OX - 1.6, OX + 1.6, L0, L1, 2.6, dict(f=hole, b=hole), "paint_slate", "dplate", "grate", 1.0, "dplate")
+    shell(s, OX - 1.6, OX + 1.6, L0, L1, 2.6, dict(f=hole, b=hole), "paint_slate", "paint_cool", "grate", 1.0, "paint_cool")
     for x0, x1 in ((OX - 1.6, OX - 1.15), (OX + 1.15, OX + 1.6)): s.box(x0, x1, 0.42, 0.48, L0 + 0.5, L1 - 0.5, "steel", 0.004); [s.box(x0 + 0.05, x1 - 0.05, 0, 0.42, z - 0.04, z + 0.04, "iron", 0.004) for z in (L0 + 0.7, L1 - 0.7)]
     for z, m in ((L0 + 0.02, "glow_red"), (L1 - 0.02, "glow_green")): s.box(OX - 0.12, OX + 0.12, 2.32, 2.44, z - 0.02, z + 0.02, m, 0.01)
     for z in (L0 + 0.05, L1 - 0.05): ring_(s, OX - 0.95, OX + 0.95, z - 0.35 if z > L0 + 1 else z, z if z > L0 + 1 else z + 0.35, 0.08, 0, 0.012, "hazard", 0.002)
+    s.box(OX - 1.6, OX + 1.6, -0.035, -0.02, L0, L1, "paint_dark", 0)   # a pan under the grating: the ground does not show through
     # the gauge and the pump's grille on the east wall, hooks for helmets on the west
-    s.box(OX + 1.56, OX + 1.6, 1.3, 1.9, -Z - 2.3, -Z - 1.7, "paint_dark", 0.01); s.lathe((OX + 1.55, 1.6, -Z - 2.0), (-1, 0, 0), [(0, 0.07), (0.01, 0.075), (0.02, 0.07)], "label", 20); s.box(OX + 1.54, OX + 1.56, 1.58, 1.62, -Z - 2.08, -Z - 2.0, "red", 0)
+    s.box(OX + 1.56, OX + 1.6, 1.3, 1.9, -Z - 2.3, -Z - 1.7, "paint_dark", 0.01); s.lathe((OX + 1.56, 1.42, -Z - 2.0), (-1, 0, 0), [(0, 0.045), (0.015, 0.045), (0.02, 0.035), (0.02, 0)], "paint_signal", 20)   # the button, under the display (client/src/LockBoards.cs)
     s.box(OX + 1.56, OX + 1.6, 0.2, 0.8, -Z - 3.2, -Z - 2.6, "iron", 0.004)
     for z in (-Z - 1.6, -Z - 2.4, -Z - 3.2): s.cyl((OX - 1.6, 1.7, z), (OX - 1.45, 1.75, z), 0.02, "steel", 8)
     fitting(s, OX - 0.5, OX + 0.5, (L0 + L1) / 2, 2.58)
@@ -151,7 +148,10 @@ def walls_out(s, x0, x1, z0, z1, y1, mat="corr_cool", bay=4.0, holes=None, sides
         if side not in sides: continue
         u0, u1 = on(s, OUT[side], at, a, b)
         clad(s, u0, u1, -0.5, y1, mat, bay, y1 + 0.5, hol(OUT[side], *(holes or {}).get(side, [])), 0.02, 0.06, 0.01, wear=0.8)
-        n = max(1, round((u1 - u0) / bay)); [s.box(u0 + (u1 - u0) * i / n - 0.15, u0 + (u1 - u0) * i / n + 0.15, -0.5, y1, 0.06, 0.32, "hull_steel", 0.02, wear=0.5) for i in range(n + 1)]
+        n = max(1, round((u1 - u0) / bay)); gaps = hol(OUT[side], *(holes or {}).get(side, []))
+        for i in range(n + 1):
+            u = u0 + (u1 - u0) * i / n
+            if not any(g[0] - 0.1 < u < g[1] + 0.1 for g in gaps): s.box(u - 0.15, u + 0.15, -0.5, y1, 0.06, 0.32, "hull_steel", 0.02, wear=0.5)   # no post stands in a doorway
         s.box(u0, u1, y1 - 0.4, y1, 0.06, 0.4, "hull_steel", 0.02); off(s)
 def outer():
     s = new("op_out", 109, 12.0, 5.0); pads = [(-21.0, 5.0, z - 15, z + 17) for z in (-16.8, 16.8)]
@@ -159,7 +159,8 @@ def outer():
     walls_out(s, -21.4, R + 0.2, -Z - 0.6, Z + 0.6, 14.9, "corr_cool", 4.25)
     roof = [(-21.4, R + 0.2, -Z - 0.6, Z + 0.6)]; [s.box(a, b, 14.5, 14.9, c, d, "hull_steel", 0.02) for a, b, c, d in cut(roof, pads)]
     for a, b, c, d in pads:
-        s.box(a, b, 14.5, 14.98, c, d, "pad_deck", 0.01); ring_(s, a, b, c, d, 1.2, 14.9, 15.1, "hull_slate", 0.04); ring_(s, a + 1.2, b - 1.2, c + 1.2, d - 1.2, 0.5, 14.98, 15.02, "hazard_big", 0.01)
+        for q in cut([(a, b, c, d)], [(R - 16.4 - 9, R - 16.4 + 9, c + 2, d - 2)]): s.box(q[0], q[1], 14.5, 14.98, q[2], q[3], "pad_deck", 0.01)   # open over the lift, which carries its own deck: a ship going down passed through a solid one
+        ring_(s, a, b, c, d, 1.2, 14.9, 15.1, "hull_slate", 0.04); ring_(s, a + 1.2, b - 1.2, c + 1.2, d - 1.2, 0.5, 14.98, 15.02, "hazard_big", 0.01)
         for x, z in ((a + 0.6, c + 0.6), (b - 0.6, c + 0.6), (a + 0.6, d - 0.6), (b - 0.6, d - 0.6)): s.box(x - 0.2, x + 0.2, 15, 18.6, z - 0.2, z + 0.2, "hull_steel", 0.02); s.box(x - 0.45, x + 0.45, 18.6, 19.0, z - 0.4, z + 0.4, "hull_trim", 0.04); s.box(x - 0.36, x + 0.36, 18.56, 18.61, z - 0.3, z + 0.3, "glow_panel", 0)
     for z in (-Z - 0.6, -0.15, Z + 0.45): s.box(-21.4, R + 0.2, 14.9, 15.3, z, z + 0.15, "hull_trim", 0.01)
     # the ready room and the hab: low, half buried, the bank of regolith over their shoulders
@@ -182,10 +183,10 @@ def outer():
     # radiators on the hab roof, edge on to the sun
     for z in (-12.0, -4.0, 4.0, 12.0): s.box(R + 11, M - 2, 4.2, 4.5, z - 0.2, z + 0.2, "hull_steel", 0.02); s.box(R + 11.2, M - 2.2, 4.5, 6.8, z - 0.04, z + 0.04, "foil", 0.004); [s.box(R + 11.2 + i * 2.5, R + 11.3 + i * 2.5, 4.5, 6.8, z - 0.08, z + 0.08, "hull_steel", 0.004) for i in range(5)]
     # the mast: a lattice of three legs, the dish and the whip on top
-    c = (R + 18.5, 4.2, 22.5); L = MAST - 4.2
-    for k in range(3): t = k * math.tau / 3; s.cyl((c[0] + 0.7 * math.cos(t), 4.2, c[2] + 0.7 * math.sin(t)), (c[0] + 0.3 * math.cos(t), MAST, c[2] + 0.3 * math.sin(t)), 0.06, "paint_signal", 8)
+    c = (R + 18.5, 0.0, 22.5); L = MAST; s.box(c[0] - 1.1, c[0] + 1.1, -0.6, 0.12, c[2] - 1.1, c[2] + 1.1, "concrete_cool", 0.03)   # on a slab of its own beside the hab
+    for k in range(3): t = k * math.tau / 3; s.cyl((c[0] + 0.7 * math.cos(t), 0.0, c[2] + 0.7 * math.sin(t)), (c[0] + 0.3 * math.cos(t), MAST, c[2] + 0.3 * math.sin(t)), 0.06, "paint_signal", 8)
     for i in range(int(L / 1.6)):
-        y0, y1 = 4.2 + i * 1.6, 4.2 + (i + 1) * 1.6; r0, r1 = 0.7 - 0.4 * (y0 - 4.2) / L, 0.7 - 0.4 * (y1 - 4.2) / L
+        y0, y1 = i * 1.6, (i + 1) * 1.6; r0, r1 = 0.7 - 0.4 * y0 / L, 0.7 - 0.4 * y1 / L
         for k in range(3): t, u = k * math.tau / 3, (k + 1) * math.tau / 3; s.cyl((c[0] + r0 * math.cos(t), y0, c[2] + r0 * math.sin(t)), (c[0] + r1 * math.cos(u), y1, c[2] + r1 * math.sin(u)), 0.02, "paint_signal", 5)
     s.lathe((c[0] - 0.4, MAST - 6, c[2]), (-1, 0.25, 0), [(0, 0.1), (0.25, 1.2), (0.32, 1.25)], "iron_white", 28); s.cyl((c[0], MAST, c[2]), (c[0], MAST + 4, c[2]), 0.03, "steel", 6); s.box(c[0] - 0.2, c[0] + 0.2, MAST, MAST + 0.3, c[2] - 0.2, c[2] + 0.2, "glow_red", 0.02)
     # solar: two rows of panels on posts south of the hab

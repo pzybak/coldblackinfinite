@@ -5,9 +5,11 @@ namespace ColdBlack.Client;
 public partial class Ui
 {
     /// <summary>The tabs in order: the window each opens, and its name.</summary>
-    public static readonly (string id, string name)[] HubTabs = { ("pack", "Pack"), ("contracts", "Contracts"), ("syndicate", "Syndicate"), ("fleet", "Fleet"), ("comms", "Comms"), ("factions", "Factions"), ("codex", "Codex") };
+    public static readonly (string id, string name)[] AllTabs = { ("pack", "Pack"), ("contracts", "Contracts"), ("syndicate", "Syndicate"), ("fleet", "Fleet"), ("comms", "Comms"), ("factions", "Factions"), ("codex", "Codex") };
+    /// <summary>Those shown: a pilot playing alone, in a game nobody else has been in, has no use for a syndicate or a chat window.</summary>
+    public (string id, string name)[] HubTabs => M.Alone ? AllTabs.Where(t => t.id is not ("syndicate" or "comms")).ToArray() : AllTabs;
     /// <summary>Whether the window open now is one of the hub's tabs.</summary>
-    public bool InHub => IsHub(Current); static bool IsHub(string id) => HubTabs.Any(t => t.id == id);
+    public bool InHub => IsHub(Current); static bool IsHub(string id) => AllTabs.Any(t => t.id == id);
     Control _hub = null!; Drawn _hubFrame = null!; Control _hubContent = null!; ColorRect _hubBack = null!; HBoxContainer _hubNav = null!, _hubKeys = null!; Label _hubDate = null!, _hubCr = null!; readonly List<(string k, string v)> _keys = new(); ShaderMaterial _hubMat = null!;
     /// <summary>The panel's insides: 40 px in from the sides, below the tab bar, above the key strip.</summary>
     static readonly Rect2 HubInner = new(40, 96, 1180, 538); const float HubNoKeys = 572;
@@ -55,7 +57,7 @@ public partial class Ui
     /// <summary>A key bound to one of the hub's tabs, pressed while the hub is open: closes it on that tab, or goes to that tab.</summary>
     public bool HubHit(List<string> hits)
     {
-        if (!InHub) return false; var to = hits.Contains("contracts") ? "contracts" : hits.Contains("syndicate") ? "syndicate" : ""; if (to == "") return false;
+        if (!InHub) return false; var to = hits.Contains("contracts") ? "contracts" : hits.Contains("syndicate") && !M.Alone ? "syndicate" : ""; if (to == "") return false;
         if (to == Current) Close(); else HubGo(to); return true;
     }
     /// <summary>Puts the window's panel into the hub (or takes it back out), and opens the hub with its transition.</summary>

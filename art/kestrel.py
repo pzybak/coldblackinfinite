@@ -293,6 +293,6 @@ def cockpit(name="cockpit", P1="paint_cream", P2="paint_grey", bk=1.0, extra=Non
     for x0, x1 in ring_y: s.box(x0, x1, 0.498, 0.507, -7.65, -7.35, "steel", 0.002)
     s.node("stick", (0.36, 0.54, -7.6)); s.cyl((0.36, 0.56, -7.6), (0.36, 0.64, -7.6), 0.011, "steel", 14); s.at = Matrix.Translation((0.36, 0.64, -7.6)) @ Matrix.Rotation(math.radians(-8), 4, 'X'); s.soft(-0.021, 0.021, -0.01, 0.125, -0.027, 0.023, "rubber", 0.02, 0.003, 8); s.soft(-0.027, 0.027, 0.11, 0.165, -0.04, 0.024, "plastic", 0.016, 0.002, 6); s.lathe((-0.008, 0.16, -0.012), (0, 1, 0), [(0, 0.008), (0.006, 0.008), (0.008, 0.006)], "red", 14); s.lathe((0.013, 0.16, -0.02), (0, 1, 0), [(0, 0.0055), (0.005, 0.0055), (0.01, 0.0075), (0.013, 0.006)], "iron", 12); s.box(-0.007, 0.007, 0.075, 0.108, -0.047, -0.03, "iron", 0.004); s.lathe((0, -0.012, 0), (0, 1, 0), [(0, 0.034), (0.006, 0.036), (0.012, 0.03)], "plastic", 20); s.at = I
     s.node("lever", (-0.36, 0.5, -7.5)); s.box(-0.366, -0.354, 0.49, 0.63, -7.509, -7.491, "steel", 0.003); s.soft(-0.4, -0.32, 0.615, 0.668, -7.53, -7.47, "plastic", 0.022, 0.003, 8); s.box(-0.385, -0.335, 0.655, 0.671, -7.512, -7.488, "hazard", 0.004)
-    if extra: extra(s)
+    if extra: s.node("body"); extra(s)   # not into the lever, the last part made, which swings with the throttle
     s.at = I
     return s

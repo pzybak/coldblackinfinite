@@ -11,7 +11,7 @@ look() { bl art/figures/cast3.py -- "$1" > "$W/$1.log" 2>&1; echo "$1: exit $?";
 light() { [ -e "$W/$1.blend" ] || look "$1"; bl art/figures/light.py -- "$W/$1.blend" "$W/light" "$2" "$3" > "$W/$2.log" 2>&1; echo "$2: exit $?"; grep -hE "OUT|Error" "$W/$2.log" | grep -v HIPEW; }
 piece() {
   bl art/figures/parts.py -- "$1" > "$W/pc_$1.log" 2>&1 || { echo "$1: not made"; grep -hE "Error|line [0-9]+, in" "$W/pc_$1.log" | grep -v HIPEW; return; }
-  case $1 in top*) t=11000 s=1024;; legs*) t=5000 s=1024;; boots*|gear*) t=4500 s=512;; hat*|face*) t=9000 s=512;; *) t=3000 s=512;; esac
+  case $1 in top*) t=16000 s=1024;; legs*) t=5500 s=1024;; boots*|gear*) t=4500 s=512;; hat*|face*) t=9000 s=512;; *) t=3000 s=512;; esac
   PIECE=1 bl art/figures/light.py -- "$W/pc_$1.blend" "$W/pieces" "wr_$1" $t $s >> "$W/pc_$1.log" 2>&1; echo "$1: exit $? $(grep -hoE 'OUT outfit.*' "$W/pc_$1.log")"; rm -f "$W/pc_$1.blend"; }
 case "$1" in
 pieces) shift; [ $# = 0 ] && set -- top{0..11} legs{0..2} boots{0..2} gear{1..4}{a,b,c} neck{1,2} face1 hat{1..5}; export -f bl piece; export W; printf '%s\n' "$@" | xargs -P 3 -I{} bash -c 'piece {}';;

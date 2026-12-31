@@ -68,7 +68,7 @@ public partial class Ui : Control
     public void Service(string id, int v)
     {
         if (id == "hold") { HoldUi(); return; } if (id == "sensors") { Sensors(); return; } if (id == "wardrobe") { Locker(); return; } if (id == "suitrack") { SuitRack(); return; } if (id == "loot") { Loot(v); return; } if (id == "machine") { Machine(v); return; } if (id == "engineer") { Engineer(); return; } if (id == "base") { BaseLeave(v); return; } if (W.Refused(P) && id is "shipyard") { Show("refused", "Service refused", 560, 200, () => { Para(_body, $"{P.Loan.Lender} has flagged your account. Pay the arrears of {Cr(P.Loan.Arrears)} at the credit office.", Ink); Done(); }); return; }
-        switch (id) { case "market": Market(false); break; case "board": Board(); break; case "finance": Finance(); break; case "shipyard": Yard(); break; case "berths": Berths(); break; case "outfitter": Outfitter(); break; case "clinic": Show("clinic", "Clinic", 560, 260, () => { int c = (int)(600 - P.Head - P.Torso - P.ArmL - P.ArmR - P.LegL - P.LegR) / 4; Para(_body, c <= 0 ? "You are in one piece. We are as surprised as you are." : $"Full treatment: {Cr(Math.Min(c, P.Credits))}.", Ink); B(_body, "Treat everything", () => M.Send(new CTrade("heal")), c > 0); Done(); }, Bag, "Saint Clair Biomedical"); break; }
+        switch (id) { case "market": Market(false); break; case "board": Board(); break; case "finance": Finance(); break; case "shipyard": Yard(); break; case "berths": Berths(); break; case "outfitter": Outfitter(); break; case "clinic": Clinic(); break; }
     }
     string Sid => W.StationOf(P) ?? P.Loan.Station;
 

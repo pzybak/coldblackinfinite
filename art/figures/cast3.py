@@ -111,9 +111,9 @@ def docker3():
     for s,q in Q:
         sh,el,wr,hp,kn,an=limbs(f,s); quilt(on,hp.lerp(kn,.8),kn.lerp(an,.22),(0,-1,0),64,M["web"],6); glove(f.body,f.rig,s,M["lea"],.006,3,.055); u=(el-sh).normalized(); around(on,sh.lerp(el,.55),u,[(-.016,.0015),(.016,.0015)],plain("retro"+s,"a7aaa4",.35,.4),.002,maxr=.13,ease=4); around(on,kn.lerp(an,.42),an-kn,[(-.016,.0015),(.016,.0015)],plain("retrol"+s,"a7aaa4",.35,.4),.002,maxr=.13,ease=4); flap(on,(q*.075,-.5,S.z-.17),(0,1,0),.1,.1,m,sm_,.012)
     harness(f,on,z,M["web"],M["blu"],x=.125); frame3(f,on,M["gun"],Y,M); wrist(f,on,"r",-1,M["gun"],M["web"]); label(on,.0,S.z-.09,.05,.014); mag(f,M["lea"],M["web"],M["blu"])
-    P=skullcap(f,1.06,lambda th,ph:ph>.3-.12*sm((abs(th)-1.2)/.6),Y,.005,M["dk"],"hat"); skullcap(f,1.1,lambda th,ph:abs(math.sin(th))*math.cos(ph)<.17 and ph>.5,Y,.005,None,"ridge"); e,fw,rt=headframe(f)
-    skullcap(f,1.17,lambda th,ph:abs(th)<.95 and .3<ph<.42,Y,.004,M["dk"],"peak"); p=P(0,.62); box(p+fw*.008,(.05,.02,.036),M["dk"],.004); lathe([(0,.016),(.016,.018),(.018,.016),(.008,.014)],p+fw*.014,fw,M["gun"],32); lathe([(.009,.0145),(.01,0)],p+fw*.014,fw,M["lampg"],32)
-    for q in (-1,1): p=e-fw*.095+rt*q*.087-Vector((0,0,.006)); box(p,(.03,.062,.078),M["dk"],.013); box(p+rt*q*.017,(.012,.048,.06),Y,.008); bar(p+Vector((0,0,.03)),P(q*1.62,.3),.01,.005,M["blu"],.002,side=fw)
+    P=skullcap(f,1.06,lambda th,ph:ph>.16-.3*sm((abs(th)-1.2)/.6),Y,.005,M["dk"],"hat",up=.017); skullcap(f,1.1,lambda th,ph:abs(math.sin(th))*math.cos(ph)<.17 and ph>.42,Y,.005,None,"ridge",up=.017); e,fw,rt=headframe(f)
+    skullcap(f,1.17,lambda th,ph:abs(th)<.95 and .16<ph<.28,Y,.004,M["dk"],"peak",up=.017); p=P(0,.5); box(p+fw*.008,(.05,.02,.036),M["dk"],.004); lathe([(0,.016),(.016,.018),(.018,.016),(.008,.014)],p+fw*.014,fw,M["gun"],32); lathe([(.009,.0145),(.01,0)],p+fw*.014,fw,M["lampg"],32)
+    for q in (-1,1): p=e-fw*.095+rt*q*.087-Vector((0,0,.006)); box(p,(.03,.062,.078),M["dk"],.013); box(p+rt*q*.017,(.012,.048,.06),Y,.008); bar(p+Vector((0,0,.03)),P(q*1.62,.02),.01,.005,M["blu"],.002,side=fw)
     return f
 def frame3(f,on,mat,paint,M):
     """The lifting frame: box-section legs with rams beside them, geared hips and knees, a spine with the pump and its battery, and hooks on short arms over the shoulders."""
@@ -201,6 +201,7 @@ def civ3(sex,age,skn,hair,brow,race,top,cols,kit=(),muscle=.5,weight=.5,height=.
     if v!=g:
         for s,q in Q: sh,el,wr,*_=limbs(f,s); u=(el-sh).normalized(); around(on,sh+u*.045,(u+Vector((q*.55,0,0))).normalized(),[(-.005,.0012),(.005,.0012)],s1,.0016,maxr=.2,ease=3); w=f.wrists(.036)["lr".index(s)]; around(on,w[0],w[1],[(-.02,.002),(.016,.003)],s1,.003,maxr=.1,ease=7); [seam(on,[(q*.02,h*.5,n0.z-.07),(q*.09,h*.5,S.z-.045),(q*.17,h*.5,S.z-.06)],s1,(0,-h,0)) for h in (-1,1)]
         softcollar(f,on,c1,.048)
+    else: softcollar(f,on,c1)
     if top=="jacket":
         # the padding is a body warmer: it ends under the arms and narrows between them, so no channel runs out over a sleeve
         top_=S.z-.115; n_=5; y=(on.ray((0,-1,z+.12),(0,1,0))[0].y+on.ray((0,1,z+.12),(0,-1,0))[0].y)/2; w_=(74,74,72,64,54)

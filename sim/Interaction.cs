@@ -104,13 +104,19 @@ public partial class World
                 }
             case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: return DescribeSalvage(p, key, frame, x)!;
             case Fx.Seal: { bool torch = p.InHand == "torch"; return new(key, $"{name}  air behind it", torch ? "cut open" : "", torch ? 3.5 / p.Arms : 0, torch ? "everything behind it goes to vacuum" : "walk through it", Tool: true); }
-            case Fx.Npc: return new(key, name, "talk"); case Fx.Clinic: return new(key, name, "open"); default: return new(key, name, "open");
+            case Fx.Npc: return new(key, name, Serves(FrameDef(frame), x) switch { Fx.Market => "buy and sell", Fx.Clinic => "ask for treatment", Fx.Berths => "ask about berths", Fx.Finance => "talk about your loan", Fx.Shipyard => "fuel and repairs", _ => "talk" }); case Fx.Clinic: return new(key, name, "open"); default: return new(key, name, "open");
         }
+    }
+    /// <summary>The counter somebody who works at a station stands for, which talking to them opens; null for anybody who only talks.</summary>
+    public static Fx? Serves(StructureDef d, Fixture npc)
+    {
+        Fx? k = npc.Name switch { "Storekeeper" or "Market trader" or "Broker" or "Seed keeper" or "Ore buyer" => Fx.Market, "Medic" or "Nurse" or "Doctor" or "Dentist" => Fx.Clinic, "Berth clerk" => Fx.Berths, "Loan officer" => Fx.Finance, "Mechanic" or "Fuel clerk" or "Repairer" => Fx.Shipyard, _ => null };
+        return k is { } w && d.Fixtures.Any(f => f.Kind == w && (f.Box.Center - npc.Box.Center).Length < 15) ? w : null;
     }
     Aim? Door(Player p, string key, string frame, int i)
     {
         var d = FrameDef(frame).Doors[i]; bool open = DoorIsOpen(frame, i);
-        if (LockDoor(frame, i) != null && LockOf(frame) is { } lk) { bool outer = i == FrameDef(frame).OutOut; return new(key, $"{d.Name} door  {(open ? "open" : "shut")}, lock at {lk.P * 100:0}% atm{(lk.Goal < 0 ? ", pumping out" : lk.Goal > 0 ? ", filling" : "")}", "", 0, open ? "" : "worked from the airlock control panel"); }
+        if (LockDoor(frame, i) != null && LockOf(frame) is { } lk) { bool outer = i == FrameDef(frame).OutOut; return new(key, $"{d.Name} door", "", 0, open ? "" : "worked from the airlock control panel"); }
         if (Ship_(frame) is not { } s) return BayOf(frame, d.B) != null ? null /* it opens by itself, and the lamps and the display over it say why it has not */ : new(key, $"{d.Name} door", "", 0, "sealed by the bridge computer"); double dp = Math.Abs(s.P(d.A) - s.P(d.B)); string warn = "";   /* the gauge over the door panel shows the pressures */
         if (Cycles(p, s, i, dp)) return s.LockCycle ? new(key, $"{d.Name} door  pumping out", "", 0, "opens when empty") : new(key, $"{d.Name} door{warn}", "cycle airlock");
         if (!open && dp > 0.25) return new(key, $"{d.Name} door{warn}", "force open", 2.5, Math.Min(s.P(d.A), s.P(d.B)) < 0.45 && i != s.Def.LockOut ? "no air beyond: what is on this side goes through with you" : ""); return new(key, $"{d.Name} door{warn}", open ? "close" : "open", s.D("doors").Powered ? 0 : 1.6, s.D("doors").Powered ? "" : "no power, cranking by hand");
@@ -183,7 +189,7 @@ public partial class World
             case Fx.Strip: case Fx.Clamp: case Fx.Part: case Fx.Isolator: DoSalvage(p, frame, fx); break;
             case Fx.Seal: if (p.InHand == "torch" && WreckAt(frame) is { VentedAt: 0 } wk && HasDen(frame)) { wk.VentedAt = Math.Max(Now, 1e-3); Event("vented", frame, 1); Heard(frame, fx.Box.Center, fx.Box.Center, p); } break;
             case Fx.Ore: { if (p.Load?.Big == "extractor") { Anchor(p, frame, fx); break; } if (TopLeft(frame, fx) < 1) break; var id = OreIds[i]; if (!p.Fits(id)) { Tell(p, "Your pack is full. Stow the ore in your hold"); p.HoldDone = true; break; } var k = frame + fx.Id; Mined[k] = Mined.GetValueOrDefault(k) + 1; p.Give(id); Sampled(p, frame, id); Event("pick", p.Id, 0.6); Showed(p, "mine"); break; }
-            case Fx.Npc: Event("talk", p.Id, i, Rumour(p, frame, i)); break;
+            case Fx.Npc: if (Serves(FrameDef(frame), fx) is { } at) Event("ui", p.Id, 0, at.ToString().ToLower()); else Event("talk", p.Id, i, Rumour(p, frame, i)); break;
             case Fx.Berths: case Fx.Market: case Fx.Board: case Fx.Finance: case Fx.Shipyard: case Fx.Clinic: case Fx.Outfitter: Event("ui", p.Id, 0, fx.Kind.ToString().ToLower()); break;
         }
     }

@@ -150,7 +150,8 @@ public partial class StructureDef
         {   // a control pad each side of every door
             var b = d.Doors[i].Box; bool alongX = b.Size.X > b.Size.Z && i != 4; var c = b.Center;
             if (alongX) { d.Prop($"door{i}a", Fx.DoorPanel, Box.At(new(c.X + 0.62, 1.2, b.Min.Z - 0.02), 0.12, 0.2, 0.05), NZ, d.Doors[i].Name + " door", d.Doors[i].A, i, false); d.Prop($"door{i}b", Fx.DoorPanel, Box.At(new(c.X + 0.62, 1.2, b.Max.Z + 0.02), 0.12, 0.2, 0.05), PZ, d.Doors[i].Name + " door", d.Doors[i].B, i, false); }
-            else { double hz = b.Size.Z / 2 + 0.12; d.Prop($"door{i}a", Fx.DoorPanel, Box.At(new(b.Min.X - 0.02, 1.2, c.Z + hz), 0.05, 0.2, 0.12), NX, d.Doors[i].Name + " door", d.Doors[i].A, i, false); d.Prop($"door{i}b", Fx.DoorPanel, Box.At(new(b.Max.X + 0.02, 1.2, c.Z + hz), 0.05, 0.2, 0.12), PX, d.Doors[i].Name + " door", d.Doors[i].B, i, false); }
+            /* a pad outside stands clear of the surround and the grab rail, which hid it from the side */
+            else { double hz = b.Size.Z / 2 + 0.12; d.Prop($"door{i}a", Fx.DoorPanel, Box.At(new(b.Min.X - 0.02, 1.2, c.Z + hz), 0.05, 0.2, 0.12), NX, d.Doors[i].Name + " door", d.Doors[i].A, i, false); d.Prop($"door{i}b", Fx.DoorPanel, Box.At(new(b.Max.X + 0.02, 1.2, c.Z + hz + (d.Doors[i].B < 0 ? 0.38 : 0)), 0.05, 0.2, 0.12), PX, d.Doors[i].Name + " door", d.Doors[i].B, i, false); }
         }
         return d;
     }

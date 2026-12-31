@@ -7,6 +7,8 @@ public partial class Main
     public NetServer? Srv; UdpHost? _host; public UdpJoin? Join; public string JoinAt = ""; Identity? _id; CFly? _fly; readonly Dictionary<string, Avatar> _people = new(); readonly Dictionary<int, Avatar> _squat = new(); int _poses; float _silent; public int Port => _host?.Port ?? 0;
     public Identity Id => _id ??= Identity.Load(ProjectSettings.GlobalizePath("user://identity.pem")); /// <summary>Empty if the key cannot be read or made. That rules out playing with others, not playing.</summary>
     public string MyKey { get { try { return Id.Id; } catch (Exception e) { if (!_noKey) GD.Print("No identity: " + e.Message); _noKey = true; return ""; } } } bool _noKey; public bool Remote => Join?.R is { Stage: Replica.Step.Playing }; public bool Hosting => Srv != null;
+    /// <summary>One pilot in a game that is not open to others, that nobody else has played in, and in no syndicate: what is only for playing together stays out of the menus.</summary>
+    public bool Alone => !Shared && !Hosting && (W == null || W.Players.Count(p => !World.IsRaider(p)) < 2 && W.SynFor(P).Syn == null);
     /// <summary>Others are in this game, so it cannot be paused.</summary>
     public bool Shared => Remote || Srv != null && Srv.Clients.Any(c => c.Player != null); public bool Stopped => Paused && !Shared; public bool Silent => Remote && _silent > 2;
     public (int asleep, int all) Sleepers() => Remote ? (Join!.R!.Roster.L.Count(s => s.Asleep), Join.R.Roster.L.Count) : (W!.People.Count(p => p.Asleep), W.People.Count());

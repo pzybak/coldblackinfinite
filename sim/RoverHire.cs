@@ -53,16 +53,20 @@ public partial class World
         }
     }
     /// <summary>Where a hired rover is set down, in the ground frame a port or camp stands in, and which way it faces: outside one of a port's gates, or to one side of a camp's outer door. Null if every place is taken.</summary>
-    (D3 at, D3 face)? HireSpot(SiteDef s)
+    /// <summary>The ship of a player's docked at this place, if any: the one its berth desk can lift vehicles out of and into.</summary>
+    public Ship? BerthedHere(Player p, string sid) => Ships.FirstOrDefault(x => x.Dock == DockState.Docked && x.DockedAt == sid && !x.Destroyed && May(p, x.Owner));
+    /// <summary>A parked vehicle of the player's near enough to this place's outer door or gate for the crane to lift it into their ship docked here.</summary>
+    public Rover? ParkedHere(Player p, string sid) => BerthedHere(p, sid) is { } s ? Rovers.FirstOrDefault(v => v.HireFrom == "" && v.Rider == "" && v.Passenger == "" && May(p, v.Owner) && Reaches(s, v)) : null;
+    (D3 at, D3 face)? HireSpot(SiteDef s, VehicleDef? kind = null)
     {
-        var d = DefOf(s); var (sp, _, sr, _) = FramePose(s.Id); var (gp, _, gr, _) = FramePose(s.Ground); var ginv = gr.Inv(); var tries = new List<(D3 l, D3 h)>();
+        var K = kind ?? VehicleDef.Rover; var d = DefOf(s); var (sp, _, sr, _) = FramePose(s.Id); var (gp, _, gr, _) = FramePose(s.Ground); var ginv = gr.Inv(); var tries = new List<(D3 l, D3 h)>();
         if (d.Gates.Count > 0) foreach (var b in d.Berths) foreach (var side in new[] { 0.0, -5, 5 }) { var o = b.OutDir(new D3(-1, 0, 0)); tries.Add((b.Place(StructureDef.GateSpot + new D3(-14, 0, 0)) + o.Cross(D3.Up) * side, o)); }
         if (d.OutLock >= 0) { var b = d.Doors[d.OutOut].Box; foreach (var x in new[] { 6.0, -6, 10, -10 }) foreach (var z in new[] { 6.0, 10 }) tries.Add((new D3(b.Center.X + x, 0, b.Min.Z - z), new D3(0, 0, -1))); }
         foreach (var (l, h) in tries)
         {
             var at = ginv * (sp + sr * l - gp); var hd = (ginv * (sr * h)).With(1, 0).Norm(); var right = hd.Cross(D3.Up); var fl = Floor(s.Ground, at); if (!double.IsFinite(fl)) continue; at = at.With(1, fl);
-            var (a, b2, c, e) = Wheels(s.Ground, at, hd, right, VehicleDef.Rover); if (Math.Max(Math.Max(a, b2), Math.Max(c, e)) - Math.Min(Math.Min(a, b2), Math.Min(c, e)) > 0.8 || Belly(s.Ground, at, hd, right, VehicleDef.Rover) > VehicleDef.Rover.Body.Min.Y + 0.1) continue; at = at.With(1, (a + b2 + c + e) / 4);   /* nor sat on a boulder */
-            var v = new Rover { Frame = s.Ground, Pos = at, Rot = Quat.Look(hd, D3.Up) }; if (RoverBlocked(new Player { Frame = s.Ground, Pos = at }, v, at + hd * 0.01, hd, right) is null && !Rovers.Any(o => o.Frame == s.Ground && (o.Pos - at).Length < 4)) return (at, hd);
+            var (a, b2, c, e) = Wheels(s.Ground, at, hd, right, K); if (Math.Max(Math.Max(a, b2), Math.Max(c, e)) - Math.Min(Math.Min(a, b2), Math.Min(c, e)) > 0.8 || Belly(s.Ground, at, hd, right, K) > K.Body.Min.Y + 0.1) continue; at = at.With(1, (a + b2 + c + e) / 4);   /* nor sat on a boulder */
+            var v = new Rover { Kind = K.Kind, Frame = s.Ground, Pos = at, Rot = Quat.Look(hd, D3.Up) }; if (RoverBlocked(new Player { Frame = s.Ground, Pos = at }, v, at + hd * 0.01, hd, right) is null && !Rovers.Any(o => o.Frame == s.Ground && (o.Pos - at).Length < 4)) return (at, hd);
         }
         return null;
     }

@@ -3,13 +3,13 @@ from kestrel import *
 I = Matrix.Identity(4); PAINTS = ("hull_a",) * 14 + ("hull_e",) * 5 + ("hull_b",) * 1
 
 def slab(s, q, t, mat, gap=0.012, bevel=0.008, out=None, **k):
-    """A plate over four points, shrunk by gap and raised by t. out is any point on the outer side."""
+    """A plate over four points, shrunk by gap and raised by t; a sheet (t below 0) reaches deeper than the plates on it, or their backs, seen from the cockpit, lie in one plane and flicker. out is any point on the outer side."""
     q = [V(p) for p in q]; m = sum(q, V((0, 0, 0))) / 4; n = (q[2] - q[0]).cross(q[3] - q[1]).normalized(); n = n if out is None or n.dot(V(out) - m) > 0 else -n; r = []
     for i in range(4):
         a, b, c = q[i - 1], q[i], q[(i + 1) % 4]; d, e = (a - b), (c - b)
         if d.length < 1e-4 or e.length < 1e-4: r.append(b); continue
         d, e = d.normalized(), e.normalized(); sn = max(0.3, d.cross(e).length); r.append(b + (d + e) * (gap / sn))
-    bm = bmesh.new(); lo = [bm.verts.new(p - n * 0.02) for p in r]; hi = [bm.verts.new(p + n * t) for p in r]; bm.faces.new(lo); bm.faces.new(hi)
+    bm = bmesh.new(); lo = [bm.verts.new(p - n * (0.02 if t > 0 else 0.026)) for p in r]; hi = [bm.verts.new(p + n * t) for p in r]; bm.faces.new(lo); bm.faces.new(hi)
     for i in range(4): j = (i + 1) % 4; bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces); s.add(bm, mat, bevel, **k); return m, n
 def sheet(s, q, mat="hull_d", out=None): return slab(s, q, -0.015, mat, 0, 0, out)

@@ -19,6 +19,8 @@ public partial class World
     // ---- tuning
     /// <summary>The grip of the tyres (times the weight). The rest of how each kind drives is in <see cref="VehicleDef"/>.</summary>
     public const double RoverGrip = 0.9;
+    /// <summary>The hardest a vehicle can turn at speed however light it is, m/s²: its cleated tyres dig into loose ground. On grip alone a rover on a small moon needed a circle 200 m across at full speed.</summary>
+    public const double RoverCorner = 4;
     /// <summary>How fast (m/s) a vehicle climbs ground steeper than its <see cref="VehicleDef"/> Slope: only at a crawl, and no steeper than its tyres hold (<see cref="RoverGrip"/>, 42°).</summary>
     public const double Crawl = 1.2;
     /// <summary>The rover's driver's eye over its middle at the ground, in its axes.</summary>
@@ -75,7 +77,7 @@ public partial class World
             double slope = (p.Rot * D3.Forward).Y; bool go = th != 0 && !i.Jump; a -= g * slope; if (!go) a -= Math.Sign(sp) * 0.15; double was = sp; sp += a * dt;
             if (Math.Abs(g * slope) < grip && (was != 0 && (!go || Math.Sign(th) != Math.Sign(was)) && Math.Sign(sp) != Math.Sign(was) || was == 0 && !go)) sp = 0;   /* brakes and rolling bring it to a stop and hold it there, unless the slope is too steep for the tyres */
             if (slope * Math.Sign(sp) > DMath.Sin(k.Slope * Math.PI / 180) && Math.Abs(sp) > Crawl) sp -= Math.Sign(sp) * Math.Min(Math.Abs(sp) - Crawl, k.Brake * dt);   /* climbing steeper than it climbs at speed: down to its lowest gear, at a crawl, as far as the tyres hold. A dip it rolled or jumped into it can always climb out of */
-            double yaw = sp * DMath.Tan(steer * 0.55 / (1 + Math.Abs(sp) / 6)) / (2 * k.HalfBase); if (Math.Abs(sp * yaw) > grip) yaw = Math.Sign(yaw) * grip / Math.Max(0.1, Math.Abs(sp));   /* round a bend only as fast as the tyres hold */
+            double yaw = sp * DMath.Tan(steer * 0.55 / (1 + Math.Abs(sp) / 6)) / (2 * k.HalfBase), corner = Math.Max(grip, RoverCorner); if (Math.Abs(sp * yaw) > corner) yaw = Math.Sign(yaw) * corner / Math.Max(0.1, Math.Abs(sp));   /* round a bend only as fast as the tyres hold */
             side -= Math.Sign(side) * Math.Min(Math.Abs(side), grip * dt); rot0 = p.Rot; p.Rot = (Quat.Axis(D3.Up, yaw * dt) * p.Rot).Norm(); f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up);
             if (yaw != 0 && TurnTraps(p, k, rot0, f, right)) { p.Rot = rot0; f = (p.Rot * D3.Forward).With(1, 0).Norm(); right = f.Cross(D3.Up); }   /* not round to face up or down a slope steeper than the tyres hold: there it could neither climb nor, past the brink, go down (day 1.10 of a career on seed 7) */
         }
@@ -185,7 +187,17 @@ public partial class World
     /// <summary>Out of the hold of a landed ship onto the ground beside her: by the airlock if there is room, else round her. True if it went.</summary>
     bool Deploy(Player p, Dictionary<string, int> from, string kind = "rover")
     {
-        var s = RoomOf(p).ship; if (s == null || !ReferenceEquals(from, s.Cargo) || from.GetValueOrDefault(kind) < 1) return false; var K = VehicleDef.Of(kind); string nm = K.Noun(), Nm = K.Noun(true);
+        var s = RoomOf(p).ship; return s != null && ReferenceEquals(from, s.Cargo) && SetOut(p, s, kind);
+    }
+    /// <summary>A vehicle out of a ship's hold: beside her on the ground, down onto a gated bay's floor, or by the crane of a camp whose bays have no gate to where its outer door is. True if it went.</summary>
+    bool SetOut(Player p, Ship s, string kind)
+    {
+        var from = s.Cargo; if (from.GetValueOrDefault(kind) < 1) return false; var K = VehicleDef.Of(kind); string nm = K.Noun(), Nm = K.Noun(true);
+        if (s.Dock == DockState.Docked && Site(s.DockedAt) is { Ground.Length: > 0 } camp && DefOf(camp).Gates.Count == 0)
+        {
+            if (HireSpot(camp, K) is not var (cat, cface)) { Tell(p, $"No room outside {camp.Name} to set the {nm} down"); return false; }
+            Rovers.Add(new Rover { Id = $"{K.IdTag}{_nextRover++}", Kind = kind, Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = camp.Ground, Pos = cat, Rot = Quat.Look(cface, D3.Up) }); Add(from, kind, -1); Tell(p, $"{Nm} lifted out by the camp's crane. It stands outside the airlock"); Event("rover_out", p.Id, 1); return true;
+        }
         if (s.Dock == DockState.Docked && K.Body.Max.Y > TallInBay && GateOut(s, K) is var (oat, oface))
         {   // too tall for the bay's fittings: her crane sets it down on the grounds outside the bay's gate
             var ov = new Rover { Id = $"{K.IdTag}{_nextRover++}", Kind = kind, Owner = s.Owner, OwnerName = Who(s.Owner)?.Name ?? "", Frame = Site(s.DockedAt)!.Ground, Pos = oat, Rot = Quat.Look(oface, D3.Up) };

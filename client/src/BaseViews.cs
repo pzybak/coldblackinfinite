@@ -14,6 +14,7 @@ public partial class ModuleView : Node3D
         {
             string[] dn = { "door_in_l", "door_in_r", "door_out_l", "door_out_r" }; for (int i = 0; i < 4; i++) if ((_doors[i] = Models.Part(_m, dn[i])) is { } d) _shut[i] = d.Position;
             _lamp = new OmniLight3D { Position = new(0, 2.45f, -0.9f), OmniRange = 5.5f, LightEnergy = 1.1f, LightColor = new("ffe6c8"), ShadowEnabled = true, Visible = false }; AddChild(_lamp);
+            LockBoard.Hab(this, M, () => _lit);
             _lockLamp = new OmniLight3D { Position = new(0, 2.3f, 1.65f), OmniRange = 2.6f, LightEnergy = 0.7f, LightColor = new("dcefff"), ShadowEnabled = false, Visible = false }; AddChild(_lockLamp);
         }
         if (M.Kind == "computer") _term = TermDraw.Make(this, new(0, 1.16f, 0.347f), Vector3.Back, 0.74f, 0.48f, 0, null, false).draw;   /* on the console's glass (art/base.py, computer) */

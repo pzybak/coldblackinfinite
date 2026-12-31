@@ -45,11 +45,20 @@ public partial class Ui
         }
         int stored = W.Ships.Count(x => x.Dock == DockState.Stored && x.DockedAt == Sid); var cn = Ux.Row(b, 24); HubBits.Gap(b, 0);
         foreach (var (n, k) in new[] { ("Waiting to land", queue.Count), ("In storage", stored) }) { var r = Ux.Row(cn, 0); Ux.Text(r, n + " ", 15, Ux.Muted); Ux.Text(r, k.ToString(), 15, TermBits.Row, 600); }
-        if (W.HiresRovers(Sid)) BerthHire(b);
+        if (W.HiresRovers(Sid)) { BerthOwn(b); BerthHire(b); }
     }, () => P.Flies + string.Join(",", W.Ships.Select(s => $"{s.Dock}{s.Bay}{s.Queued}")) + string.Join(",", W.Econ.Traders.Select(t => t.Port + t.Bay)) + string.Join(",", W.FleetFor(P).Select(c => $"{c.Id}{c.State}{c.At}{c.Bay}{c.Ferry?.To}{c.Send?.Price}{c.SendWhy}{(int)((c.Ferry?.Eta ?? 0) / 60)}")) + (int)(W.Now / 60)
-        + (W.HiredBy(P) is { } hv ? hv.Id + W.HireDue(hv) + W.HireNear(hv, Sid) : "") + P.Credits / World.HireDeposit);
+        + (W.BerthedHere(P, Sid) is { } bh ? string.Join(",", Wheels_.Select(k => bh.Cargo.GetValueOrDefault(k))) + W.ParkedHere(P, Sid)?.Id : "") + (W.HiredBy(P) is { } hv ? hv.Id + W.HireDue(hv) + W.HireNear(hv, Sid) : "") + P.Credits / World.HireDeposit);
     /// <summary>A small button at the right of a ship's card.</summary>
     static void Small(HBoxContainer r, string text, Action a, bool on = true) => TermBits.Side(TermBits.Pay(r, text, -1, Ux.Kind.Secondary, a, on));
+    static readonly string[] Wheels_ = { "rover", "bike", "hauler" };
+    /// <summary>The player's own vehicles at the berth desk: those in the hold of their ship docked here, to be set down outside, and one parked outside, to go back aboard.</summary>
+    void BerthOwn(VBoxContainer b)
+    {
+        if (W.BerthedHere(P, Sid) is not { } s) return; var parked = W.ParkedHere(P, Sid); var has = Wheels_.Where(k => s.Cargo.GetValueOrDefault(k) > 0).ToList(); if (parked == null && has.Count == 0) return;
+        bool gate = W.DefOf(W.Site(Sid)!).Gates.Count > 0; HubBits.Gap(b, 10); HubBits.Head(b, "Your vehicles");
+        foreach (var k in has) { var r = Ux.Row(TermBits.Card(b, TermBits.Look.Plain, null, new(14, 12)), 14); Ux.Para(r, $"{Items.Get(k).Name} in the hold of {s.Name}. {(gate ? "It is set down by your bay's gate." : "The camp's crane sets it down outside the airlock.")}", 14, Ux.Muted); var kk = k; Small(r, "Bring it out", () => M.Send(new CTrade("setout", kk))); }
+        if (parked != null) { var r = Ux.Row(TermBits.Card(b, TermBits.Look.Plain, null, new(14, 12)), 14); Ux.Para(r, $"{Items.Get(parked.Kind).Name} parked outside.", 14, Ux.Good); Small(r, "Load it aboard", () => M.Send(new CTrade("takein")), parked.Tray.Count == 0); }
+    }
     /// <summary>The berth desk's rovers for hire on the ground: one to take, or the one out on hire and what it has cost so far.</summary>
     void BerthHire(VBoxContainer b)
     {

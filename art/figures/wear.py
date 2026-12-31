@@ -220,6 +220,7 @@ def new(name,bm,mat,thick=0,bevel=0,sub=0,smooth=True,offset=1):
     return o
 def patch(on,c,d,w,h,mat,thick=.006,up=(0,0,1),r=.012,lift=.001,n=14,bulge=0,name="patch",follow=.6):
     """A rounded rectangle sewn on: c a point in front of the garment, d the way to it."""
+    hit=on.t.ray_cast(Vector(c),Vector(d).normalized())[2]; on=on.armless() if hit is not None and any(on.A) and not on.A[hit] else on   # a pocket on the hip is not laid over the sleeve beside it
     d=Vector(d).normalized(); u=Vector(up); x=d.cross(u).normalized(); u=x.cross(d); bm=bmesh.new(); g={}; D=[]
     for i in range(n+1):
         for j in range(n+1):

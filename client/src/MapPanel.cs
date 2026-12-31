@@ -26,6 +26,7 @@ public partial class Ui
     void OpenMap(int level)
     {
         if (M.W == null) return; Held = null; _panel.Visible = false; _fill = null; _sig = null; _say.Visible = false;
+        if (level == 0 && !InStation && MapS.Orbit.Ship_() is { Destroyed: false } low && W.Over(low.Pos) is >= 0 and var ov && (low.Pos - W.BodyNow[ov]).Length - W.Sys.Bodies[ov].R < 60000 && W.Charted.Any(c => W.PlaceOf(c) is { } q && q.Body == ov && (W.PosOf(c) - low.Pos).Length < 200000)) Sel = "ship";   /* low over the ground: what is charted near her, to pick from */
         if (level == 0) level = InStation ? 1 : MapS.Orbit.Ship_() is { } s && MapS.Orbit.Nearest(s.Pos) is { } b && (W.BodyNow[b.Id] - s.Pos).Length < b.R * 12 || W.GroundBody(P.Frame) >= 0 ? 2 : 3;
         if (level == 4 && MapFor != W.SysHere) { MapFor = W.SysHere; MapAt = W.StarOf(W.SysHere).Ly; MapLy = 60; }
         M.Capture(false); MapS.Open(level);
@@ -96,6 +97,7 @@ public partial class Ui
         if (here.Count > 0 || outc + wr > 0) s.Section("HERE");
         foreach (var x in here.Take(5)) { bool ground = x.Ground != ""; var city = ground ? sys.Cities.FirstOrDefault(c => c.Id == x.Id) : null; string sub = city != null ? $"City · {city.People.Replace(" people", "")}" : x.Type + (W.Prices.TryGetValue(x.Id, out var bl) ? $" · prices {MapLook.Ago(W.Now - bl.At).Replace(" ago", " old")}" : ""); s.Item(city != null ? "city" : "station", city != null ? MapLook.Info : MapLook.Good, city?.Name ?? x.Name, sub, () => MapPick(x.Id)); }
         if (outc + wr > 0) s.Item("rock", MapLook.Body2, string.Join(", ", new[] { outc > 0 ? $"{outc} outcrop{(outc == 1 ? "" : "s")}" : "", wr > 0 ? $"{wr} wreck{(wr == 1 ? "" : "s")}" : "" }.Where(t => t != "")), "charted on the ground", () => MapS.Orbit.Planet_(b));
+        if (ship != null && outc + wr > 0) Around(s, b, ship.Pos, "NEAREST YOUR SHIP", 5);
         Buttons(s, sys.Ref(b), alt: b.Parent > 0 && MapS.Shown != 5 ? "OPEN MOON" : MapS.Shown == 3 ? "OPEN PLANET" : "", altDo: () => { MapS.Orbit.Planet_(b); Sel = sys.Ref(b); });
     }
     void SiteFill(MapSide s, SiteDef st, Ship? ship)
@@ -131,12 +133,18 @@ public partial class Ui
         if (others.Count > 0) { s.Section("NEARBY"); foreach (var (x, d) in others) s.Item(x.Kind == "crash" ? "wreck" : "rock", x.Kind == "crash" ? MapLook.Amber : MapLook.Body2, x.Name, Far(d), () => MapPick(x.Id)); }
         Buttons(s, pl.Id);
     }
+    /// <summary>The charted outcrops and wrecks of a world nearest a point, each a line to pick: from low over the ground they all lie under the ship's own marker on the globe.</summary>
+    bool Around(MapSide s, Body b, D3 at, string head, int most)
+    {
+        var l = W.Charted.Select(W.PlaceOf).Where(x => x != null && x.Body == b.Id).Select(x => (x: x!, d: Arc(b, at, W.PosOf(x!.Id)))).Where(x => x.d < 200000).OrderBy(x => x.d).Take(most).ToList(); if (l.Count == 0) return false;
+        s.Section(head); foreach (var (x, d) in l) s.Item(x.Kind == "crash" ? "wreck" : "rock", x.Kind == "crash" ? MapLook.Amber : MapLook.Body2, x.Name, Far(d), () => MapPick(x.Id)); return true;
+    }
     static double Arc(Body b, D3 a, D3 c) => b.R * Math.Acos(Math.Clamp((a - c).Length / 2 / b.R, 0, 1) is var h ? 1 - 2 * h * h : 1);
     static string Span(double sec) => sec < 3600 ? $"{sec / 60:0} min" : sec < 172800 ? $"{sec / 3600:0} h" : $"{sec / 86400:0} days";
     void YouFill(MapSide s, Ship ship)
     {
         s.Kicker("YOUR SHIP · " + ship.H.Name); s.Title(ship.Name); var near = MapS.Orbit.Nearest(ship.Pos); s.Sub(ship.Dock == DockState.Docked && W.Site(ship.DockedAt) is { } d ? $"Docked at {d.Name}" : near != null ? $"Near {near.Name}" : W.Sys.Name); s.Gap(12);
-        s.Row("Speed", $"{(ship.Vel - ship.RefVel).Length:#,0} m/s"); s.Row("Fuel", $"{ship.Fuel:0} of {ship.FuelMax:0}"); if (ship.Target != "") s.Row("Course", W.NameOf(ship.Target)); s.Fill();
+        s.Row("Speed", $"{(ship.Vel - ship.RefVel).Length:#,0} m/s"); s.Row("Fuel", $"{ship.Fuel:0} of {ship.FuelMax:0}"); if (ship.Target != "") s.Row("Course", W.NameOf(ship.Target)); if (near != null) Around(s, near, ship.Pos, "NEAR YOU", 8); s.Fill();
     }
     void MateFill(MapSide s, string id)
     {

@@ -37,7 +37,7 @@ def pins(g,w=.03,hold=1):
     R=[(Vector(r[:3]),Vector(r[3:6]),r[6]) for r in g["rims"] if not (r[5]<-.9 and r[6]>.12)]
     return lambda c: hold*max(0,1-min([abs((c-p).dot(n)) if (c-p).length<max(r*2,.15) else 9 for p,n,r in R])/w)
 def collar(f,on,mat,h=.045,flare=.01,gap=.007,c=None): 
-    c=f.neckplane()[0]; ax=Vector((0,-.38,1)).normalized(); return around(On(f.body),c-ax*.022,ax,[(0,gap+.012),(h*.35,gap+.006),(h,gap+flare)],mat,.005,ease=8,name="collar",inside=False)
+    c=f.neckplane()[0]; ax=Vector((0,-.38,1)).normalized(); return around(On(f.body),c-ax*.022,ax,[(-.018,.005),(-.006,.008),(0,gap+.012),(h*.35,gap+.006),(h,gap+flare)],mat,.005,ease=8,name="collar",inside=False)
 def studio2(): 
     studio(56); fl=bpy.data.meshes.new("fl"); P=[(-9,0),(2.2,0)]+[(2.2+2*math.sin(a),2-2*math.cos(a)) for a in [i/16*math.pi/2 for i in range(1,17)]]+[(4.2,9)]; V=[(x,y,z) for y,z in P for x in (-12,12)]; fl.from_pydata(V,[],[(2*i,2*i+1,2*i+3,2*i+2) for i in range(len(P)-1)]); o=bpy.data.objects.new("fl",fl); bpy.context.scene.collection.objects.link(o); fl.materials.append(plain("floor","4a4f54",.9)); [setattr(p,"use_smooth",True) for p in fl.polygons]
     light((-1.6,-3,2.7),(0,0,1.2),150,1.1,(1,.96,.9)); light((3,-1.8,1.6),(0,0,1.1),45,2,(.85,.93,1)); light((1.6,2.6,2.7),(0,0,1.35),170,1); light((-2.2,2,2),(0,0,1.2),70,1,(.8,.9,1))

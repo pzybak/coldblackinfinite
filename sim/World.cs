@@ -122,7 +122,7 @@ public partial class World
         if (t.What == "quit") { if (p.Jobs.FirstOrDefault(x => x.Id == t.Id) is { } qc) Quit(p, qc, ""); return; }
         if (t.What is "finance" or "supervised" && StationOf(p) == null) { Tell(p, t.What == "finance" ? "Hulls are financed at a station's shipyard" : "The lender's credit office is in a station"); return; }
         var sid = StationOf(p); if (sid == null) return; var st = Econ.St(sid); var ship = ShipAt(p); int n = Math.Clamp(t.N, 1, 999);
-        if (Refused(p) && t.What is not ("recall" or "handin" or "fly" or "pay" or "fine" or "heal" or "rescue" or "newship" or "deliver" or "quit" or "name" or "claim" or "bounties" or "sell" or "supervised" or "unsend")) { Tell(p, $"Service refused. {p.Loan.Lender} has flagged this account"); return; }
+        if (Refused(p) && t.What is not ("recall" or "handin" or "setout" or "takein" or "fly" or "pay" or "fine" or "heal" or "rescue" or "newship" or "deliver" or "quit" or "name" or "claim" or "bounties" or "sell" or "supervised" or "unsend")) { Tell(p, $"Service refused. {p.Loan.Lender} has flagged this account"); return; }
         bool Pay(int c) { if (p.Credits < c) { Tell(p, $"Not enough credits ({c} needed)"); return false; } p.Credits -= c; Event("cash", p.Id, 1); return true; }
         switch (t.What)
         {
@@ -174,6 +174,8 @@ public partial class World
             case "hire": Hire(p, sid, Pay); break;
             case "fine": PayFines(p, t.Id); break;
             case "handin": HandIn(p, sid); break;
+            case "setout": if (BerthedHere(p, sid) is { } os && VehicleDef.IsVehicle(t.Id)) SetOut(p, os, t.Id); break;   /* the pilot's own rover, bike or hauler, out of the hold */
+            case "takein": if (ParkedHere(p, sid) is { } pv) LoadRover(p, pv); break;
             case "recall": CallUp(p, sid, t.Id); break;
             case "buyship": BuyShip(p, sid, t.Id, Pay); break;
             case "finance": Finance(p, t.Id, Pay); break; case "supervised": StartRun(p); break;   /* sim/Financing.cs */

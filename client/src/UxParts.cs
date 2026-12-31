@@ -44,7 +44,7 @@ public static partial class Ux
         var l = new Label { Text = s, VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore }; l.AddThemeFontOverride("font", Weight(weight)); l.AddThemeFontSizeOverride("font_size", size); l.AddThemeColorOverride("font_color", c ?? Body); return Add(p, l);
     }
     /// <summary>Text that wraps to the width it is given.</summary>
-    public static Label Para(Container? p, string s, int size = Sz.Note, Color? c = null) { var l = Text(p, s, size, c ?? Muted); l.AutowrapMode = TextServer.AutowrapMode.WordSmart; l.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; return l; }
+    public static Label Para(Container? p, string s, int size = Sz.Note, Color? c = null) { var l = Text(null, s, size, c ?? Muted); l.AutowrapMode = TextServer.AutowrapMode.WordSmart; l.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; return Add(p, l); }   /* wrapping before it goes in: added as one long line, it stretched the page */
     /// <summary>Michroma, upper case and letter-spaced: section labels (11, muted, 0.16 em), headings, tabs.</summary>
     public static Label Caps(Container? p, string s, int size = Sz.Label, Color? c = null, float track = 0.16f)
     {

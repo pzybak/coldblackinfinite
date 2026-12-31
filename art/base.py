@@ -17,7 +17,7 @@ def handle(s, x, y, z, w=0.3):
     s.cyl((x, y - 0.02, z - 0.02), (x, y - 0.02, z + 0.05), 0.018, "steel", 8); s.box(x - 0.09, x + 0.09, y - 0.035, y - 0.005, z + 0.03, z + 0.06, "steel", 0.006); s.box(x - 0.015, x + 0.015, y + 0.08, y + 0.11, z - 0.004, z, "glow_amber", 0)
 def band(s, x0, x1, y0, y1, z, mat):
     """A painted band in the module's colour across its front."""
-    s.box(x0, x1, y0, y1, z - 0.004, z + 0.002, mat, 0)
+    s.box(x0, x1, y0, y1, z - 0.02, z + 0.008, mat, 0)   # standing clear of the shell's front panel, whose face is 12 mm out
 def shell(s, x0, x1, y0, y1, z0, z1, mat="paint_white", r=0.06):
     """A cabinet of moulded composite: soft edges, a dark seam round its front panel, vent slots down each side."""
     s.box(x0, x1, y0, y1, z0, z1, mat, r); s.box(x0 + 0.06, x1 - 0.06, y0 + 0.06, y1 - 0.06, z1 - 0.002, z1 + 0.004, "paint_grey", 0.01)

@@ -25,9 +25,9 @@ def nearest(p,t):
         a=(Vector(x)-q).dot(n)
         if d<1e-6 or abs(a)>.8*d: s[i]=a; no[i]=n
     return s,no
-fits=[np.array(h["fit"]) for h in json.load(open(P+"heads.json"))["heads"]]; heads=[]
+fits=[np.array(h["fit"]) for h in json.load(open(P+"heads.json"))["heads"]]; heads=[]; EYE_=[]
 for h in range(len(fits)):
-    g,b=opened(f"head{h}.glb"); rd=reader(g,b); m=mesh(g,"skin"); p=m["primitives"][0]; X=rd(p["attributes"]["POSITION"]); F=rd(p["indices"]).reshape(-1,3).astype(int); forms=[X]+[X+rd(t["POSITION"]) for t in p.get("targets",[])]; heads.append([BVHTree.FromPolygons(x.tolist(),F.tolist()) for x in forms])
+    g,b=opened(f"head{h}.glb"); rd=reader(g,b); m=mesh(g,"skin"); EYE_.append(rd(mesh(g,"eyes")["primitives"][0]["attributes"]["POSITION"]).mean(0)); p=m["primitives"][0]; X=rd(p["attributes"]["POSITION"]); F=rd(p["indices"]).reshape(-1,3).astype(int); forms=[X]+[X+rd(t["POSITION"]) for t in p.get("targets",[])]; heads.append([BVHTree.FromPolygons(x.tolist(),F.tolist()) for x in forms])
 def start(f,n):
     """A model without the shapes this script gave it before."""
     g,b=opened(f); m=mesh(g,n); p=m["primitives"][0]; p.pop("targets",None); m.pop("weights",None); w=m.get("extras",{}).get("fitted")
@@ -51,39 +51,62 @@ for hi in range(6):
             for T in heads[h]:
                 s,no=nearest(now,T); lack=np.where((s<want)&(s>-MOST),want-s,0); now+=no*lack[:,None]; D=now-base; L=np.linalg.norm(D,axis=1); now=base+D*np.minimum(1,MOST/np.maximum(L,1e-9))[:,None]
         D=now-base; L=np.linalg.norm(D,axis=1)
+        if hi!=1:   # the hairline lies on the skin: a free edge near the face or the nape is drawn down to it, and the hair next to it follows
+            s,no=nearest(now,heads[h][0]); eg,cn=np.unique(np.sort(np.concatenate([G[:,[0,1]],G[:,[1,2]],G[:,[2,0]]]),1),axis=0,return_counts=True); free=np.zeros(len(U),bool); free[eg[(cn==1)].ravel()]=True; free&=(s<.012)&((no[:,2]<-.25)|(now[:,1]<EYE_[h][1]+.03)); d=np.where(free,np.maximum(s-.0012,0),0)*(.45 if hi==0 else 1.)
+            for k in range(5): q=np.zeros(len(U)); np.maximum.at(q,E[:,0],d[E[:,1]]); np.maximum.at(q,E[:,1],d[E[:,0]]); d=np.where(free,d,np.maximum(d,np.minimum(q*.72,np.where(s<.026,np.maximum(s-.0012,0),0))))
+            pull=-no*d[:,None]
+        else: pull=np.zeros_like(now)
         for _ in range(6):   # the hair about a pushed place gives way with it
             A=np.zeros_like(D); np.add.at(A,E[:,0],D[E[:,1]]); np.add.at(A,E[:,1],D[E[:,0]]); A/=deg[:,None]; more=np.linalg.norm(A,axis=1)>np.linalg.norm(D,axis=1); D=np.where(more[:,None],A,D)
+        D=D+pull
         lies[hi,h]=BVHTree.FromPolygons((base+D).tolist(),G.tolist()); shapes[f"on{h}"]=back(D,h)[inv]; print("FIT",f,"head",h,"moved",int((L>.0005).sum()),"of",len(U),"at most",round(L.max()*1000,1),"mm",flush=True)
+    if hi==4:   # tight curls are shaded as one round shape: each tuft by itself is lit from its own side, and looks like a gash
+        i=g["accessors"][m["primitives"][0]["attributes"]["NORMAL"]]; v=g["bufferViews"][i["bufferView"]]; n=X-(EYE_[0]+[0,.02,.09]); n/=np.linalg.norm(n,axis=1,keepdims=True); o=v.get("byteOffset",0)+i.get("byteOffset",0); assert v.get("byteStride",12)==12; b[o:o+12*len(n)]=n.astype(np.float32).tobytes()
     finish(f,g,b,m,mark,shapes)
 # ---- goggles pushed up on the head: a taut band from the brow down round the back, over whatever hair there is ("hair0" to "hair5", "hair6" for none), and what each head adds to that ("on0", ...)
-f="wr_hat1.glb"; g,b,m,X,F,mark=start(f,"outfit"); p_=np.arange(len(X)); _,same=np.unique((X/2e-5).round().astype(int),axis=0,return_inverse=True); same=same.ravel()
-G=same[F]; lump=np.arange(same.max()+1)
-while True:
-    n=lump.copy(); q=n[G].min(1); [np.minimum.at(n,G[:,k],q) for k in range(3)]
-    if (n==lump).all(): break
-    lump=n
-lump=lump[same]; big=np.bincount(lump).argmax(); band=lump==big; mid=np.array([0,0,(X[band,2].min()+X[band,2].max())/2]); hy=(X[band,1].min()+X[band,1].max())/2; ang=lambda x:np.arctan2(x[:,0],-(x[:,2]-mid[2])); N=72; TH=np.arange(N)*2*np.pi/N-np.pi
-def ring(hair,h):
-    """Where the band lies, by angle from the brow: points in the first head's place."""
-    L=[]
-    for t in TH:
-        o=np.array([0,hy-.014-.045*(1-np.cos(t))/2,mid[2]]); d=np.array([np.sin(t),0,-np.cos(t)]); a,c=to(np.stack([o,o+d]),h); w=c-a; w/=np.linalg.norm(w); far=0
-        for tree in heads[h][:1]+([lies[hair,h]] if hair<6 else []):
-            r=tree.ray_cast(Vector(a+w*.25),Vector(-w),.25)
-            if r[0] is not None: far=max(far,(np.array(r[0])-a)@w)
-        L.append((a+w*(far+.0015)-a)@w/np.linalg.norm(c-a))
-    L=np.array(L); q=np.stack([np.sin(TH)*L,-np.cos(TH)*L],1); out=L.copy()   # taut: no hollows
-    for i in range(N):
-        for a in range(1,N//2-6):
-            for c in (N//2-7,a):
-                u,v=q[(i-a)%N],q[(i+c)%N]; dd=np.array([np.sin(TH[i]),-np.cos(TH[i])]); M=np.stack([dd,u-v],1)
-                if abs(np.linalg.det(M))>1e-9: z=np.linalg.solve(M,u); out[i]=max(out[i],z[0]) if 0<=z[1]<=1 else out[i]
-    return out
-was=np.zeros(N); th=ang(X); rad=np.hypot(X[:,0],X[:,2]-mid[2]); bandin=np.array([np.min(rad[band][np.abs((th[band]-t+np.pi)%(2*np.pi)-np.pi)<.12]) for t in TH])
-def moved(L):
-    at=lambda t,y:np.interp(t,TH,y,period=2*np.pi); t=th.copy()
-    for k in np.unique(lump[~band]): t[lump==k]=ang(X[lump==k].mean(0)[None])[0]   # the glasses go whole
-    dr=at(t,L-bandin); dy=-.014-.045*(1-np.cos(t))/2; return np.stack([np.sin(t)*dr,dy,-np.cos(t)*dr],1)
-R={(i,h):ring(i,h) for i in range(7) for h in range(len(fits))}; shapes={f"hair{i}":moved(R[i,0]) for i in range(7)}
-for h in range(len(fits)): e=np.stack([R[i,h]-R[i,0] for i in range(7)]); k=e.max(0); shapes[f"on{h}"]=moved(k+bandin)*[1,0,1]; print("FIT band on head",h,"stands off by at most",round((k-e).max()*1000,1),"mm, on average",round((k-e).mean()*1000,1),flush=True)
+def lie(f,sink=.014):
+    g,b,m,X,F,mark=start(f,"outfit"); p_=np.arange(len(X)); _,same=np.unique((X/2e-5).round().astype(int),axis=0,return_inverse=True); same=same.ravel()
+    G=same[F]; lump=np.arange(same.max()+1)
+    while True:
+        n=lump.copy(); q=n[G].min(1); [np.minimum.at(n,G[:,k],q) for k in range(3)]
+        if (n==lump).all(): break
+        lump=n
+    lump=lump[same]; big=np.bincount(lump).argmax(); band=lump==big; mid=np.array([0,0,(X[band,2].min()+X[band,2].max())/2]); hy=(X[band,1].min()+X[band,1].max())/2; ang=lambda x:np.arctan2(x[:,0],-(x[:,2]-mid[2])); N=72; TH=np.arange(N)*2*np.pi/N-np.pi
+    def ring(hair,h):
+        """Where the band lies, by angle from the brow: points in the first head's place."""
+        L=[]
+        for t in TH:
+            o=np.array([0,hy-sink-.045*(1-np.cos(t))/2,mid[2]]); d=np.array([np.sin(t),0,-np.cos(t)]); a,c=to(np.stack([o,o+d]),h); w=c-a; w/=np.linalg.norm(w); far=0
+            for tree in heads[h][:1]+([lies[hair,h]] if hair<6 else []):
+                r=tree.ray_cast(Vector(a+w*.25),Vector(-w),.25)
+                if r[0] is not None: far=max(far,(np.array(r[0])-a)@w)
+            L.append((a+w*(far+.0015)-a)@w/np.linalg.norm(c-a))
+        L=np.array(L); q=np.stack([np.sin(TH)*L,-np.cos(TH)*L],1); out=L.copy()   # taut: no hollows
+        for i in range(N):
+            for a in range(1,N//2-6):
+                for c in (N//2-7,a):
+                    u,v=q[(i-a)%N],q[(i+c)%N]; dd=np.array([np.sin(TH[i]),-np.cos(TH[i])]); M=np.stack([dd,u-v],1)
+                    if abs(np.linalg.det(M))>1e-9: z=np.linalg.solve(M,u); out[i]=max(out[i],z[0]) if 0<=z[1]<=1 else out[i]
+        return out
+    was=np.zeros(N); th=ang(X); rad=np.hypot(X[:,0],X[:,2]-mid[2]); bandin=np.array([np.min(rad[band][np.abs((th[band]-t+np.pi)%(2*np.pi)-np.pi)<.12]) for t in TH])
+    def moved(L):
+        at=lambda t,y:np.interp(t,TH,y,period=2*np.pi); t=th.copy()
+        for k in np.unique(lump[~band]): t[lump==k]=ang(X[lump==k].mean(0)[None])[0]   # the glasses go whole
+        dr=at(t,L-bandin); dy=-sink-.045*(1-np.cos(t))/2; return np.stack([np.sin(t)*dr,dy,-np.cos(t)*dr],1)
+    R={(i,h):ring(i,h) for i in range(7) for h in range(len(fits))}; shapes={f"hair{i}":moved(R[i,0]) for i in range(7)}
+    for h in range(len(fits)): e=np.stack([R[i,h]-R[i,0] for i in range(7)]); k=e.max(0); shapes[f"on{h}"]=moved(k+bandin)*[1,0,1]; print("FIT band on head",h,"stands off by at most",round((k-e).max()*1000,1),"mm, on average",round((k-e).mean()*1000,1),flush=True)
+    finish(f,g,b,m,mark,shapes)
+lie("wr_hat1.glb")
+lie("wr_hat2.glb",.03)
+# ---- the respirator stands clear of every face, whatever its age and weight: moved forward and widened by as much as the worst place needs
+f="wr_face1.glb"; g,b,m,X,F,mark=start(f,"outfit"); shapes={}
+for h in range(len(fits)):
+    p=to(X,h); z0,z1=EYE_[h][2]+.075,EYE_[h][2]+.02; r=np.clip((z0-p[:,2])/(z0-z1),0,1); on_=r>.5; fw=wd=0.
+    for _ in range(6):
+        q=p.copy(); q[:,2]-=fw*r; q[:,0]+=np.sign(q[:,0])*wd*r; a=b_=0.
+        for T in heads[h]:
+            s,no=nearest(q[on_],T); lack=np.where((s<.0025)&(s>-.02),.0025-s,0); fr=-no[:,2]>.6; sd=np.abs(no[:,0])>.6; a=max(a,(lack*fr).max()); b_=max(b_,(lack*sd).max())
+        if a+b_<.0003: break
+        fw=min(fw+a,.014); wd=min(wd+b_,.01)
+    q=p.copy(); q[:,2]-=fw*r; q[:,0]+=np.sign(q[:,0])*wd*r; shapes[f"on{h}"]=back(q-p,h); print("FIT mask on head",h,"forward",round(fw*1000,1),"wider",round(wd*1000,1),flush=True)
 finish(f,g,b,m,mark,shapes)

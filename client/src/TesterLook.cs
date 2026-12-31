@@ -23,6 +23,7 @@ public partial class Tester
     async Task LookShots()
     {
         if (Only == "look-icons") { await LookIcons.Make(this); GetTree().Quit(); return; }
+        if (Only == "look-cast") { await CastSheet(); GetTree().Quit(); return; }
         if (Only == "look-flow") { await LookFlow(); GetTree().Quit(); return; }
         if ("look-new".Contains(Only) || Only.StartsWith("look-new")) { M.Ui.NewPilot("Hauler", (_, _) => { }, () => { }); foreach (var pg in new[] { "Head", "Hair", "Body" }) { M.Ui.LookTo(pg, new Style()); await Frames(30); Save("look-new-" + pg.ToLowerInvariant()); } M.Ui.Close(); }
         void Rich(World w, Player p) { p.Style = new Style(); p.Credits = 12480; foreach (var k in new[] { "Top:1", "Top:4", "Top:5", "Hat:2" }) p.Owned.Add(k); foreach (var (n, t, c) in new[] { ("Work", 0, 0), ("Shore leave", 4, 2), ("Yard", 1, 1) }) { p.Style[Sty.Top] = t; p.Style[Sty.TopMain] = c; w.Submit(p.Id, new CStyle("save", "", n)); w.Tick(); } p.Style = new Style(); }

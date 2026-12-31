@@ -61,7 +61,7 @@ public partial class StructureDef
             (-Z - 0.6, -2, R, OpLockX - 1.8, 3.6, 4.5), (-Z - 0.6, -2, OpLockX + 1.8, R + 8.8, 3.6, 4.5), (Z + 0.6, 2, R, R + 8.8, 3.6, 4.5), (OpLockX - 1.8, -1, -Z - OpLockLen - 0.8, -Z - 0.6, 2.0, 2.6), (OpLockX + 1.8, 1, -Z - OpLockLen - 0.8, -Z - 0.6, 2.0, 2.6) })
             for (int k = 0; k < 3; k++) { double u0 = o * k / 3, u1 = o * (k + 1) / 3, top = h * (0.85 - 0.35 * k) - 0.3 * k / 2; int sg = Math.Sign(dir); double w0 = at + sg * u0, w1 = at + sg * u1; if (Math.Abs(dir) == 1) Ext(Math.Min(w0, w1), Math.Max(w0, w1), -1, top, a, b); else Ext(a, b, -1, top, Math.Min(w0, w1), Math.Max(w0, w1)); } foreach (var b in d.Berths) d.Exterior.Add(new(b.Place(Box.Of(-13, 13, 14.9, 15, -15, 17)), "station_hull"));
         { double x = OpLockX, z0 = -Z - OpLockLen - 0.6; Ext(x - 1.8, x - 0.8, -4, 2.8, z0, -Z); Ext(x + 0.8, x + 1.8, -4, 2.8, z0, -Z); Ext(x - 0.8, x + 0.8, 2.2, 2.8, z0, -Z); Ext(x - 1.2, x + 1.2, -0.6, 0, z0 - 1.4, z0); S(x - 1.2, x + 1.2, -0.6, 0, z0 - 1.4, z0, "floor"); }   // the lock's walls from outside, leaving the door, and a concrete apron to step out onto
-        foreach (var z in OpTanks) Ext(M + 3, M + 9, 0, 6, z - 3, z + 3); Ext(R + 18, R + 19, 5, OpMast, 22, 23);
+        foreach (var z in OpTanks) Ext(M + 3, M + 9, 0, 6, z - 3, z + 3); Ext(R + 17.8, R + 19.2, -0.6, OpMast, 21.8, 23.2);
         return d;
     }
     /// <summary>Where the suit lockers stand along the ready room, where the tanks stand outside the mess, how tall the mast is.</summary>

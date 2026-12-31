@@ -1,6 +1,6 @@
 """Heads, hair, beards and hands that go with any clothes. usage: blender -b -P heads.py -- OUTDIR
 All heads are the same base mesh in other shapes, so one layout of texture serves them all, and hair and hats made on the first head are carried to the others by a plain transform (heads.json).
-Every head has two more shapes, "old" and "fat", for the sliders. Skin and hair textures are divided by their own mean colour (0.5 is the mean), so the game sets the colour. Colours at the corners: red where a beard grows, green the lips, blue the scalp."""
+Every head has two more shapes, "old" and "fat", for the sliders. Skin and hair textures are divided by their own mean colour (0.5 is the mean), so the game sets the colour. Colours at the corners: red where a beard grows, green the lips, blue the scalp, alpha wherever the sheets have cropped hair of their own."""
 import sys,os,json; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from hum import *
 import bmesh,numpy as np
@@ -48,9 +48,9 @@ def moved(targets):   # which corners a shape of the base moves: how the lips an
 lips=np.clip(np.maximum(moved((("mouth-lowerlip-volume-incr",1),)),moved((("mouth-upperlip-volume-incr",1),)))*2.2-.25,0,1); nose=moved((("nose-scale-horiz-incr",1),))
 def marks(x,e,J):
     """Where the beard and the scalp are on a head: x its corners, e the middle of its eyes."""
-    m=x[(lips>.5)&body]; mz,my=m[:,2].mean(),m[:,1].min(); n=x[(nose>.5)&body]; nz=n[:,2].min(); s=lambda v,a,b:np.clip((v-a)/(b-a),0,1); r=x-e; side=s(np.abs(x[:,0]),.045,.062)
-    top=nz+.002+side*(e[2]-nz-.012); front=s(-(x[:,1]-(e[1]+.088)),0,.012); low=s(x[:,2],J["neck_01"][2]+.028,J["neck_01"][2]+.05); cheek=s(np.hypot(np.abs(x[:,0])-.046,(x[:,2]-(mz+.026))*1.1),.012,.026)
-    beard=s(top-x[:,2],0,.008)*front*low*(1-lips)*np.maximum(cheek,s(mz+.004-x[:,2],0,.012)); hair_=s(r[:,2]-.055+np.clip(r[:,1]-.03,0,.09)*1.05,0,.02); return beard,hair_
+    m=x[(lips>.5)&body]; mz,my=m[:,2].mean(),m[:,1].min(); n=x[(nose>.5)&body]; nz=n[:,2].min(); s=lambda v,a,b:np.clip((v-a)/(b-a),0,1); r=x-e; ye=e[1]+.071; ze=e[2]-.05; ear=(x[:,1]>ye)&(x[:,2]>ze); mc=np.abs(m[:,0]).max(); u=np.clip((x[:,1]-(my+.012))/(ye-my-.012),0,1.1)*(np.abs(x[:,0])>mc*.9)   # u goes from the corner of the mouth (0) to the front of the ear (1)
+    ch=mz+.014; k_=s(u,.62,.97); top=np.where(np.abs(x[:,0])>mc*.9,ch+(nz+.002-ch)*(1-s(u,0,.25))+(e[2]-.008-ch)*k_*k_,nz+.002); front=s(ye+.004-x[:,1],0,.008)*(~ear); low=s(x[:,2],J["neck_01"][2]+.028,J["neck_01"][2]+.05); cheek=s(np.hypot(np.abs(x[:,0])-.046,(x[:,2]-(mz+.026))*1.1),.012,.026)
+    front=np.maximum(front,s(ze-x[:,2],0,.012)*s(ye+.022-x[:,1],0,.02)*(~ear)); beard=s(top-x[:,2],0,.01)*front*low*(1-lips)*np.maximum(cheek,s(mz+.004-x[:,2],0,.012)); global LONG; LONG=(.3+.7*s(mz+.006-x[:,2],0,.03))*(1-.75*s(u,.35,.9)); hair_=s(r[:,2]-.055+np.clip(r[:,1]-.03,0,.09)*1.05,0,.02); global CROP; CROP=s(r[:,2]-.03+np.clip(r[:,1]-.03,0,.09)*1.35,0,.02); return beard,hair_   # CROP: wherever the sheets themselves have hair, down to the nape and the temples
 BON=["hips","spine","chest","neck","head"]+[f"{a}_{s}" for s in "lr" for a in("arm","fore","hand","thigh","shin","foot")]; TW=[(1. if w.get("head",0)>.5 else w.get("head",0),w.get("neck_01",0)) for w in W]
 def put(n,co_,faces,uv,keys={},col=None,wt=None):
     me=bpy.data.meshes.new(n); me.from_pydata([tuple(v) for v in co_],[],faces); l=me.uv_layers.new(name="UVMap").data; i=0
@@ -89,7 +89,10 @@ for hi,(m,kind,tg) in enumerate([] if "hands" in sys.argv else HEADS):
     # the shapes first, as numbers; then the scene is emptied and the head put together
     V={}
     for k,(age,fat) in dict(old=(OLD,0),fat=(YOUNG,.42),base=(YOUNG,0)).items(): P,X,J=make(m,age,fat,tg,hi==0 and k=="base"); V[k]=(X,J)
-    X,J=V["base"]; e=X["eyes"].mean(0); place=lambda x,j:(x-j["neck_01"])@FLIP.T+NK; SH={k:{n:place(x,j) for n,x in v.items()} for k,(v,j) in V.items()}; beard,scalp=marks(X["skin"],e,J)
+    X,J=V["base"]; e=X["eyes"].mean(0); place0=lambda x,j:(x-j["neck_01"])@FLIP.T+NK; ep=place0(e[None],J)[0]
+    def place(x,j):   # a skull a little wider over the ears and fuller behind than the base mesh has it; hair goes the same way
+        x=place0(x,j).copy(); r=x-ep; st=lambda v,a,b:(lambda t:t*t*(3-2*t))(np.clip((v-a)/(b-a),0,1)); x[:,0]*=1+.035*st(r[:,2],.0,.06); x[:,1]-=.007*st(-r[:,1],.1,.16)*st(r[:,2],-.03,.03)*(1-st(r[:,2],.07,.11)); return x
+    SH={k:{n:place(x,j) for n,x in v.items()} for k,(v,j) in V.items()}; beard,scalp=marks(X["skin"],e,J)
     k=np.clip((SH["base"]["skin"][:,2]-1.5)/.045,0,1)[:,None]; SH["fat"]["skin"]=SH["base"]["skin"]+(SH["fat"]["skin"]-SH["base"]["skin"])*k*k*(3-2*k)   # a heavy neck stays as it was under the collar, or it comes through the back of it
     q=np.clip((1.568-SH["base"]["skin"][:,2])/.03,0,1); c=SH["base"]["skin"][:,:2]; mid=c[q>0].mean(0); r=c-mid; r/=np.maximum(np.linalg.norm(r,axis=1,keepdims=True),1e-6)   # and any neck is a little slimmer where the collar covers it
     for k in SH: SH[k]["skin"][:,:2]-=r*(q*q*(3-2*q))[:,None]*.006
@@ -98,13 +101,19 @@ for hi,(m,kind,tg) in enumerate([] if "hands" in sys.argv else HEADS):
         for i in range(3): save(load(imgs[f"brows{i}"],size=256),f"brows{i}.png")
         save(load(imgs["lashes"],size=256),"lashes.png")
         for i,(n,_,_,f) in enumerate(hairs): a=load(bpy.data.images.load(f),size=1024); save(even(a,a[...,3]>.5),f"hair{i}.png")
-        for i,n in enumerate(EYES): save(load(bpy.data.images.load(f"{S}eyes/materials/{n}_eye.png"),size=256),f"eyes{i}.png")
-    clear(); ids,F,U=sub(None,*geo["skin"],HF); col=np.stack([beard,lips,scalp],1)[ids]; wt=[[(BON.index("head"),TW[i][0]),(BON.index("neck"),max(0,1-TW[i][0]))] if neck[i]>.3 else [(BON.index("neck"),neck[i]),(BON.index("chest"),1-neck[i])] for i in ids]
+        for i,n in enumerate(EYES): a=load(bpy.data.images.load(f"{S}eyes/materials/{n}_eye.png"),size=256); g=a[...,:3].mean(2,keepdims=True); a[...,:3]=((g+(a[...,:3]-g)*.5)*[1.04,.98,.92] if i<2 else a[...,:3])*np.where(g>.5,.82,.8 if i<2 else .95); save(a,f"eyes{i}.png")
+    clear(); ids,F,U=sub(None,*geo["skin"],HF); col=np.stack([beard,lips,scalp,CROP],1)[ids]; wt=[[(BON.index("head"),TW[i][0]),(BON.index("neck"),max(0,1-TW[i][0]))] if neck[i]>.3 else [(BON.index("neck"),neck[i]),(BON.index("chest"),1-neck[i])] for i in ids]
     B=SH["base"]; obs=[put("skin",B["skin"][ids],F,box_uv(U),{k:SH[k]["skin"][ids] for k in("old","fat")},col,wt)]
     for n in ["eyes","lashes","brows0","brows1","brows2"]: obs.append(put(n,B[n],*geo[n],{k:SH[k][n] for k in("old","fat")}))
-    # the beard: the skin where it grows, five times over; how far each stands out is for the game (alpha is the layer)
-    BF=[k for k,i in enumerate(HF) if max(beard[v] for v in FA[i])>.3]; iv,bf,bu=sub(None,F,box_uv(U),BF); n=len(iv); L=5; src=[ids[i] for i in iv]
-    o=put("beard",np.tile(B["skin"][src],(L,1)),[tuple(v+n*j for v in f) for j in range(L) for f in bf],bu*L,{k:np.tile(SH[k]["skin"][src],(L,1)) for k in("old","fat")},np.concatenate([np.stack([beard[src],np.full(n,(j+1)/L),np.zeros(n)],1) for j in range(L)])); obs.append(o)
+    # the beard: the skin where it grows, eight times over; the shapes "short" and "full" are how far each stands out, green the layer
+    BF=[k for k,i in enumerate(HF) if max(beard[v] for v in FA[i])>.05]; iv,bf,bu=sub(None,F,box_uv(U),BF); n=len(iv); L=8; src=[ids[i] for i in iv]
+    # which way the hairs stand: out from the skin, evened over the whole beard, so that nothing tears at the lips
+    x=B["skin"][src]; no=np.zeros((n,3)); near=[set() for _ in range(n)]
+    for f in bf:
+        for i,v in enumerate(f): a,c=x[f[i-1]]-x[v],x[f[(i+1)%len(f)]]-x[v]; no[v]+=np.cross(c,a); near[v]|=set(f)-{v}
+    near=[sorted(q) for q in near]; even_=lambda a,k:a if k==0 else even_(.4*a+.6*np.array([a[q].mean(0) for q in near]),k-1); no/=np.maximum(np.linalg.norm(no,axis=1,keepdims=True),1e-9); mid=ep-[0,.085,.06]; no*=np.sign((no*(x-mid)).sum(1,keepdims=True)); no=even_(no,14); no/=np.maximum(np.linalg.norm(no,axis=1,keepdims=True),1e-9); th=even_((beard*LONG)[src],3)*np.clip(even_(beard[src],2)*1.6,0,1); fr=(np.arange(L)+1)/L; dn=np.array([0,0,-1.])
+    grow=lambda out,down:np.concatenate([x+(no*(out*f)+dn*(down*f*f))*th[:,None]+no*.0004*(j+1) for j,f in enumerate(fr)])
+    o=put("beard",np.tile(B["skin"][src],(L,1)),[tuple(v+n*j for v in f) for j in range(L) for f in bf],bu*L,{**{k:np.tile(SH[k]["skin"][src],(L,1)) for k in("old","fat")},"short":grow(.0075,.002),"full":grow(.019,.026)},np.concatenate([np.stack([beard[src],np.full(n,(j+1)/L),np.zeros(n)],1) for j in range(L)])); obs.append(o)
     export(obs,f"head{hi}"); s=(scalp>.5)&body&(neck>.5)
     if hi==0:
         ref=B["skin"][s]; use=s; clear()

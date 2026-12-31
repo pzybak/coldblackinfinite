@@ -6,16 +6,16 @@ public partial class ShipView
 {
     static readonly Color GBack = new("070b10"), GRim = new("33404e"), GText = new("eef2f6"), GMute = new("8f9cad"), GOk = new("6fe39a"), GWait = new("ffae3d"), GBad = new("ff4a2c"), GAir = new("7fd4ff");
     /// <summary>A screen in a dark metal housing with four screws, standing off the wall. at is the point on the wall behind its middle, n the way it faces.</summary>
-    Live Housed(Node3D home, Vector3 at, Vector3 n, float w, float h, int px, Action<Pen> draw)
+    internal static Live Housed(Node3D home, Vector3 at, Vector3 n, float w, float h, int px, Action<Pen> draw)
     {
         var box = new Node3D { Position = at, Rotation = new(0, Mathf.Atan2(n.X, n.Z), 0) }; home.AddChild(box); const float r = 0.007f, deep = 0.024f; float x = w / 2, y = h / 2; var k = new Kit(); var m = Models.Mat("paint_dark");
         k.B(-x - r, x + r, -y - r, y + r, -0.01f, deep - 0.005f, m); foreach (var q in new[] { -1f, 1f }) { k.B(q * (x + r / 2) - r / 2, q * (x + r / 2) + r / 2, -y - r, y + r, deep - 0.005f, deep, m); k.B(-x, x, q * (y + r / 2) - r / 2, q * (y + r / 2) + r / 2, deep - 0.005f, deep, m); foreach (var u in new[] { -1f, 1f }) k.Cyl(new(q * (x + r / 2), u * (y + r / 2), deep), new(q * (x + r / 2), u * (y + r / 2), deep + 0.0012f), 0.0026f, Models.Mat("steel"), 8); }
-        k.Build(box, false); var l = Live.Make(box, new Transform3D(Basis.Identity, new(0, 0, deep - 0.004f)), w, h, px, Mathf.RoundToInt(px * h / w), draw); _gauges.Add(l); return l;
+        k.Build(box, false); var l = Live.Make(box, new Transform3D(Basis.Identity, new(0, 0, deep - 0.004f)), w, h, px, Mathf.RoundToInt(px * h / w), draw); return l;
     }
     void LockGauges()
     {
-        foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.DoorPanel && (f.Idx == D.LockIn || f.Idx == D.LockOut || D.Doors[f.Idx].A == D.HoldRoom || D.Doors[f.Idx].B == D.HoldRoom))) { int di = f.Idx, rm = f.Room; var n = f.Face.V(); Housed(f.Room >= 0 ? _rooms[f.Room] : this, f.Box.Center.V() - n * 0.02f + Vector3.Up * 0.262f, n, 0.106f, 0.212f, 260, p => DoorGauge(p, di, rm)); }
-        if (D.Fixtures.FirstOrDefault(f => f.Kind == Fx.AirlockPanel) is { } c) { var n = c.Face.V(); var mid = c.Box.Center.V(); float half = (float)Math.Abs(c.Box.Size.X * c.Face.X + c.Box.Size.Z * c.Face.Z) / 2; Housed(_rooms[D.Airlock], mid - n * (half - 0.014f) + Vector3.Up * 0.395f, n, 0.32f, 0.17f, 640, LockScreen); }
+        foreach (var f in D.Fixtures.Where(f => f.Kind == Fx.DoorPanel && (f.Idx == D.LockIn || f.Idx == D.LockOut || D.Doors[f.Idx].A == D.HoldRoom || D.Doors[f.Idx].B == D.HoldRoom))) { int di = f.Idx, rm = f.Room; var n = f.Face.V(); _gauges.Add(Housed(f.Room >= 0 ? _rooms[f.Room] : this, f.Box.Center.V() - n * 0.02f + Vector3.Up * 0.262f, n, 0.106f, 0.212f, 260, p => DoorGauge(p, di, rm))); }
+        if (D.Fixtures.FirstOrDefault(f => f.Kind == Fx.AirlockPanel) is { } c) { var n = c.Face.V(); var mid = c.Box.Center.V(); float half = (float)Math.Abs(c.Box.Size.X * c.Face.X + c.Box.Size.Z * c.Face.Z) / 2; _gauges.Add(Housed(_rooms[D.Airlock], mid - n * (half - 0.014f) + Vector3.Up * 0.395f, n, 0.32f, 0.17f, 640, p => Pressure(p, S.P(D.Airlock), Pumping, S.P(D.Airlock) > 0.02 && S.Rooms[D.Airlock].Foul > 0.05))); }
     }
     static void Chip(Pen p, float x, float y, float w, float h, float k, Color fill, Color rim)
     {
@@ -39,9 +39,9 @@ public partial class ShipView
         bool full = risk && !pump && Beat; Chip(p, 12, H - 84, W - 24, 70, 16, new Color(c, full ? 0.95f : 0.2f), c); p.T(Type.MenuHead, st, W / 2, H - 37, Pen.Fit(Type.MenuHead, st, W - 48, 38), full ? GBack : c, 0);
     }
     /// <summary>The airlock's own pressure, large, with what the pump is doing and what the air is.</summary>
-    void LockScreen(Pen p)
+    internal static void Pressure(Pen p, double v, string pump, bool foul)
     {
-        double v = S.P(D.Airlock); bool foul = v > 0.02 && S.Rooms[D.Airlock].Foul > 0.05, thin = v < 0.45; string pump = Pumping; float W = p.W, H = p.H; var c = pump != "" || foul ? GWait : thin ? GBad : GOk;
+        bool thin = v < 0.45; float W = p.W, H = p.H; var c = pump != "" || foul ? GWait : thin ? GBad : GOk;
         string st = pump != "" ? pump : v < 0.02 ? "VACUUM" : foul ? "OUTSIDE AIR" : thin ? "LOW PRESSURE" : "PRESSURISED";
         p.R(0, 0, W, H, GBack); p.R(0, 0, 10, H, c); p.T(Type.Wide, "AIRLOCK PRESSURE", 36, 48, 22, GMute, -1, 2);
         p.T(Type.MenuHead, $"{v * 100:0}", 34, 170, 116, GText); p.T(Type.MenuHead, "% atm", 44 + Pen.Len(Type.MenuHead, $"{v * 100:0}", 116), 170, 38, GMute);
